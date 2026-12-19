@@ -90,9 +90,9 @@ void setup_wifi() {
   wm.setConfigPortalTimeout(180);
   wm.setAPCallback([](WiFiManager*) { ui_status("Join the Wi-Fi network Poiara-Setup on your phone to connect me."); });
   if (!wm.autoConnect("Poiara-Setup")) {
-    ui_status("No Wi-Fi yet. Restarting...");
-    delay(3000);
-    ESP.restart();
+    // Keep the face, button and servo working without Wi-Fi; unplug and replug to try setup again.
+    ui_status("No Wi-Fi - working offline. Replug me to set up Wi-Fi.");
+    return;
   }
   MDNS.begin("poiara");
   char msg[96];

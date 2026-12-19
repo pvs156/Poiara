@@ -13,6 +13,7 @@ import { WireStep } from "./steps/Wire";
 import { CodeStep } from "./steps/Code";
 import { ExportStep } from "./steps/Export";
 import { GuidePlayer } from "./guide/GuidePlayer";
+import { reconcileFirmwareOnLoad } from "@/firmware/compileClient";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
 function useModelBuilder() {
@@ -58,7 +59,10 @@ export function Studio() {
   const [nod, setNod] = useState(false);
   const [showParts, setShowParts] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  useEffect(() => setHydrated(true), []);
+  useEffect(() => {
+    reconcileFirmwareOnLoad();
+    setHydrated(true);
+  }, []);
   const onNextRef = useRef<null | (() => Promise<void> | void)>(null);
 
   if (!hydrated) return <div className="boot">Loading Poiara…</div>;

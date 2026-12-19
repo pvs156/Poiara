@@ -30,6 +30,8 @@ export function posixTz(iana: string | undefined): string {
 
 /** Order matters: later modules call functions from earlier ones. */
 const ORDER = ["display", "wifi", "clock", "face", "buzzer", "nod", "reminders", "button"] as const;
+/** Start everything that works offline first, then Wi-Fi (which may wait for setup), then what needs the network. */
+const SETUP_ORDER = ["display", "face", "buzzer", "nod", "button", "wifi", "clock", "reminders"] as const;
 
 export function generateFirmware(project: ProjectDoc, opts: { timeZone?: string } = {}): Record<string, string> {
   const enabled = new Set(project.features.filter((f) => f.enabled).map((f) => FEATURES[f.id].module));
@@ -52,7 +54,7 @@ export function generateFirmware(project: ProjectDoc, opts: { timeZone?: string 
 ${ORDER.map((m) => `#define HAS_${m.toUpperCase()} ${flag(m)}`).join("\n")}
 `;
 
-  const main = `// Poiara firmware — generated for: ${project.prompt.replace(/[\r\n*/]+/g, " ").slice(0, 120)}
+  const main = `// Poiara firmware — generated for: ${project.prompt.replace(/[^\w ,.!?'-]+/g, " ").slice(0, 120)}
 #include <Arduino.h>
 #include "config.h"
 
@@ -82,7 +84,7 @@ void alert_stop() {
 
 void setup() {
   Serial.begin(115200);
-${modules.map((m) => `  setup_${m}();`).join("\n")}
+${SETUP_ORDER.filter((m) => modules.includes(m)).map((m) => `  setup_${m}();`).join("\n")}
 }
 
 void loop() {

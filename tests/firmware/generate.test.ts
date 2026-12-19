@@ -43,6 +43,18 @@ describe("generateFirmware", () => {
   it("uses the setup network name from the spec", () => {
     expect(generateFirmware(project(ALL))["poiara/mod_wifi.h"]).toContain('"Poiara-Setup"');
   });
+  it("keeps working offline when Wi-Fi isn't set up (no restart loop)", () => {
+    const f = generateFirmware(project(ALL));
+    expect(f["poiara/mod_wifi.h"]).not.toContain("ESP.restart");
+    const main = f["poiara/poiara.ino"];
+    for (const m of ["display", "face", "buzzer", "nod", "button"]) expect(main.indexOf(`setup_${m}()`)).toBeLessThan(main.indexOf("setup_wifi()"));
+    expect(main.indexOf("setup_wifi()")).toBeLessThan(main.indexOf("setup_clock()"));
+  });
+  it("keeps the prompt comment from breaking the sketch", () => {
+    const p = project(["clock"]);
+    p.prompt = "ends with a backslash \\";
+    expect(generateFirmware(p)["poiara/poiara.ino"].split("\n")[0]).not.toContain("\\");
+  });
   it("maps time zones to POSIX strings", () => {
     expect(posixTz("America/New_York")).toBe("EST5EDT,M3.2.0,M11.1.0");
     expect(posixTz("Nowhere/Unknown")).toBe("UTC0");

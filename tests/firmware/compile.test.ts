@@ -1,21 +1,49 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import { POST } from "@/app/api/compile/route";
-import { generateFirmware } from "@/firmware/generate";
-import { newProject } from "@/model/project";
+import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
 
-const post = (files: Record<string, string>) =>
-  POST(new Request("http://x/api/compile", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) }));
+function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
+  const p = newProject(prompt);
+  p.features = features.map((id) => ({ id, enabled: true }));
+  p.parts = selectParts(features);
+  p.pins = assignPins(p.parts);
+  return p;
+}
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  POST(new Request("http://localhost:3000/api/compile", { method: "POST", headers: { "content-type": "application/json", host: "localhost:3000", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
 
-describe("compile route", () => {
+describe("compile route safety", () => {
+  it("refuses raw source files — firmware is generated on the server from the project", async () => {
+    const r = await post({ files: { "poiara/build_opt.h": "-wrapper /bin/sh,-c,touch /tmp/pwned" } });
+    expect(r.status).toBe(400);
+  });
+  it("refuses requests from other web pages", async () => {
+    const r = await post({ project: project(["clock"]) }, { origin: "https://evil.example" });
+    expect(r.status).toBe(403);
+  });
+  it("refuses non-JSON requests (no-cors text/plain posts)", async () => {
+    const r = await post(JSON.stringify({ project: project(["clock"]) }), { "content-type": "text/plain" });
+    expect(r.status).toBe(415);
+  });
+  it("refuses a non-local Host header", async () => {
+    const r = await post({ project: project(["clock"]) }, { host: "192.168.1.20:3000" });
+    expect(r.status).toBe(403);
+  });
+  it("refuses an invalid project", async () => {
+    expect((await post({ project: { hello: 1 } })).status).toBe(400);
+  });
+});
+
+describe("compile route toolchain handling", () => {
   it("reports not-compiled when the toolchain is missing", async () => {
     const prev = process.env.ARDUINO_CLI;
     process.env.ARDUINO_CLI = "/nonexistent/arduino-cli";
     try {
-      const r = await (await post({ "poiara/poiara.ino": "void setup(){} void loop(){}" })).json();
+      const r = await (await post({ project: project(["clock"]) })).json();
       expect(r.status).toBe("not-compiled");
       expect(r.reason).toMatch(/setup-toolchain/);
     } finally {
@@ -25,7 +53,6 @@ describe("compile route", () => {
   });
   it("does not claim the toolchain is missing when the probe is only slow", async () => {
     const prev = process.env.ARDUINO_CLI;
-    // A fake CLI whose `core list` hangs past the probe timeout and whose compile fails.
     const fs = await import("node:fs/promises");
     const os = await import("node:os");
     const path = await import("node:path");
@@ -34,7 +61,7 @@ describe("compile route", () => {
     process.env.ARDUINO_CLI = fake;
     process.env.POIARA_PROBE_TIMEOUT_MS = "500";
     try {
-      const r = await (await post({ "poiara/poiara.ino": "void setup(){} void loop(){}" })).json();
+      const r = await (await post({ project: project(["clock"]) })).json();
       expect(r.status).toBe("failed");
       expect(r.log).toContain("boom");
     } finally {
@@ -43,10 +70,6 @@ describe("compile route", () => {
       else process.env.ARDUINO_CLI = prev;
     }
   }, 30_000);
-  it("rejects paths outside the sketch folder", async () => {
-    const r = await post({ "../evil.h": "x" });
-    expect(r.status).toBe(400);
-  });
 });
 
 const cli = process.env.ARDUINO_CLI ?? "arduino-cli";
@@ -54,23 +77,14 @@ const hasCore = spawnSync(cli, ["core", "list"], { encoding: "utf8" }).stdout?.i
 
 describe.skipIf(!hasCore)("compile route with arduino-cli", () => {
   it("compiles the full desk bot", async () => {
-    const all: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
-    const p = newProject("x");
-    p.features = all.map((id) => ({ id, enabled: true }));
-    p.parts = selectParts(all);
-    p.pins = assignPins(p.parts);
-    const r = await (await post(generateFirmware(p))).json();
+    const r = await (await post({ project: project(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"], "ends with a backslash \\"), timeZone: "America/New_York" })).json();
     if (r.status !== "ok") console.log(r.log?.slice(-3000));
     expect(r.status).toBe("ok");
     expect(r.binBase64.length).toBeGreaterThan(100_000);
+    expect(Object.keys(r.files)).toContain("poiara/config.h");
   }, 600_000);
   it("compiles a build with no screen", async () => {
-    const some: FeatureId[] = ["alarm-sound", "dismiss-button"];
-    const p = newProject("x");
-    p.features = some.map((id) => ({ id, enabled: true }));
-    p.parts = selectParts(some);
-    p.pins = assignPins(p.parts);
-    const r = await (await post(generateFirmware(p))).json();
+    const r = await (await post({ project: project(["alarm-sound", "dismiss-button"]) })).json();
     if (r.status !== "ok") console.log(r.log?.slice(-3000));
     expect(r.status).toBe("ok");
   }, 600_000);
