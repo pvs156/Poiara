@@ -89,7 +89,7 @@ export function Sections() {
       <footer className="foot">
         <span>Poiara · a small studio for small machines</span>
         <span>
-          <a href={REPO}>GitHub</a> · MIT licence · © {new Date().getFullYear()}
+          <a href={REPO}>GitHub</a> · MIT licence · © 2026
         </span>
       </footer>
     </>

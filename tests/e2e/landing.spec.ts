@@ -162,3 +162,33 @@ test("hero still has one call to action with the sections below", async ({ page 
   await expect(page.locator("#faq")).toBeVisible();
   await expect(page.locator("[data-hero] [data-cta]")).toHaveCount(1);
 });
+
+test("phone layout stacks the copy above the 3D", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page);
+  const h1 = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+  const canvas = (await page.locator("[data-hero] canvas").boundingBox())!;
+  expect(h1.y + h1.height).toBeLessThanOrEqual(canvas.y + 1);
+  const cta = (await page.locator("[data-hero] [data-cta]").boundingBox())!;
+  expect(cta.y + cta.height).toBeLessThanOrEqual(canvas.y + 1);
+});
+
+test("no hype words on the page", async ({ page }) => {
+  await page.goto("/");
+  const text = await page.locator("body").innerText();
+  expect(text).not.toMatch(/\b(revolutionary|unleash|seamless|magic|ai-powered|smart|empower)\b/i);
+});
+
+test("the 3D model is labelled for screen readers", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[aria-label="3D model of a Poiara desk bot"]')).toHaveCount(1);
+  await expect(page.locator("[data-hero] .sr-only li")).toHaveCount(5);
+});
+
+test("the landing page loads without console errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await ready(page);
+  await page.waitForTimeout(500);
+  expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
+});
