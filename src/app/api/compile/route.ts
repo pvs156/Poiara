@@ -28,9 +28,10 @@ export async function POST(request: Request) {
   const notReady = (reason: string): Response =>
     Response.json({ status: "not-compiled", log: "", reason } satisfies CompileResult);
 
-  const probe = await run(cli, ["core", "list"], 20_000);
+  // Only a definite answer from the probe counts: a slow or failed probe falls through to the real compile.
+  const probe = await run(cli, ["core", "list"], Number(process.env.POIARA_PROBE_TIMEOUT_MS ?? 60_000));
   if (probe.missing) return notReady("arduino-cli is not installed on this computer. Run scripts/setup-toolchain.sh, then compile again.");
-  if (!probe.out.includes("esp32:esp32")) return notReady("The ESP32 board support is not installed. Run scripts/setup-toolchain.sh, then compile again.");
+  if (probe.code === 0 && !probe.out.includes("esp32:esp32")) return notReady("The ESP32 board support is not installed. Run scripts/setup-toolchain.sh, then compile again.");
 
   const dir = await mkdtemp(path.join(tmpdir(), "poiara-fw-"));
   try {

@@ -21,10 +21,10 @@ export function FeaturesStep() {
           return (
             <li key={id}>
               <label className="feature">
-                <input type="checkbox" checked={enabled.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                <input type="checkbox" aria-label={f.name} aria-describedby={`fd-${id}`} checked={enabled.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
                 <span>
                   <strong>{f.name}</strong>
-                  <small>{f.description}</small>
+                  <small id={`fd-${id}`}>{f.description}</small>
                   {needed.length > 0 && <small className="dep">Needed by {needed.map((n) => FEATURES[n].name).join(", ")}</small>}
                 </span>
               </label>
