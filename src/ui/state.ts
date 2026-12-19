@@ -7,6 +7,12 @@ export const STEPS = ["Describe", "Features", "Parts", "Shape", "Wire", "Code", 
 export type StepName = (typeof STEPS)[number];
 
 type UiState = { step: number; mode: "design" | "guide"; setStep: (n: number) => void; setMode: (m: "design" | "guide") => void };
+
+/** Open the design tool at its first step, keeping whatever project is saved. */
+export function startFresh() {
+  useUi.getState().setMode("design");
+  useUi.getState().setStep(0);
+}
 export const useUi = create<UiState>()(
   persist(
     (set) => ({ step: 0, mode: "design", setStep: (step) => set({ step }), setMode: (mode) => set({ mode }) }),

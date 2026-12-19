@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@react-three/test-renderer": "^9.1.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19",
     "@types/react-dom": "^19",

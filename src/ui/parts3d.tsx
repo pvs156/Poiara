@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { Placement, Vec3 } from "@/geometry/types";
@@ -145,6 +145,8 @@ const WIRE_HEX: Record<string, number> = { red: 0xd63b33, black: 0x1a1a1a, blue:
 
 /** A jumper wire: a soft curve between two points with a plug housing at each end. */
 export function Wire({ from, to, color }: { from: Vec3; to: Vec3; color: string }) {
+  // Keyed on the coordinate values, not array identity, so a re-render with equal points keeps the same tube.
+  const key = `${from.join(",")}|${to.join(",")}`;
   const geo = useMemo(() => {
     const a = new THREE.Vector3(...from);
     const b = new THREE.Vector3(...to);
@@ -153,7 +155,9 @@ export function Wire({ from, to, color }: { from: Vec3; to: Vec3; color: string 
     m1.z = Math.min(m1.z, b.z) - 4;
     m2.z = b.z - 6;
     return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, m1, m2, b]), 48, 0.6, 8);
-  }, [from, to]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  useEffect(() => () => geo.dispose(), [geo]);
   const hex = WIRE_HEX[color] ?? 0xe27b2c;
   return (
     <group>

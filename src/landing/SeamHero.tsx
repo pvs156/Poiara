@@ -7,10 +7,10 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { STYLES } from "@/geometry/styles";
 import { STYLE_IDS, type StyleId, type PartId } from "@/model/ids";
 import { getPart } from "@/catalog/parts";
-import { useUi } from "@/ui/state";
+import { startFresh } from "@/ui/state";
 import { PartModel, Wire } from "@/ui/parts3d";
 import { wireEnds } from "@/ui/wireEnds";
-import { decodeF32, HERO_PIECES, type LandingMesh, type HeroPieceName } from "./meshData";
+import { decodeF32, HERO_PIECES, HERO_PARAMS, heroProject, type LandingMesh, type HeroPieceName } from "./meshData";
 import { makeFaceTexture } from "./faceTexture";
 
 /** Mutable interaction state shared by the DOM handlers and the render loop (never React state: it changes every frame). */
@@ -25,6 +25,9 @@ type Live = {
   lastTouch: number;
   reduced: boolean;
   start: number;
+  /** False while the hero is scrolled out of view: nothing is drawn then. */
+  visible: boolean;
+  frames: number;
 };
 
 const SHELL = new Set<HeroPieceName>(["body", "head", "neck", "back"]);
@@ -70,11 +73,12 @@ function useGeometries(mesh: LandingMesh | null) {
   return geos;
 }
 
-function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: MutableRefObject<Live>; hero: MutableRefObject<HTMLElement | null>; labels: MutableRefObject<(HTMLDivElement | null)[]> }) {
+function Scene({ mesh, styleId, failed, live, hero, labels }: { mesh: LandingMesh | null; styleId: StyleId; failed: boolean; live: MutableRefObject<Live>; hero: MutableRefObject<HTMLElement | null>; labels: MutableRefObject<(HTMLDivElement | null)[]> }) {
   const { gl, scene, camera } = useThree();
   const geos = useGeometries(mesh);
   const face = useMemo(() => makeFaceTexture(), []);
   const rig = useRef<THREE.Group>(null);
+  const model = useRef<THREE.Group>(null);
   const pivot = useRef<THREE.Group>(null);
   const shell = useRef<THREE.Group>(null);
   const headShell = useRef<THREE.Group>(null);
@@ -97,15 +101,22 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
     fade.current = 0;
   }, [mesh]);
 
-  const params = mesh?.params;
-  const pivotZ = mesh?.pivotZ ?? 0;
-  const top = params ? params.height + params.neckGap + params.headHeight : 130;
-  const placements = mesh?.placements ?? [];
+  // Parts, wires and the nod axis come from the app's pure layout code, so they show even before
+  // (or without) the prebuilt shell file; the file only adds the printed shell.
+  const fallback = useMemo(() => {
+    const proj = heroProject(styleId);
+    return { placements: STYLES[styleId].layout(proj.parts, HERO_PARAMS), pins: proj.pins, pivotZ: STYLES[styleId].pivotZ(HERO_PARAMS) };
+  }, [styleId]);
+  const params = mesh?.params ?? HERO_PARAMS;
+  const pivotZ = mesh?.pivotZ ?? fallback.pivotZ;
+  const top = params.height + params.neckGap + params.headHeight;
+  const placements = mesh?.placements ?? fallback.placements;
   const headParts = new Set(placements.filter((p) => p.piece === "head").map((p) => p.partId));
-  const wires = useMemo(() => (mesh ? wireEnds(mesh.pins, mesh.placements) : []), [mesh]);
+  const wires = useMemo(() => wireEnds(mesh?.pins ?? fallback.pins, placements), [mesh, fallback, placements]);
 
   useFrame((state, delta) => {
     const L = live.current;
+    if (!L.visible) return;
     const now = performance.now();
     const el = hero.current;
     const canvasRect = gl.domElement.getBoundingClientRect();
@@ -160,7 +171,21 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
       el.dataset.yaw = L.yaw.toFixed(2);
       el.querySelector(".hero-seam")?.setAttribute("aria-valuenow", String(Math.round((L.seamX / W) * 100)));
       // Ready once a frame with the shell has been drawn (or the shell failed to load).
-      if (geos && W > 0) el.dataset.ready = "true";
+      el.dataset.parts = String(partRefs.current.size);
+      // Where the seam cuts the bot, in the bot's own millimetres (left edge = 0).
+      const mmEl = el.querySelector(".hero-seam .mm");
+      if (mmEl && model.current) {
+        const half = params.width / 2;
+        const a = model.current.localToWorld(new THREE.Vector3(-half, 0, params.height / 2)).project(cam);
+        const b = model.current.localToWorld(new THREE.Vector3(half, 0, params.height / 2)).project(cam);
+        const xa = (a.x * 0.5 + 0.5) * W;
+        const xb = (b.x * 0.5 + 0.5) * W;
+        const span = xb - xa;
+        const f = Math.abs(span) < 1 ? 0.5 : Math.min(1, Math.max(0, (L.seamX - xa) / span));
+        mmEl.textContent = `cut at ${Math.round(f * params.width)} mm`;
+      }
+      el.dataset.shell = geos ? "ready" : failed ? "missing" : "loading";
+      if ((geos || failed) && W > 0) el.dataset.ready = "true";
     }
 
     // Fade the shell in when a body arrives.
@@ -182,6 +207,9 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
     void dpr;
     gl.setScissorTest(true);
     gl.setViewport(0, 0, W, H);
+    // Shadows only matter on the printed side: refresh the shadow map once per frame, not per pass.
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
     show(true);
     gl.setScissor(0, 0, Math.max(0, L.seamX), H);
     gl.render(scene, cam);
@@ -189,6 +217,8 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
     gl.setScissor(L.seamX, 0, Math.max(0, W - L.seamX), H);
     gl.render(scene, cam);
     gl.setScissorTest(false);
+    L.frames += 1;
+    if (el) el.dataset.frames = String(L.frames);
 
     // Labels sit right of the seam, beside their parts.
     const v = new THREE.Vector3();
@@ -235,7 +265,7 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
       </mesh>
       <group ref={rig}>
         {/* model space: millimetres, Z up, front is −Y */}
-        <group rotation={[-Math.PI / 2, 0, 0]}>
+        <group ref={model} rotation={[-Math.PI / 2, 0, 0]}>
           <group ref={shell}>
             {geos &&
               HERO_PIECES.filter((n) => SHELL.has(n) && !HEAD_PIECES.has(n)).map((n) => <mesh key={n} geometry={geos[n].geo} material={shellMat} castShadow receiveShadow />)}
@@ -295,12 +325,23 @@ function Scene({ mesh, live, hero, labels }: { mesh: LandingMesh | null; live: M
 export function SeamHero() {
   const heroRef = useRef<HTMLElement | null>(null);
   const labels = useRef<(HTMLDivElement | null)[]>([]);
-  const live = useRef<Live>({ seamX: 1e5, seamTouched: false, seamDrag: false, yaw: -0.42, pitch: 0, vel: 0, drag: null, lastTouch: -1e9, reduced: false, start: 0 });
+  const live = useRef<Live>({ seamX: 1e5, seamTouched: false, seamDrag: false, yaw: -0.42, pitch: 0, vel: 0, drag: null, lastTouch: -1e9, reduced: false, start: 0, visible: true, frames: 0 });
   const [webgl, setWebgl] = useState<boolean | null>(null);
   const [styleId, setStyleId] = useState<StyleId>("rounded-cube");
   const [mesh, setMesh] = useState<LandingMesh | null>(null);
+  const [failed, setFailed] = useState(false);
   const cache = useRef<Partial<Record<StyleId, LandingMesh>>>({});
   const wanted = useRef<StyleId>("rounded-cube");
+
+  useEffect(() => {
+    const el = heroRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => {
+      live.current.visible = e.isIntersecting;
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     live.current.reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -310,6 +351,7 @@ export function SeamHero() {
 
   useEffect(() => {
     wanted.current = styleId;
+    setFailed(false);
     const have = cache.current[styleId];
     if (have) {
       setMesh(have);
@@ -323,7 +365,7 @@ export function SeamHero() {
         if (!cancelled && wanted.current === styleId) setMesh(m);
       })
       .catch(() => {
-        if (!cancelled && heroRef.current) heroRef.current.dataset.ready = "true";
+        if (!cancelled && wanted.current === styleId) setFailed(true);
       });
     return () => {
       cancelled = true;
@@ -393,7 +435,7 @@ export function SeamHero() {
           <img className="hero-fallback" src="/landing/seam-fallback.png" alt="A Poiara desk bot split in two: the printed body on the left, its parts and wires on the right" />
         ) : webgl ? (
           <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }} camera={{ fov: 26, near: 10, far: 6000 }} aria-label="3D model of a Poiara desk bot" onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}>
-            <Scene mesh={mesh} live={live} hero={heroRef} labels={labels} />
+            <Scene mesh={mesh} styleId={styleId} failed={failed} live={live} hero={heroRef} labels={labels} />
           </Canvas>
         ) : null}
         <ul className="sr-only">
@@ -428,7 +470,7 @@ export function SeamHero() {
           that <em>does</em> something.
         </h1>
         <p>Tell us what it should do. We work out the parts, the wiring and the code. You print it and put it together.</p>
-        <Link href="/make" data-cta className="hero-cta" onClick={() => useUi.getState().setStep(0)}>
+        <Link href="/make" data-cta className="hero-cta" onClick={startFresh}>
           Start with a sentence
         </Link>
       </div>
@@ -448,6 +490,7 @@ export function SeamHero() {
       >
         <div className="ln" />
         <div className="knob">⟷</div>
+        <div className="mm" aria-hidden />
       </div>
       {LABELLED.map((id, i) => (
         <div key={id} className="hero-label" ref={(el) => { labels.current[i] = el; }}>

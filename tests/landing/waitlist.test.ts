@@ -31,6 +31,22 @@ describe("waitlist store", () => {
   });
 });
 
+describe("waitlist store under concurrent writes", () => {
+  it("keeps every entry when many people sign up at once", async () => {
+    const emails = Array.from({ length: 25 }, (_, i) => `p${i}@example.com`);
+    // An update to an existing entry races with new sign-ups.
+    await upsertWaitlist(WaitlistSchema.parse({ ...good, email: "p0@example.com" }), file);
+    await Promise.all(emails.map((email) => upsertWaitlist(WaitlistSchema.parse({ ...good, email, kit: "assembled" }), file)));
+    const l = await lines();
+    expect(l).toHaveLength(25);
+    expect(new Set(l.map((x) => JSON.parse(x).email)).size).toBe(25);
+  });
+  it("stores one line when the same new email is posted twice at once", async () => {
+    await Promise.all([upsertWaitlist(WaitlistSchema.parse(good), file), upsertWaitlist(WaitlistSchema.parse(good), file)]);
+    expect(await lines()).toHaveLength(1);
+  });
+});
+
 describe("waitlist route", () => {
   it("stores a valid entry", async () => {
     const r = await post(good);

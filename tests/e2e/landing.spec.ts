@@ -192,3 +192,51 @@ test("the landing page loads without console errors", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
 });
+
+test("start with a sentence opens Describe even if the build guide was open", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate((proj) => {
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
+    localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
+  }, newProject("keep me"));
+  await page.reload();
+  await page.locator("[data-hero] [data-cta]").click();
+  await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
+  await expect(page.getByLabel("Describe your gadget")).toHaveValue("keep me");
+});
+
+test("parts and wires still show when the shell file can't load", async ({ page }) => {
+  await page.route("**/landing/*.json", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  await expect(hero(page)).toHaveAttribute("data-parts", "5");
+  await expect(hero(page)).toHaveAttribute("data-shell", "missing");
+});
+
+test("the seam shows where it cuts, in millimetres of the real bot", async ({ page }) => {
+  await ready(page);
+  const mm = page.locator("[data-hero] .hero-seam .mm");
+  await expect(mm).toHaveText(/^cut at \d+ mm$/);
+  const value = Number((await mm.textContent())!.match(/\d+/)![0]);
+  expect(value).toBeGreaterThanOrEqual(0);
+  expect(value).toBeLessThanOrEqual(80);
+  // Moving the seam left cuts nearer the bot's left side.
+  await page.getByRole("slider", { name: "Look inside" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(async () => Number((await mm.textContent())!.match(/\d+/)![0])).toBeLessThan(value);
+});
+
+test("the 3D stops drawing while the hero is scrolled out of view", async ({ page }) => {
+  await ready(page);
+  const frames = () => num(page, "data-frames");
+  const a = await frames();
+  await expect.poll(frames).toBeGreaterThan(a);
+  await page.locator("#faq").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  const b = await frames();
+  await page.waitForTimeout(600);
+  expect(await frames()).toBe(b);
+  await page.locator("[data-hero]").scrollIntoViewIfNeeded();
+  await expect.poll(frames).toBeGreaterThan(b);
+});

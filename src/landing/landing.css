@@ -123,3 +123,4 @@
   .steps { grid-template-columns: 1fr; }
   .foot { padding: 60px 20px 32px; }
 }
+.hero-seam .mm { position: absolute; left: 36px; top: calc(50% + 28px); font-size: 10px; color: var(--mint); white-space: nowrap; letter-spacing: 0.08em; }

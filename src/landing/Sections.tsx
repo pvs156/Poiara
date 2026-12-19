@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { costLine, solderLine, solderFaq } from "./claims";
 import { WaitlistForm } from "./WaitlistForm";
-import { useUi } from "@/ui/state";
+import { startFresh } from "@/ui/state";
 
 const REPO = "https://github.com/pvs156/Poiara";
 
@@ -81,7 +81,7 @@ export function Sections() {
           <dt>Can I make something other than a desk bot?</dt>
           <dd>Desk bots first. More kinds of makes are coming.</dd>
         </dl>
-        <Link href="/make" className="faq-start" onClick={() => useUi.getState().setStep(0)}>
+        <Link href="/make" className="faq-start" onClick={startFresh}>
           Start with a sentence
         </Link>
       </section>
