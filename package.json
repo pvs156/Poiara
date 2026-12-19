@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "postinstall": "node -e \"require('fs').copyFileSync(require.resolve('replicad-opencascadejs/wasm'),'public/replicad_single.wasm')\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

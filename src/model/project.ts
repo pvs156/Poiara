@@ -7,6 +7,7 @@ export const ShellParamsSchema = z.object({
   height: z.number(),
   cornerRadius: z.number(),
   headHeight: z.number(),
+  neckGap: z.number(),
   faceScale: z.number(),
   color: z.string(),
 });
@@ -39,11 +40,12 @@ export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
 
 /** Neutral defaults; the style module (geometry/styles) supplies real defaults when a style is chosen. */
 export const DEFAULT_SHELL_PARAMS: ShellParams = {
-  width: 60,
-  depth: 50,
-  height: 45,
-  cornerRadius: 8,
-  headHeight: 50,
+  width: 80,
+  depth: 80,
+  height: 42,
+  cornerRadius: 10,
+  headHeight: 52,
+  neckGap: 17,
   faceScale: 1,
   color: "#f4efe6",
 };

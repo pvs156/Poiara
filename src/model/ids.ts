@@ -15,4 +15,5 @@ export type PartId = (typeof PART_IDS)[number];
 export const STYLE_IDS = ["rounded-cube", "retro-tv"] as const;
 export type StyleId = (typeof STYLE_IDS)[number];
 
-export type PieceName = "body" | "head" | "back";
+export const PIECE_NAMES = ["body", "head", "back", "pin"] as const;
+export type PieceName = (typeof PIECE_NAMES)[number];
