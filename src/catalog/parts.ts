@@ -1,0 +1,157 @@
+import type { PartId } from "@/model/ids";
+
+export type Face = "front" | "back" | "top" | "bottom" | "left" | "right";
+export type Cutout = { face: Face; shape: "rect" | "circle"; w: number; h: number; offset: [number, number] };
+export type PinKind = "power" | "gnd" | "i2c-sda" | "i2c-scl" | "gpio" | "pwm";
+export type Part = {
+  id: PartId;
+  name: string;
+  category: "board" | "display" | "audio" | "input" | "motion" | "consumable";
+  /** x = width, y = depth, z = height in mm. Datasheet values: verify with calipers before printing. */
+  size: [number, number, number];
+  mountHoles: { x: number; y: number; d: number }[];
+  cutouts: Cutout[];
+  pins: { name: string; kind: PinKind }[];
+  voltage: 3.3 | 5;
+  price: number;
+  buyLinks: string[];
+  wireColors: Record<string, string>;
+  extra?: Record<string, number>;
+};
+
+const amazon = (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}`;
+const ali = (q: string) => `https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(q)}`;
+
+export const PARTS: Part[] = [
+  {
+    id: "esp32s3-devkitc1",
+    name: "ESP32-S3 DevKitC-1 board",
+    category: "board",
+    size: [69, 26, 13],
+    mountHoles: [],
+    cutouts: [{ face: "back", shape: "rect", w: 10, h: 5, offset: [0, 0] }],
+    pins: [],
+    voltage: 3.3,
+    price: 15,
+    buyLinks: [amazon("ESP32-S3-DevKitC-1 N8R8"), ali("ESP32-S3-DevKitC-1")],
+    wireColors: {},
+  },
+  {
+    id: "oled-1.3-sh1106",
+    name: '1.3" I²C OLED display (SH1106, 128×64)',
+    category: "display",
+    size: [35.4, 33.5, 4],
+    mountHoles: [
+      { x: -15.2, y: -14.2, d: 2.5 },
+      { x: 15.2, y: -14.2, d: 2.5 },
+      { x: -15.2, y: 14.2, d: 2.5 },
+      { x: 15.2, y: 14.2, d: 2.5 },
+    ],
+    cutouts: [{ face: "front", shape: "rect", w: 30, h: 15, offset: [0, 2] }],
+    pins: [
+      { name: "VCC", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "SDA", kind: "i2c-sda" },
+      { name: "SCL", kind: "i2c-scl" },
+    ],
+    voltage: 3.3,
+    price: 7,
+    buyLinks: [amazon("1.3 inch I2C OLED SH1106 128x64"), ali("1.3 inch OLED I2C SH1106")],
+    wireColors: {},
+  },
+  {
+    id: "buzzer-passive-12mm",
+    name: "Passive buzzer 12 mm",
+    category: "audio",
+    size: [12, 12, 9.5],
+    mountHoles: [],
+    cutouts: [{ face: "left", shape: "circle", w: 3, h: 3, offset: [0, 0] }],
+    pins: [
+      { name: "+", kind: "pwm" },
+      { name: "-", kind: "gnd" },
+    ],
+    voltage: 3.3,
+    price: 1,
+    buyLinks: [amazon("passive buzzer 12mm 3.3V"), ali("passive buzzer 12mm")],
+    wireColors: { "+": "orange" },
+  },
+  {
+    id: "button-tact-12mm",
+    name: "Tactile push button 12×12 mm",
+    category: "input",
+    size: [12, 12, 7.3],
+    mountHoles: [],
+    cutouts: [{ face: "top", shape: "circle", w: 12.5, h: 12.5, offset: [0, 0] }],
+    pins: [
+      { name: "A", kind: "gpio" },
+      { name: "B", kind: "gnd" },
+    ],
+    voltage: 3.3,
+    price: 0.5,
+    buyLinks: [amazon("12x12 tactile push button cap"), ali("12x12x7.3 tactile switch")],
+    wireColors: { A: "green" },
+  },
+  {
+    id: "servo-sg90",
+    name: "SG90 micro servo",
+    category: "motion",
+    size: [22.8, 12.2, 22.7],
+    mountHoles: [
+      { x: -13.9, y: 0, d: 2 },
+      { x: 13.9, y: 0, d: 2 },
+    ],
+    cutouts: [],
+    pins: [
+      { name: "Signal", kind: "pwm" },
+      { name: "V+", kind: "power" },
+      { name: "GND", kind: "gnd" },
+    ],
+    voltage: 5,
+    price: 3,
+    buyLinks: [amazon("SG90 micro servo"), ali("SG90 servo")],
+    wireColors: { Signal: "orange" },
+    extra: { tabSpan: 32.2, hornAxisFromTabEnd: 5.9, tabHeightFromBottom: 15.9 },
+  },
+  {
+    id: "wires-dupont-ff-20",
+    name: "Dupont jumper wires, female–female, 20 cm",
+    category: "consumable",
+    size: [0, 0, 0],
+    mountHoles: [],
+    cutouts: [],
+    pins: [],
+    voltage: 3.3,
+    price: 0.1,
+    buyLinks: [amazon("dupont jumper wires female female 20cm")],
+    wireColors: {},
+  },
+  {
+    id: "screws-m2x8",
+    name: "M2×8 mm self-tapping screws",
+    category: "consumable",
+    size: [0, 0, 0],
+    mountHoles: [],
+    cutouts: [],
+    pins: [],
+    voltage: 3.3,
+    price: 0.05,
+    buyLinks: [amazon("M2x8 self tapping screws")],
+    wireColors: {},
+  },
+];
+
+export function validateParts(parts: Part[]): void {
+  const seen = new Set<string>();
+  for (const p of parts) {
+    if (seen.has(p.id)) throw new Error(`Duplicate part id: ${p.id}`);
+    seen.add(p.id);
+  }
+}
+validateParts(PARTS);
+
+const byId = new Map(PARTS.map((p) => [p.id, p]));
+export function getPart(id: PartId): Part {
+  const p = byId.get(id);
+  if (!p) throw new Error(`Unknown part: ${id}`);
+  return p;
+}
