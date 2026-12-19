@@ -242,6 +242,7 @@ function Scene(props: ViewerProps) {
             <group ref={head}>
               <group position={[0, 0, -pivotZ]}>
                 {byName("head") && <PieceMesh piece={byName("head")!} color={color} ghost={ghost} visible={vis("head")} />}
+                {byName("neck") && <PieceMesh piece={byName("neck")!} color={color} ghost={ghost} visible={vis("neck")} />}
                 {partsIn("head")}
               </group>
             </group>

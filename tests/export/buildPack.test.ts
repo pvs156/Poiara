@@ -23,7 +23,7 @@ const tri = (name: PieceName): BuiltPiece => ({
   stl: new Uint8Array(84 + 50),
   mesh: { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array(9) },
 });
-const pieces = (["body", "head", "back", "pin"] as PieceName[]).map(tri);
+const pieces = (["body", "head", "neck", "back", "pin"] as PieceName[]).map(tri);
 
 async function paths(blob: Blob) {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());
@@ -34,12 +34,12 @@ describe("buildPack", () => {
   it("contains every planned file when firmware compiled", async () => {
     const { names, zip } = await paths(await buildPack(project("ok"), pieces, new Uint8Array([1, 2, 3]), {}));
     for (const n of [
-      "print/body.stl", "print/head.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "print/PRINT-SETTINGS.txt",
+      "print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "print/PRINT-SETTINGS.txt",
       "parts/bom.csv", "wiring/wiring.svg", "wiring/pins.csv", "firmware/poiara/poiara.ino", "firmware/poiara/config.h",
       "firmware/poiara.bin", "guide.html", "project.poiara.json",
     ])
       expect(names).toContain(n);
-    expect(await zip.file("print/PRINT-SETTINGS.txt")!.async("string")).toMatch(/head.*upside down/i);
+    expect(await zip.file("print/PRINT-SETTINGS.txt")!.async("string")).toMatch(/head: as exported, open bottom on the bed/);
   });
   it("marks uncompiled firmware and leaves out the .bin", async () => {
     const { names } = await paths(await buildPack(project("not-compiled"), pieces, undefined, {}));
@@ -56,7 +56,7 @@ describe("threeMf", () => {
     const zip = await JSZip.loadAsync(await threeMf(pieces));
     expect(Object.keys(zip.files)).toEqual(expect.arrayContaining(["[Content_Types].xml", "_rels/.rels", "3D/3dmodel.model"]));
     const model = await zip.file("3D/3dmodel.model")!.async("string");
-    expect((model.match(/<object /g) ?? []).length).toBe(4);
+    expect((model.match(/<object /g) ?? []).length).toBe(5);
     expect(model).toContain('unit="millimeter"');
   });
 });

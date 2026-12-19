@@ -31,7 +31,7 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));
   const names = Object.keys(zip.files);
-  for (const n of ["print/body.stl", "print/head.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "parts/bom.csv", "wiring/wiring.svg", "guide.html", "firmware/poiara/poiara.ino"])
+  for (const n of ["print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "parts/bom.csv", "wiring/wiring.svg", "guide.html", "firmware/poiara/poiara.ino"])
     expect(names).toContain(n);
   expect(names).toContain(hasCli ? "firmware/poiara.bin" : "firmware/NOT-COMPILED.txt");
 

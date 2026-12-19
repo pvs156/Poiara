@@ -46,7 +46,7 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
       <h1>Export</h1>
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
       <ul className="pack-list">
-        <li>🖨 4 printable pieces (STL + 3MF) and print settings</li>
+        <li>🖨 5 printable pieces (STL + 3MF) and print settings</li>
         <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>

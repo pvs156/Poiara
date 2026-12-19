@@ -42,7 +42,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const button = has(p, "button-tact-12mm");
   const servo = has(p, "servo-sg90");
   const buttonOnHead = p.shell.styleId === "rounded-cube";
-  const allPieces: PieceName[] = servo ? ["body", "head", "back", "pin"] : ["body", "head", "back"];
+  const allPieces: PieceName[] = servo ? ["body", "head", "neck", "back", "pin"] : ["body", "head", "neck", "back"];
 
   steps.push({
     id: "kit",
@@ -63,9 +63,10 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     instructions: [
       "Remove any support material and brim, especially around the screen window and the holes.",
       servo ? "Test-fit the printed pin: it should slide through the hinge post with a little friction. Sand it lightly if it sticks." : "Check the back plate sits flush in the back opening.",
+      "Screw the neck piece into the head: its two tabs sit inside the head's side walls, one small screw through each side.",
       "Test-fit each part in its pocket before wiring anything.",
     ],
-    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)"],
+    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", "2 small screws"],
     scene: { pieces: allPieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
   });
 
@@ -99,10 +100,14 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     id: `wire-${partId}`,
     section,
     title,
-    instructions: [...wireLines(p, partId), "Push each wire on firmly until it stops; it should not pull off with a gentle tug."],
+    instructions: [
+      ...(partId === "oled-1.3-sh1106" || (partId === "button-tact-12mm" && buttonOnHead) ? ["Thread these wires down through the round channel in the neck."] : []),
+      ...wireLines(p, partId),
+      "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+    ],
     needs: [`${p.pins.filter((x) => x.partId === partId).length} jumper wires`],
     scene: {
-      pieces: ["body", "head"],
+      pieces: ["body", "head", "neck"],
       parts: ["esp32s3-devkitc1", partId],
       highlight: [partId],
       highlightPins: p.pins.filter((x) => x.partId === partId),
@@ -126,6 +131,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         instructions: [
           ...wireLines(p, "button-tact-12mm"),
           `Press the button into the hole on top of the ${buttonOnHead ? "head" : "body"} from the inside.`,
+          ...(buttonOnHead ? ["Thread these wires down through the round channel in the neck."] : []),
           "Push each wire on firmly until it stops.",
         ],
       }),
@@ -180,7 +186,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     ],
     needs: ["Your phone", "Your Wi-Fi name and password"],
     action: "wifi",
-    scene: { pieces: ["body", "head"], parts: oled ? ["oled-1.3-sh1106"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : [], anim: [], camera: "front" },
+    scene: { pieces: ["body", "head", "neck"], parts: oled ? ["oled-1.3-sh1106"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : [], anim: [], camera: "front" },
   });
 
   if (servo)
@@ -190,14 +196,14 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       title: "Centre the servo and attach the head",
       instructions: [
         "Keep the bot powered for a moment: the software has set the servo to its centre (90°). Then unplug it.",
-        "Press the single-arm horn into the pocket on the left side of the head's neck block.",
+        "Press the single-arm horn into the pocket on the left side of the neck.",
         "Lower the neck through the opening in the top of the body and push the horn onto the servo shaft, with the head facing straight forward.",
         "Slide the printed pin through the hinge post into the neck from the right side.",
         "Screw the horn to the shaft with the small screw from the servo bag.",
       ],
       needs: ["Servo horn and its screw", "Printed pin"],
       scene: {
-        pieces: ["body", "head", "pin"],
+        pieces: ["body", "head", "neck", "pin"],
         parts: "none",
         anim: [
           { target: "head", kind: "slide", from: [0, 0, 45], ms: 1800 },

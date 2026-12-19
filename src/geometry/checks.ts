@@ -2,7 +2,7 @@ import type { AABB, FitIssue } from "./types";
 const W = 2.0;
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { StyleId } from "@/model/ids";
-import { STYLES, minimums, NECK } from "./styles";
+import { STYLES, minimums, NECK, BOARD_LIFT } from "./styles";
 
 export const WALL = W;
 export const CLEAR = 0.4;
@@ -60,7 +60,7 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
 
 export const NOD_RANGE = { min: -20, max: 20 } as const;
 /** Half-width (front-to-back) of the neck opening cut in the body top. */
-export const NECK_OPENING_HALF_Y = 12.5;
+export const NECK_OPENING_HALF_Y = 16;
 
 type Pt = [number, number]; // (y, z)
 
@@ -74,52 +74,59 @@ function edge(a: Pt, b: Pt, n = 40): Pt[] {
   return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as Pt);
 }
 
-/** Worst failure over the sweep, or null. Head and neck are checked in the YZ plane (the nod plane). */
-function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): number | null {
+/** First failure over the sweep, or null. Head, neck and board are checked in the YZ plane (the nod plane). */
+function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): { angle: number; kind: "head" | "board" } | null {
   const s = STYLES[styleId];
   const hd = p.depth / 2;
   const pivot: Pt = [0, s.pivotZ(p)];
   const z0 = s.headBottomZ(p);
+  const boardTop = W + BOARD_LIFT + 13;
   const headBottom = edge([-hd, z0], [hd, z0]);
-  const neck = [
-    ...edge([-NECK.halfY, pivot[1] - NECK.belowPivot], [-NECK.halfY, z0]),
-    ...edge([NECK.halfY, pivot[1] - NECK.belowPivot], [NECK.halfY, z0]),
-  ];
-  for (let a = NOD_RANGE.min; a <= NOD_RANGE.max + 1e-9; a += stepDeg) {
+  const nb = pivot[1] - NECK.belowPivot;
+  const neck = [...edge([-NECK.halfY, nb], [-NECK.halfY, z0]), ...edge([NECK.halfY, nb], [NECK.halfY, z0]), ...edge([-NECK.halfY, nb], [NECK.halfY, nb])];
+  // Check the extremes first so the reported angle is the one that matters.
+  const angles: number[] = [];
+  for (let a = NOD_RANGE.max; a >= 0; a -= stepDeg) angles.push(a, -a);
+  for (const a of angles) {
     for (const q of headBottom) {
       const [y, z] = rotate(q, pivot, a);
-      if (Math.abs(y) <= hd && z < p.height + MOVE_CLEAR) return a;
+      if (Math.abs(y) <= hd && z < p.height + MOVE_CLEAR) return { angle: a, kind: "head" };
     }
     for (const q of neck) {
       const [y, z] = rotate(q, pivot, a);
-      if (z >= p.height - W - 1e-9 && z <= p.height && Math.abs(y) > NECK_OPENING_HALF_Y - MOVE_CLEAR) return a;
+      if (z >= p.height - W - 1e-9 && z <= p.height && Math.abs(y) > NECK_OPENING_HALF_Y - MOVE_CLEAR) return { angle: a, kind: "head" };
+      if (z < boardTop + MOVE_CLEAR) return { angle: a, kind: "board" };
     }
   }
   return null;
 }
 
-/** Smallest neckGap (mm) that lets the head nod through the full range. */
-export function requiredNeckGap(styleId: StyleId, p: ShellParams): number {
-  let lo = 0, hi = 200;
+function bisect(ok: (v: number) => boolean, lo: number, hi: number): number {
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
-    if (sweepFailure(styleId, { ...p, neckGap: mid }, 1) === null) hi = mid;
+    if (ok(mid)) hi = mid;
     else lo = mid;
   }
   return hi;
 }
 
+/** Smallest neckGap (mm) that lets the head nod through the full range without touching the body top. */
+export function requiredNeckGap(styleId: StyleId, p: ShellParams): number {
+  return bisect((g) => sweepFailure(styleId, { ...p, neckGap: g }, 1)?.kind !== "head", 0, 200);
+}
+
+/** Smallest body height (mm) that keeps the swinging neck clear of the board. */
+export function requiredHeight(styleId: StyleId, p: ShellParams): number {
+  return bisect((h) => sweepFailure(styleId, { ...p, height: h }, 1)?.kind !== "board", 0, 400);
+}
+
 export function checkNodSweep(styleId: StyleId, p: ShellParams, stepDeg = 5): FitIssue[] {
   const fail = sweepFailure(styleId, p, Math.min(stepDeg, 1));
-  if (fail === null) return [];
+  if (!fail) return [];
+  if (fail.kind === "board") {
+    const need = requiredHeight(styleId, p);
+    return [{ code: "collision", param: "height", min: +need.toFixed(1), message: `The neck hits the board when the head nods to ${fail.angle}° — raise the body height to at least ${need.toFixed(1)} mm.` }];
+  }
   const need = requiredNeckGap(styleId, p);
-  const worst = Math.abs(NOD_RANGE.min) >= Math.abs(NOD_RANGE.max) ? NOD_RANGE.max : NOD_RANGE.min;
-  return [
-    {
-      code: "collision",
-      param: "neckGap",
-      min: +need.toFixed(1),
-      message: `Head hits the body when it nods to ${worst}° — raise the neck gap to at least ${need.toFixed(1)} mm.`,
-    },
-  ];
+  return [{ code: "collision", param: "neckGap", min: +need.toFixed(1), message: `Head hits the body when it nods to ${fail.angle}° — raise the neck gap to at least ${need.toFixed(1)} mm.` }];
 }

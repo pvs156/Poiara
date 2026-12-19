@@ -16,11 +16,13 @@ Material: PLA, one colour per piece (${p.shell.params.color})
 Layer height: 0.2 mm
 Walls: 3 perimeters
 Infill: 15 %
-Supports: off
+Supports: off. The body and head roofs are bridges of about ${(p.shell.params.width - 4).toFixed(0)} mm; most printers bridge that with
+part cooling on. If yours sags, turn on supports for the roof only.
 
 Orientation
 - body: as exported, flat bottom on the bed.
-- head: flip it upside down so its top face is on the bed (the open bottom and neck point up).
+- head: as exported, open bottom on the bed (top face up).
+- neck: lay it on one of its flat sides (front or back face down).
 - back: lay it flat, outside face down.
 - pin: stand it on its cap.
 
