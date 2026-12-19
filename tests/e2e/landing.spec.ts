@@ -240,3 +240,49 @@ test("the 3D stops drawing while the hero is scrolled out of view", async ({ pag
   await page.locator("[data-hero]").scrollIntoViewIfNeeded();
   await expect.poll(frames).toBeGreaterThan(b);
 });
+
+// ---- one moving moment (addendum §9) ----
+test("after the intro nothing moves on its own", async ({ page }) => {
+  await ready(page, false);
+  await page.waitForTimeout(2600);
+  const seam = await num(page, "data-seam");
+  const yaw = await num(page, "data-yaw");
+  await page.waitForTimeout(1500);
+  expect(await num(page, "data-seam")).toBeCloseTo(seam, 0);
+  expect(await num(page, "data-yaw")).toBeCloseTo(yaw, 2);
+  const anim = await page.locator(".hero-code").evaluate((el) => getComputedStyle(el).animationName);
+  expect(anim).toBe("none");
+});
+
+test("hovering the button makes the bot nod once", async ({ page }) => {
+  await ready(page, false);
+  await page.waitForTimeout(2600);
+  const before = await num(page, "data-nods");
+  await page.locator("[data-hero] [data-cta]").hover();
+  await expect.poll(() => num(page, "data-nods")).toBe(before + 1);
+});
+
+test("labels use sentence case except the two side labels", async ({ page }) => {
+  await page.goto("/");
+  const tt = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).textTransform);
+  expect(await tt(".hero-links a")).toBe("none");
+  expect(await tt(".hero-hint")).toBe("none");
+  expect(await tt(".hero-bodies span")).toBe("none");
+  expect(await tt(".hero-side.l")).toBe("uppercase");
+});
+
+test("waitlist names the field that needs fixing", async ({ page }) => {
+  await page.route("**/api/waitlist", (r) => r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid", field: "email" }) }));
+  await page.goto("/");
+  await fillKit(page, "x@example.com");
+  await page.locator("#kit").getByRole("button", { name: "Save me a kit" }).click();
+  await expect(page.locator("#kit")).toContainText("Check your email address.");
+});
+
+test("How it works is one continuous strip, not three cards", async ({ page }) => {
+  await page.goto("/");
+  const strip = page.locator("#how .steps");
+  expect(await strip.evaluate((el) => getComputedStyle(el).columnGap)).toBe("0px");
+  expect(await page.locator("#how .step-visual").first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("0px");
+  await expect(page.locator("#how")).toContainText("Step 5 of 13");
+});

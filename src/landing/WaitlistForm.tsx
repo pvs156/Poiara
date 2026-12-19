@@ -3,8 +3,26 @@ import { useRef, useState } from "react";
 
 type Status = "idle" | "sending" | "done" | "error";
 
+/** What to say when the server rejects one field. Anything else gets the general retry line. */
+const FIELD_MESSAGES: Record<string, string> = {
+  email: "Check your email address.",
+  kit: "Pick what you'd want.",
+  consent: "Tick the box so we can email you.",
+  sentence: "Keep the sentence under 200 characters.",
+};
+
+function FieldError({ field, at }: { field: string | null; at: string }) {
+  if (field !== at) return null;
+  return (
+    <p className="kit-error" role="alert">
+      {FIELD_MESSAGES[at]}
+    </p>
+  );
+}
+
 export function WaitlistForm() {
   const [status, setStatus] = useState<Status>("idle");
+  const [badField, setBadField] = useState<string | null>(null);
   const sending = useRef(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -12,6 +30,7 @@ export function WaitlistForm() {
     if (sending.current) return;
     sending.current = true;
     setStatus("sending");
+    setBadField(null);
     const f = new FormData(e.currentTarget);
     const body = {
       email: String(f.get("email") ?? ""),
@@ -24,7 +43,12 @@ export function WaitlistForm() {
     };
     try {
       const r = await fetch("/api/waitlist", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      setStatus(r.ok ? "done" : "error");
+      if (r.ok) setStatus("done");
+      else {
+        const field = r.status === 400 ? String(((await r.json().catch(() => ({}))) as { field?: string }).field ?? "") : "";
+        setBadField(field in FIELD_MESSAGES ? field : null);
+        setStatus("error");
+      }
     } catch {
       setStatus("error");
     } finally {
@@ -38,8 +62,9 @@ export function WaitlistForm() {
     <form className="kit-form" onSubmit={submit}>
       <label className="field">
         <span>Email</span>
-        <input name="email" type="email" required autoComplete="email" />
+        <input name="email" type="email" required autoComplete="email" aria-invalid={badField === "email" || undefined} />
       </label>
+      <FieldError field={badField} at="email" />
       <label className="check">
         <input name="hasPrinter" type="checkbox" /> I have a 3D printer
       </label>
@@ -56,10 +81,12 @@ export function WaitlistForm() {
           </label>
         ))}
       </fieldset>
+      <FieldError field={badField} at="kit" />
       <label className="field">
         <span>What would you make first? (optional)</span>
-        <input name="sentence" maxLength={200} placeholder="a lamp that blinks when it's time to stretch" />
+        <input name="sentence" maxLength={200} placeholder="a lamp that blinks when it's time to stretch" aria-invalid={badField === "sentence" || undefined} />
       </label>
+      <FieldError field={badField} at="sentence" />
       <label className="field">
         <span>What would feel fair for a kit? (optional)</span>
         <select name="price" defaultValue="">
@@ -75,12 +102,13 @@ export function WaitlistForm() {
         <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
       <label className="check">
-        <input name="consent" type="checkbox" required /> Email me when kits are ready.
+        <input name="consent" type="checkbox" required aria-invalid={badField === "consent" || undefined} /> Email me when kits are ready.
       </label>
+      <FieldError field={badField} at="consent" />
       <button className="kit-submit" disabled={status === "sending"}>
         {status === "sending" ? "Saving…" : "Save me a kit"}
       </button>
-      {status === "error" && (
+      {status === "error" && !badField && (
         <p className="kit-error" role="alert">
           That didn&apos;t go through. Try again in a moment.
         </p>

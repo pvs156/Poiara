@@ -62,4 +62,8 @@ describe("waitlist route", () => {
   it("rejects non-JSON", async () => expect((await post(JSON.stringify(good), { "content-type": "text/plain" })).status).toBe(415));
   it("rejects bodies over 4 KB", async () => expect((await post({ ...good, sentence: "x".repeat(5000) })).status).toBe(413));
   it("returns 400 for invalid fields", async () => expect((await post({ ...good, email: "nope" })).status).toBe(400));
+  it("names the first invalid field", async () => {
+    expect(await (await post({ ...good, email: "nope" })).json()).toMatchObject({ field: "email" });
+    expect(await (await post({ ...good, consent: false })).json()).toMatchObject({ field: "consent" });
+  });
 });

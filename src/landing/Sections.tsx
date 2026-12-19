@@ -27,7 +27,7 @@ export function Sections() {
           </li>
           <li>
             <div className="step-visual card">
-              <small>STEP 5 OF 13</small>
+              <small>Step 5 of 13</small>
               <strong>Wire the display</strong>
               <span>Blue wire: SDA → GPIO8</span>
             </div>

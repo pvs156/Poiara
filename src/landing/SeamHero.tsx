@@ -28,7 +28,23 @@ type Live = {
   /** False while the hero is scrolled out of view: nothing is drawn then. */
   visible: boolean;
   frames: number;
+  /** performance.now() when the current nod started; nods counts every nod (exposed as data-nods). */
+  nodAt: number;
+  nods: number;
+  introNodded: boolean;
 };
+
+const NOD_MS = 1400;
+/** Starts a nod unless motion is reduced or one started under half a second ago. */
+function startNod(L: Live, now: number) {
+  if (L.reduced || now - L.nodAt < 500) return;
+  L.nodAt = now;
+  L.nods += 1;
+}
+/** Intro timing (s): the seam sweeps in from 0.4 to 1.6, the eyes open at 1.6, the bot nods at 1.7. */
+const SWEEP_FROM = 0.4;
+const SWEEP_LEN = 1.2;
+const WAKE_AT = SWEEP_FROM + SWEEP_LEN;
 
 const SHELL = new Set<HeroPieceName>(["body", "head", "neck", "back"]);
 const HEAD_PIECES = new Set<HeroPieceName>(["head", "neck"]);
@@ -134,33 +150,40 @@ function Scene({ mesh, styleId, failed, live, hero, labels }: { mesh: LandingMes
     cam.setViewOffset(W, H, -(fx - 0.5) * W, 0, W, H);
     cam.updateProjectionMatrix();
 
-    // Rotation: drag with inertia; slow auto-turn when left alone (not with reduced motion).
+    // Rotation: only when dragged, with a soft inertia settle. Nothing turns on its own.
     if (!L.drag) {
       L.yaw += L.vel;
-      L.vel *= 0.94;
-      if (!L.reduced && now - L.lastTouch > 3500) L.yaw += 0.21 * delta;
+      L.vel *= 0.92;
+      if (Math.abs(L.vel) < 1e-4) L.vel = 0;
     }
     if (rig.current) rig.current.rotation.set(L.pitch, L.yaw, 0);
 
-    // Nod every 7 s; blink every 4.2 s (8 s with reduced motion).
+    // One moving moment: eyes open when the sweep lands, one nod, then rest. Later nods only on request (CTA hover/focus).
     const t = (now - L.start) / 1000;
+    if (!L.introNodded && t > WAKE_AT + 0.1) {
+      L.introNodded = true;
+      startNod(L, now);
+    }
     if (pivot.current) {
-      const n = t % 7;
-      pivot.current.rotation.x = !L.reduced && n > 5.6 ? Math.sin((n - 5.6) * 9) * 0.16 * (1 - (n - 5.6) / 1.4) : 0;
+      const n = (now - L.nodAt) / 1000;
+      const len = NOD_MS / 1000;
+      pivot.current.rotation.x = n >= 0 && n < len ? Math.sin(n * 9) * 0.16 * (1 - n / len) : 0;
     }
     const period = L.reduced ? 8 : 4.2;
+    const asleep = !L.reduced && t < WAKE_AT;
     const d = new Date();
-    face.draw(t % period > period - 0.15 ? 0.1 : 1, `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+    face.draw(asleep || t % period > period - 0.15 ? 0.1 : 1, `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
 
-    // Seam: intro sweep from the right, then a slow drift, until someone touches it.
+    // Seam: one intro sweep from the right, then it rests where it landed until someone moves it.
     const centre = new THREE.Vector3(0, top * 0.5, 0).project(cam);
     const rest = phone ? W * 0.5 : (centre.x * 0.5 + 0.5) * W + 24;
     if (!L.seamTouched) {
       if (L.reduced) L.seamX = rest;
       else {
-        const k = Math.min(1, Math.max(0, (t - 0.4) / 1.8));
-        const e = 1 - Math.pow(1 - k, 3);
-        L.seamX = W + 40 + (rest - W - 40) * e + (t > 2.4 ? Math.sin((t - 2.4) * 0.6) * 46 : 0);
+        // Ease-out close to cubic-bezier(0.23, 1, 0.32, 1).
+        const k = Math.min(1, Math.max(0, (t - SWEEP_FROM) / SWEEP_LEN));
+        const e = 1 - Math.pow(1 - k, 4);
+        L.seamX = W + 40 + (rest - W - 40) * e;
       }
     }
     if (W > 60) L.seamX = Math.min(W - 30, Math.max(30, L.seamX));
@@ -169,6 +192,7 @@ function Scene({ mesh, styleId, failed, live, hero, labels }: { mesh: LandingMes
       el.style.setProperty("--seam", `${seamPage}px`);
       el.dataset.seam = String(Math.round(L.seamX));
       el.dataset.yaw = L.yaw.toFixed(2);
+      el.dataset.nods = String(L.nods);
       el.querySelector(".hero-seam")?.setAttribute("aria-valuenow", String(Math.round((L.seamX / W) * 100)));
       // Ready once a frame with the shell has been drawn (or the shell failed to load).
       el.dataset.parts = String(partRefs.current.size);
@@ -325,7 +349,7 @@ function Scene({ mesh, styleId, failed, live, hero, labels }: { mesh: LandingMes
 export function SeamHero() {
   const heroRef = useRef<HTMLElement | null>(null);
   const labels = useRef<(HTMLDivElement | null)[]>([]);
-  const live = useRef<Live>({ seamX: 1e5, seamTouched: false, seamDrag: false, yaw: -0.42, pitch: 0, vel: 0, drag: null, lastTouch: -1e9, reduced: false, start: 0, visible: true, frames: 0 });
+  const live = useRef<Live>({ seamX: 1e5, seamTouched: false, seamDrag: false, yaw: -0.42, pitch: 0, vel: 0, drag: null, lastTouch: -1e9, reduced: false, start: 0, visible: true, frames: 0, nodAt: -1e9, nods: 0, introNodded: false });
   const [webgl, setWebgl] = useState<boolean | null>(null);
   const [styleId, setStyleId] = useState<StyleId>("rounded-cube");
   const [mesh, setMesh] = useState<LandingMesh | null>(null);
@@ -428,7 +452,7 @@ export function SeamHero() {
     <section ref={heroRef} data-hero className="hero" data-style={styleId}>
       <div className="hero-left" aria-hidden />
       <div className="hero-blue" aria-hidden>
-        <pre className="hero-code">{mesh ? `${mesh.firmware}\n\n${mesh.firmware}` : ""}</pre>
+        <pre className="hero-code">{mesh?.firmware ?? ""}</pre>
       </div>
       <div className="hero-canvas" onPointerDown={canvasDown} onPointerMove={canvasMove} onPointerUp={canvasUp} onPointerCancel={canvasUp}>
         {webgl === false ? (
@@ -470,7 +494,16 @@ export function SeamHero() {
           that <em>does</em> something.
         </h1>
         <p>Tell us what it should do. We work out the parts, the wiring and the code. You print it and put it together.</p>
-        <Link href="/make" data-cta className="hero-cta" onClick={startFresh}>
+        <Link
+          href="/make"
+          data-cta
+          className="hero-cta"
+          onClick={startFresh}
+          onPointerEnter={(e) => {
+            if (e.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches) startNod(live.current, performance.now());
+          }}
+          onFocus={() => startNod(live.current, performance.now())}
+        >
           Start with a sentence
         </Link>
       </div>
