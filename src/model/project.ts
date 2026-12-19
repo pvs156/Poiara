@@ -1,0 +1,63 @@
+import { z } from "zod";
+import { FEATURE_IDS, PART_IDS, STYLE_IDS } from "./ids";
+
+export const ShellParamsSchema = z.object({
+  width: z.number(),
+  depth: z.number(),
+  height: z.number(),
+  cornerRadius: z.number(),
+  headHeight: z.number(),
+  faceScale: z.number(),
+  color: z.string(),
+});
+export type ShellParams = z.infer<typeof ShellParamsSchema>;
+
+export const PinAssignmentSchema = z.object({
+  partId: z.enum(PART_IDS),
+  partPin: z.string(),
+  boardPin: z.string(),
+  color: z.string(),
+});
+export type PinAssignment = z.infer<typeof PinAssignmentSchema>;
+
+export const ProjectDocSchema = z.object({
+  version: z.literal(1),
+  prompt: z.string(),
+  features: z.array(z.object({ id: z.enum(FEATURE_IDS), enabled: z.boolean(), notes: z.string().optional() })),
+  unsupported: z.array(z.string()),
+  parts: z.array(z.object({ partId: z.enum(PART_IDS), qty: z.number().int().positive(), role: z.string() })),
+  shell: z.object({ styleId: z.enum(STYLE_IDS), params: ShellParamsSchema }),
+  pins: z.array(PinAssignmentSchema),
+  firmware: z.object({
+    status: z.enum(["none", "not-compiled", "failed", "ok"]),
+    files: z.record(z.string(), z.string()),
+    log: z.string().optional(),
+  }),
+  guide: z.object({ completed: z.array(z.string()), current: z.number().int().nonnegative() }),
+});
+export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
+
+/** Neutral defaults; the style module (geometry/styles) supplies real defaults when a style is chosen. */
+export const DEFAULT_SHELL_PARAMS: ShellParams = {
+  width: 60,
+  depth: 50,
+  height: 45,
+  cornerRadius: 8,
+  headHeight: 50,
+  faceScale: 1,
+  color: "#f4efe6",
+};
+
+export function newProject(prompt: string): ProjectDoc {
+  return {
+    version: 1,
+    prompt,
+    features: [],
+    unsupported: [],
+    parts: [],
+    shell: { styleId: "rounded-cube", params: { ...DEFAULT_SHELL_PARAMS } },
+    pins: [],
+    firmware: { status: "none", files: {} },
+    guide: { completed: [], current: 0 },
+  };
+}
