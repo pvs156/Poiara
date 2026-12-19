@@ -36,4 +36,6 @@ test("describe → shape → export, with a fit error on a too-small width", asy
     await expect(page.getByRole("heading", { name: h })).toBeVisible();
   }
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeEnabled({ timeout: 60_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
+  expect(download.suggestedFilename()).toBe("poiara-rounded-cube-build-pack.zip");
 });
