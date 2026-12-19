@@ -18,6 +18,8 @@ type ModelState = {
   pieces: BuiltPiece[] | null;
   status: "idle" | "building" | "ready" | "error";
   error?: string;
+  /** Compiled, merged firmware image for flashing; kept in memory only. */
+  firmwareBin?: Uint8Array;
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
 export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", set: (s) => set(s) }));
