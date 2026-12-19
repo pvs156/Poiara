@@ -78,8 +78,57 @@ test("the hero keeps its one button through the whole story", async ({ page }) =
   await ready(page);
   for (const p of [0, ...REST.slice(1)]) {
     await scrollStory(page, p);
-    await expect(hero(page).locator("[data-cta]")).toHaveCount(p === REST[4] || p === 0 ? 1 : 0);
+    await expect(hero(page).locator("[data-cta]:visible")).toHaveCount(p === REST[4] || p === 0 ? 1 : 0);
   }
+});
+
+test("the page keeps its h1 while the story plays", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, REST[2]);
+  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+});
+
+test("Shape counts every printed piece, hinge pin included", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, REST[1]);
+  await expect(hero(page).locator(".story-facts")).toContainText("Printed pieces5");
+});
+
+test("Shape gives the real height of the Retro TV, antennas included", async ({ page }) => {
+  const mesh = JSON.parse(await readFile("public/landing/retro-tv.json", "utf8"));
+  let top = -Infinity;
+  for (const piece of Object.values(mesh.pieces) as { positions: string }[]) {
+    const f = new Float32Array(new Uint8Array(Buffer.from(piece.positions, "base64")).buffer);
+    for (let i = 2; i < f.length; i += 3) top = Math.max(top, f[i]);
+  }
+  await ready(page);
+  await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: "Retro TV" }).click();
+  await expect(hero(page)).toHaveAttribute("data-style", "retro-tv");
+  await scrollStory(page, REST[1]);
+  await expect(hero(page).locator(".story-facts")).toContainText(`× ${Math.round(top)} mm`);
+});
+
+test("the chapter rail is readable", async ({ page }) => {
+  await page.goto("/");
+  const op = await hero(page).locator(".story-rail button").first().evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(op).toBeGreaterThanOrEqual(0.72);
+});
+
+test("the no-3D picture doesn't bake in the word", async ({ page }) => {
+  await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    // @ts-expect-error test override
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
+      if (String(type).startsWith("webgl")) return null;
+      return orig.call(this, type, ...rest);
+    };
+  });
+  await page.goto("/");
+  const img = page.getByRole("img", { name: /A Poiara desk bot/ });
+  await expect(img).toBeVisible();
+  await expect(img).not.toHaveAttribute("alt", /NOD/);
+  await expect(page.locator(".story-word")).toHaveCount(1);
 });
 
 test("the big word sits above the bot, not on top of it", async ({ page }) => {

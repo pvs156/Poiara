@@ -113,10 +113,15 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
   const fade = useRef(0);
 
   useEffect(() => {
-    const env = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture;
+    const pmrem = new THREE.PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.04).texture;
     scene.environment = env;
     return () => {
+      scene.environment = null;
       env.dispose();
+      pmrem.dispose();
+      room.dispose();
       shellMat.dispose();
       face.texture.dispose();
     };
@@ -146,7 +151,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
     const canvas = gl.domElement.getBoundingClientRect();
     const W = canvas.width;
     const H = canvas.height;
-    const phone = W < 900;
+    const phone = matchMedia("(max-width: 899px)").matches; // same breakpoint as the CSS
     const s = storyState(L.p, L.reduced);
     const cam = camera as THREE.PerspectiveCamera;
 
@@ -390,9 +395,33 @@ export function StoryHero() {
     const proj = heroProject(shownStyle);
     const placements = mesh?.placements ?? STYLES[shownStyle].layout(proj.parts, HERO_PARAMS);
     const params = mesh?.params ?? HERO_PARAMS;
+    // Size from the real shell when we have it (the Retro TV's antennas add height); else from the style's piece boxes.
+    let size: [number, number, number];
+    if (mesh) {
+      const lo = [Infinity, Infinity, Infinity];
+      const hi = [-Infinity, -Infinity, -Infinity];
+      for (const n of HERO_PIECES) {
+        const f = decodeF32(mesh.pieces[n].positions);
+        for (let i = 0; i < f.length; i++) {
+          const k = i % 3;
+          if (f[i] < lo[k]) lo[k] = f[i];
+          if (f[i] > hi[k]) hi[k] = f[i];
+        }
+      }
+      size = [Math.round(hi[0] - lo[0]), Math.round(hi[1] - lo[1]), Math.round(hi[2])];
+    } else {
+      const boxes = Object.values(STYLES[shownStyle].pieceBoxes(params));
+      size = [
+        Math.round(Math.max(...boxes.map((b) => b.max[0])) - Math.min(...boxes.map((b) => b.min[0]))),
+        Math.round(Math.max(...boxes.map((b) => b.max[1])) - Math.min(...boxes.map((b) => b.min[1]))),
+        Math.round(Math.max(...boxes.map((b) => b.max[2]))),
+      ];
+    }
     return {
       styleName: STYLES[shownStyle].name,
-      size: [params.width, params.depth, params.height + params.neckGap + params.headHeight],
+      size,
+      // Body, head, neck and back, plus the hinge pin when there's a servo (as the guide and the build pack count them).
+      pieces: proj.parts.some((x) => x.partId === "servo-sg90") ? 5 : 4,
       parts: TAGGED.length,
       wires: wireEnds(mesh?.pins ?? proj.pins, placements).length,
       solder: NO_SOLDER_VERIFIED ? "None" : "Flagged on your parts list",
@@ -459,7 +488,7 @@ export function StoryHero() {
         <div className="story-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {webgl === false ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className="story-fallback" src="/landing/story-fallback.png" alt="A Poiara desk bot: a coral cube body with a screen face, standing in front of the word NOD" />
+            <img className="story-fallback" src="/landing/story-fallback.png" alt="A Poiara desk bot: a coral cube body with a screen face" />
           ) : webgl ? (
             <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }} camera={{ fov: 24, near: 10, far: 8000, position: [0, 190, 820] }} aria-label="3D model of a Poiara desk bot" onCreated={({ gl }) => { gl.setClearColor(0x000000, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; }}>
               <Scene mesh={mesh} styleId={styleId} failed={failed} live={live} root={rootRef} tags={tags} code={code} />
@@ -481,15 +510,14 @@ export function StoryHero() {
           </span>
         </nav>
 
-        {chapter === 0 ? (
-          <div className="story-hero">
+        <div className={`story-hero${chapter === 0 ? "" : " away"}`}>
             <h1>
               Print something
               <br />
               that <em>does</em> something.
             </h1>
             <p>Tell us what it should do. We work out the parts, the wiring and the code. You print it and put it together.</p>
-            <div className="story-actions">
+            <div className="story-actions" inert={chapter !== 0}>
               {cta}
               <div className="story-bodies" role="group" aria-label="Body">
                 <span>Body</span>
@@ -503,8 +531,8 @@ export function StoryHero() {
             <div className="story-hint" aria-hidden>
               Scroll to take it apart · drag to turn it
             </div>
-          </div>
-        ) : (
+        </div>
+        {chapter !== 0 && (
           <div className="story-caption" key={ch.n}>
             <div className="story-num" aria-hidden>
               {ch.n}
@@ -526,7 +554,7 @@ export function StoryHero() {
           </dl>
         )}
 
-        <pre className="story-code" ref={code} aria-hidden hidden={chapter !== 3} />
+        <pre className="story-code" ref={code} aria-hidden hidden={chapter !== 3 || !mesh} />
 
         <div className="story-rail">
           {CHAPTERS.slice(1).map((c, i) => (

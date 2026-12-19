@@ -10,8 +10,8 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
   await page.goto(base + "/");
   await page.waitForSelector('[data-hero][data-ready="true"]', { timeout: 60_000 });
-  // Only the 3D and the word: the live page draws its own text over the still.
-  await page.addStyleTag({ content: ".story-stage > :not(.story-canvas):not(.story-word) { visibility: hidden !important; }" });
+  // Only the 3D: the live page draws the word and all text over the still.
+  await page.addStyleTag({ content: ".story-stage > :not(.story-canvas) { visibility: hidden !important; }" });
   await page.waitForTimeout(1500);
   await page.locator("[data-hero] .story-canvas").screenshot({ path: "public/landing/story-fallback.png", type: "png" });
   await browser.close();

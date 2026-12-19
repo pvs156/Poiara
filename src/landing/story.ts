@@ -4,7 +4,7 @@ export type ChapterId = "hero" | "shape" | "wire" | "code" | "build";
 
 export const CHAPTERS: { id: ChapterId; word: string; n: string; title: string; body: string }[] = [
   { id: "hero", word: "NOD", n: "", title: "", body: "" },
-  { id: "shape", word: "SHAPE", n: "01", title: "Shape it.", body: "Poiara sizes a printable body around the parts you need, in four pieces." },
+  { id: "shape", word: "SHAPE", n: "01", title: "Shape it.", body: "Poiara sizes a printable body around the parts you need, ready to print in PLA." },
   { id: "wire", word: "WIRE", n: "02", title: "Wire it.", body: "Every wire, pin to pin, shown in 3D before you touch a thing." },
   { id: "code", word: "CODE", n: "03", title: "Code it.", body: "The code is written for your parts and installed from your browser." },
   { id: "build", word: "BUILD", n: "04", title: "Build it.", body: "Print it, put it together, and it's yours. It tells the time and nods at you." },
@@ -70,13 +70,13 @@ export function restScroll(i: number, trackHeight: number, viewportHeight: numbe
   return REST[i] * Math.max(0, trackHeight - viewportHeight);
 }
 
-export type FactData = { styleName: string; size: [number, number, number]; parts: number; wires: number; solder: string; lines: number; guideSteps: number };
+export type FactData = { styleName: string; size: [number, number, number]; pieces: number; parts: number; wires: number; solder: string; lines: number; guideSteps: number };
 
 /** The small facts table beside each chapter. Real numbers only. */
 export function factsFor(id: ChapterId, d: FactData): [string, string][] {
   switch (id) {
     case "shape":
-      return [["Printed pieces", "4"], ["Body", d.styleName], ["Size", `${d.size[0]} × ${d.size[1]} × ${d.size[2]} mm`]];
+      return [["Printed pieces", String(d.pieces)], ["Body", d.styleName], ["Size", `${d.size[0]} × ${d.size[1]} × ${d.size[2]} mm`]];
     case "wire":
       return [["Parts", String(d.parts)], ["Wires", String(d.wires)], ["Soldering", d.solder]];
     case "code":

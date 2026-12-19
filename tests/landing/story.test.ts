@@ -54,7 +54,7 @@ describe("story timeline", () => {
 });
 
 describe("chapter facts", () => {
-  const data = { styleName: "Rounded cube", size: [80, 80, 127] as [number, number, number], parts: 5, wires: 11, solder: "Some displays ship with loose pins.", lines: 83, guideSteps: 13 };
+  const data = { styleName: "Rounded cube", size: [80, 80, 127] as [number, number, number], pieces: 5, parts: 5, wires: 11, solder: "Some displays ship with loose pins.", lines: 83, guideSteps: 13 };
 
   it("are real values, never filler", () => {
     for (const id of ["shape", "wire", "code", "build"] as const) {
@@ -72,6 +72,11 @@ describe("chapter facts", () => {
 
   it("Shape shows the size in millimetres", () => {
     expect(Object.fromEntries(factsFor("shape", data))["Size"]).toBe("80 × 80 × 127 mm");
+  });
+
+  it("Shape counts the printed pieces it is given, hinge pin included", () => {
+    expect(Object.fromEntries(factsFor("shape", data))["Printed pieces"]).toBe("5");
+    expect(CHAPTERS[1].body).not.toMatch(/four pieces/);
   });
 
   it("hero has no facts", () => {

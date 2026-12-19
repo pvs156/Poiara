@@ -266,9 +266,9 @@ The hero is a sticky stage inside a tall scroll track. Scroll progress `p` (0 to
 | Chapter | Word | What happens | Facts table (real values only) |
 |---|---|---|---|
 | Hero (0) | NOD | Bot assembled; eyes open and it nods once on load. Headline, body switch and the one CTA. | none |
-| 01 Shape | SHAPE | The shell pieces fly apart; the parts float out with name tags. | Printed pieces 4 · Body (style name) · Size W × D × H mm |
+| 01 Shape | SHAPE | The shell pieces fly apart; the parts float out with name tags. | Printed pieces (4, or 5 with the servo's hinge pin) · Body (style name) · Size W × D × H mm, measured from the real shell |
 | 02 Wire | WIRE | The camera moves in, the shell fades to a ghost, the parts settle onto their mounts, the wires appear. | Parts 5 · Wires (count) · Soldering (claims line) |
-| 03 Code | CODE | The screen wakes; the bot's real firmware types out in a panel. | Lines of code · Board ESP32-S3 · Install from Chrome or Edge |
+| 03 Code | CODE | The bot's real firmware types out in a panel beside the lit screen. | Lines of code · Board ESP32-S3 · Install from Chrome or Edge |
 | 04 Build | BUILD | The shell closes and the bot nods. CTA. | Guide steps (from `buildGuide`) · Time: an afternoon · Printer bed 220 × 220 mm |
 
 The word sits above the bot (anchored at about 15 % of the viewport height), in pale coral with a shallow 3D edge, and drops to 45 % opacity in Wire and Code, when the camera is close.
@@ -302,3 +302,23 @@ The word sits above the bot (anchored at about 15 % of the viewport height), in 
 - The How it works strip.
 - The dark green palette.
 - The `/lab/exploded` spike.
+
+### Review fixes (final review of the build)
+
+**Fixed:**
+- Pieces count includes the hinge pin.
+- Size comes from the real shell (the Retro TV's antennas included).
+- The no-WebGL still no longer bakes in the word.
+- The stage uses `100svh`, so phone toolbars don't cover the caption.
+- The h1 stays on the page through the story.
+- The rail meets contrast.
+- The environment map is disposed.
+- The phone camera uses the CSS breakpoint.
+- The code panel hides when there's no firmware to show.
+
+**Deferred (minor):**
+- The reduced-motion preference is read once; the shell fade and slow blink still run under it.
+- The intro nod is timed from mount, not from when the shell arrives.
+- Wire plug boxes appear at full opacity during the fade.
+- Waitlist field errors aren't linked with `aria-describedby`.
+- A 400 on a field without its own message shows the general retry line.
