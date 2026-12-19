@@ -1,0 +1,39 @@
+import { describe, it, expect } from "vitest";
+import { selectParts, bomRows, bomCsv, validateFeatures } from "@/derive/selectParts";
+
+const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
+
+describe("selectParts", () => {
+  it("full desk bot gets every part once, wires as a pack", () => {
+    const ids = selectParts([...DESK]).map((p) => p.partId).sort();
+    expect(ids).toEqual(
+      ["button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "oled-1.3-sh1106", "screws-m2x8", "servo-sg90", "wires-dupont-ff-20"].sort(),
+    );
+    const parts = selectParts([...DESK]);
+    for (const p of parts) if (p.partId !== "wires-dupont-ff-20" && p.partId !== "screws-m2x8") expect(p.qty).toBe(1);
+  });
+  it("face + clock without nod has no servo", () => {
+    expect(selectParts(["clock", "face"]).map((p) => p.partId)).not.toContain("servo-sg90");
+  });
+  it("always includes the board", () => {
+    expect(selectParts(["clock"]).map((p) => p.partId)).toContain("esp32s3-devkitc1");
+  });
+});
+
+describe("validateFeatures", () => {
+  it("blocks an empty feature list", () => {
+    expect(validateFeatures([])).toBe("Pick at least one feature");
+    expect(validateFeatures(["clock"])).toBeNull();
+  });
+});
+
+describe("BOM", () => {
+  it("csv has the exact header and a total row", () => {
+    const csv = bomCsv(selectParts(["clock"]));
+    expect(csv.split("\n")[0]).toBe("Part,Qty,Unit price,Total,Buy link");
+    expect(csv).toMatch(/Total,,,\d+\.\d\d,/);
+  });
+  it("rows multiply qty by price", () => {
+    for (const r of bomRows(selectParts([...DESK]))) expect(r.total).toBeCloseTo(r.qty * r.unitPrice);
+  });
+});

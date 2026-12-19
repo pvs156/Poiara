@@ -1,0 +1,53 @@
+import { FEATURES } from "@/catalog/features";
+import { getPart } from "@/catalog/parts";
+import type { FeatureId, PartId } from "@/model/ids";
+import type { ProjectDoc } from "@/model/project";
+
+type PartLine = ProjectDoc["parts"][number];
+
+const ROLE: Partial<Record<PartId, string>> = {
+  "esp32s3-devkitc1": "The brain: runs the firmware and connects to Wi-Fi",
+  "wires-dupont-ff-20": "Connects every part to the board, no soldering",
+  "screws-m2x8": "Holds the back plate and the servo in place",
+};
+
+export function validateFeatures(features: FeatureId[]): string | null {
+  return features.length === 0 ? "Pick at least one feature" : null;
+}
+
+export function selectParts(features: FeatureId[]): PartLine[] {
+  const lines = new Map<PartId, PartLine>();
+  const add = (partId: PartId, qty: number, role: string) => {
+    if (!lines.has(partId)) lines.set(partId, { partId, qty, role });
+  };
+  add("esp32s3-devkitc1", 1, ROLE["esp32s3-devkitc1"]!);
+  for (const f of features)
+    for (const partId of FEATURES[f].needs) add(partId, 1, `Needed for: ${FEATURES[f].name}`);
+  add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
+  add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  return [...lines.values()];
+}
+
+export type BomRow = { name: string; qty: number; unitPrice: number; total: number; link: string; role: string };
+
+export function bomRows(parts: PartLine[]): BomRow[] {
+  return parts.map((l) => {
+    const p = getPart(l.partId);
+    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), link: p.buyLinks[0] ?? "", role: l.role };
+  });
+}
+
+const csvCell = (v: string | number) => {
+  const s = String(v);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+export function bomCsv(parts: PartLine[]): string {
+  const rows = bomRows(parts);
+  const total = rows.reduce((a, r) => a + r.total, 0);
+  return [
+    "Part,Qty,Unit price,Total,Buy link",
+    ...rows.map((r) => [r.name, r.qty, r.unitPrice.toFixed(2), r.total.toFixed(2), r.link].map(csvCell).join(",")),
+    `Total,,,${total.toFixed(2)},`,
+  ].join("\n");
+}
