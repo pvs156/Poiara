@@ -111,3 +111,54 @@ test("no webgl shows the fallback picture", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("img", { name: /A Poiara desk bot split in two/ })).toBeVisible();
 });
+
+import { readFile, writeFile } from "node:fs/promises";
+const WL = "data/waitlist.jsonl";
+async function linesFor(email: string) {
+  const all = (await readFile(WL, "utf8").catch(() => "")).split("\n").filter(Boolean);
+  return all.filter((l) => l.includes(email));
+}
+async function removeEmail(email: string) {
+  const all = (await readFile(WL, "utf8").catch(() => "")).split("\n").filter(Boolean);
+  await writeFile(WL, all.filter((l) => !l.includes(email)).map((l) => l + "\n").join("")).catch(() => {});
+}
+async function fillKit(page: Page, email: string) {
+  const kit = page.locator("#kit");
+  await kit.getByLabel("Email", { exact: true }).fill(email);
+  await kit.getByLabel("I have a 3D printer").check();
+  await kit.getByLabel("The parts and a printed body").check();
+  await kit.getByLabel("Email me when kits are ready.").check();
+}
+
+test("what you need follows the claims flags", async ({ page }) => {
+  await page.goto("/");
+  const need = page.locator("#need");
+  await expect(need).toContainText("Some displays ship with loose pins");
+  await expect(need).not.toContainText("No soldering.");
+});
+
+test("waitlist submits once", async ({ page }) => {
+  const email = `e2e-${Date.now()}@example.com`;
+  await page.goto("/");
+  await fillKit(page, email);
+  await page.locator("#kit").getByRole("button", { name: "Save me a kit" }).dblclick();
+  await expect(page.locator("#kit")).toContainText("You're on the list. We'll email you when kits are ready, and nothing else.");
+  expect(await linesFor(email)).toHaveLength(1);
+  await removeEmail(email);
+});
+
+test("waitlist shows a retry message on failure", async ({ page }) => {
+  await page.route("**/api/waitlist", (r) => r.fulfill({ status: 500, body: "{}" }));
+  await page.goto("/");
+  await fillKit(page, "fail@example.com");
+  const btn = page.locator("#kit").getByRole("button", { name: "Save me a kit" });
+  await btn.click();
+  await expect(page.locator("#kit")).toContainText("That didn't go through. Try again in a moment.");
+  await expect(btn).toBeEnabled();
+});
+
+test("hero still has one call to action with the sections below", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#faq")).toBeVisible();
+  await expect(page.locator("[data-hero] [data-cta]")).toHaveCount(1);
+});
