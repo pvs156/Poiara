@@ -254,3 +254,51 @@ An audit against the motion and anti-AI-look skills the owner pointed to (genjut
 - **How it works:** becomes one continuous strip following one bot (sentence → shell → build), not three equal cards.
 - **Hint text:** contrast raised to opacity 0.72 or more.
 - **Waitlist errors:** a 400 names the field: the route returns `{ error, field }`, and the form shows "Check your email address." / "Pick what you'd want." / "Tick the box so we can email you." next to that field.
+
+## 10. Redesign: the exploded scroll story (approved 2026-12-19, replaces §9's hero)
+
+The owner found the seam hero too busy and picked direction A after looking at Scrolltide's library: one object in front of one giant word, a warm light colour world, and a scroll story where the object comes apart and goes back together. A throwaway prototype (`spike/exploded`, `/lab/exploded`) was approved with one change: the word must not sit on top of the bot.
+
+### The story
+
+The hero is a sticky stage inside a tall scroll track. Scroll progress `p` (0 to 1) drives five chapters:
+
+| Chapter | Word | What happens | Facts table (real values only) |
+|---|---|---|---|
+| Hero (0) | NOD | Bot assembled; eyes open and it nods once on load. Headline, body switch and the one CTA. | none |
+| 01 Shape | SHAPE | The shell pieces fly apart; the parts float out with name tags. | Printed pieces 4 · Body (style name) · Size W × D × H mm |
+| 02 Wire | WIRE | The camera moves in, the shell fades to a ghost, the parts settle onto their mounts, the wires appear. | Parts 5 · Wires (count) · Soldering (claims line) |
+| 03 Code | CODE | The screen wakes; the bot's real firmware types out in a panel. | Lines of code · Board ESP32-S3 · Install from Chrome or Edge |
+| 04 Build | BUILD | The shell closes and the bot nods. CTA. | Guide steps (from `buildGuide`) · Time: an afternoon · Printer bed 220 × 220 mm |
+
+The word sits above the bot (anchored at about 15 % of the viewport height), in pale coral with a shallow 3D edge, and drops to 45 % opacity in Wire and Code, when the camera is close.
+
+### Design flaws found in the prototype, and their fixes
+
+1. **The hero had no call to action in its copy.** Only the nav carried one. Fix: one "Start with a sentence" button under the headline. The Build chapter repeats it. Only one is ever rendered in the stage.
+2. **Filler facts.** "Tells the time: Yes / Nods: Yes / Yours: Yes" says nothing. Fix: the Build chapter shows real numbers (guide steps, time, printer bed).
+3. **An unverified claim.** "No supports to fight" was never checked. Fix: remove it.
+4. **Part name tags used drei `Html`.** That threw React unmount errors and let tags overlap the captions. Fix: project the tags into plain DOM labels each frame (as the seam hero did), and hide them on phones.
+5. **The chapter rail was 0.3-opacity text that did nothing.** Fix: it becomes real buttons ("01 Shape" …) that scroll to each chapter's resting point, with readable contrast and the current chapter marked with `aria-current`.
+6. **React state updated on every animation frame.** The prototype also rendered while off-screen. Fix: a scroll listener writes progress to a ref; React state changes only when the chapter changes; the 3D stops drawing while the stage is out of view.
+7. **No reduced-motion version.** Fix: with reduced motion, progress snaps to each chapter's resting state (no tweens, no camera move, no typing, no nod), and the word appears without an entrance animation.
+8. **No fallbacks.** Fix: without WebGL, a still picture plus the captions; without the shell file, the parts and wires still show.
+9. **No phone layout.** Fix: below 900 px the word is smaller, the caption sits at the bottom on a paper-coloured fade, and the facts table, code panel and name tags are hidden.
+10. **Screen readers only got the current caption.** Fix: a visually hidden ordered list carries all four chapters as `h2` headings with their text. The visible captions are `aria-hidden`.
+11. **The body switch was lost.** That undercuts "any shape". Fix: the Rounded cube / Retro TV pills return in the hero chapter.
+12. **The page below was still the dark green theme, and "How it works" now repeated the story.** Fix: the sections move to the same light palette (paper `#f2e6d8`, ink `#1f1a15`, coral `#e9603f`). The How it works section is removed, and the nav link points at the story (`#story`).
+13. **"Prototype · direction A" label and the floating sentence at the top.** Fix: the label goes. The sentence stays as a small line above the word, because the whole story is about that one sentence.
+
+### Kept from §9
+
+- The page has one moving moment on load (wake and one nod). After that, motion only follows the scroll.
+- Hovering or focusing the button makes the bot nod once.
+- Labels use sentence case.
+- The waitlist names the field to fix.
+
+### Removed
+
+- The seam slider, its millimetre readout and the two-pass render.
+- The How it works strip.
+- The dark green palette.
+- The `/lab/exploded` spike.
