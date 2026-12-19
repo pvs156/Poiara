@@ -22,3 +22,92 @@ test("start with a sentence opens the Describe step and keeps the project", asyn
   await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
   await expect(page.getByLabel("Describe your gadget")).toHaveValue("x");
 });
+
+import type { Page } from "@playwright/test";
+const hero = (page: Page) => page.locator("[data-hero]");
+const num = async (page: Page, attr: string) => Number(await hero(page).getAttribute(attr));
+async function ready(page: Page, reduced = true) {
+  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+}
+
+test("seam drags with the mouse", async ({ page }) => {
+  await ready(page);
+  const s = page.getByRole("slider", { name: "Look inside" });
+  const b = (await s.boundingBox())!;
+  const W = page.viewportSize()!.width;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(W * 0.8, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => num(page, "data-seam")).toBeGreaterThan(W * 0.77);
+  expect(await num(page, "data-seam")).toBeLessThan(W * 0.83);
+});
+
+test("seam moves with the keyboard", async ({ page }) => {
+  await ready(page);
+  const before = await num(page, "data-seam");
+  await page.getByRole("slider", { name: "Look inside" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  const W = page.viewportSize()!.width;
+  await expect.poll(() => num(page, "data-seam")).toBeLessThan(before - W * 0.03);
+});
+
+test("bot rotates on drag but not when dragging the seam", async ({ page }) => {
+  await ready(page);
+  const y0 = await num(page, "data-yaw");
+  const s = (await page.getByRole("slider", { name: "Look inside" }).boundingBox())!;
+  await page.mouse.move(s.x + s.width / 2, s.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(s.x - 200, s.y + 100, { steps: 6 });
+  await page.mouse.up();
+  expect(await num(page, "data-yaw")).toBeCloseTo(y0, 2);
+  const canvas = (await page.locator("[data-hero] canvas").boundingBox())!;
+  const seamNow = await num(page, "data-seam");
+  const x = Math.min(seamNow - 60, canvas.x + canvas.width * 0.5);
+  await page.mouse.move(x, canvas.y + canvas.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, canvas.y + canvas.height * 0.5, { steps: 6 });
+  await page.mouse.up();
+  expect(Math.abs((await num(page, "data-yaw")) - y0)).toBeGreaterThan(0.3);
+});
+
+test("body switch keeps the last click", async ({ page }) => {
+  await ready(page);
+  const h = hero(page);
+  await h.getByRole("button", { name: "Retro TV" }).click();
+  await h.getByRole("button", { name: "Rounded cube" }).click();
+  await h.getByRole("button", { name: "Retro TV" }).click();
+  await page.waitForTimeout(1000);
+  await expect(h).toHaveAttribute("data-style", "retro-tv");
+});
+
+test("resize keeps the seam in bounds", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await ready(page);
+  await page.getByRole("slider", { name: "Look inside" }).focus();
+  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => { const x = await num(page, "data-seam"); return x >= 30 && x <= 360; }).toBe(true);
+});
+
+test("reduced motion starts at rest", async ({ page }) => {
+  await ready(page);
+  const a = await num(page, "data-seam");
+  await page.waitForTimeout(1000);
+  expect(await num(page, "data-seam")).toBeCloseTo(a, 0);
+});
+
+test("no webgl shows the fallback picture", async ({ page }) => {
+  await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    // @ts-expect-error test override
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
+      if (String(type).startsWith("webgl")) return null;
+      return orig.call(this, type, ...rest);
+    };
+  });
+  await page.goto("/");
+  await expect(page.getByRole("img", { name: /A Poiara desk bot split in two/ })).toBeVisible();
+});
