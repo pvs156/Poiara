@@ -98,12 +98,12 @@ export function Studio() {
   return (
     <div className="studio">
       <header className="topbar">
-        <div className="brand">
+        <a className="brand" href="/" aria-label="Poiara home">
           <span className="logo" aria-hidden>
             ◐
           </span>
           Poiara
-        </div>
+        </a>
         <div className="topbar-right">
           <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
             Build guide

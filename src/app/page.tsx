@@ -1,5 +1,5 @@
-import { Studio } from "@/ui/Studio";
+import { Landing } from "@/landing/Landing";
 
 export default function Home() {
-  return <Studio />;
+  return <Landing />;
 }

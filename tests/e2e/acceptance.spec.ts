@@ -7,7 +7,7 @@ const hasCli = spawnSync("arduino-cli", ["core", "list"], { encoding: "utf8" }).
 
 test("a retro TV desk bot, end to end", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.goto("/");
+  await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByLabel("Describe your gadget").fill("a cute retro tv desk robot that shows the time, reminds me of things and nods");

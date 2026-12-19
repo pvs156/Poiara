@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 test("describe → shape → export, with a fit error on a too-small width", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByLabel("Describe your gadget").fill("a cute desk robot that shows the time, reminds me of things and nods");
