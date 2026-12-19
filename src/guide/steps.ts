@@ -1,0 +1,230 @@
+import type { ProjectDoc, PinAssignment } from "@/model/project";
+import type { PartId, PieceName } from "@/model/ids";
+import type { AnimSpec, CameraView } from "@/ui/Viewer";
+import { getPart } from "@/catalog/parts";
+
+export type GuideStep = {
+  id: string;
+  /** Spec §5.10 step number (1–12). Wiring may span several screens within one section. */
+  section: number;
+  title: string;
+  instructions: string[];
+  needs: string[];
+  warning?: string;
+  scene: {
+    pieces: PieceName[];
+    parts: PartId[] | "all" | "none";
+    highlight?: PartId[];
+    highlightPins?: PinAssignment[];
+    ghost?: boolean;
+    exploded?: number;
+    nodDeg?: number;
+    anim: AnimSpec[];
+    camera: CameraView;
+  };
+  action?: "flash" | "wifi" | "test";
+};
+
+const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
+
+const WIRE_NAME: Record<string, string> = { red: "red", black: "black", blue: "blue", yellow: "yellow", orange: "orange", green: "green" };
+
+function wireLines(p: ProjectDoc, partId: PartId): string[] {
+  return p.pins
+    .filter((x) => x.partId === partId)
+    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${getPart(partId).name.split(" (")[0]} ${x.partPin} → board ${x.boardPin}`);
+}
+
+export function buildGuide(p: ProjectDoc): GuideStep[] {
+  const steps: GuideStep[] = [];
+  const oled = has(p, "oled-1.3-sh1106");
+  const buzzer = has(p, "buzzer-passive-12mm");
+  const button = has(p, "button-tact-12mm");
+  const servo = has(p, "servo-sg90");
+  const buttonOnHead = p.shell.styleId === "rounded-cube";
+  const allPieces: PieceName[] = servo ? ["body", "head", "back", "pin"] : ["body", "head", "back"];
+
+  steps.push({
+    id: "kit",
+    section: 1,
+    title: "Check your kit",
+    instructions: [
+      "Lay out every part from the parts list and the printed pieces.",
+      "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
+    ],
+    needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge"],
+    scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
+  });
+
+  steps.push({
+    id: "prep",
+    section: 2,
+    title: "Prepare the printed pieces",
+    instructions: [
+      "Remove any support material and brim, especially around the screen window and the holes.",
+      servo ? "Test-fit the printed pin: it should slide through the hinge post with a little friction. Sand it lightly if it sticks." : "Check the back plate sits flush in the back opening.",
+      "Test-fit each part in its pocket before wiring anything.",
+    ],
+    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)"],
+    scene: { pieces: allPieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
+  });
+
+  steps.push({
+    id: "board",
+    section: 3,
+    title: "Mount the ESP32 board",
+    instructions: [
+      "Slide the board into the rails on the floor of the body, from the open back.",
+      "Push it in until the USB-C port lines up with the back opening — the port must face out the back.",
+    ],
+    needs: ["ESP32-S3 DevKitC-1 board"],
+    scene: { pieces: ["body"], parts: ["esp32s3-devkitc1"], highlight: ["esp32s3-devkitc1"], ghost: true, anim: [{ target: "esp32s3-devkitc1", kind: "slide", from: [0, 70, 0], ms: 1600 }], camera: "iso" },
+  });
+
+  if (oled)
+    steps.push({
+      id: "display",
+      section: 4,
+      title: "Mount the display",
+      instructions: [
+        "Turn the head upside down.",
+        "Slide the display into the rails behind the screen window, glass facing the window, pins at the top.",
+        "It should rest on the small ledge at the bottom of the window.",
+      ],
+      needs: ['1.3" I²C OLED display'],
+      scene: { pieces: ["head"], parts: ["oled-1.3-sh1106"], highlight: ["oled-1.3-sh1106"], ghost: true, anim: [{ target: "oled-1.3-sh1106", kind: "slide", from: [0, 0, -45], ms: 1600 }], camera: "front" },
+    });
+
+  const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({
+    id: `wire-${partId}`,
+    section,
+    title,
+    instructions: [...wireLines(p, partId), "Push each wire on firmly until it stops; it should not pull off with a gentle tug."],
+    needs: [`${p.pins.filter((x) => x.partId === partId).length} jumper wires`],
+    scene: {
+      pieces: ["body", "head"],
+      parts: ["esp32s3-devkitc1", partId],
+      highlight: [partId],
+      highlightPins: p.pins.filter((x) => x.partId === partId),
+      ghost: true,
+      anim: [],
+      camera: "iso",
+    },
+    ...extra,
+  });
+
+  if (oled)
+    steps.push(
+      wireStep("oled-1.3-sh1106", 5, "Wire the display", {
+        warning: "VCC goes to 3V3, not 5V — 5V can damage the display.",
+      }),
+    );
+  if (buzzer) steps.push(wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }));
+  if (button)
+    steps.push(
+      wireStep("button-tact-12mm", 6, "Wire the button", {
+        instructions: [
+          ...wireLines(p, "button-tact-12mm"),
+          `Press the button into the hole on top of the ${buttonOnHead ? "head" : "body"} from the inside.`,
+          "Push each wire on firmly until it stops.",
+        ],
+      }),
+    );
+
+  if (servo)
+    steps.push({
+      id: "servo",
+      section: 7,
+      title: "Mount and wire the servo",
+      instructions: [
+        "Slide the servo into its cradle under the top of the body from the open back, shaft pointing toward the middle.",
+        "Fix it with two small screws through its mounting tabs.",
+        ...wireLines(p, "servo-sg90"),
+        "The servo's red wire goes to 5V (the servo needs more power than the 3V3 pin gives). Don't attach the horn yet.",
+      ],
+      needs: ["SG90 micro servo", "2 small screws", "3 jumper wires"],
+      scene: {
+        pieces: ["body"],
+        parts: ["esp32s3-devkitc1", "servo-sg90"],
+        highlight: ["servo-sg90"],
+        highlightPins: p.pins.filter((x) => x.partId === "servo-sg90"),
+        ghost: true,
+        anim: [{ target: "servo-sg90", kind: "slide", from: [0, 60, 0], ms: 1600 }],
+        camera: "iso",
+      },
+    });
+
+  steps.push({
+    id: "flash",
+    section: 8,
+    title: "Install the software",
+    instructions: [
+      "Plug the board into your computer with the USB-C cable.",
+      "Press “Install to my bot” and pick the port that appears.",
+      "Wait for the bar to reach 100% — about a minute. The bot restarts on its own.",
+    ],
+    needs: ["USB-C data cable", "Chrome or Edge"],
+    action: "flash",
+    scene: { pieces: ["body"], parts: ["esp32s3-devkitc1"], highlight: ["esp32s3-devkitc1"], ghost: true, anim: [], camera: "back" },
+  });
+
+  steps.push({
+    id: "wifi",
+    section: 9,
+    title: "Connect to Wi-Fi",
+    instructions: [
+      oled ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
+      "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.",
+      "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
+    ],
+    needs: ["Your phone", "Your Wi-Fi name and password"],
+    action: "wifi",
+    scene: { pieces: ["body", "head"], parts: oled ? ["oled-1.3-sh1106"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : [], anim: [], camera: "front" },
+  });
+
+  if (servo)
+    steps.push({
+      id: "head",
+      section: 10,
+      title: "Centre the servo and attach the head",
+      instructions: [
+        "Keep the bot powered for a moment: the software has set the servo to its centre (90°). Then unplug it.",
+        "Press the single-arm horn into the pocket on the left side of the head's neck block.",
+        "Lower the neck through the opening in the top of the body and push the horn onto the servo shaft, with the head facing straight forward.",
+        "Slide the printed pin through the hinge post into the neck from the right side.",
+        "Screw the horn to the shaft with the small screw from the servo bag.",
+      ],
+      needs: ["Servo horn and its screw", "Printed pin"],
+      scene: {
+        pieces: ["body", "head", "pin"],
+        parts: "none",
+        anim: [
+          { target: "head", kind: "slide", from: [0, 0, 45], ms: 1800 },
+          { target: "pin", kind: "slide", from: [40, 0, 0], ms: 2400 },
+        ],
+        camera: "left",
+      },
+    });
+
+  steps.push({
+    id: "close",
+    section: 11,
+    title: "Close the shell",
+    instructions: ["Tuck the wires in so nothing presses on the board.", "Fit the back plate — the USB-C opening lines up with the board's port.", "Screw it on with 4 small screws. Don't overtighten."],
+    needs: ["Back plate", "4 small screws", "Screwdriver"],
+    scene: { pieces: allPieces, parts: "none", anim: [{ target: "back", kind: "slide", from: [0, 60, 0], ms: 1600 }], camera: "back" },
+  });
+
+  steps.push({
+    id: "test",
+    section: 12,
+    title: "Test it",
+    instructions: ["Plug the bot into USB power.", "Answer each check below. Any “No” opens a short fix list for that part."],
+    needs: ["USB power"],
+    action: "test",
+    scene: { pieces: allPieces, parts: "none", nodDeg: 0, anim: servo ? [{ target: "head", kind: "rotate", from: 20, ms: 1200 }] : [], camera: "iso" },
+  });
+
+  return steps;
+}

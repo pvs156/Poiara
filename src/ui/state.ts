@@ -20,6 +20,8 @@ type ModelState = {
   error?: string;
   /** Compiled, merged firmware image for flashing; kept in memory only. */
   firmwareBin?: Uint8Array;
+  /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. */
+  stills: Record<string, string>;
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
-export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", set: (s) => set(s) }));
+export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
