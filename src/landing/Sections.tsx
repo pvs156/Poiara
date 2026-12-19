@@ -9,34 +9,6 @@ const REPO = "https://github.com/pvs156/Poiara";
 export function Sections() {
   return (
     <>
-      <section id="how" className="sec how">
-        <h2>How it works</h2>
-        <ol className="steps">
-          <li>
-            <div className="step-visual tag">a robot that tells the time and nods at me</div>
-            <h3>Describe it.</h3>
-            <p>Say what it should do, in your own words.</p>
-          </li>
-          <li>
-            <div className="step-visual turn" aria-hidden>
-              <span className="cube" />
-              <span className="tv" />
-            </div>
-            <h3>Shape it.</h3>
-            <p>Pick a body and make it yours. Every part still fits.</p>
-          </li>
-          <li>
-            <div className="step-visual card">
-              <small>Step 5 of 13</small>
-              <strong>Wire the display</strong>
-              <span>Blue wire: SDA → GPIO8</span>
-            </div>
-            <h3>Build it.</h3>
-            <p>Print the pieces, plug in the parts, follow the guide one step at a time.</p>
-          </li>
-        </ol>
-      </section>
-
       <section id="makes" className="sec makes">
         <h2>Made with Poiara</h2>
         <div className="honest-card">

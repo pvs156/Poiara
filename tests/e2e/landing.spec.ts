@@ -1,13 +1,33 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+import { readFile, writeFile } from "node:fs/promises";
 import { newProject } from "../../src/model/project";
+import { buildGuide } from "../../src/guide/steps";
+import { heroProject } from "../../src/landing/meshData";
+import { REST } from "../../src/landing/story";
+
+const hero = (page: Page) => page.locator("[data-hero]");
+const num = async (page: Page, attr: string) => Number(await hero(page).getAttribute(attr));
+async function ready(page: Page, reduced = true) {
+  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+}
+/** Scroll the story to progress p (0..1). */
+async function scrollStory(page: Page, p: number) {
+  await page.evaluate((p) => {
+    const t = document.querySelector("[data-hero]") as HTMLElement;
+    const top = t.getBoundingClientRect().top + scrollY;
+    scrollTo(0, top + p * (t.offsetHeight - innerHeight));
+  }, p);
+}
+
+// ---------- hero ----------
 
 test("landing hero has the headline and one button", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Print something\s*that does something\./);
-  const hero = page.locator("[data-hero]");
-  // one call to action: the switcher pills and nav links are not CTAs
-  await expect(hero.locator("[data-cta]")).toHaveCount(1);
-  await expect(hero.locator("[data-cta]")).toHaveText("Start with a sentence");
+  await expect(hero(page).locator("[data-cta]")).toHaveCount(1);
+  await expect(hero(page).locator("[data-cta]")).toHaveText("Start with a sentence");
 });
 
 test("start with a sentence opens the Describe step and keeps the project", async ({ page }) => {
@@ -17,89 +37,116 @@ test("start with a sentence opens the Describe step and keeps the project", asyn
     localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
   }, newProject("x"));
   await page.reload();
-  await page.locator("[data-hero]").getByRole("link", { name: "Start with a sentence" }).click();
+  await hero(page).getByRole("link", { name: "Start with a sentence" }).click();
   await expect(page).toHaveURL(/\/make$/);
   await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
   await expect(page.getByLabel("Describe your gadget")).toHaveValue("x");
 });
 
-import type { Page } from "@playwright/test";
-const hero = (page: Page) => page.locator("[data-hero]");
-const num = async (page: Page, attr: string) => Number(await hero(page).getAttribute(attr));
-async function ready(page: Page, reduced = true) {
-  if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+test("start with a sentence opens Describe even if the build guide was open", async ({ page }) => {
   await page.goto("/");
-  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
-}
-
-test("seam drags with the mouse", async ({ page }) => {
-  await ready(page);
-  const s = page.getByRole("slider", { name: "Look inside" });
-  const b = (await s.boundingBox())!;
-  const W = page.viewportSize()!.width;
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(W * 0.8, b.y + b.height / 2, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(() => num(page, "data-seam")).toBeGreaterThan(W * 0.77);
-  expect(await num(page, "data-seam")).toBeLessThan(W * 0.83);
+  await page.evaluate((proj) => {
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
+    localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
+  }, newProject("keep me"));
+  await page.reload();
+  await hero(page).locator("[data-cta]").click();
+  await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
+  await expect(page.getByLabel("Describe your gadget")).toHaveValue("keep me");
 });
 
-test("seam moves with the keyboard", async ({ page }) => {
+// ---------- the story ----------
+
+test("scrolling walks through Shape, Wire, Code and Build", async ({ page }) => {
   await ready(page);
-  const before = await num(page, "data-seam");
-  await page.getByRole("slider", { name: "Look inside" }).focus();
-  await page.keyboard.press("ArrowLeft");
-  const W = page.viewportSize()!.width;
-  await expect.poll(() => num(page, "data-seam")).toBeLessThan(before - W * 0.03);
+  const titles = ["", "Shape it.", "Wire it.", "Code it.", "Build it."];
+  for (let i = 1; i <= 4; i++) {
+    await scrollStory(page, REST[i]);
+    await expect(hero(page)).toHaveAttribute("data-chapter", String(i));
+    await expect(hero(page).locator(".story-caption h2")).toHaveText(titles[i]);
+  }
 });
 
-test("bot rotates on drag but not when dragging the seam", async ({ page }) => {
+test("the chapter rail jumps to a chapter and marks it", async ({ page }) => {
   await ready(page);
-  const y0 = await num(page, "data-yaw");
-  const s = (await page.getByRole("slider", { name: "Look inside" }).boundingBox())!;
-  await page.mouse.move(s.x + s.width / 2, s.y + 100);
-  await page.mouse.down();
-  await page.mouse.move(s.x - 200, s.y + 100, { steps: 6 });
-  await page.mouse.up();
-  expect(await num(page, "data-yaw")).toBeCloseTo(y0, 2);
-  const canvas = (await page.locator("[data-hero] canvas").boundingBox())!;
-  const seamNow = await num(page, "data-seam");
-  const x = Math.min(seamNow - 60, canvas.x + canvas.width * 0.5);
-  await page.mouse.move(x, canvas.y + canvas.height * 0.5);
-  await page.mouse.down();
-  await page.mouse.move(x - 120, canvas.y + canvas.height * 0.5, { steps: 6 });
-  await page.mouse.up();
-  expect(Math.abs((await num(page, "data-yaw")) - y0)).toBeGreaterThan(0.3);
+  await hero(page).getByRole("button", { name: "02 Wire" }).click();
+  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
+  await expect(hero(page).getByRole("button", { name: "02 Wire" })).toHaveAttribute("aria-current", "step");
+});
+
+test("the hero keeps its one button through the whole story", async ({ page }) => {
+  await ready(page);
+  for (const p of [0, ...REST.slice(1)]) {
+    await scrollStory(page, p);
+    await expect(hero(page).locator("[data-cta]")).toHaveCount(p === REST[4] || p === 0 ? 1 : 0);
+  }
+});
+
+test("the big word sits above the bot, not on top of it", async ({ page }) => {
+  await ready(page);
+  const word = (await hero(page).locator(".story-word").boundingBox())!;
+  const vh = page.viewportSize()!.height;
+  expect(word.y + word.height).toBeLessThanOrEqual(vh * 0.48);
+});
+
+test("the word goes quiet while the camera is close", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, REST[2]);
+  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
+  await expect.poll(() => hero(page).locator(".story-word").evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(0.6);
+});
+
+test("Build shows real facts: guide steps, time and printer bed", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, REST[4]);
+  const facts = hero(page).locator(".story-facts");
+  await expect(facts).toContainText(`Guide steps${buildGuide(heroProject("rounded-cube")).length}`);
+  await expect(facts).toContainText("Printer bed220 × 220 mm");
+  await expect(facts).not.toContainText(/\bYes\b/);
+});
+
+test("Code shows the bot's real firmware", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, REST[3]);
+  await expect(hero(page).locator(".story-code")).toContainText("void setup");
+});
+
+test("reduced motion snaps to each chapter's resting state", async ({ page }) => {
+  await ready(page);
+  await scrollStory(page, (REST[2] + 0.4) / 2);
+  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
+  await expect.poll(() => num(page, "data-p")).toBeCloseTo(REST[2], 3);
 });
 
 test("body switch keeps the last click", async ({ page }) => {
   await ready(page);
-  const h = hero(page);
-  await h.getByRole("button", { name: "Retro TV" }).click();
-  await h.getByRole("button", { name: "Rounded cube" }).click();
-  await h.getByRole("button", { name: "Retro TV" }).click();
-  await page.waitForTimeout(1000);
-  await expect(h).toHaveAttribute("data-style", "retro-tv");
+  const bodies = hero(page).getByRole("group", { name: "Body" });
+  await bodies.getByRole("button", { name: "Retro TV" }).click();
+  await bodies.getByRole("button", { name: "Rounded cube" }).click();
+  await bodies.getByRole("button", { name: "Retro TV" }).click();
+  await expect(hero(page)).toHaveAttribute("data-style", "retro-tv");
+  await expect(bodies.getByRole("button", { name: "Retro TV" })).toHaveAttribute("aria-pressed", "true");
 });
 
-test("resize keeps the seam in bounds", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await ready(page);
-  await page.getByRole("slider", { name: "Look inside" }).focus();
-  for (let i = 0; i < 12; i++) await page.keyboard.press("ArrowRight");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => { const x = await num(page, "data-seam"); return x >= 30 && x <= 360; }).toBe(true);
+test("after the intro nothing moves on its own", async ({ page }) => {
+  await ready(page, false);
+  await page.waitForTimeout(2600);
+  const yaw = await num(page, "data-yaw");
+  const p = await num(page, "data-p");
+  await page.waitForTimeout(1500);
+  expect(await num(page, "data-yaw")).toBeCloseTo(yaw, 3);
+  expect(await num(page, "data-p")).toBe(p);
 });
 
-test("reduced motion starts at rest", async ({ page }) => {
-  await ready(page);
-  const a = await num(page, "data-seam");
-  await page.waitForTimeout(1000);
-  expect(await num(page, "data-seam")).toBeCloseTo(a, 0);
+test("hovering the button makes the bot nod once", async ({ page }) => {
+  await ready(page, false);
+  await page.waitForTimeout(2600);
+  const before = await num(page, "data-nods");
+  await hero(page).locator("[data-cta]").hover();
+  await expect.poll(() => num(page, "data-nods")).toBe(before + 1);
 });
 
-test("no webgl shows the fallback picture", async ({ page }) => {
+test("no webgl shows a still picture and the story text", async ({ page }) => {
   await page.addInitScript(() => {
     const orig = HTMLCanvasElement.prototype.getContext;
     // @ts-expect-error test override
@@ -109,10 +156,107 @@ test("no webgl shows the fallback picture", async ({ page }) => {
     };
   });
   await page.goto("/");
-  await expect(page.getByRole("img", { name: /A Poiara desk bot split in two/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /A Poiara desk bot/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-import { readFile, writeFile } from "node:fs/promises";
+test("parts and wires still show when the shell file can't load", async ({ page }) => {
+  await page.route("**/landing/*.json", (r) => r.fulfill({ status: 404, body: "" }));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  await expect(hero(page)).toHaveAttribute("data-parts", "5");
+  await expect(hero(page)).toHaveAttribute("data-shell", "missing");
+});
+
+test("the 3D stops drawing while the story is scrolled out of view", async ({ page }) => {
+  await ready(page);
+  const frames = () => num(page, "data-frames");
+  const a = await frames();
+  await expect.poll(frames).toBeGreaterThan(a);
+  await page.locator("#faq").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  const b = await frames();
+  await page.waitForTimeout(600);
+  expect(await frames()).toBe(b);
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect.poll(frames).toBeGreaterThan(b);
+});
+
+test("phone layout hides the facts, code and tags and keeps the copy on screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page);
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  await expect(hero(page).locator("[data-cta]")).toBeInViewport();
+  await scrollStory(page, REST[3]);
+  await expect(hero(page).locator(".story-facts")).toBeHidden();
+  await expect(hero(page).locator(".story-code")).toBeHidden();
+  await expect(hero(page).locator(".story-caption")).toBeInViewport();
+});
+
+// ---------- accessibility and copy ----------
+
+test("screen readers get every chapter, and the 3D is labelled", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('[aria-label="3D model of a Poiara desk bot"]')).toHaveCount(1);
+  await expect(hero(page).locator(".sr-only h2")).toHaveText(["Shape it.", "Wire it.", "Code it.", "Build it."]);
+});
+
+test("labels use sentence case", async ({ page }) => {
+  await page.goto("/");
+  const tt = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).textTransform);
+  expect(await tt(".story-nav a")).toBe("none");
+  expect(await tt(".story-rail button")).toBe("none");
+  expect(await tt(".story-bodies span")).toBe("none");
+});
+
+test("no hype words or unchecked claims on the page", async ({ page }) => {
+  await page.goto("/");
+  const text = await page.locator("body").innerText();
+  expect(text).not.toMatch(/\b(revolutionary|unleash|seamless|magic|ai-powered|smart|empower)\b/i);
+  expect(text).not.toMatch(/no supports/i);
+});
+
+test("the landing page runs the whole story without console errors", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  await ready(page, false);
+  for (const p of [...REST, 0]) {
+    await scrollStory(page, p);
+    await page.waitForTimeout(300);
+  }
+  expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
+});
+
+// ---------- sections ----------
+
+test("the story replaces How it works, and the nav points at it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#how")).toHaveCount(0);
+  await expect(hero(page).getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#story");
+});
+
+test("the sections use the same light palette as the story", async ({ page }) => {
+  await page.goto("/");
+  const bg = await page.locator(".landing").evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).toBe("rgb(242, 230, 216)");
+});
+
+test("hero still has one call to action with the sections below", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#faq")).toBeVisible();
+  await expect(hero(page).locator("[data-cta]")).toHaveCount(1);
+});
+
+test("what you need follows the claims flags", async ({ page }) => {
+  await page.goto("/");
+  const need = page.locator("#need");
+  await expect(need).toContainText("Some displays ship with loose pins");
+  await expect(need).not.toContainText("No soldering.");
+});
+
 const WL = "data/waitlist.jsonl";
 async function linesFor(email: string) {
   const all = (await readFile(WL, "utf8").catch(() => "")).split("\n").filter(Boolean);
@@ -129,13 +273,6 @@ async function fillKit(page: Page, email: string) {
   await kit.getByLabel("The parts and a printed body").check();
   await kit.getByLabel("Email me when kits are ready.").check();
 }
-
-test("what you need follows the claims flags", async ({ page }) => {
-  await page.goto("/");
-  const need = page.locator("#need");
-  await expect(need).toContainText("Some displays ship with loose pins");
-  await expect(need).not.toContainText("No soldering.");
-});
 
 test("waitlist submits once", async ({ page }) => {
   const email = `e2e-${Date.now()}@example.com`;
@@ -157,132 +294,10 @@ test("waitlist shows a retry message on failure", async ({ page }) => {
   await expect(btn).toBeEnabled();
 });
 
-test("hero still has one call to action with the sections below", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#faq")).toBeVisible();
-  await expect(page.locator("[data-hero] [data-cta]")).toHaveCount(1);
-});
-
-test("phone layout stacks the copy above the 3D", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await ready(page);
-  const h1 = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-  const canvas = (await page.locator("[data-hero] canvas").boundingBox())!;
-  expect(h1.y + h1.height).toBeLessThanOrEqual(canvas.y + 1);
-  const cta = (await page.locator("[data-hero] [data-cta]").boundingBox())!;
-  expect(cta.y + cta.height).toBeLessThanOrEqual(canvas.y + 1);
-});
-
-test("no hype words on the page", async ({ page }) => {
-  await page.goto("/");
-  const text = await page.locator("body").innerText();
-  expect(text).not.toMatch(/\b(revolutionary|unleash|seamless|magic|ai-powered|smart|empower)\b/i);
-});
-
-test("the 3D model is labelled for screen readers", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator('[aria-label="3D model of a Poiara desk bot"]')).toHaveCount(1);
-  await expect(page.locator("[data-hero] .sr-only li")).toHaveCount(5);
-});
-
-test("the landing page loads without console errors", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await ready(page);
-  await page.waitForTimeout(500);
-  expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
-});
-
-test("start with a sentence opens Describe even if the build guide was open", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate((proj) => {
-    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
-    localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
-  }, newProject("keep me"));
-  await page.reload();
-  await page.locator("[data-hero] [data-cta]").click();
-  await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
-  await expect(page.getByLabel("Describe your gadget")).toHaveValue("keep me");
-});
-
-test("parts and wires still show when the shell file can't load", async ({ page }) => {
-  await page.route("**/landing/*.json", (r) => r.fulfill({ status: 404, body: "" }));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
-  await expect(hero(page)).toHaveAttribute("data-parts", "5");
-  await expect(hero(page)).toHaveAttribute("data-shell", "missing");
-});
-
-test("the seam shows where it cuts, in millimetres of the real bot", async ({ page }) => {
-  await ready(page);
-  const mm = page.locator("[data-hero] .hero-seam .mm");
-  await expect(mm).toHaveText(/^cut at \d+ mm$/);
-  const value = Number((await mm.textContent())!.match(/\d+/)![0]);
-  expect(value).toBeGreaterThanOrEqual(0);
-  expect(value).toBeLessThanOrEqual(80);
-  // Moving the seam left cuts nearer the bot's left side.
-  await page.getByRole("slider", { name: "Look inside" }).focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect.poll(async () => Number((await mm.textContent())!.match(/\d+/)![0])).toBeLessThan(value);
-});
-
-test("the 3D stops drawing while the hero is scrolled out of view", async ({ page }) => {
-  await ready(page);
-  const frames = () => num(page, "data-frames");
-  const a = await frames();
-  await expect.poll(frames).toBeGreaterThan(a);
-  await page.locator("#faq").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-  const b = await frames();
-  await page.waitForTimeout(600);
-  expect(await frames()).toBe(b);
-  await page.locator("[data-hero]").scrollIntoViewIfNeeded();
-  await expect.poll(frames).toBeGreaterThan(b);
-});
-
-// ---- one moving moment (addendum §9) ----
-test("after the intro nothing moves on its own", async ({ page }) => {
-  await ready(page, false);
-  await page.waitForTimeout(2600);
-  const seam = await num(page, "data-seam");
-  const yaw = await num(page, "data-yaw");
-  await page.waitForTimeout(1500);
-  expect(await num(page, "data-seam")).toBeCloseTo(seam, 0);
-  expect(await num(page, "data-yaw")).toBeCloseTo(yaw, 2);
-  const anim = await page.locator(".hero-code").evaluate((el) => getComputedStyle(el).animationName);
-  expect(anim).toBe("none");
-});
-
-test("hovering the button makes the bot nod once", async ({ page }) => {
-  await ready(page, false);
-  await page.waitForTimeout(2600);
-  const before = await num(page, "data-nods");
-  await page.locator("[data-hero] [data-cta]").hover();
-  await expect.poll(() => num(page, "data-nods")).toBe(before + 1);
-});
-
-test("labels use sentence case except the two side labels", async ({ page }) => {
-  await page.goto("/");
-  const tt = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).textTransform);
-  expect(await tt(".hero-links a")).toBe("none");
-  expect(await tt(".hero-hint")).toBe("none");
-  expect(await tt(".hero-bodies span")).toBe("none");
-  expect(await tt(".hero-side.l")).toBe("uppercase");
-});
-
 test("waitlist names the field that needs fixing", async ({ page }) => {
   await page.route("**/api/waitlist", (r) => r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid", field: "email" }) }));
   await page.goto("/");
   await fillKit(page, "x@example.com");
   await page.locator("#kit").getByRole("button", { name: "Save me a kit" }).click();
   await expect(page.locator("#kit")).toContainText("Check your email address.");
-});
-
-test("How it works is one continuous strip, not three cards", async ({ page }) => {
-  await page.goto("/");
-  const strip = page.locator("#how .steps");
-  expect(await strip.evaluate((el) => getComputedStyle(el).columnGap)).toBe("0px");
-  expect(await page.locator("#how .step-visual").first().evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe("0px");
-  await expect(page.locator("#how")).toContainText("Step 5 of 13");
 });

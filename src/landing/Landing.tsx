@@ -1,12 +1,12 @@
 "use client";
 import "./landing.css";
-import { SeamHero } from "./SeamHero";
+import { StoryHero } from "./StoryHero";
 import { Sections } from "./Sections";
 
 export function Landing() {
   return (
     <main className="landing">
-      <SeamHero />
+      <StoryHero />
       <Sections />
     </main>
   );
