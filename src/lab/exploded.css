@@ -10,13 +10,14 @@
 .xp-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 
 .xp-word {
-  position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%);
-  font-family: var(--font-display), Georgia, serif; font-size: min(34vw, 62vh); line-height: 0.8; letter-spacing: -0.04em;
-  color: var(--coral); white-space: nowrap; user-select: none;
-  text-shadow: 1px 1px 0 var(--deep), 2px 2px 0 var(--deep), 3px 3px 0 var(--deep), 4px 4px 0 var(--deep), 5px 5px 0 var(--deep), 6px 6px 0 var(--deep), 7px 7px 0 var(--deep), 8px 8px 0 var(--deep), 9px 9px 0 var(--deep), 10px 10px 0 var(--deep), 22px 30px 40px rgba(110, 40, 20, 0.25);
-  opacity: 0.92; animation: xp-word-in 520ms cubic-bezier(0.23, 1, 0.32, 1);
+  position: absolute; left: 50%; top: 15vh; transform: translateX(-50%);
+  font-family: var(--font-display), Georgia, serif; font-size: min(22vw, 30vh); line-height: 0.8; letter-spacing: -0.03em;
+  color: #f0c2ae; white-space: nowrap; user-select: none;
+  text-shadow: 1px 1px 0 #e8ad95, 2px 2px 0 #e8ad95, 3px 3px 0 #e8ad95, 4px 4px 0 #e8ad95, 5px 5px 0 #e8ad95, 6px 6px 0 #e8ad95, 14px 20px 30px rgba(110, 40, 20, 0.1);
+  animation: xp-word-in 520ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-@keyframes xp-word-in { from { opacity: 0; transform: translate(-50%, -46%) scale(0.97); } }
+.xp-word.quiet { opacity: 0.45; }
+@keyframes xp-word-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 .xp-canvas { position: absolute; inset: 0; }
 .xp-canvas canvas { touch-action: pan-y; }
@@ -42,7 +43,7 @@
 .xp-code { position: absolute; right: 32px; top: 90px; width: 360px; max-height: 44vh; overflow: hidden; margin: 0; padding: 16px; border-radius: 12px; background: var(--ink); color: #a7e3c2; font: 11px/1.6 var(--font-label), ui-monospace, monospace; white-space: pre-wrap; transition: opacity 200ms; display: flex; flex-direction: column; justify-content: flex-end; }
 .xp-caret { display: inline-block; width: 7px; height: 13px; background: #a7e3c2; vertical-align: -2px; }
 
-.xp-sentence { position: absolute; left: 50%; top: 86px; transform: translateX(-50%); font-family: var(--font-display), Georgia, serif; font-size: 22px; opacity: 0.75; white-space: nowrap; }
+.xp-sentence { position: absolute; left: 50%; top: 74px; transform: translateX(-50%); font-family: var(--font-display), Georgia, serif; font-size: 22px; opacity: 0.75; white-space: nowrap; }
 .xp-rail { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 18px; font: 12px var(--font-label), ui-monospace, monospace; }
 .xp-rail span { opacity: 0.3; transition: opacity 200ms; }
 .xp-rail span.on { opacity: 1; }

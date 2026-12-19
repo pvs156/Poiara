@@ -92,8 +92,8 @@ const Bot = memo(function Bot({ mesh, progress }: { mesh: LandingMesh; progress:
     const alive = seg(p, 0.6, 0.66);
     // Dolly in while wiring and coding, so the small parts read; back out for the finished bot.
     const zoom = seg(p, 0.38, 0.46) - seg(p, 0.74, 0.84);
-    camera.position.set(0, 210 - 70 * zoom, 760 - 330 * zoom);
-    camera.lookAt(0, 110 - 45 * zoom, 0);
+    camera.position.set(0, 190 - 60 * zoom, 820 - 340 * zoom);
+    camera.lookAt(0, 122 - 40 * zoom, 0);
 
     for (const n of HERO_PIECES) {
       const m = pieceRefs.current[n];
@@ -239,12 +239,12 @@ export function ExplodedSpike() {
       </nav>
       <div ref={track} className="xp-track">
         <div className="xp-stage">
-          <div className="xp-word" aria-hidden key={ch.word}>
+          <div className={`xp-word${chapter === 2 || chapter === 3 ? " quiet" : ""}`} aria-hidden key={ch.word}>
             {ch.word}
           </div>
           <div className="xp-canvas">
             {mesh && (
-              <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }} camera={{ fov: 24, near: 10, far: 8000, position: [0, 210, 760] }} onCreated={({ gl, camera }) => { gl.setClearColor(0, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; camera.lookAt(0, 110, 0); }}>
+              <Canvas shadows dpr={[1, 2]} gl={{ antialias: true, alpha: true }} camera={{ fov: 24, near: 10, far: 8000, position: [0, 210, 760] }} onCreated={({ gl, camera }) => { gl.setClearColor(0, 0); gl.toneMapping = THREE.ACESFilmicToneMapping; camera.lookAt(0, 122, 0); }}>
                 <Bot mesh={mesh} progress={progress} />
               </Canvas>
             )}
