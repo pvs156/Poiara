@@ -1,0 +1,275 @@
+"use client";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import type { BuiltPiece } from "@/geometry/build";
+import type { Placement } from "@/geometry/types";
+import type { PartId, PieceName } from "@/model/ids";
+import type { PinAssignment } from "@/model/project";
+
+export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
+
+export type AnimSpec = {
+  target: PartId | "head" | "back" | "pin";
+  kind: "slide" | "rotate" | "fade" | "wire";
+  /** slide: offset in mm the target starts at; rotate: degrees about the nod axis */
+  from: [number, number, number] | number;
+  ms: number;
+};
+
+export type ViewerProps = {
+  pieces: BuiltPiece[] | null;
+  placements: Placement[];
+  color: string;
+  pivotZ: number;
+  size: { width: number; depth: number; height: number; top: number };
+  showPieces?: PieceName[] | "all";
+  showParts?: PartId[] | "all" | "none";
+  highlight?: PartId[];
+  ghost?: boolean;
+  exploded?: number;
+  nodDeg?: number;
+  nodAnimate?: boolean;
+  camera?: CameraView;
+  wires?: PinAssignment[];
+  anim?: AnimSpec[];
+  animKey?: string | number;
+  onReady?: (canvas: HTMLCanvasElement) => void;
+};
+
+const PART_COLOR: Partial<Record<PartId, string>> = {
+  "esp32s3-devkitc1": "#2b6cb0",
+  "oled-1.3-sh1106": "#1a202c",
+  "buzzer-passive-12mm": "#2d3748",
+  "button-tact-12mm": "#e53e3e",
+  "servo-sg90": "#3182ce",
+};
+
+const WIRE_HEX: Record<string, string> = { red: "#e53e3e", black: "#1a1a1a", blue: "#3182ce", yellow: "#ecc94b", orange: "#dd6b20", green: "#38a169" };
+
+function PieceMesh({ piece, color, ghost, visible }: { piece: BuiltPiece; color: string; ghost: boolean; visible: boolean }) {
+  const geom = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(piece.mesh.positions, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(piece.mesh.normals, 3));
+    return g;
+  }, [piece]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  return (
+    <mesh geometry={geom} visible={visible} castShadow receiveShadow>
+      <meshStandardMaterial
+        color={piece.name === "pin" ? "#8a8a8a" : color}
+        roughness={0.55}
+        metalness={0.05}
+        transparent={ghost}
+        opacity={ghost ? 0.18 : 1}
+        depthWrite={!ghost}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  );
+}
+
+function PartBox({ p, highlighted, dim }: { p: Placement; highlighted: boolean; dim: boolean }) {
+  const [x0, y0, z0] = p.box.min;
+  const [x1, y1, z1] = p.box.max;
+  const c = PART_COLOR[p.partId] ?? "#718096";
+  return (
+    <mesh position={[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]}>
+      <boxGeometry args={[x1 - x0, y1 - y0, z1 - z0]} />
+      <meshStandardMaterial
+        color={highlighted ? "#f6ad55" : c}
+        emissive={highlighted ? "#dd6b20" : "#000"}
+        emissiveIntensity={highlighted ? 0.6 : 0}
+        transparent
+        opacity={dim ? 0.15 : 0.95}
+      />
+    </mesh>
+  );
+}
+
+/** Wire from the part's box to a board pin position, drawn as a tube. */
+function Wire({ from, to, color }: { from: THREE.Vector3; to: THREE.Vector3; color: string }) {
+  const geom = useMemo(() => {
+    const mid = from.clone().add(to).multiplyScalar(0.5);
+    mid.z += 18;
+    const curve = new THREE.CatmullRomCurve3([from, mid, to]);
+    return new THREE.TubeGeometry(curve, 40, 0.9, 8, false);
+  }, [from, to]);
+  useEffect(() => () => geom.dispose(), [geom]);
+  return (
+    <group>
+      <mesh geometry={geom}>
+        <meshStandardMaterial color={WIRE_HEX[color] ?? color} emissive={WIRE_HEX[color] ?? color} emissiveIntensity={0.25} />
+      </mesh>
+      {[from, to].map((v, i) => (
+        <mesh key={i} position={v}>
+          <sphereGeometry args={[2.2, 16, 16]} />
+          <meshStandardMaterial color="#f6e05e" emissive="#f6e05e" emissiveIntensity={1.2} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function CameraRig({ view, center, radius }: { view: CameraView; center: THREE.Vector3; radius: number }) {
+  const { camera, controls, size } = useThree() as unknown as {
+    camera: THREE.PerspectiveCamera;
+    controls: { target: THREE.Vector3; update: () => void } | null;
+    size: { width: number; height: number };
+  };
+  const aspect = size.width / Math.max(1, size.height);
+  // Fit the bounding sphere in both the vertical and the (narrower) horizontal field of view.
+  const dist = (radius / Math.sin(((camera.fov / 2) * Math.PI) / 180)) * 1.08 / Math.min(1, aspect);
+  useEffect(() => {
+    // Model coordinates: X right, Y back, Z up. Front of the bot faces -Y.
+    const dir: Record<CameraView, [number, number, number]> = {
+      front: [0, -1, 0.0001],
+      back: [0, 1, 0.0001],
+      left: [-1, 0, 0.0001],
+      right: [1, 0, 0.0001],
+      top: [0, -0.0001, 1],
+      bottom: [0, -0.0001, -1],
+      iso: [0.8, -1.1, 0.7],
+    };
+    const d = new THREE.Vector3(...dir[view]).normalize().multiplyScalar(dist);
+    camera.position.copy(center.clone().add(d));
+    camera.up.set(0, 0, 1);
+    camera.lookAt(center);
+    if (controls) {
+      controls.target.copy(center);
+      controls.update();
+    }
+  }, [view, center, dist, camera, controls]);
+  return null;
+}
+
+function Scene(props: ViewerProps) {
+  const {
+    pieces,
+    placements,
+    color,
+    pivotZ,
+    size,
+    showPieces = "all",
+    showParts = "none",
+    highlight = [],
+    ghost = false,
+    exploded = 0,
+    nodDeg = 0,
+    nodAnimate = false,
+    wires = [],
+    anim = [],
+    animKey,
+  } = props;
+  const head = useRef<THREE.Group>(null);
+  const animated = useRef<Map<string, THREE.Group>>(new Map());
+  const t0 = useRef(0);
+
+  useEffect(() => {
+    t0.current = performance.now();
+  }, [animKey]);
+
+  useFrame(() => {
+    const now = performance.now();
+    if (head.current) {
+      const deg = nodAnimate ? 20 * Math.sin(now / 350) : nodDeg;
+      head.current.rotation.x = (deg * Math.PI) / 180;
+    }
+    for (const a of anim) {
+      const g = animated.current.get(a.target);
+      if (!g) continue;
+      const k = Math.min(1, (now - t0.current) / a.ms);
+      const e = 1 - Math.pow(1 - k, 3);
+      if (a.kind === "slide" && Array.isArray(a.from)) g.position.set(a.from[0] * (1 - e), a.from[1] * (1 - e), a.from[2] * (1 - e));
+      if (a.kind === "rotate" && typeof a.from === "number") g.rotation.x = ((a.from * (1 - e)) * Math.PI) / 180;
+    }
+  });
+
+  const vis = (n: PieceName) => showPieces === "all" || showPieces.includes(n);
+  const partVisible = (id: PartId) => showParts === "all" || (Array.isArray(showParts) && showParts.includes(id)) || highlight.includes(id);
+  const byName = (n: PieceName) => pieces?.find((p) => p.name === n);
+  const ex = exploded * 45;
+
+  const reg = (key: string) => (g: THREE.Group | null) => {
+    if (g) animated.current.set(key, g);
+    else animated.current.delete(key);
+  };
+
+  const partsIn = (piece: PieceName) =>
+    placements
+      .filter((p) => p.piece === piece && partVisible(p.partId))
+      .map((p) => (
+        <group key={p.partId} ref={reg(p.partId)}>
+          <PartBox p={p} highlighted={highlight.includes(p.partId)} dim={highlight.length > 0 && !highlight.includes(p.partId)} />
+        </group>
+      ));
+
+  const board = placements.find((p) => p.partId === "esp32s3-devkitc1");
+  const wireEnds = useMemo(() => {
+    if (!board) return [];
+    return wires.map((w, i) => {
+      const part = placements.find((p) => p.partId === w.partId);
+      const pb = part?.box ?? board.box;
+      const from = new THREE.Vector3((pb.min[0] + pb.max[0]) / 2, (pb.min[1] + pb.max[1]) / 2, pb.min[2]);
+      const to = new THREE.Vector3(board.box.max[0] - 2 - (i % 2) * 22, board.box.min[1] + 6 + i * 4, board.box.max[2]);
+      return { from, to, color: w.color, key: `${w.partId}-${w.partPin}` };
+    });
+  }, [wires, placements, board]);
+
+  return (
+    <>
+      <ambientLight intensity={0.55} />
+      <directionalLight position={[120, -160, 260]} intensity={1.6} castShadow />
+      <directionalLight position={[-150, 120, 80]} intensity={0.5} />
+      <group position={[0, 0, 0]}>
+        <group ref={reg("body")}>
+          {byName("body") && <PieceMesh piece={byName("body")!} color={color} ghost={ghost} visible={vis("body")} />}
+          {partsIn("body")}
+          {wireEnds.map((w) => (
+            <Wire key={w.key} from={w.from} to={w.to} color={w.color} />
+          ))}
+        </group>
+        <group position={[0, ex * 0.15, 0]} ref={reg("back")}>
+          <group position={[0, ex, 0]}>{byName("back") && <PieceMesh piece={byName("back")!} color={color} ghost={ghost} visible={vis("back")} />}</group>
+        </group>
+        <group position={[ex * 0.6, 0, 0]} ref={reg("pin")}>
+          {byName("pin") && <PieceMesh piece={byName("pin")!} color={color} ghost={false} visible={vis("pin")} />}
+        </group>
+        <group position={[0, 0, ex]} ref={reg("head")}>
+          <group position={[0, 0, pivotZ]}>
+            <group ref={head}>
+              <group position={[0, 0, -pivotZ]}>
+                {byName("head") && <PieceMesh piece={byName("head")!} color={color} ghost={ghost} visible={vis("head")} />}
+                {partsIn("head")}
+              </group>
+            </group>
+          </group>
+        </group>
+      </group>
+      <gridHelper args={[400, 40, "#d9d4ca", "#ebe6dc"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -4.5]} />
+    </>
+  );
+}
+
+export function Viewer(props: ViewerProps) {
+  const { size, camera = "iso", onReady } = props;
+  const center = useMemo(() => new THREE.Vector3(0, 0, size.top / 2), [size.top]);
+  const radius = 0.5 * Math.hypot(size.width, size.depth, size.top);
+  const dist = radius * 4;
+  return (
+    <Canvas
+      shadows
+      dpr={[1, 2]}
+      gl={{ preserveDrawingBuffer: true, antialias: true }}
+      camera={{ fov: 35, near: 1, far: 5000, position: [dist * 0.5, -dist * 0.7, dist * 0.5], up: [0, 0, 1] }}
+      onCreated={({ gl }) => onReady?.(gl.domElement)}
+      style={{ background: "transparent" }}
+    >
+      <Scene {...props} />
+      <OrbitControls makeDefault enableDamping />
+      <CameraRig view={camera} center={center} radius={radius} />
+    </Canvas>
+  );
+}

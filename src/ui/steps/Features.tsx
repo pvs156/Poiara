@@ -1,0 +1,51 @@
+"use client";
+import { FEATURES } from "@/catalog/features";
+import { FEATURE_IDS } from "@/model/ids";
+import { useDerived } from "../derive";
+import { applyFeatures } from "./apply";
+
+export function FeaturesStep() {
+  const { project, enabled, pinError } = useDerived();
+  const toggle = (id: (typeof FEATURE_IDS)[number], on: boolean) => {
+    const next = on ? [...enabled, id] : enabled.filter((x) => x !== id && !(FEATURES[x].dependsOn ?? []).includes(id));
+    applyFeatures(next);
+  };
+  return (
+    <section>
+      <h1>Features</h1>
+      <p className="lede">Here is what your gadget will do. Tick or untick anything.</p>
+      <ul className="feature-list">
+        {FEATURE_IDS.map((id) => {
+          const f = FEATURES[id];
+          const needed = enabled.filter((x) => (FEATURES[x].dependsOn ?? []).includes(id));
+          return (
+            <li key={id}>
+              <label className="feature">
+                <input type="checkbox" checked={enabled.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                <span>
+                  <strong>{f.name}</strong>
+                  <small>{f.description}</small>
+                  {needed.length > 0 && <small className="dep">Needed by {needed.map((n) => FEATURES[n].name).join(", ")}</small>}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      {project.unsupported.length > 0 && (
+        <div className="unsupported">
+          <h2>Not supported yet</h2>
+          <p>Poiara can&apos;t build these yet, so they&apos;re left out:</p>
+          <div className="chips">
+            {project.unsupported.map((u) => (
+              <span key={u} className="chip muted">
+                {u}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {pinError && <p role="alert" className="issue">{pinError}</p>}
+    </section>
+  );
+}

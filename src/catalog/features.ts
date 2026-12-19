@@ -23,7 +23,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
     needs: ["oled-1.3-sh1106"],
     module: "reminders",
     keywords: ["remind", "reminder", "reminders", "todo", "to-do", "schedule", "task", "meeting", "appointment"],
-    dependsOn: ["clock", "dismiss-button"],
+    dependsOn: ["clock", "dismiss-button", "alarm-sound"],
   },
   face: {
     name: "Animated face",

@@ -19,7 +19,7 @@ describe("rule-based prompt mapper", () => {
     expect(mapPromptRules("shows time").styleId).toBe("rounded-cube");
   });
   it("adds dependencies", () => {
-    expect(withDependencies(["reminders"]).sort()).toEqual(["clock", "dismiss-button", "reminders"]);
+    expect(withDependencies(["reminders"]).sort()).toEqual(["alarm-sound", "clock", "dismiss-button", "reminders"]);
   });
   it("maps nodding", () => {
     expect(mapPromptRules("a little bot that nods its head").features).toContain("nod");

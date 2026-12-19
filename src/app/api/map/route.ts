@@ -1,8 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { mapPromptRules, mapWithClaude, type MessagesLike } from "@/ai/mapPrompt";
 
-export const runtime = "nodejs";
-
 export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as { prompt?: unknown };
   const prompt = typeof body.prompt === "string" ? body.prompt.slice(0, 2000) : "";
