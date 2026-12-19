@@ -231,3 +231,26 @@ Same palette and type. Each section has one heading, one short paragraph and one
 - The firmware backdrop text: use the real generated firmware for the default project (`generateFirmware`), trimmed.
 - Section spacing and the exact scroll-reveal motion (subtle, 600–800 ms, honours reduced motion).
 - How the fallback PNG is produced (a script or a manual capture), as long as it comes from the real render.
+
+## 9. Addendum: one moving moment (approved 2026-12-19)
+
+An audit against the motion and anti-AI-look skills the owner pointed to (genjutsu, GSAP, Emil Kowalski, Taste, Impeccable, unslop-anything) found too much motion at once, plus a few template habits. The owner picked the **Balanced** variant.
+
+**Motion thesis:** "The seam opens the bot once, the bot wakes up, and then everything rests until you touch it."
+
+**Motion changes:**
+- **Intro:** the seam sweeps in over about 1.2 s with `cubic-bezier(0.23, 1, 0.32, 1)`, the eyes open and the bot nods once.
+- **After the intro nothing moves on its own:**
+  - the seam doesn't drift;
+  - the bot doesn't auto-turn (drag still turns it, with a soft inertia settle);
+  - the firmware backdrop stops scrolling;
+  - the bot doesn't nod on a timer. Blinking stays.
+- **Nod on hover:** hovering or focusing "Start with a sentence" makes the bot nod once. Hover only applies under `(hover: hover) and (pointer: fine)`; keyboard focus always triggers it.
+- **Timings:** labels fade in 200 ms, ease-out. The button presses to `scale(0.97)` on `:active` in 120 ms.
+- **Reduced motion:** no sweep, no nod, and nothing moves.
+
+**Anti-template fixes:**
+- **Labels:** uppercase tracking stays only on the two side labels ("What you print" / "What we work out"). The nav, hint, body switcher and section labels use sentence case.
+- **How it works:** becomes one continuous strip following one bot (sentence → shell → build), not three equal cards.
+- **Hint text:** contrast raised to opacity 0.72 or more.
+- **Waitlist errors:** a 400 names the field: the route returns `{ error, field }`, and the form shows "Check your email address." / "Pick what you'd want." / "Tick the box so we can email you." next to that field.
