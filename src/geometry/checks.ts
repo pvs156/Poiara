@@ -1,9 +1,10 @@
 import type { AABB, FitIssue } from "./types";
+const W = 2.0;
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { StyleId } from "@/model/ids";
-import { STYLES, minimums } from "./styles";
+import { STYLES, minimums, NECK } from "./styles";
 
-export const WALL = 2.0;
+export const WALL = W;
 export const CLEAR = 0.4;
 export const MOVE_CLEAR = 0.3;
 export const BED = 220;
@@ -43,6 +44,7 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
       max: +maxR.toFixed(1),
       message: `Corner radius is too large for the walls — keep it at or below ${maxR.toFixed(1)} mm.`,
     });
+  if (parts.some((x) => x.partId === "servo-sg90")) issues.push(...checkNodSweep(styleId, params));
   if (issues.length) return issues;
   const pl = style.layout(parts, params);
   for (let i = 0; i < pl.length; i++)
@@ -54,4 +56,70 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
       if (b.max[k] - b.min[k] > BED)
         issues.push({ code: "bed", message: `The ${name} is larger than a ${BED} mm print bed — make the shell smaller.` });
   return issues;
+}
+
+export const NOD_RANGE = { min: -20, max: 20 } as const;
+/** Half-width (front-to-back) of the neck opening cut in the body top. */
+export const NECK_OPENING_HALF_Y = 12.5;
+
+type Pt = [number, number]; // (y, z)
+
+function rotate([y, z]: Pt, [py, pz]: Pt, deg: number): Pt {
+  const t = (deg * Math.PI) / 180;
+  const dy = y - py, dz = z - pz;
+  return [py + dy * Math.cos(t) - dz * Math.sin(t), pz + dy * Math.sin(t) + dz * Math.cos(t)];
+}
+
+function edge(a: Pt, b: Pt, n = 40): Pt[] {
+  return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as Pt);
+}
+
+/** Worst failure over the sweep, or null. Head and neck are checked in the YZ plane (the nod plane). */
+function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): number | null {
+  const s = STYLES[styleId];
+  const hd = p.depth / 2;
+  const pivot: Pt = [0, s.pivotZ(p)];
+  const z0 = s.headBottomZ(p);
+  const headBottom = edge([-hd, z0], [hd, z0]);
+  const neck = [
+    ...edge([-NECK.halfY, pivot[1] - NECK.belowPivot], [-NECK.halfY, z0]),
+    ...edge([NECK.halfY, pivot[1] - NECK.belowPivot], [NECK.halfY, z0]),
+  ];
+  for (let a = NOD_RANGE.min; a <= NOD_RANGE.max + 1e-9; a += stepDeg) {
+    for (const q of headBottom) {
+      const [y, z] = rotate(q, pivot, a);
+      if (Math.abs(y) <= hd && z < p.height + MOVE_CLEAR) return a;
+    }
+    for (const q of neck) {
+      const [y, z] = rotate(q, pivot, a);
+      if (z >= p.height - W - 1e-9 && z <= p.height && Math.abs(y) > NECK_OPENING_HALF_Y - MOVE_CLEAR) return a;
+    }
+  }
+  return null;
+}
+
+/** Smallest neckGap (mm) that lets the head nod through the full range. */
+export function requiredNeckGap(styleId: StyleId, p: ShellParams): number {
+  let lo = 0, hi = 200;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (sweepFailure(styleId, { ...p, neckGap: mid }, 1) === null) hi = mid;
+    else lo = mid;
+  }
+  return hi;
+}
+
+export function checkNodSweep(styleId: StyleId, p: ShellParams, stepDeg = 5): FitIssue[] {
+  const fail = sweepFailure(styleId, p, Math.min(stepDeg, 1));
+  if (fail === null) return [];
+  const need = requiredNeckGap(styleId, p);
+  const worst = Math.abs(NOD_RANGE.min) >= Math.abs(NOD_RANGE.max) ? NOD_RANGE.max : NOD_RANGE.min;
+  return [
+    {
+      code: "collision",
+      param: "neckGap",
+      min: +need.toFixed(1),
+      message: `Head hits the body when it nods to ${worst}° — raise the neck gap to at least ${need.toFixed(1)} mm.`,
+    },
+  ];
 }
