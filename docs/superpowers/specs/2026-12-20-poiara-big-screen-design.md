@@ -82,6 +82,17 @@ On Classic and Retro TV the screen fills under a quarter of the face. The owner 
 - **Build guide and build pack:** the wiring steps move from I²C to SPI wiring for Classic and Retro TV, and the troubleshooting text covers the new screen. The pack's settings image carries `display: "ips-2.4"`.
 - **Landing page:** the story's face plate and meshes show the bigger landscape screen on all bodies, regenerated with `npm run landing:meshes`.
 
+## From the electronics review (folded in)
+
+These four findings from the electronics and IoT review touch the screen change directly, so they ship with it:
+
+- **Slower screen bus over jumpers.** The SPI write clock for the 2.4" screen is 20–27 MHz, not the 40 MHz `mod_tft.h` uses today. Twenty-centimetre Dupont wires that flex at every nod give screen garbage at 40 MHz.
+- **Backlight current.** Choose, and describe in `parts.ts`, a module whose BLK pin switches the backlight through a transistor. If a module drives the LEDs straight from BLK, the guide says to tie BLK to 3V3 and the firmware treats brightness as fixed.
+- **Wires through the neck.** Classic and Retro TV now run about 10 wires through the neck: 8 screen wires plus the button.
+  - The neck channel widens to fit them.
+  - The guide adds a strain-relief step: a cable tie anchoring the bundle on each side of the neck, with a slack loop so the wires aren't pulled tight when the head nods.
+- **Pins are named, not positioned.** The wiring step warns that 2.4" screens from different sellers put their pins in different orders. Match the printed labels; BL, BLK and LED all mean backlight.
+
 ## Constraints
 
 - The universal firmware still fits its 3 MB app slot and still compiles with the pinned toolchain.
