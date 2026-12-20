@@ -166,6 +166,17 @@ describe("universal sketch", () => {
     expect(v).toContain("Voice needs Wi-Fi and an install from Poiara.");
   });
 
+  it("the speaker rings the alarm only when Alarm sound is on", () => {
+    expect(readFileSync(join(DIR, "mod_buzzer.h"), "utf8")).toMatch(/if \(audioOn && S\.has\(F_ALARM_SOUND\)\)/);
+  });
+  it("recording drains the microphone and pauses screen redraws", () => {
+    expect(readFileSync(join(DIR, "mod_mic.h"), "utf8")).toMatch(/while \(.*i2sIn\.available\(\)/);
+    expect(readFileSync(join(DIR, "mod_display.h"), "utf8")).toMatch(/if \(g\.listening\) return;/);
+  });
+  it("replies are read as plain HTTP/1.0 bodies, never chunked", () => {
+    expect(readFileSync(join(DIR, "net.h"), "utf8")).toMatch(/useHTTP10\(true\)/);
+  });
+
   it.skipIf(!hasCli)("compiles once for the ESP32-S3", () => {
     const r = spawnSync("arduino-cli", ["compile", "--fqbn", "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi", DIR], { encoding: "utf8", timeout: 600_000 });
     expect(r.status, (r.stdout + r.stderr).slice(-3000)).toBe(0);

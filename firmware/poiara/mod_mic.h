@@ -45,27 +45,32 @@ void talk_start() {
   if (!talkBuf) return;
   talkLen = 0;
   talkStarted = millis();
-  recording = true;
   ui_status("Listening...");
+  recording = true;
+  g.listening = true;
 }
 
 /** Pulls what the microphone has into the buffer; call often while recording. */
 void loop_mic() {
   if (!recording) return;
   int32_t raw[256];
-  size_t got = i2sIn.readBytes((char*)raw, sizeof(raw)) / 4;
   int16_t* pcm = (int16_t*)(talkBuf + WAV_HEADER);
-  for (size_t i = 0; i < got && talkLen + 2 <= MAX_PCM; i++) {
-    int32_t v = raw[i] >> 14;  // 24-bit sample in the top bits, with some gain
-    pcm[talkLen / 2] = (int16_t)constrain(v, -32768, 32767);
-    talkLen += 2;
-  }
+  // Drain everything the I2S buffer holds, so a slow pass of the loop doesn't drop audio.
+  do {
+    size_t got = i2sIn.readBytes((char*)raw, sizeof(raw)) / 4;
+    for (size_t i = 0; i < got && talkLen + 2 <= MAX_PCM; i++) {
+      int32_t v = raw[i] >> 14;  // 24-bit sample in the top bits, with some gain
+      pcm[talkLen / 2] = (int16_t)constrain(v, -32768, 32767);
+      talkLen += 2;
+    }
+  } while (talkLen + 2 <= MAX_PCM && i2sIn.available() >= (int)sizeof(raw));
   if (talkLen + 2 > MAX_PCM || millis() - talkStarted >= MAX_TALK_MS) talk_stop();
 }
 
 void talk_stop() {
   if (!recording) return;
   recording = false;
+  g.listening = false;
   if (talkLen >= MIC_RATE / 2) {  // shorter than half a second: a slip, not a question
     wav_header(talkBuf, talkLen);
     ui_status("Thinking...");

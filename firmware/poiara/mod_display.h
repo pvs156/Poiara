@@ -104,6 +104,8 @@ void setup_display() {
 
 void loop_display() {
   if (!displayOn) return;
+  // While recording, the microphone gets the loop: a full-screen redraw can take longer than its buffer lasts.
+  if (g.listening) return;
   static uint32_t last = 0;
   if (millis() - last < 80) return;
   last = millis();

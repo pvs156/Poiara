@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import worker from "../../worker/src/index";
 import { handleBots, hashKey } from "../../worker/src/bots";
 import { handleVoice, VOICE_LIMIT, MAX_WAV, CANNED } from "../../worker/src/voice";
-import { handleTts, TTS_LIMIT } from "../../worker/src/tts";
+import { handleTts, TTS_LIMIT, TTS_SITE_LIMIT } from "../../worker/src/tts";
 import { STT_MODEL, TTS_MODEL, type AiLike } from "../../worker/src/ai";
 import { cannedRequest } from "../../scripts/make-canned-voice";
 import { fakeD1 } from "./d1fake";
@@ -184,6 +184,17 @@ describe("POST /api/tts", () => {
     expect(over.status).toBe(429);
     expect(await over.json()).toEqual({ error: "limit" });
   });
+  it("caps tts site-wide too, whatever the number of keys", async () => {
+    const db = fakeD1();
+    const e = envWith(db, fakeAi());
+    const bots = Math.ceil(TTS_SITE_LIMIT / TTS_LIMIT);
+    const keys = await Promise.all(Array.from({ length: bots + 1 }, (_, i) => insertKey(db, i)));
+    let n = 0;
+    for (const key of keys.slice(0, bots)) for (let i = 0; i < TTS_LIMIT && n < TTS_SITE_LIMIT; i++, n++) expect((await handleTts(ttsReq({ text: "a" }, key), e)).status).toBe(200);
+    const r = await handleTts(ttsReq({ text: "a" }, keys[bots]), e);
+    expect(r.status).toBe(429);
+    expect(await r.json()).toEqual({ error: "limit" });
+  }, 60000);
   it("tts: AI failure is 503 so the bot falls back to the chime", async () => {
     const db = fakeD1();
     const r = await handleTts(ttsReq({ text: "stretch" }, await newKey(db)), envWith(db, { run: async () => { throw new Error("down"); } }));

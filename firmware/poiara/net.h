@@ -52,6 +52,7 @@ static bool net_begin(HTTPClient& http, NetworkClientSecure& tls, const char* pa
   tls.setTimeout(NET_TIMEOUT_MS / 1000);
   http.setTimeout(NET_TIMEOUT_MS);
   http.setConnectTimeout(NET_TIMEOUT_MS);
+  http.useHTTP10(true);  // a plain body with no chunk headers, read straight off the stream
   if (!http.begin(tls, String(S.server) + path)) return false;
   http.addHeader("Authorization", String("Bot ") + S.device);
   return true;

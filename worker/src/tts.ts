@@ -7,6 +7,8 @@ import { speak } from "./ai";
 
 /** Speech requests a day per bot. */
 export const TTS_LIMIT = 50;
+/** And for the whole site, however many bots there are. */
+export const TTS_SITE_LIMIT = 500;
 const DAY = 24 * 3600;
 
 export async function handleTts(req: Request, env: Env, deps: { now?: number } = {}): Promise<Response> {
@@ -17,7 +19,8 @@ export async function handleTts(req: Request, env: Env, deps: { now?: number } =
     if (!bot) return json({ error: "unknown bot" }, 401);
     const text = (g.body as { text?: unknown } | null)?.text;
     if (typeof text !== "string" || !text.trim() || text.length > 200) return json({ error: "text" }, 400);
-    if (!(await allow(env.DB, `tts:bot:${bot.id}`, TTS_LIMIT, DAY, deps.now))) return json({ error: "limit" }, 429);
+    const ok = (await allow(env.DB, `tts:bot:${bot.id}`, TTS_LIMIT, DAY, deps.now)) && (await allow(env.DB, "tts:all", TTS_SITE_LIMIT, DAY, deps.now));
+    if (!ok) return json({ error: "limit" }, 429);
     if (!env.AI) return json({ error: "unavailable" }, 503);
     const wav = await speak(env.AI, text.trim());
     return new Response(wav, { headers: { "content-type": "audio/wav" } });

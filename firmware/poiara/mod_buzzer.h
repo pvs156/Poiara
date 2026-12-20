@@ -7,7 +7,10 @@ void buzzer_off() {
 }
 
 void beep(int ms, int hz = 2200) {
-  if (audioOn) { tone_ms(hz, ms); return; }  // the speaker replaces the buzzer when it's fitted
+  if (audioOn) {  // the speaker replaces the buzzer when it's fitted
+    if (S.has(F_ALARM_SOUND)) tone_ms(hz, ms);
+    return;
+  }
   if (!buzzerOn) return;
   ledcWriteTone(S.pins.buzzer, hz);
   delay(ms);
@@ -26,7 +29,7 @@ void setup_buzzer() {
 void loop_buzzer() {
   if (!g.alerting) return;
   uint32_t t = millis() - g.alertSince;
-  if (audioOn) {
+  if (audioOn && S.has(F_ALARM_SOUND)) {
     static uint32_t lastRing = 0;
     if (t <= 60000 && millis() - lastRing >= 1000) {
       lastRing = millis();

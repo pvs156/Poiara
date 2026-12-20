@@ -8,7 +8,7 @@
 #define POIARA_VERSION "dev"
 #endif
 
-struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; } g;
+struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; bool listening = false; } g;
 void ui_status(const char* s);
 void alert_start(const char* text);
 void alert_stop();

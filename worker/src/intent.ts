@@ -73,6 +73,9 @@ remind (set a reminder: give the hour and minute as said, ampm only if said, and
 time (asks the time), next_reminder (asks for the next reminder), cancel_last (cancel the reminder just set),
 say_hi (a greeting), unknown (anything else). Leave fields that don't apply null.`;
 
+/** The bot waits 15 s for the whole reply (speech to text, this, then speech): a slow Claude falls back to the rules. */
+const CLAUDE_REQUEST = { timeout: 6000, maxRetries: 0 };
+
 export async function interpretCommand(transcript: string, now: string, messages: MessagesLike | null): Promise<Intent> {
   if (!messages) return intentRules(transcript, now);
   try {
@@ -84,7 +87,7 @@ export async function interpretCommand(transcript: string, now: string, messages
       output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
       system: SYSTEM,
       messages: [{ role: "user", content: `The robot's clock says ${now}. The command: ${transcript.slice(0, 500)}` }],
-    })) as { stop_reason: string; content: { type: string; text?: string }[] };
+    }, CLAUDE_REQUEST)) as { stop_reason: string; content: { type: string; text?: string }[] };
     if (res.stop_reason !== "end_turn") return intentRules(transcript, now);
     const text = res.content.find((b) => b.type === "text")?.text;
     if (!text) return intentRules(transcript, now);

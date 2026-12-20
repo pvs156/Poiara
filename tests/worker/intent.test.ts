@@ -53,6 +53,13 @@ describe("Claude", () => {
     await interpretCommand("what time is it", "10:00", { create: async (r) => (sent.push(r), { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ intent: "time", hour: null, minute: null, ampm: null, text: null }) }] }) });
     expect(sent[0]).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default", betas: ["server-side-fallback-2026-07-01"], output_config: { effort: "low" } });
   });
+  it("gives Claude a short timeout and no retries, so a slow answer falls back to the rules in time", async () => {
+    const opts: unknown[] = [];
+    await interpretCommand("what time is it", "10:00", { create: async (_r, o) => (opts.push(o), { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ intent: "time", hour: null, minute: null, ampm: null, text: null }) }] }) });
+    const o = opts[0] as { timeout: number; maxRetries: number };
+    expect(o.maxRetries).toBe(0);
+    expect(o.timeout).toBeLessThanOrEqual(8000);
+  });
   it("falls back to the rules when Claude fails or refuses", async () => {
     expect(await interpretCommand("cancel that", "10:00", { create: async () => { throw new Error("overloaded"); } })).toEqual({ intent: "cancel_last", args: {} });
     expect(await interpretCommand("say hi", "10:00", { create: async () => ({ stop_reason: "refusal", content: [] }) })).toEqual({ intent: "say_hi", args: {} });

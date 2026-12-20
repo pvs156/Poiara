@@ -71,7 +71,7 @@ export function mapPromptRules(prompt: string): MapResult {
 }
 
 /** Minimal surface of client.messages used here; lets tests pass a fake. */
-export type MessagesLike = { create: (req: Record<string, unknown>) => Promise<unknown> };
+export type MessagesLike = { create: (req: Record<string, unknown>, opts?: { timeout?: number; maxRetries?: number }) => Promise<unknown> };
 
 const SYSTEM = `You map a person's description of a small desk gadget onto a fixed feature catalog.
 Catalog ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name}: ${FEATURES[id].description})`).join("; ")}.
