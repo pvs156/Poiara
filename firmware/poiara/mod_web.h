@@ -13,7 +13,7 @@ static void web_page() {
                "form{display:grid;gap:8px;background:#fff;padding:14px;border-radius:12px}input,select,button{font:inherit;padding:8px;border-radius:8px;border:1px solid #ddd}"
                "button{background:#c2502b;color:#fff;border:0}a{color:#c2502b}label{display:grid;gap:4px}</style>");
   h += "<h1>" + esc(S.name) + "</h1>";
-  if (S.has(F_REMINDERS)) h += reminders_html();
+  if (S.has(F_REMINDERS) || S.has(F_VOICE)) h += reminders_html();
   h += F("<h2>Settings</h2><form method=post action=/settings>");
   h += "<label>Name<input name=name maxlength=24 value=\"" + esc(S.name) + "\"></label>";
   h += "<label>Time zone (POSIX, e.g. EST5EDT,M3.2.0,M11.1.0)<input name=tz maxlength=63 value=\"" + esc(S.tz) + "\"></label>";
@@ -41,7 +41,7 @@ void setup_web() {
     server.sendHeader("Location", "/");
     server.send(303);
   });
-  if (S.has(F_REMINDERS)) reminders_routes(server);
+  if (S.has(F_REMINDERS) || S.has(F_VOICE)) reminders_routes(server);
   server.begin();
   webOn = true;
 }

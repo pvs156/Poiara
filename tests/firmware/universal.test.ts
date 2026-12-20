@@ -145,6 +145,27 @@ describe("universal sketch", () => {
     expect(readFileSync(join(DIR, "mod_nod.h"), "utf8")).toMatch(/void gesture\(\)[\s\S]*face_smile\(\)/);
   });
 
+  it("voice uses the bot key, validates TLS and never keeps audio", () => {
+    const net = readFileSync(join(DIR, "net.h"), "utf8");
+    expect(net).toMatch(/Authorization/);
+    expect(net).toMatch(/Bot /);
+    expect(net).not.toMatch(/setInsecure/);
+    expect(net).toMatch(/setCACertBundle|CACertBundle/);
+    const mic = readFileSync(join(DIR, "mod_mic.h"), "utf8");
+    expect(mic).toMatch(/16000/);
+    expect(mic).toMatch(/8\s*\*\s*16000|MAX_TALK_MS\s*=\s*8000/);
+    expect(mic).not.toMatch(/SPIFFS\.open/); // recordings never touch flash
+  });
+  it("spoken reminders are cached in SPIFFS, which Install never writes", () => {
+    expect(readFileSync(join(DIR, "mod_speech.h"), "utf8")).toMatch(/SPIFFS/);
+    expect(readFileSync(join(DIR, "partitions.csv"), "utf8")).toMatch(/^spiffs,\s*data,\s*spiffs,\s*0x311000/m);
+  });
+  it("only the five voice intents are handled", () => {
+    const v = readFileSync(join(DIR, "mod_voice.h"), "utf8");
+    for (const i of ["remind", "time", "next_reminder", "cancel_last", "say_hi"]) expect(v).toContain(`"${i}"`);
+    expect(v).toContain("Voice needs Wi-Fi and an install from Poiara.");
+  });
+
   it.skipIf(!hasCli)("compiles once for the ESP32-S3", () => {
     const r = spawnSync("arduino-cli", ["compile", "--fqbn", "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi", DIR], { encoding: "utf8", timeout: 600_000 });
     expect(r.status, (r.stdout + r.stderr).slice(-3000)).toBe(0);

@@ -20,8 +20,11 @@ void alert_stop();
 #include "mod_audio.h"
 #include "mod_buzzer.h"
 #include "mod_nod.h"
+#include "net.h"
+#include "mod_speech.h"
 #include "mod_reminders.h"
 #include "mod_mic.h"
+#include "mod_voice.h"
 #include "mod_button.h"
 #include "mod_web.h"
 
@@ -31,6 +34,7 @@ void alert_start(const char* text) {
   g.alertSince = millis();
   Serial.printf("Reminder: %s\n", text);
   gesture();
+  if (S.has(F_SPEECH)) speech_play(text);
 }
 
 void alert_stop() {
@@ -53,14 +57,17 @@ void setup() {
     setup_audio();
     chime();
   }
+  if (S.has(F_SPEECH) && audioOn) setup_speech();
+  if (S.has(F_VOICE) && S.mic.sck >= 0) setup_mic();
   if (S.unset) ui_status("Not set up yet: install again from Poiara");
   if (S.has(F_FACE)) setup_face();
   if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
   if (S.has(F_NOD) && S.pins.servo >= 0) setup_nod();
   if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
   setup_wifi();
-  if (S.has(F_CLOCK)) setup_clock();
-  if (S.has(F_REMINDERS)) setup_reminders();
+  // Voice reads the clock and adds reminders, so it switches both on.
+  if (S.has(F_CLOCK) || S.has(F_VOICE)) setup_clock();
+  if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
   if (wifiUp) setup_web();
 }
 
@@ -70,6 +77,8 @@ void loop() {
   loop_nod();
   loop_reminders();
   loop_button();
+  loop_mic();
+  loop_speech();
   loop_web();
   delay(5);
 }

@@ -50,19 +50,46 @@ String reminders_html() {
   return h;
 }
 
+/** Adds a reminder (from the bot's page or a voice command) and fetches its speech when speech is on. */
+bool reminder_add(int h, int m, const char* text, bool repeat) {
+  if (remCount >= MAX_REMINDERS || h < 0 || h > 23 || m < 0 || m > 59 || !*text) return false;
+  Reminder& r = rems[remCount++];
+  r.h = h;
+  r.m = m;
+  r.repeat = repeat;
+  r.lastDay = -1;
+  strncpy(r.text, text, sizeof(r.text) - 1);
+  r.text[sizeof(r.text) - 1] = 0;
+  rem_save();
+  if (S.has(F_SPEECH)) speech_request(r.text);
+  return true;
+}
+
+/** Removes the most recently added reminder ("Cancel that"). */
+bool reminder_cancel_last() {
+  if (!remCount) return false;
+  remCount--;
+  rem_save();
+  return true;
+}
+
+/** The next reminder to fire after `nowMin` (minutes past midnight) as "HH:MM text", or false if there are none. */
+bool reminder_next(int nowMin, int yday, char* out, size_t cap) {
+  int best = -1, bestIn = 1 << 30;
+  for (int i = 0; i < remCount; i++) {
+    int in = (rems[i].h * 60 + rems[i].m - nowMin + 1440) % 1440;
+    if (in == 0 && rems[i].lastDay == yday) in = 1440;
+    if (in < bestIn) bestIn = in, best = i;
+  }
+  if (best < 0) return false;
+  snprintf(out, cap, "%02d:%02d %s", rems[best].h, rems[best].m, rems[best].text);
+  return true;
+}
+
 void reminders_routes(WebServer& server) {
   server.on("/add", HTTP_POST, [&server]() {
     String t = server.arg("time"), txt = server.arg("text");
-    if (remCount < MAX_REMINDERS && t.length() >= 5 && txt.length()) {
-      Reminder& r = rems[remCount++];
-      r.h = t.substring(0, 2).toInt();
-      r.m = t.substring(3, 5).toInt();
-      r.repeat = server.arg("repeat") == "1";
-      r.lastDay = -1;
-      strncpy(r.text, txt.c_str(), sizeof(r.text) - 1);
-      r.text[sizeof(r.text) - 1] = 0;
-      rem_save();
-    }
+    if (t.length() >= 5 && txt.length()) reminder_add(t.substring(0, 2).toInt(), t.substring(3, 5).toInt(), txt.c_str(), server.arg("repeat") == "1");
     server.sendHeader("Location", "/");
     server.send(303);
   });
