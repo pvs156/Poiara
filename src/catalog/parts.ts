@@ -14,13 +14,13 @@ export type Part = {
   pins: { name: string; kind: PinKind }[];
   voltage: 3.3 | 5;
   price: number;
-  buyLinks: string[];
+  /** Store search words for Amazon; links come from `buyLinks(part, country)` in regions.ts. */
+  search: string;
+  /** Search words for AliExpress. */
+  aliSearch: string;
   wireColors: Record<string, string>;
   extra?: Record<string, number>;
 };
-
-const amazon = (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}`;
-const ali = (q: string) => `https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(q)}`;
 
 export const PARTS: Part[] = [
   {
@@ -33,7 +33,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 15,
-    buyLinks: [amazon("ESP32-S3-DevKitC-1 N8R8"), ali("ESP32-S3-DevKitC-1")],
+    search: "ESP32-S3-DevKitC-1 N8R8",
+    aliSearch: "ESP32-S3-DevKitC-1",
     wireColors: {},
   },
   {
@@ -56,7 +57,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 7,
-    buyLinks: [amazon("1.3 inch I2C OLED SH1106 128x64"), ali("1.3 inch OLED I2C SH1106")],
+    search: "1.3 inch I2C OLED SH1106 128x64",
+    aliSearch: "1.3 inch OLED I2C SH1106",
     wireColors: {},
   },
   {
@@ -72,7 +74,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 1,
-    buyLinks: [amazon("passive buzzer 12mm 3.3V"), ali("passive buzzer 12mm")],
+    search: "passive buzzer 12mm 3.3V",
+    aliSearch: "passive buzzer 12mm",
     wireColors: { "+": "orange" },
   },
   {
@@ -88,7 +91,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 0.5,
-    buyLinks: [amazon("12x12 tactile push button cap"), ali("12x12x7.3 tactile switch")],
+    search: "12x12 tactile push button cap",
+    aliSearch: "12x12x7.3 tactile switch",
     wireColors: { A: "green" },
   },
   {
@@ -108,7 +112,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 5,
     price: 3,
-    buyLinks: [amazon("SG90 micro servo"), ali("SG90 servo")],
+    search: "SG90 micro servo",
+    aliSearch: "SG90 servo",
     wireColors: { Signal: "orange" },
     extra: { tabSpan: 32.2, hornAxisFromTabEnd: 5.9, tabHeightFromBottom: 15.9 },
   },
@@ -122,7 +127,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 0.1,
-    buyLinks: [amazon("dupont jumper wires female female 20cm")],
+    search: "dupont jumper wires female female 20cm",
+    aliSearch: "dupont jumper wire female female 20cm",
     wireColors: {},
   },
   {
@@ -135,7 +141,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 0.05,
-    buyLinks: [amazon("M2x8 self tapping screws")],
+    search: "M2x8 self tapping screws",
+    aliSearch: "M2x8 self tapping screw",
     wireColors: {},
   },
 ];

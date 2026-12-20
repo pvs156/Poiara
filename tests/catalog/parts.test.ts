@@ -22,6 +22,13 @@ describe("parts library", () => {
     expect(getPart("oled-1.3-sh1106").size).toEqual([35.4, 33.5, 4]);
     expect(getPart("servo-sg90").size).toEqual([22.8, 12.2, 22.7]);
   });
+  it("every part has store search words and no fixed links", () => {
+    for (const p of PARTS) {
+      expect(p.search.trim()).not.toBe("");
+      expect(p.aliSearch.trim()).not.toBe("");
+      expect(p).not.toHaveProperty("buyLinks");
+    }
+  });
   it("rejects duplicate ids", () => {
     const dup = [PARTS[0], PARTS[0]];
     expect(() => validateParts(dup)).toThrow(/duplicate/i);

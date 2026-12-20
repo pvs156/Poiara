@@ -1,3 +1,4 @@
+import { buyLinks } from "@/catalog/regions";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import type { FeatureId, PartId } from "@/model/ids";
@@ -33,7 +34,7 @@ export type BomRow = { name: string; qty: number; unitPrice: number; total: numb
 export function bomRows(parts: PartLine[]): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
-    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), link: p.buyLinks[0] ?? "", role: l.role };
+    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), link: buyLinks(p, "US")[0].url, role: l.role };
   });
 }
 
