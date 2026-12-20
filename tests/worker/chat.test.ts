@@ -5,7 +5,7 @@ import { SUMMARY_MAX_BYTES } from "@/chat/summary";
 import { chatRules } from "@/chat/rules";
 import { newProject } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
-import { deriveFor } from "@/ui/steps/apply";
+import { deriveFor } from "@/derive/design";
 import { call, env, ORIGIN } from "./http";
 import { fakeD1 } from "./d1fake";
 

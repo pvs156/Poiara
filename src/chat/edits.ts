@@ -4,7 +4,7 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import { FEATURES } from "@/catalog/features";
 import { STYLES, minimums } from "@/geometry/styles";
 import { isBuilt } from "@/model/upgradeScreen";
-import { deriveFor, restyle } from "@/ui/steps/apply";
+import { deriveFor, restyle } from "@/derive/design";
 
 /** The numeric shell sizes, and the most each can be (the Shape sliders' maxima). */
 export const SIZE_PARAMS = ["width", "depth", "height", "headHeight", "neckGap", "cornerRadius", "faceScale"] as const;

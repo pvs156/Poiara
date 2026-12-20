@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
-import { deriveFor } from "@/ui/steps/apply";
+import { deriveFor } from "@/derive/design";
 import { chatRules, OFFLINE_ANSWER } from "@/chat/rules";
 import { EditSchema } from "@/chat/edits";
 

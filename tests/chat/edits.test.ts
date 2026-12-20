@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES, minimums } from "@/geometry/styles";
-import { deriveFor } from "@/ui/steps/apply";
+import { deriveFor } from "@/derive/design";
 import { parseEdits, applyEdits, needsConfirm, snapshotOf, restore, SIZE_MAX, type Edit } from "@/chat/edits";
 
 const classic = (): ProjectDoc => {

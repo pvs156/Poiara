@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
 import { checkFit } from "@/geometry/checks";
-import { deriveFor } from "@/ui/steps/apply";
+import { deriveFor } from "@/derive/design";
 import { designSummary } from "@/chat/summary";
 
 const classic = (): ProjectDoc => {
