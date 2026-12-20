@@ -10,7 +10,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "postinstall": "node -e \"require('fs').copyFileSync(require.resolve('replicad-opencascadejs/wasm'),'public/replicad_single.wasm')\"",
-    "landing:meshes": "tsx scripts/build-landing-meshes.ts"
+    "landing:meshes": "tsx scripts/build-landing-meshes.ts",
+    "firmware:build": "tsx scripts/build-firmware.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
