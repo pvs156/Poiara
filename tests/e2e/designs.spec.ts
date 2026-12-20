@@ -88,3 +88,25 @@ test("signed out, the app sends no designs to the server", async ({ page }) => {
   await severalDesigns(page);
   expect(seen.filter((u) => u.includes("/api/designs"))).toEqual([]);
 });
+
+test("two tabs don't wipe each other's designs", async ({ context }) => {
+  const one = await context.newPage();
+  await one.goto("/make");
+  await one.evaluate(() => localStorage.clear());
+  await one.reload();
+  await describe(one).fill("first design");
+  const two = await context.newPage();
+  await two.goto("/make");
+  await expect(describe(two)).toHaveValue("first design");
+
+  await one.getByRole("button", { name: "New project" }).click();
+  await describe(one).fill("made in tab one");
+  await describe(two).fill("first design, edited in tab two");
+  await expect(describe(two)).toHaveValue("first design, edited in tab two");
+
+  await one.reload();
+  await openMyBots(one);
+  await expect(items(one)).toHaveCount(2);
+  await expect(item(one, "made in tab one")).toBeVisible();
+  await expect(item(one, "first design, edited in tab two")).toBeVisible();
+});

@@ -43,6 +43,9 @@ type Store = DesignsState & {
   apply: (next: DesignsState) => void;
 };
 
+/** True while taking another tab's list, so it isn't written straight back (each tab keeps its own open design). */
+let fromOtherTab = false;
+
 /** localStorage under DESIGNS_KEY; when that is absent, the legacy single project is read once (and left in place). */
 const designsStorage: PersistStorage<DesignsState> = {
   getItem: () => {
@@ -51,6 +54,7 @@ const designsStorage: PersistStorage<DesignsState> = {
     return state ? { state, version: 0 } : null;
   },
   setItem: (_name, value) => {
+    if (fromOtherTab) return;
     try {
       localStorage.setItem(DESIGNS_KEY, JSON.stringify(value));
     } catch {
@@ -94,3 +98,20 @@ export const useProject = create<Store>()(
     },
   ),
 );
+
+// Another tab saved its list: take it, keeping this tab's open design when it still exists, so neither tab's
+// next save wipes designs the other one made.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== DESIGNS_KEY || !e.newValue) return;
+    const theirs = readSaved(e.newValue, null, newId(), nowIso());
+    if (!theirs) return;
+    const mine = useProject.getState().openId;
+    fromOtherTab = true;
+    try {
+      useProject.getState().apply({ designs: theirs.designs, openId: theirs.designs.some((d) => d.id === mine) ? mine : theirs.openId });
+    } finally {
+      fromOtherTab = false;
+    }
+  });
+}
