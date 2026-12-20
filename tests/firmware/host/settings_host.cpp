@@ -1,8 +1,8 @@
-// Host-side check that the firmware's settings parser accepts what the browser writes.
-// Usage: settings_host <file>  → prints "ok features=<n>" or "defaults".
+// Host-side check that the firmware's settings code reads what the browser writes, and writes it back unchanged.
+// Usage: settings_host <in> [<out>]  → prints "ok <start-up line>" or "unset <start-up line>".
+// With <out>, re-encodes through settingsToJson (the path save_settings() takes on the bot) into <out>.
 #include <cstdio>
 #include <vector>
-#include <string>
 #include "settings_core.h"
 
 int main(int argc, char** argv) {
@@ -13,19 +13,23 @@ int main(int argc, char** argv) {
   int c;
   while ((c = fgetc(f)) != EOF) buf.push_back((uint8_t)c);
   fclose(f);
+  char line[300];
   uint16_t len = 0;
-  if (!parseSettingsHeader(buf.data(), buf.size(), &len)) {
-    Settings s = defaults();
-    printf("defaults sda=%d\n", s.pins.sda);
+  Settings s;
+  if (!parseSettingsHeader(buf.data(), buf.size(), &len) || !settingsFromJson((const char*)buf.data() + SETTINGS_HEADER, len, &s)) {
+    startupLine(nullptr, "dev", line, sizeof(line));
+    printf("unset %s\n", line);
     return 0;
   }
-  // Count the feature names the firmware knows (ArduinoJson does the real parse on the bot).
-  std::string json((const char*)buf.data() + SETTINGS_HEADER, len);
-  size_t a = json.find("\"features\":["), b = json.find(']', a);
-  std::string arr = json.substr(a, b - a);
-  int n = 0;
-  for (int i = 0; i < F_COUNT; i++)
-    if (arr.find(std::string("\"") + FEATURE_NAMES[i] + "\"") != std::string::npos) n++;
-  printf("ok features=%d\n", n);
+  startupLine(&s, "dev", line, sizeof(line));
+  printf("ok %s\n", line);
+  if (argc > 2) {
+    static uint8_t img[SETTINGS_SIZE];
+    if (!settingsImage(s, img)) return 3;
+    FILE* o = fopen(argv[2], "wb");
+    if (!o) return 2;
+    fwrite(img, 1, SETTINGS_SIZE, o);
+    fclose(o);
+  }
   return 0;
 }

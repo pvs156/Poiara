@@ -4,6 +4,10 @@
 #include <Arduino.h>
 #include "settings.h"
 
+#ifndef POIARA_VERSION
+#define POIARA_VERSION "dev"
+#endif
+
 struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; } g;
 void ui_status(const char* s);
 void alert_start(const char* text);
@@ -35,6 +39,12 @@ void alert_stop() {
 void setup() {
   Serial.begin(115200);
   load_settings();
+  {
+    // The start-up line: what the guide's log shows first.
+    char line[300];
+    startupLine(S.unset ? nullptr : &S, POIARA_VERSION, line, sizeof(line));
+    Serial.println(line);
+  }
   // Offline things first, then Wi-Fi (which may wait for setup), then what needs the network.
   if (S.pins.sda >= 0 && S.pins.scl >= 0) setup_display();
   if (S.unset) ui_status("Not set up yet: install again from Poiara");

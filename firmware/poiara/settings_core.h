@@ -1,17 +1,26 @@
 #pragma once
-// Plain C++ (no Arduino): the settings image header, shared with the host test in tests/firmware/host.
+// Plain C++ (ArduinoJson only, no Arduino.h): the settings image, shared with the host test in tests/firmware/host.
 // Layout must match src/firmware/settings.ts: "PSET" · version 1 · JSON length (u16 LE) · CRC32 (u32 LE) · JSON · 0xFF.
+// Every field after `blink` is optional; a missing one means "not fitted", so older images still work.
 #include <stdint.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
+#include <ArduinoJson.h>
 
 static const size_t SETTINGS_SIZE = 4096;
 static const size_t SETTINGS_HEADER = 11;
 
-enum Feature : uint8_t { F_CLOCK, F_REMINDERS, F_FACE, F_ALARM_SOUND, F_DISMISS_BUTTON, F_NOD, F_COUNT };
-static const char* const FEATURE_NAMES[F_COUNT] = {"clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"};
+// Order matches FEATURE_IDS in src/model/ids.ts.
+enum Feature : uint8_t { F_CLOCK, F_REMINDERS, F_FACE, F_ALARM_SOUND, F_DISMISS_BUTTON, F_NOD, F_SPEECH, F_VOICE, F_COUNT };
+static const char* const FEATURE_NAMES[F_COUNT] = {"clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod", "speech", "voice"};
+
+enum Display : uint8_t { D_NONE, D_OLED, D_IPS };
 
 struct Pins { int sda, scl, buzzer, button, servo; };
+struct TftPins { int sck, mosi, cs, dc, rst, bl; };
+struct AmpPins { int bclk, lrc, din; };
+struct MicPins { int sck, ws, sd; };
 struct NodCfg { int min, max, every; };
 
 struct Settings {
@@ -21,6 +30,15 @@ struct Settings {
   char name[25];
   NodCfg nod;
   int blink;
+  char body[16];
+  Display display;
+  TftPins tft;
+  AmpPins amp;
+  MicPins mic;
+  /** The site's origin, for voice and speech. */
+  char server[96];
+  /** The bot's device key. Never print it. */
+  char device[48];
   /** True when the partition was empty or broken and these are the safe defaults. */
   bool unset;
   bool has(Feature f) const { return features[f]; }
@@ -46,15 +64,141 @@ static bool parseSettingsHeader(const uint8_t* b, size_t n, uint16_t* len) {
   return true;
 }
 
+static void copyStr(char* dst, const char* src, size_t cap) {
+  if (!cap) return;
+  size_t n = src ? strlen(src) : 0;
+  if (n >= cap) n = cap - 1;
+  if (n) memcpy(dst, src, n);
+  dst[n] = 0;
+}
+
 /** Display only, standard pins: what a bot with no (or broken) settings runs. */
 static Settings defaults() {
   Settings s;
   memset(&s, 0, sizeof(s));
   s.pins = {8, 9, -1, -1, -1};
-  strcpy(s.tz, "UTC0");
-  strcpy(s.name, "Poiara");
+  copyStr(s.tz, "UTC0", sizeof(s.tz));
+  copyStr(s.name, "Poiara", sizeof(s.name));
   s.nod = {70, 110, 0};
   s.blink = 5;
+  s.display = D_OLED;
+  s.tft = {-1, -1, -1, -1, -1, -1};
+  s.amp = {-1, -1, -1};
+  s.mic = {-1, -1, -1};
   s.unset = false;
   return s;
+}
+
+/** Reads the settings JSON into *out (starting from defaults with nothing fitted). False if it isn't JSON. */
+static bool settingsFromJson(const char* json, size_t len, Settings* out) {
+  JsonDocument doc;
+  if (deserializeJson(doc, json, len)) return false;
+  Settings s = defaults();
+  for (JsonVariantConst f : doc["features"].as<JsonArrayConst>()) {
+    const char* name = f.as<const char*>();
+    for (int i = 0; i < F_COUNT; i++)
+      if (name && strcmp(name, FEATURE_NAMES[i]) == 0) s.features[i] = true;
+  }
+  JsonVariantConst p = doc["pins"];
+  s.pins.sda = p["sda"] | -1;
+  s.pins.scl = p["scl"] | -1;
+  s.pins.buzzer = p["buzzer"] | -1;
+  s.pins.button = p["button"] | -1;
+  s.pins.servo = p["servo"] | -1;
+  if (p["tft"].is<JsonObjectConst>()) s.tft = {p["tft"]["sck"] | -1, p["tft"]["mosi"] | -1, p["tft"]["cs"] | -1, p["tft"]["dc"] | -1, p["tft"]["rst"] | -1, p["tft"]["bl"] | -1};
+  if (p["amp"].is<JsonObjectConst>()) s.amp = {p["amp"]["bclk"] | -1, p["amp"]["lrc"] | -1, p["amp"]["din"] | -1};
+  if (p["mic"].is<JsonObjectConst>()) s.mic = {p["mic"]["sck"] | -1, p["mic"]["ws"] | -1, p["mic"]["sd"] | -1};
+  copyStr(s.tz, doc["tz"] | "UTC0", sizeof(s.tz));
+  copyStr(s.name, doc["name"] | "Poiara", sizeof(s.name));
+  s.nod.min = doc["nod"]["min"] | 70;
+  s.nod.max = doc["nod"]["max"] | 110;
+  s.nod.every = doc["nod"]["every"] | 0;
+  s.blink = doc["blink"] | 5;
+  copyStr(s.body, doc["body"] | "", sizeof(s.body));
+  const char* d = doc["display"] | "";
+  if (strcmp(d, "ips-1.69") == 0) s.display = D_IPS;
+  else if (strcmp(d, "oled-1.3") == 0) s.display = D_OLED;
+  else if (!*d && s.pins.sda >= 0) s.display = D_OLED;  // older images: I²C pins mean the OLED
+  else s.display = D_NONE;
+  copyStr(s.server, doc["server"] | "", sizeof(s.server));
+  copyStr(s.device, doc["device"] | "", sizeof(s.device));
+  s.unset = false;
+  *out = s;
+  return true;
+}
+
+/** Writes the settings as JSON, with exactly the fields that are fitted. Returns the length, or 0 if it doesn't fit. */
+static size_t settingsToJson(const Settings& s, char* out, size_t cap) {
+  JsonDocument doc;
+  JsonArray f = doc["features"].to<JsonArray>();
+  for (int i = 0; i < F_COUNT; i++)
+    if (s.features[i]) f.add(FEATURE_NAMES[i]);
+  JsonObject p = doc["pins"].to<JsonObject>();
+  p["sda"] = s.pins.sda;
+  p["scl"] = s.pins.scl;
+  p["buzzer"] = s.pins.buzzer;
+  p["button"] = s.pins.button;
+  p["servo"] = s.pins.servo;
+  if (s.tft.sck >= 0) {
+    JsonObject t = p["tft"].to<JsonObject>();
+    t["sck"] = s.tft.sck, t["mosi"] = s.tft.mosi, t["cs"] = s.tft.cs, t["dc"] = s.tft.dc, t["rst"] = s.tft.rst, t["bl"] = s.tft.bl;
+  }
+  if (s.amp.bclk >= 0) {
+    JsonObject a = p["amp"].to<JsonObject>();
+    a["bclk"] = s.amp.bclk, a["lrc"] = s.amp.lrc, a["din"] = s.amp.din;
+  }
+  if (s.mic.sck >= 0) {
+    JsonObject m = p["mic"].to<JsonObject>();
+    m["sck"] = s.mic.sck, m["ws"] = s.mic.ws, m["sd"] = s.mic.sd;
+  }
+  doc["tz"] = s.tz;
+  doc["name"] = s.name;
+  doc["nod"]["min"] = s.nod.min;
+  doc["nod"]["max"] = s.nod.max;
+  doc["nod"]["every"] = s.nod.every;
+  doc["blink"] = s.blink;
+  if (s.body[0]) doc["body"] = s.body;
+  if (s.display == D_IPS) doc["display"] = "ips-1.69";
+  else if (s.display == D_OLED && s.pins.sda >= 0) doc["display"] = "oled-1.3";
+  if (s.server[0]) doc["server"] = s.server;
+  if (s.device[0]) doc["device"] = s.device;
+  size_t len = serializeJson(doc, out, cap);
+  return len == 0 || len >= cap ? 0 : len;
+}
+
+/** The whole 4096-byte image for these settings. False if the JSON doesn't fit. */
+static bool settingsImage(const Settings& s, uint8_t* out) {
+  memset(out, 0xFF, SETTINGS_SIZE);
+  size_t len = settingsToJson(s, (char*)out + SETTINGS_HEADER, SETTINGS_SIZE - SETTINGS_HEADER);
+  if (!len) return false;
+  out[SETTINGS_HEADER + len] = 0xFF;  // serializeJson null-terminates; keep the padding clean
+  memcpy(out, "PSET", 4);
+  out[4] = 1;
+  out[5] = len & 0xFF;
+  out[6] = (len >> 8) & 0xFF;
+  uint32_t c = settings_crc32(out + SETTINGS_HEADER, len);
+  for (int i = 0; i < 4; i++) out[7 + i] = (c >> (8 * i)) & 0xFF;
+  return true;
+}
+
+/** The boot line on the serial port; src/firmware/settings.ts startupLine() prints the same. `s == nullptr` means unset. */
+static void startupLine(const Settings* s, const char* version, char* out, size_t cap) {
+  if (!s) {
+    snprintf(out, cap, "Poiara %s · Not set up yet: install again from Poiara", version);
+    return;
+  }
+  char feats[160] = {0};
+  for (int i = 0; i < F_COUNT; i++)
+    if (s->features[i]) {
+      if (feats[0]) strncat(feats, ", ", sizeof(feats) - strlen(feats) - 1);
+      strncat(feats, FEATURE_NAMES[i], sizeof(feats) - strlen(feats) - 1);
+    }
+  char disp[64];
+  if (s->display == D_IPS && s->tft.sck >= 0)
+    snprintf(disp, sizeof(disp), "display on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
+  else if (s->display == D_OLED && s->pins.sda >= 0)
+    snprintf(disp, sizeof(disp), "display on GPIO%d/%d", s->pins.sda, s->pins.scl);
+  else
+    snprintf(disp, sizeof(disp), "no display");
+  snprintf(out, cap, "Poiara %s · body %s · features: %s · %s", version, s->body[0] ? s->body : "unknown", feats[0] ? feats : "none", disp);
 }
