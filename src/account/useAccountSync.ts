@@ -1,0 +1,60 @@
+"use client";
+/** Checks the session on load, then saves changed designs to the account 1.5 s after the last edit. */
+import { useEffect } from "react";
+import { upsertDesigns } from "@/model/designs";
+import { useProject } from "@/model/store";
+import { designsApi, SignedOutError } from "./api";
+import { saveOne } from "./sync";
+import { useAccount } from "./useAccount";
+
+export const SAVE_DELAY_MS = 1500;
+
+async function saveDirty() {
+  const dirty = useProject.getState().designs.filter((d) => d.dirty);
+  if (!dirty.length) return;
+  useAccount.getState().setSync("saving");
+  try {
+    for (const d of dirty) {
+      const r = await saveOne(d, designsApi, () => crypto.randomUUID());
+      const live = useProject.getState();
+      const now = live.designs.find((x) => x.id === d.id);
+      if (!now) continue; // deleted while saving
+      // Edited again while saving: keep the new edits (still dirty), on top of the new base.
+      const saved = now.updatedAt !== d.updatedAt ? { ...now, id: r.saved.id, baseUpdatedAt: r.saved.baseUpdatedAt, dirty: true } : r.saved;
+      live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [saved, ...(r.extra ? [r.extra] : [])], r.renamedFrom ? { [r.renamedFrom]: saved.id } : {}));
+    }
+    useAccount.getState().setSync("saved");
+  } catch (e) {
+    if (e instanceof SignedOutError) useAccount.getState().ended();
+    else useAccount.getState().setSync("offline");
+  }
+}
+
+export function useAccountSync() {
+  useEffect(() => {
+    void useAccount.getState().refresh();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let running = false;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const a = useAccount.getState();
+        if (a.status !== "signedIn") return;
+        if (running || a.sync === "saving") return schedule();
+        running = true;
+        try {
+          await saveDirty();
+        } finally {
+          running = false;
+        }
+      }, SAVE_DELAY_MS);
+    };
+    const unsubProject = useProject.subscribe((s, prev) => {
+      if (s.designs !== prev.designs && s.designs.some((d) => d.dirty) && useAccount.getState().status === "signedIn") schedule();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubProject();
+    };
+  }, []);
+}

@@ -14,6 +14,8 @@ import { CodeStep } from "./steps/Code";
 import { ExportStep } from "./steps/Export";
 import { GuidePlayer } from "./guide/GuidePlayer";
 import { MyBots } from "./MyBots";
+import { AccountButton, SyncStatus } from "@/account/AccountButton";
+import { useAccountSync } from "@/account/useAccountSync";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
 function useModelBuilder() {
@@ -50,6 +52,7 @@ function canLeave(step: number, d: ReturnType<typeof useDerived>, modelReady: bo
 
 export function Studio() {
   useModelBuilder();
+  useAccountSync();
   const d = useDerived();
   const { step, setStep, mode, setMode } = useUi();
   const model = useModel();
@@ -105,6 +108,7 @@ export function Studio() {
           Poiara
         </a>
         <div className="topbar-right">
+          <SyncStatus />
           <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
             Build guide
           </button>
@@ -121,6 +125,7 @@ export function Studio() {
           >
             New project
           </button>
+          <AccountButton />
         </div>
       </header>
       {showBots && <MyBots onClose={() => setShowBots(false)} />}

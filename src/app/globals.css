@@ -149,3 +149,9 @@ tfoot td { font-weight: 700; border: 0; }
 input.bot-name { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
 .bot-badge { font-size: 0.75rem; color: var(--accent); font-weight: 600; white-space: nowrap; }
 .bot-actions { display: flex; gap: 4px; }
+.sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.sheet-warning { color: var(--bad); background: #fdf0ee; border-radius: 8px; padding: 8px 10px; }
+.sheet-error { color: var(--bad); margin: 12px 0 0; }
+.danger { background: none; border: 1px solid var(--bad); color: var(--bad); padding: 10px 18px; border-radius: 999px; }
+.sync-status { align-self: center; font-size: 0.8rem; color: var(--muted); }
+.sync-status.offline { color: var(--bad); }

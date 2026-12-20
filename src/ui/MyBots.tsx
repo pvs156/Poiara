@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { displayName } from "@/model/designs";
+import { designsApi, SignedOutError } from "@/account/api";
+import { freshen } from "@/account/sync";
+import { useAccount } from "@/account/useAccount";
+import { displayName, upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { useModel, useUi } from "./state";
 
@@ -8,6 +11,31 @@ import { useModel, useUi } from "./state";
 function startAt0() {
   useUi.getState().setStep(0);
   useModel.getState().set({ pieces: null, status: "idle" });
+}
+
+/** Signed in: opening a design takes the account's copy when it moved on and this browser has no edits. */
+async function takeNewer(id: string) {
+  if (useAccount.getState().status !== "signedIn") return;
+  const d = useProject.getState().designs.find((x) => x.id === id);
+  if (!d) return;
+  try {
+    const fresh = await freshen(d, designsApi);
+    const live = useProject.getState();
+    const now = live.designs.find((x) => x.id === id);
+    if (fresh !== d && now && now.updatedAt === d.updatedAt) live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [fresh]));
+  } catch (e) {
+    if (e instanceof SignedOutError) useAccount.getState().ended();
+  }
+}
+
+/** Signed in: deleting a design deletes the account's copy too. */
+async function removeRemote(id: string) {
+  if (useAccount.getState().status !== "signedIn") return;
+  try {
+    await designsApi.remove(id);
+  } catch (e) {
+    if (e instanceof SignedOutError) useAccount.getState().ended();
+  }
 }
 
 /** "My bots": every design kept in this browser (and, signed in, the account). */
@@ -28,6 +56,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
     if (id !== openId) {
       useProject.getState().open(id);
       startAt0();
+      void takeNewer(id);
     }
     onClose();
   };
@@ -97,6 +126,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                     if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
                     const wasOpen = d.id === useProject.getState().openId;
                     useProject.getState().remove(d.id);
+                    if (d.baseUpdatedAt !== null) void removeRemote(d.id);
                     if (wasOpen) startAt0();
                   }}
                 >

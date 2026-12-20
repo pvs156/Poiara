@@ -19,6 +19,7 @@
     "@anthropic-ai/sdk": "^1.23.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
+    "@simplewebauthn/browser": "^13.3.0",
     "@simplewebauthn/server": "^13.3.3",
     "esptool-js": "^0.7.1",
     "jszip": "^3.10.2",
