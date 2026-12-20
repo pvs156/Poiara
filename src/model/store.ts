@@ -56,7 +56,7 @@ type Store = DesignsState & {
   /** Always the open design's doc. */
   project: ProjectDoc;
   /** Counts changes to the open design (not saved): chat Undo is offered only while this hasn't moved. Guide-only
-   * patches (`guide`, `installedAt`), renames and switching designs don't count. */
+   * patches (`guide`, `installedAt`), firmware-status patches, renames and switching designs don't count. */
   rev: number;
   set: (patch: Partial<ProjectDoc>) => void;
   replace: (p: ProjectDoc) => void;
@@ -73,8 +73,9 @@ type Store = DesignsState & {
   markInstalled: (id: string, at: string) => void;
 };
 
-/** Patches the build guide makes: they don't change the design itself. */
-const GUIDE_KEYS: string[] = ["guide", "installedAt"];
+/** Patches that don't change the design itself: the build guide's progress, and the firmware status that the Code,
+ * Export and guide panels record when they mount. */
+const NON_DESIGN_KEYS: string[] = ["guide", "installedAt", "firmware"];
 
 /** True while taking another tab's list, so it isn't written straight back (each tab keeps its own open design). */
 let fromOtherTab = false;
@@ -109,7 +110,7 @@ export const useProject = create<Store>()(
         ...start,
         project: openDoc(start),
         rev: 0,
-        set: (patch) => go(updateOpen(cur(), { ...get().project, ...patch }, nowIso()), !Object.keys(patch).every((k) => GUIDE_KEYS.includes(k))),
+        set: (patch) => go(updateOpen(cur(), { ...get().project, ...patch }, nowIso()), !Object.keys(patch).every((k) => NON_DESIGN_KEYS.includes(k))),
         replace: (p) => go(updateOpen(cur(), p, nowIso()), true),
         reset: (prompt = "") => go(updateOpen(cur(), newProject(prompt), nowIso()), true),
         newDesign: (prompt) => {

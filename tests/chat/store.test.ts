@@ -69,4 +69,17 @@ describe("the design store's rev", () => {
     expect(s().rev).toBe(r0 + 2);
     expect(JSON.parse(storage.m.get("poiara.designs.v1")!).state.rev).toBeUndefined();
   });
+
+  it("doesn't bump on a firmware-status-only patch (Code, Export and the guide set it on mount)", async () => {
+    const { useProject } = await load();
+    const s = () => useProject.getState();
+    const r0 = s().rev;
+    s().set({ firmware: { status: "ok", files: {} } });
+    expect(s().project.firmware.status).toBe("ok");
+    expect(s().rev).toBe(r0);
+    s().set({ firmware: { status: "not-compiled", files: {} }, guide: { completed: [], current: 0 } });
+    expect(s().rev).toBe(r0);
+    s().set({ firmware: { status: "ok", files: {} }, prompt: "changed" });
+    expect(s().rev).toBe(r0 + 1);
+  });
 });
