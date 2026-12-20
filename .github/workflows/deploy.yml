@@ -86,10 +86,15 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: worker/wrangler.jsonc, sparse-checkout-cone-mode: false }
       - id: secrets
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::notice::Cloudflare secrets not set: skipping deploy. See DEPLOY.md."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "REPLACE_AFTER_wrangler_d1_create" worker/wrangler.jsonc; then
+            echo "::notice::D1 database id not set in worker/wrangler.jsonc: skipping deploy. See DEPLOY.md."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"

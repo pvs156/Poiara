@@ -1,13 +1,13 @@
 # Deploying Poiara
 
-Poiara runs on Cloudflare's free plan: the site is static files, and one Worker serves them plus two routes (`/api/map` and `/api/waitlist`, stored in D1). Every push to `main` tests, builds the firmware and the site, and deploys, once the steps below are done. Until then the deploy job skips with a notice.
+Poiara runs on Cloudflare's free plan: the site is static files, and one Worker serves them plus two routes (`/api/map` and `/api/waitlist`, stored in D1). Every push to `main` tests, builds the firmware and the site, and deploys, once the steps below are done (secrets and the D1 database id). Until then the deploy job skips with a notice.
 
 ## One-time setup (the owner does these; they involve your accounts and secrets)
 
 1. Create a free Cloudflare account.
 2. Create an API token with the "Edit Cloudflare Workers" template, plus D1 edit.
 3. Add GitHub repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. Run `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key when prompted.
+4. Run `npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc` and paste the key when prompted.
 5. In the Anthropic Console, set a monthly spend limit for that key.
 
 Then create the database and point the Worker at it:
@@ -23,7 +23,7 @@ Without the Anthropic key the site still works: `/api/map` uses the built-in key
 ## Running it locally
 
 ```bash
-npm run dev          # the app on http://localhost:3000 (pass -p 3123 to match the tests)
+npm run dev          # the app on http://localhost:3123
 npm run worker:dev   # the Worker on :8787; the dev server sends /api/* here
 ```
 
