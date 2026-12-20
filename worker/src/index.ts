@@ -2,12 +2,14 @@
 import type { Env } from "./env";
 import { handleMap } from "./map";
 import { handleWaitlist } from "./waitlist";
+import { handleBots } from "./bots";
 
 export default {
   async fetch(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/map") return handleMap(req, env);
     if (pathname === "/api/waitlist") return handleWaitlist(req, env);
+    if (pathname === "/api/bots") return handleBots(req, env);
     if (pathname.startsWith("/api/")) return Response.json({ error: "not found" }, { status: 404 });
     return env.ASSETS.fetch(req);
   },
