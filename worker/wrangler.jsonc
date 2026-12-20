@@ -12,6 +12,8 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
+  // Workers AI for voice commands and spoken reminders (free daily allowance; see DEPLOY.md).
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",
