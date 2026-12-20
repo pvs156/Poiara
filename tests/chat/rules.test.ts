@@ -1,0 +1,82 @@
+import { describe, it, expect } from "vitest";
+import { newProject, type ProjectDoc } from "@/model/project";
+import { STYLES } from "@/geometry/styles";
+import { deriveFor } from "@/ui/steps/apply";
+import { chatRules, OFFLINE_ANSWER } from "@/chat/rules";
+import { EditSchema } from "@/chat/edits";
+
+const classic = (): ProjectDoc => {
+  const d = newProject("desk bot");
+  return { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face", "nod"], "rounded-cube") };
+};
+const P = () => classic().shell.params;
+
+describe("chatRules on a design with parts", () => {
+  it("says the offline answer verbatim", () => {
+    expect(OFFLINE_ANSWER).toBe("I can't answer questions while I'm offline. The Wiring, Code and Build guide tabs explain each step.");
+  });
+
+  it("adds and removes features", () => {
+    expect(chatRules("add a speaker", classic()).edits).toEqual([{ kind: "set_features", add: ["speech"], remove: [] }]);
+    expect(chatRules("no nodding", classic()).edits).toEqual([{ kind: "set_features", add: [], remove: ["nod"] }]);
+    expect(chatRules("remove the nod", classic()).edits).toEqual([{ kind: "set_features", add: [], remove: ["nod"] }]);
+  });
+
+  it("switches body", () => {
+    expect(chatRules("make it a retro tv", classic()).edits).toEqual([{ kind: "set_body", styleId: "retro-tv" }]);
+    expect(chatRules("switch to pod", classic()).edits).toEqual([{ kind: "set_body", styleId: "pod" }]);
+    expect(chatRules("classic", classic()).edits).toEqual([{ kind: "set_body", styleId: "rounded-cube" }]);
+  });
+
+  it("resizes from the current values", () => {
+    const p = P();
+    const size = (param: string, value: number) => ({ kind: "set_size", param, value });
+    expect(chatRules("wider", classic()).edits).toEqual([size("width", p.width + 5)]);
+    expect(chatRules("narrower", classic()).edits).toEqual([size("width", p.width - 5)]);
+    expect(chatRules("taller", classic()).edits).toEqual([size("height", p.height + 5)]);
+    expect(chatRules("shorter", classic()).edits).toEqual([size("height", p.height - 5)]);
+    expect(chatRules("deeper", classic()).edits).toEqual([size("depth", p.depth + 5)]);
+    expect(chatRules("bigger", classic()).edits).toEqual([size("width", p.width + 5), size("depth", p.depth + 5), size("height", p.height + 5)]);
+    expect(chatRules("smaller", classic()).edits).toEqual([size("width", p.width - 5), size("depth", p.depth - 5), size("height", p.height - 5)]);
+  });
+
+  it("sets a named colour", () => {
+    expect(chatRules("blue", classic()).edits).toEqual([{ kind: "set_color", hex: "#3b82f6" }]);
+    for (const c of ["red", "orange", "yellow", "green", "purple", "pink", "white", "black", "grey"])
+      expect(chatRules(`make it ${c}`, classic()).edits).toHaveLength(1);
+  });
+
+  it("renames, keeping the person's capitals", () => {
+    expect(chatRules("call it Desk Buddy", classic()).edits).toEqual([{ kind: "rename", name: "Desk Buddy" }]);
+    expect(chatRules("call it Blue Wider!", classic()).edits).toEqual([{ kind: "rename", name: "Blue Wider" }]);
+  });
+
+  it("answers questions with the offline answer and no edits", () => {
+    const r = chatRules("what does the servo do?", classic());
+    expect(r.edits).toEqual([]);
+    expect(r.reply).toBe(OFFLINE_ANSWER);
+    expect(r.source).toBe("rules");
+    expect(chatRules("what does the speaker do?", classic()).edits).toEqual([]);
+    expect(chatRules("blah blah", classic()).reply).toBe(OFFLINE_ANSWER);
+  });
+
+  it("only emits edits that pass the schema, and the reply says what changed", () => {
+    for (const m of ["add a speaker", "bigger", "blue", "call it X", "switch to pod"]) {
+      const r = chatRules(m, classic());
+      for (const e of r.edits) expect(EditSchema.safeParse(e).success).toBe(true);
+      expect(r.reply).not.toBe(OFFLINE_ANSWER);
+    }
+  });
+});
+
+describe("chatRules on an empty design", () => {
+  it("maps the first message to a body and features", () => {
+    const r = chatRules("a retro tv clock that beeps", newProject("x"));
+    expect(r.edits[0]).toEqual({ kind: "set_body", styleId: "retro-tv" });
+    const f = r.edits[1];
+    expect(f.kind).toBe("set_features");
+    if (f.kind === "set_features") expect(f.add).toEqual(expect.arrayContaining(["clock", "alarm-sound"]));
+    expect(r.reply).toMatch(/Retro TV/);
+    expect(r.reply).toMatch(/show the time/i);
+  });
+});
