@@ -15,7 +15,8 @@ export const LEFT_AS_IS = "OK, I left it as it is.";
 export const DEFAULT_REPLY = "Done.";
 const MAX_TURNS = 12;
 
-type UndoEntry = { snapshot: Snapshot; rev: number; designId: string };
+/** `renamed`: the reply changed the name, so undo puts the old one back (otherwise a later hand rename stays). */
+type UndoEntry = { snapshot: Snapshot; rev: number; designId: string; renamed: boolean };
 /** In memory only: snapshots are gone after a reload. */
 const undos = new Map<string, UndoEntry>();
 /** Designs that have shown the offline note since the page loaded. */
@@ -38,11 +39,11 @@ export function canUndo(undoId: string): boolean {
 
 export function undo(undoId: string): void {
   if (!canUndo(undoId)) return;
-  const { snapshot, designId } = undos.get(undoId)!;
+  const { snapshot, designId, renamed } = undos.get(undoId)!;
   undos.delete(undoId);
   const s = project();
   s.replace(restore(s.project, snapshot));
-  if (nameOf(designId) === snapshot.name) return;
+  if (!renamed || nameOf(designId) === snapshot.name) return;
   if (snapshot.name !== null) s.rename(designId, snapshot.name);
   else {
     // the design had no name before: put that back (rename only takes non-empty names)
@@ -51,17 +52,21 @@ export function undo(undoId: string): void {
   }
 }
 
-/** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. */
+/** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. When the edits
+ * change nothing, just the reply: no `set`, no Undo. */
 function applyAndReply(designId: string, text: string, edits: Edit[]): void {
-  if (!edits.length) return useChat.getState().push(designId, { id: newId(), role: "assistant", text });
+  const replyOnly = () => useChat.getState().push(designId, { id: newId(), role: "assistant", text });
+  if (!edits.length) return replyOnly();
   const s = project();
   const snapshot = snapshotOf(s.project, nameOf(designId));
   const { doc, notes, name } = applyEdits(s.project, edits);
+  const renamed = name !== undefined && name !== snapshot.name;
+  if (!renamed && JSON.stringify(snapshotOf(doc, snapshot.name)) === JSON.stringify(snapshot)) return replyOnly();
   const { prompt, features, parts, pins, shell, firmware } = doc;
   s.set({ prompt, features, parts, pins, shell, firmware });
-  if (name !== undefined) s.rename(designId, name);
+  if (renamed) s.rename(designId, name);
   const undoId = newId();
-  undos.set(undoId, { snapshot, rev: project().rev, designId });
+  undos.set(undoId, { snapshot, rev: project().rev, designId, renamed });
   useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...(notes.length ? { notes } : {}), undoId });
 }
 
@@ -81,14 +86,22 @@ function handleReply(designId: string, reply: string, edits: Edit[]): void {
   applyAndReply(designId, text, edits);
 }
 
-async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edit[] } | null> {
+/** The offline note, once per design per page load. */
+function noteOffline(designId: string): void {
+  if (offlineShown.has(designId)) return;
+  offlineShown.add(designId);
+  useChat.getState().push(designId, { id: newId(), role: "system", text: OFFLINE_NOTE });
+}
+
+/** `rules`: the server answered with its own rules (no Claude key, or past the daily limit). */
+async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edit[]; rules: boolean } | null> {
   const { project: doc } = project();
   const summary = designSummary(doc, checkFit(doc.parts, doc.shell.styleId, doc.shell.params));
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turns, summary, built: isBuilt(doc), doc }) });
     if (r.status !== 200) return null;
-    const body = (await r.json()) as { reply?: unknown; edits?: unknown };
-    return { reply: typeof body.reply === "string" ? body.reply : "", edits: Array.isArray(body.edits) ? parseEdits(body.edits).edits : [] };
+    const body = (await r.json()) as { reply?: unknown; edits?: unknown; source?: unknown };
+    return { reply: typeof body.reply === "string" ? body.reply : "", edits: Array.isArray(body.edits) ? parseEdits(body.edits).edits : [], rules: body.source === "rules" };
   } catch {
     return null;
   }
@@ -107,12 +120,12 @@ export async function sendChat(text: string): Promise<void> {
     .map((m) => ({ role: m.role, text: m.text }));
 
   const answer = await askServer(turns);
-  if (answer) return handleReply(designId, answer.reply, answer.edits);
-
-  if (!offlineShown.has(designId)) {
-    offlineShown.add(designId);
-    useChat.getState().push(designId, { id: newId(), role: "system", text: OFFLINE_NOTE });
+  if (answer) {
+    if (answer.rules) noteOffline(designId);
+    return handleReply(designId, answer.reply, answer.edits);
   }
+
+  noteOffline(designId);
   const local = chatRules(message, project().project);
   handleReply(designId, local.reply, local.edits);
 }

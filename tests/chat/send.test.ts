@@ -147,7 +147,75 @@ describe("sendChat", () => {
   });
 });
 
+describe("replies that change nothing", () => {
+  it("on an unbuilt design: no change, no rev bump, no Undo, no notes, an earlier Undo still works", async () => {
+    const t = await load();
+    fetchMock.mockImplementationOnce(() => reply({ reply: "ok", edits: [{ kind: "set_color", hex: "#112233" }], source: "claude" }));
+    await t.sendChat("dark blue");
+    const earlier = t.last().undoId!;
+    t.s().set({ firmware: { status: "ok", files: {} } });
+    const before = structuredClone(t.s().project);
+    const rev0 = t.s().rev;
+    fetchMock.mockImplementationOnce(() =>
+      reply({ reply: "It already has a clock.", edits: [{ kind: "set_features", add: ["clock"], remove: [] }, { kind: "set_size", param: "width", value: before.shell.params.width }, { kind: "set_body", styleId: "rounded-cube" }], source: "claude" }),
+    );
+    await t.sendChat("add a clock");
+    expect(t.s().project).toEqual(before);
+    expect(t.s().rev).toBe(rev0);
+    const a = t.last();
+    expect(a.text).toBe("It already has a clock.");
+    expect(a.undoId).toBeUndefined();
+    expect(a.notes).toBeUndefined();
+    expect(t.canUndo(earlier)).toBe(true);
+  });
+
+  it("on a built design: no confirm and nothing changes", async () => {
+    const t = await load();
+    t.s().set({ installedAt: "2026-12-20T00:00:00.000Z" });
+    const before = structuredClone(t.s().project);
+    const rev0 = t.s().rev;
+    fetchMock.mockImplementation(() => reply({ reply: "It has one.", edits: [{ kind: "set_features", add: ["clock"], remove: [] }], source: "claude" }));
+    await t.sendChat("add a clock");
+    expect(t.last().pending).toBeUndefined();
+    expect(t.last().text).toBe("It has one.");
+    expect(t.s().project).toEqual(before);
+    expect(t.s().rev).toBe(rev0);
+  });
+});
+
+describe("the offline note when the server used its rules", () => {
+  it("shows once per design when replies come back with source rules", async () => {
+    const t = await load();
+    fetchMock.mockImplementation(() => reply({ reply: "Okay.", edits: [{ kind: "set_color", hex: "#112233" }], source: "rules" }));
+    await t.sendChat("dark blue");
+    await t.sendChat("dark blue again");
+    const notes = t.history().filter((m) => m.text === OFFLINE_NOTE);
+    expect(notes).toHaveLength(1);
+    expect(notes[0].role).toBe("system");
+    expect(t.history()[1].text).toBe(OFFLINE_NOTE);
+  });
+  it("doesn't show for Claude replies", async () => {
+    const t = await load();
+    fetchMock.mockImplementation(() => reply({ reply: "Okay.", edits: [], source: "claude" }));
+    await t.sendChat("hi");
+    expect(t.history().some((m) => m.text === OFFLINE_NOTE)).toBe(false);
+  });
+});
+
 describe("undo", () => {
+  it("keeps a later hand rename when the reply didn't rename", async () => {
+    const t = await load();
+    const w = t.s().project.shell.params.width;
+    fetchMock.mockImplementation(() => reply({ reply: "Wider.", edits: [{ kind: "set_size", param: "width", value: w + 5 }], source: "claude" }));
+    await t.sendChat("wider");
+    const u = t.last().undoId!;
+    t.s().rename(t.id, "My own name");
+    expect(t.canUndo(u)).toBe(true);
+    t.undo(u);
+    expect(t.s().project.shell.params.width).toBe(w);
+    expect(t.s().designs.find((d) => d.id === t.id)!.name).toBe("My own name");
+  });
+
   it("restores the snapshot fields and the name", async () => {
     const t = await load();
     const before = structuredClone(t.s().project);
