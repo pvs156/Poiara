@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FEATURE_IDS, PART_IDS, STYLE_IDS } from "./ids";
+import { COUNTRY_CODES } from "@/catalog/regions";
 
 export const ShellParamsSchema = z.object({
   width: z.number(),
@@ -35,6 +36,8 @@ export const ProjectDocSchema = z.object({
     log: z.string().optional(),
   }),
   guide: z.object({ completed: z.array(z.string()), current: z.number().int().nonnegative() }),
+  /** Where the buyer shops (ISO country code, or "other"). Older saved projects have none; the store fills it in. */
+  region: z.enum(COUNTRY_CODES).optional(),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
 

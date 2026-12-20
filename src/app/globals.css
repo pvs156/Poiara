@@ -75,6 +75,9 @@ textarea { resize: vertical; font-weight: 400; line-height: 1.45; }
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 td small { display: block; color: var(--muted); }
+td a.alt-link { font-size: 0.75rem; color: var(--muted); }
+.region-pick { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0 0 0.8rem; font-size: 0.9rem; }
+.buy-list { margin: 0 0 1rem; padding-left: 1.2rem; font-size: 0.85rem; }
 tfoot td { font-weight: 700; border: 0; }
 .note { color: var(--muted); font-size: 0.85rem; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid #0002; }

@@ -24,7 +24,7 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
   const file = useRef<HTMLInputElement>(null);
   const ready = model.status === "ready" && !!model.pieces && issues.length === 0;
   const { state: fwState } = useFirmware();
-  const total = bomRows(project.parts).reduce((a, r) => a + r.total, 0);
+  const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
 
   const download = async () => {
     setBusy("Packing…");

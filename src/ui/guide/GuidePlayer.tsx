@@ -258,6 +258,23 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <p className="needs">
           <strong>You&apos;ll need:</strong> {step.needs.join(" · ")}
         </p>
+        {step.buy && step.buy.length > 0 && (
+          <ul className="buy-list" aria-label="Where to buy">
+            {step.buy.map((b) => (
+              <li key={b.name}>
+                {b.name}:{" "}
+                {b.links.map((l, i) => (
+                  <span key={l.url}>
+                    {i > 0 && " · "}
+                    <a href={l.url} target="_blank" rel="noreferrer">
+                      {l.label}
+                    </a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
         {step.action === "flash" && <FlashPanel />}
         {step.action === "wifi" && <WifiPanel />}
         {step.action === "test" && <TestPanel />}

@@ -62,6 +62,16 @@ describe("buildGuide", () => {
     expect(testsFor(p).some((t) => t.id === "nod")).toBe(false);
     expect(testsFor(p).some((t) => t.id === "time")).toBe(true);
   });
+  it("the kit step links every part to the project's country", () => {
+    const p = { ...project(ALL), region: "FR" as const };
+    const buy = buildGuide(p).find((s) => s.id === "kit")!.buy!;
+    expect(buy).toHaveLength(p.parts.length);
+    for (const b of buy) expect(b.links[0].url).toMatch(/^https:\/\/www\.amazon\.fr\//);
+  });
+  it("the kit step uses amazon.com when no region is set", () => {
+    const buy = buildGuide(project(ALL)).find((s) => s.id === "kit")!.buy!;
+    expect(buy[0].links[0].url).toMatch(/^https:\/\/www\.amazon\.com\//);
+  });
   it("every test has troubleshooting for a No", () => {
     for (const t of testsFor(project(ALL))) expect(t.onNo.length).toBeGreaterThan(0);
   });
@@ -73,8 +83,16 @@ describe("offlineGuideHtml", () => {
     const steps = buildGuide(p);
     const html = offlineGuideHtml(p, steps, {});
     for (const s of steps) expect(html).toContain(s.title);
-    expect(html).not.toMatch(/(src|href)=["']https?:/);
+    expect(html).not.toMatch(/src=["']https?:/);
+    expect(html).not.toMatch(/<link[^>]+href=["']https?:/);
+    for (const [, url] of html.matchAll(/href="(https?:[^"]+)"/g)) expect(url).toMatch(/^https:\/\/www\.(amazon\.[a-z.]+|aliexpress\.com)\//);
     expect(html).toMatch(/^<!doctype html>/i);
+  });
+  it("lists the kit's store links for the project's country", () => {
+    const p = { ...project(ALL), region: "JP" as const };
+    const html = offlineGuideHtml(p, buildGuide(p), {});
+    expect(html).toContain("https://www.amazon.co.jp/s?k=");
+    expect(html).toContain("aliexpress.com");
   });
   it("embeds stills when given", () => {
     const p = project(ALL);

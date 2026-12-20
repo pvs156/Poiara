@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
+import { defaultCountry } from "@/catalog/regions";
 
 export const STORAGE_KEY = "poiara.project.v1";
 
@@ -20,6 +21,13 @@ export function importProjectJson(s: string): ProjectDoc {
   return parsed.data;
 }
 
+/** The browser's country, for projects that don't have one yet (new, imported, or saved before regions). */
+function withRegion(p: ProjectDoc): ProjectDoc {
+  if (p.region) return p;
+  const language = typeof navigator === "undefined" ? "" : (navigator.language ?? "");
+  return { ...p, region: defaultCountry(language) };
+}
+
 type Store = {
   project: ProjectDoc;
   set: (patch: Partial<ProjectDoc>) => void;
@@ -30,15 +38,19 @@ type Store = {
 export const useProject = create<Store>()(
   persist(
     (set) => ({
-      project: newProject(""),
+      project: withRegion(newProject("")),
       set: (patch) => set((s) => ({ project: { ...s.project, ...patch } })),
-      replace: (p) => set({ project: p }),
-      reset: (prompt = "") => set({ project: newProject(prompt) }),
+      replace: (p) => set({ project: withRegion(p) }),
+      reset: (prompt = "") => set({ project: withRegion(newProject(prompt)) }),
     }),
     {
       name: STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({ project: s.project }),
+      merge: (persisted, current) => {
+        const saved = (persisted as { project?: ProjectDoc } | undefined)?.project;
+        return saved ? { ...current, project: withRegion(saved) } : current;
+      },
     },
   ),
 );

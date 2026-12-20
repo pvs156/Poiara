@@ -106,7 +106,7 @@ export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: P
   for (const piece of pieces) zip.file(`print/${piece.name}.stl`, piece.stl);
   zip.file("print/poiara.3mf", await threeMf(pieces));
   zip.file("print/PRINT-SETTINGS.txt", PRINT_SETTINGS(p));
-  zip.file("parts/bom.csv", bomCsv(p.parts));
+  zip.file("parts/bom.csv", bomCsv(p.parts, p.region ?? "US"));
   zip.file("wiring/wiring.svg", wiringSvg(p.parts, p.pins));
   zip.file("wiring/pins.csv", csv(pinTable(p.pins)));
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);

@@ -40,6 +40,25 @@ test("describe → shape → export, with a fit error on a too-small width", asy
   expect(download.suggestedFilename()).toBe("poiara-rounded-cube-build-pack.zip");
 });
 
+test("Buying in switches every parts link", async ({ page }) => {
+  await page.goto("/make");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Describe your gadget").fill("a desk robot that shows the time");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Features" })).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+
+  const picker = page.getByLabel("Buying in:");
+  await expect(picker).toHaveValue("US");
+  await picker.selectOption("IN");
+  const firstPart = page.getByRole("table").getByRole("link").first();
+  await expect(firstPart).toHaveAttribute("href", /^https:\/\/www\.amazon\.in\//);
+  await expect(page.getByText("US price")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(/no soldering/i);
+});
+
 test("Code shows the bot's settings, not a compiler", async ({ page }) => {
   await page.goto("/make");
   await page.evaluate(() => localStorage.clear());

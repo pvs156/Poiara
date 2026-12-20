@@ -1,4 +1,4 @@
-import { buyLinks } from "@/catalog/regions";
+import { buyLinks, type Country } from "@/catalog/regions";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import type { FeatureId, PartId } from "@/model/ids";
@@ -8,7 +8,7 @@ type PartLine = ProjectDoc["parts"][number];
 
 const ROLE: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "The brain: runs the firmware and connects to Wi-Fi",
-  "wires-dupont-ff-20": "Connects every part to the board, no soldering",
+  "wires-dupont-ff-20": "Connects every part to the board",
   "screws-m2x8": "Holds the back plate and the servo in place",
 };
 
@@ -29,12 +29,13 @@ export function selectParts(features: FeatureId[]): PartLine[] {
   return [...lines.values()];
 }
 
-export type BomRow = { name: string; qty: number; unitPrice: number; total: number; link: string; role: string };
+export type BomRow = { name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };
 
-export function bomRows(parts: PartLine[]): BomRow[] {
+/** Prices are the catalog's US numbers whatever the country; only the store links change. */
+export function bomRows(parts: PartLine[], country: Country): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
-    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), link: buyLinks(p, "US")[0].url, role: l.role };
+    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: l.role };
   });
 }
 
@@ -43,12 +44,12 @@ const csvCell = (v: string | number) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function bomCsv(parts: PartLine[]): string {
-  const rows = bomRows(parts);
+export function bomCsv(parts: PartLine[], country: Country): string {
+  const rows = bomRows(parts, country);
   const total = rows.reduce((a, r) => a + r.total, 0);
   return [
-    "Part,Qty,Unit price,Total,Buy link",
-    ...rows.map((r) => [r.name, r.qty, r.unitPrice.toFixed(2), r.total.toFixed(2), r.link].map(csvCell).join(",")),
-    `Total,,,${total.toFixed(2)},`,
+    "Part,Qty,Unit price (US),Total (US),Amazon,AliExpress,Role",
+    ...rows.map((r) => [r.name, r.qty, r.unitPrice.toFixed(2), r.total.toFixed(2), r.links[0].url, r.links[1].url, r.role].map(csvCell).join(",")),
+    `Total,,,${total.toFixed(2)},,,`,
   ].join("\n");
 }
