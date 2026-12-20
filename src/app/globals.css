@@ -136,3 +136,16 @@ tfoot td { font-weight: 700; border: 0; }
 .bad-text { color: var(--bad); }
 .linkish { background: none; border: 0; color: var(--accent); text-decoration: underline; padding: 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* My bots and the account dialogs */
+.sheet { width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; background: var(--panel); color: var(--ink); }
+.sheet::backdrop { background: rgb(31 27 22 / 0.35); }
+.sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.sheet-head h2 { margin: 0; flex: 1; font-size: 1.2rem; }
+.bots { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.bot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.bot.open { border-color: var(--accent); background: #fbf1eb; }
+.bot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+input.bot-name { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.bot-badge { font-size: 0.75rem; color: var(--accent); font-weight: 600; white-space: nowrap; }
+.bot-actions { display: flex; gap: 4px; }

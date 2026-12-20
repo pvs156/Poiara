@@ -13,6 +13,7 @@ import { WireStep } from "./steps/Wire";
 import { CodeStep } from "./steps/Code";
 import { ExportStep } from "./steps/Export";
 import { GuidePlayer } from "./guide/GuidePlayer";
+import { MyBots } from "./MyBots";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
 function useModelBuilder() {
@@ -58,6 +59,7 @@ export function Studio() {
   const [nod, setNod] = useState(false);
   const [showParts, setShowParts] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [showBots, setShowBots] = useState(false);
   useEffect(() => {
     setHydrated(true);
   }, []);
@@ -106,20 +108,22 @@ export function Studio() {
           <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
             Build guide
           </button>
+          <button className="ghost" onClick={() => setShowBots(true)}>
+            My bots
+          </button>
           <button
             className="ghost"
             onClick={() => {
-              if (confirm("Start a new project? The current one will be cleared from this browser.")) {
-                useProject.getState().reset();
-                useModel.getState().set({ pieces: null, status: "idle" });
-                setStep(0);
-              }
+              useProject.getState().newDesign();
+              useModel.getState().set({ pieces: null, status: "idle" });
+              setStep(0);
             }}
           >
             New project
           </button>
         </div>
       </header>
+      {showBots && <MyBots onClose={() => setShowBots(false)} />}
       <nav className="rail" aria-label="Steps">
         <ol>
           {STEPS.map((s, i) => (
