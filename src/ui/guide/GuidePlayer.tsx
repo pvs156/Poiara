@@ -51,6 +51,8 @@ function FlashPanel() {
     try {
       const project = useProject.getState().project;
       const res = await installFirmware(project, setPct);
+      // Built now: this design keeps its parts from here on.
+      useProject.getState().set({ installedAt: new Date().toISOString() });
       setState("done");
       if (res.device === "none" && wantsDevice(project)) setNote("Voice needs one more step: install again while you're online.");
     } catch (e) {

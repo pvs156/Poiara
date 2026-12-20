@@ -15,6 +15,11 @@ export function PartsStep() {
     <section>
       <h1>Parts</h1>
       <p className="lede">Off-the-shelf parts that plug together with jumper wires. {solderLine()}</p>
+      {project.screenUpgradedAt && (
+        <p className="note" role="status">
+          Updated to the bigger 2.4-inch screen.
+        </p>
+      )}
       <label className="region-pick">
         Buying in:{" "}
         <select value={region} onChange={(e) => isCountry(e.target.value) && set({ region: e.target.value })}>

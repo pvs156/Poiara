@@ -38,6 +38,10 @@ export const ProjectDocSchema = z.object({
   guide: z.object({ completed: z.array(z.string()), current: z.number().int().nonnegative() }),
   /** Where the buyer shops (ISO country code, or "other"). Older saved projects have none; the store fills it in. */
   region: z.enum(COUNTRY_CODES).optional(),
+  /** When an install from the app last succeeded. A design with it counts as built and is never upgraded. */
+  installedAt: z.string().optional(),
+  /** When the design was moved from an older screen to the 2.4-inch one (the Parts step says so). */
+  screenUpgradedAt: z.string().optional(),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
 

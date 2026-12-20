@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
+import { upgradeScreen } from "./upgradeScreen";
 import { defaultCountry, isCountry } from "@/catalog/regions";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
@@ -21,7 +22,7 @@ export function importProjectJson(s: string): ProjectDoc {
   }
   const parsed = ProjectDocSchema.safeParse(raw);
   if (!parsed.success) throw new Error("This file is not a Poiara project (fields are missing or wrong).");
-  return parsed.data;
+  return upgradeScreen(parsed.data, new Date().toISOString());
 }
 
 /** The browser's country, for projects that don't have one yet (new, imported, or saved before regions). */
@@ -36,6 +37,17 @@ const nowIso = () => new Date().toISOString();
 /** Every design gets a region (new, imported, synced or saved before regions). */
 const withRegions = (s: DesignsState): DesignsState =>
   s.designs.every((d) => isCountry(d.doc.region)) ? s : { ...s, designs: s.designs.map((d) => (isCountry(d.doc.region) ? d : { ...d, doc: withRegion(d.doc) })) };
+/** Unbuilt designs with an older screen move to the 2.4-inch one (saved, synced, or from another tab). */
+const withScreens = (s: DesignsState): DesignsState => {
+  const now = nowIso();
+  const designs = s.designs.map((d) => {
+    const doc = upgradeScreen(d.doc, now);
+    return doc === d.doc ? d : { ...d, doc };
+  });
+  return designs.every((d, i) => d === s.designs[i]) ? s : { ...s, designs };
+};
+/** What every list goes through on its way in. */
+const prepare = (s: DesignsState): DesignsState => withScreens(withRegions(s));
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
 type Store = DesignsState & {
@@ -79,11 +91,11 @@ export const useProject = create<Store>()(
   persist(
     (setState, get) => {
       const go = (raw: DesignsState) => {
-        const next = withRegions(raw);
+        const next = prepare(raw);
         setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
       };
       const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
-      const start = withRegions(initialState(newId(), nowIso()));
+      const start = prepare(initialState(newId(), nowIso()));
       return {
         ...start,
         project: openDoc(start),
@@ -106,7 +118,7 @@ export const useProject = create<Store>()(
       storage: designsStorage,
       partialize: (s) => ({ designs: s.designs, openId: s.openId }),
       merge: (persisted, current) => {
-        const p = persisted ? withRegions(persisted as DesignsState) : undefined;
+        const p = persisted ? prepare(persisted as DesignsState) : undefined;
         return p ? { ...current, designs: p.designs, openId: p.openId, project: openDoc(p) } : current;
       },
     },

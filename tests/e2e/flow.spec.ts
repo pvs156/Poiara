@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { newProject } from "../../src/model/project";
+import { selectParts } from "../../src/derive/selectParts";
+import { assignPins } from "../../src/derive/assignPins";
 
 test("describe → shape → export, with a fit error on a too-small width", async ({ page }) => {
   await page.goto("/make");
@@ -112,4 +115,24 @@ test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Features" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Nodding head" })).toBeDisabled();
   await expect(page.getByText("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.")).toBeVisible();
+});
+
+test("a saved design with the old OLED moves to the bigger screen", async ({ page }) => {
+  const doc = newProject("an old clock bot");
+  doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }];
+  doc.parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+  doc.pins = assignPins(doc.parts);
+  doc.shell.params = { ...doc.shell.params, width: 80, cornerRadius: 12 };
+  const designs = { state: { designs: [{ id: "old", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "old" }, version: 0 };
+  await page.goto("/make");
+  await page.evaluate((d) => {
+    localStorage.clear();
+    localStorage.setItem("poiara.designs.v1", JSON.stringify(d));
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 2, mode: "design" }, version: 0 }));
+  }, designs);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+  await expect(page.getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
+  await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)')).toBeVisible();
+  await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 });

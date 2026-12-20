@@ -83,3 +83,43 @@ describe("design regions", () => {
     expect(useProject.getState().project.region).toBe("IN");
   });
 });
+
+describe("saved designs move to the 2.4-inch screen", () => {
+  async function oledDoc(extra: Record<string, unknown> = {}) {
+    const { newProject } = await import("@/model/project");
+    const { selectParts } = await import("@/derive/selectParts");
+    const { assignPins } = await import("@/derive/assignPins");
+    const p = newProject("old bot");
+    p.features = (["clock", "face"] as const).map((id) => ({ id, enabled: true }));
+    p.parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    p.pins = assignPins(p.parts);
+    return { ...p, region: "US" as const, ...extra };
+  }
+  const saved = (docs: unknown[]) =>
+    JSON.stringify({
+      state: { designs: docs.map((doc, i) => ({ id: `d${i}`, name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false })), openId: "d0" },
+      version: 0,
+    });
+  const screens = (d: { parts: { partId: string }[] }) => d.parts.map((l) => l.partId).filter((id) => /oled|ips/.test(id));
+
+  it("upgrades an unbuilt saved design on load and leaves a built one as it was", async () => {
+    const unbuilt = await oledDoc();
+    const built = await oledDoc({ installedAt: "2026-12-01T00:00:00.000Z" });
+    const { useProject } = await loadStore({ "poiara.designs.v1": saved([unbuilt, built]) }, "en-US");
+    const [a, b] = useProject.getState().designs;
+    expect(screens(a.doc)).toEqual(["ips-2.4-st7789"]);
+    expect(a.doc.screenUpgradedAt).toBeTruthy();
+    expect(useProject.getState().project.screenUpgradedAt).toBeTruthy();
+    expect(b.doc).toEqual(built);
+  });
+
+  it("upgrades an unbuilt imported design, and designs taken from account sync", async () => {
+    const { useProject, importProjectJson } = await loadStore({}, "en-US");
+    expect(screens(importProjectJson(JSON.stringify(await oledDoc())))).toEqual(["ips-2.4-st7789"]);
+    const built = await oledDoc({ guide: { completed: ["test"], current: 9 } });
+    expect(importProjectJson(JSON.stringify(built))).toEqual(built);
+    const s = useProject.getState();
+    s.apply({ designs: [{ ...s.designs[0], doc: await oledDoc() }], openId: s.openId });
+    expect(screens(useProject.getState().project)).toEqual(["ips-2.4-st7789"]);
+  });
+});
