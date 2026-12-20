@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { assignPins, wiringSvg, pinTable, PinError, FORBIDDEN_GPIO } from "@/derive/assignPins";
+import { assignPins, wiringSvg, pinTable, PinError, FORBIDDEN_GPIO, SIGNAL_POOL } from "@/derive/assignPins";
 import { selectParts } from "@/derive/selectParts";
+import { withDependencies } from "@/ai/mapPrompt";
 
 const desk = selectParts(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"]);
 
@@ -38,6 +39,41 @@ describe("assignPins", () => {
   it("throws a readable PinError when signal pins run out", () => {
     expect(() => assignPins(desk, { availableSignalPins: ["GPIO4", "GPIO5"] })).toThrow(PinError);
     expect(() => assignPins(desk, { availableSignalPins: ["GPIO4", "GPIO5"] })).toThrow(/SG90|servo/i);
+  });
+});
+
+describe("SPI and I²S pins", () => {
+  const POD_ALL = selectParts(withDependencies(["clock", "face", "reminders", "speech", "voice"])).map((l) =>
+    l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l);
+  it("a fully loaded pod gets fixed SPI and I²S pins", () => {
+    const a = assignPins(POD_ALL);
+    const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
+    expect([at("ips-1.69-st7789", "SCL"), at("ips-1.69-st7789", "SDA"), at("ips-1.69-st7789", "CS")]).toEqual(["GPIO12", "GPIO11", "GPIO10"]);
+    expect([at("ips-1.69-st7789", "DC"), at("ips-1.69-st7789", "RES"), at("ips-1.69-st7789", "BLK")]).toEqual(["GPIO13", "GPIO14", "GPIO21"]);
+    expect([at("amp-max98357a", "BCLK"), at("amp-max98357a", "LRC"), at("amp-max98357a", "DIN")]).toEqual(["GPIO15", "GPIO16", "GPIO17"]);
+    expect([at("mic-inmp441", "SCK"), at("mic-inmp441", "WS"), at("mic-inmp441", "SD")]).toEqual(["GPIO39", "GPIO40", "GPIO41"]);
+    expect(at("mic-inmp441", "L/R")).toBe("GND");
+    expect(at("amp-max98357a", "VIN")).toBe("5V");
+  });
+  it("never doubles a GPIO and never uses forbidden pins, fully loaded cube with servo and voice", () => {
+    const a = assignPins(selectParts(withDependencies(["clock", "face", "nod", "voice"])));
+    const g = a.filter((x) => x.boardPin.startsWith("GPIO") && !["GPIO8", "GPIO9"].includes(x.boardPin));
+    expect(new Set(g.map((x) => x.boardPin)).size).toBe(g.length);
+    for (const x of g) expect(FORBIDDEN_GPIO).not.toContain(Number(x.boardPin.slice(4)));
+    expect(FORBIDDEN_GPIO).toEqual(expect.arrayContaining([43, 44]));
+  });
+  it("SIGNAL_POOL has no forbidden pin and no RGB LED pin", () => {
+    for (const p of SIGNAL_POOL) expect([...FORBIDDEN_GPIO, 38, 48]).not.toContain(Number(p.slice(4)));
+    expect(SIGNAL_POOL.length).toBeGreaterThanOrEqual(15);
+  });
+  it("a preferred pin is never handed to an earlier part as a free pin", () => {
+    // The servo has no preferred pin left when GPIO6 is taken away, so it must not grab GPIO12 (the screen's SCL).
+    const a = assignPins(POD_ALL.concat([{ partId: "servo-sg90", qty: 1, role: "x" }]), {
+      availableSignalPins: SIGNAL_POOL.filter((p) => p !== "GPIO6"),
+    });
+    const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
+    expect(at("ips-1.69-st7789", "SCL")).toBe("GPIO12");
+    expect(at("servo-sg90", "Signal")).not.toBe("GPIO12");
   });
 });
 

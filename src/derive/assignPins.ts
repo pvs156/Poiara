@@ -4,16 +4,33 @@ import type { PinAssignment, ProjectDoc } from "@/model/project";
 
 export class PinError extends Error {}
 
-/** Strapping (0,3,45,46), USB (19,20), flash/PSRAM (26–37). */
-export const FORBIDDEN_GPIO = [0, 3, 45, 46, 19, 20, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37];
+/** Strapping (0,3,45,46), USB (19,20), flash/PSRAM (26–37), UART0 console (43,44: carries the start-up line). */
+export const FORBIDDEN_GPIO = [0, 3, 45, 46, 19, 20, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 43, 44];
 
 const I2C = { sda: "GPIO8", scl: "GPIO9" };
-const PREFERRED: Partial<Record<PartId, string>> = {
-  "buzzer-passive-12mm": "GPIO4",
-  "button-tact-12mm": "GPIO5",
-  "servo-sg90": "GPIO6",
+/** Fixed pins, keyed "<partId>:<pin>", so wiring stays the same from design to design. */
+const PREFERRED: Record<string, string> = {
+  "buzzer-passive-12mm:+": "GPIO4",
+  "button-tact-12mm:A": "GPIO5",
+  "servo-sg90:Signal": "GPIO6",
+  "ips-1.69-st7789:SCL": "GPIO12",
+  "ips-1.69-st7789:SDA": "GPIO11",
+  "ips-1.69-st7789:CS": "GPIO10",
+  "ips-1.69-st7789:DC": "GPIO13",
+  "ips-1.69-st7789:RES": "GPIO14",
+  "ips-1.69-st7789:BLK": "GPIO21",
+  "amp-max98357a:BCLK": "GPIO15",
+  "amp-max98357a:LRC": "GPIO16",
+  "amp-max98357a:DIN": "GPIO17",
+  "mic-inmp441:SCK": "GPIO39",
+  "mic-inmp441:WS": "GPIO40",
+  "mic-inmp441:SD": "GPIO41",
 };
-const DEFAULT_SIGNAL_PINS = ["GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO1", "GPIO2", "GPIO10", "GPIO11"];
+/** Safe signal pins, in hand-out order. GPIO38 and GPIO48 are left out: the RGB LED on DevKitC-1 revisions. */
+export const SIGNAL_POOL = [
+  "GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO1", "GPIO2", "GPIO10", "GPIO11",
+  "GPIO12", "GPIO13", "GPIO14", "GPIO21", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO47",
+];
 
 const ROLE_COLOR = { power: "red", gnd: "black", "i2c-sda": "blue", "i2c-scl": "yellow" } as const;
 
@@ -21,22 +38,34 @@ export function assignPins(
   parts: ProjectDoc["parts"],
   opts: { availableSignalPins?: string[] } = {},
 ): PinAssignment[] {
-  const free = (opts.availableSignalPins ?? DEFAULT_SIGNAL_PINS).filter(
+  const free = (opts.availableSignalPins ?? SIGNAL_POOL).filter(
     (p) => !FORBIDDEN_GPIO.includes(Number(p.replace("GPIO", ""))) && p !== I2C.sda && p !== I2C.scl,
   );
   const used = new Set<string>();
-  const take = (partId: PartId): string => {
-    const pref = PREFERRED[partId];
-    const pin = pref && free.includes(pref) && !used.has(pref) ? pref : free.find((p) => !used.has(p));
-    if (!pin) throw new PinError(`No free signal pin left for the ${getPart(partId).name}. Remove a feature or free a pin.`);
+  const signal = new Map<string, string>(); // "<partId>:<pin>" -> board pin
+  const needs = parts.flatMap((line) =>
+    getPart(line.partId)
+      .pins.filter((pin) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(pin.kind))
+      .map((pin) => ({ partId: line.partId, key: `${line.partId}:${pin.name}` })),
+  );
+  // Reserve every preferred pin first so no other part can take it as a free pin.
+  for (const n of needs) {
+    const pref = PREFERRED[n.key];
+    if (pref && free.includes(pref) && !used.has(pref)) {
+      used.add(pref);
+      signal.set(n.key, pref);
+    }
+  }
+  for (const n of needs) {
+    if (signal.has(n.key)) continue;
+    const pin = free.find((p) => !used.has(p));
+    if (!pin) throw new PinError(`No free signal pin left for the ${getPart(n.partId as PartId).name}. Remove a feature or free a pin.`);
     used.add(pin);
-    return pin;
-  };
+    signal.set(n.key, pin);
+  }
 
-  // Reserve preferred pins first so a later part can't steal them.
-  const order = [...parts].sort((a, b) => Number(!PREFERRED[a.partId]) - Number(!PREFERRED[b.partId]));
   const out: PinAssignment[] = [];
-  for (const line of order) {
+  for (const line of parts) {
     const part = getPart(line.partId);
     for (const pin of part.pins) {
       let boardPin: string;
@@ -54,15 +83,13 @@ export function assignPins(
           boardPin = I2C.scl;
           break;
         default:
-          boardPin = take(line.partId);
+          boardPin = signal.get(`${line.partId}:${pin.name}`)!;
       }
       const color = pin.kind in ROLE_COLOR ? ROLE_COLOR[pin.kind as keyof typeof ROLE_COLOR] : (part.wireColors[pin.name] ?? "orange");
       out.push({ partId: line.partId, partPin: pin.name, boardPin, color });
     }
   }
-  // Present in the parts' original order.
-  const rank = new Map(parts.map((p, i) => [p.partId, i]));
-  return out.sort((a, b) => rank.get(a.partId)! - rank.get(b.partId)!);
+  return out;
 }
 
 export function pinTable(pins: PinAssignment[]): string[][] {
