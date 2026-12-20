@@ -34,7 +34,7 @@ export async function freshen(d: LocalDesign, api: DesignsApi): Promise<LocalDes
  * save local edits, take the account's newer copies, then add the account's other designs. The open design stays open.
  * Throws (SignedOutError among others) without touching `s`.
  */
-export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => string): Promise<DesignsState> {
+export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => string): Promise<DesignsState & { renamed: Record<string, string> }> {
   const remote = new Map((await api.list()).map((m) => [m.id, m]));
   const out: LocalDesign[] = [];
   const renamed: Record<string, string> = {};
@@ -55,5 +55,5 @@ export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => str
   }
   const local = new Set(s.designs.map((d) => d.id));
   for (const m of remote.values()) if (!local.has(m.id) && !out.some((d) => d.id === m.id)) out.push(fromRemote(await api.get(m.id)));
-  return upsertDesigns(s, out, renamed);
+  return { ...upsertDesigns(s, out, renamed), renamed };
 }

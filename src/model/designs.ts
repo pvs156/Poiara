@@ -12,6 +12,8 @@ export const LocalDesignSchema = z.object({
   baseUpdatedAt: z.string().nullable(),
   /** Changed since the last save to the account. */
   dirty: z.boolean(),
+  /** The account it was last saved to or downloaded from, if any. */
+  owner: z.string().nullable().optional(),
 });
 export type LocalDesign = z.infer<typeof LocalDesignSchema>;
 

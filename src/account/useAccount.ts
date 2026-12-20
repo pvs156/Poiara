@@ -24,17 +24,27 @@ type Account = {
 
 const designsNow = (): DesignsState => ({ designs: useProject.getState().designs, openId: useProject.getState().openId });
 
-/** Applies a sync result without losing edits made while it ran: a design changed since the snapshot keeps its live copy. */
-export function mergeLive(snapshot: DesignsState, next: DesignsState, live: DesignsState): DesignsState {
+/**
+ * Applies a sync result without losing what happened while it ran: a design edited since the snapshot keeps its live
+ * copy (following a re-id), a design deleted since stays deleted, a design added since is kept, and a design opened
+ * since stays open.
+ */
+export function mergeLive(snapshot: DesignsState, next: DesignsState & { renamed?: Record<string, string> }, live: DesignsState): DesignsState {
+  const renamed = next.renamed ?? {};
+  const to = (id: string) => renamed[id] ?? id;
   const before = new Map(snapshot.designs.map((d) => [d.id, d]));
-  const synced = new Map(next.designs.map((d) => [d.id, d]));
-  const edited = live.designs.filter((d) => before.get(d.id)?.updatedAt !== d.updatedAt);
-  const designs: LocalDesign[] = next.designs.map((d) => {
-    const e = edited.find((x) => x.id === d.id);
-    return e ? { ...e, baseUpdatedAt: d.baseUpdatedAt, dirty: true } : d;
-  });
-  for (const e of edited) if (!synced.has(e.id) && !before.has(e.id)) designs.push(e);
-  const openId = live.openId !== snapshot.openId && designs.some((d) => d.id === live.openId) ? live.openId : next.openId;
+  const liveIds = new Set(live.designs.map((d) => to(d.id)));
+  const deleted = new Set(snapshot.designs.filter((d) => !liveIds.has(to(d.id))).map((d) => to(d.id)));
+  const edited = new Map(live.designs.filter((d) => before.get(d.id)?.updatedAt !== d.updatedAt).map((d) => [to(d.id), d]));
+  const designs: LocalDesign[] = next.designs
+    .filter((d) => !deleted.has(d.id))
+    .map((d) => {
+      const e = edited.get(d.id);
+      return e ? { ...e, id: d.id, baseUpdatedAt: d.baseUpdatedAt, owner: d.owner ?? e.owner, dirty: true } : d;
+    });
+  for (const e of live.designs) if (!before.has(e.id) && !designs.some((x) => x.id === e.id)) designs.push(e);
+  const liveOpen = to(live.openId);
+  const openId = live.openId !== snapshot.openId && designs.some((d) => d.id === liveOpen) ? liveOpen : designs.some((d) => d.id === next.openId) ? next.openId : designs[0].id;
   return { designs, openId };
 }
 
