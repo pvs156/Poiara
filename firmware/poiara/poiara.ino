@@ -1,0 +1,59 @@
+// Poiara universal firmware: one build for every bot.
+// What a bot does (features, pins, time zone, nod, blink) comes from its settings partition,
+// written by the browser at install time. See settings.h and src/firmware/settings.ts.
+#include <Arduino.h>
+#include "settings.h"
+
+struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; } g;
+void ui_status(const char* s);
+void alert_start(const char* text);
+void alert_stop();
+
+#include "mod_display.h"
+#include "mod_wifi.h"
+#include "mod_clock.h"
+#include "mod_face.h"
+#include "mod_buzzer.h"
+#include "mod_nod.h"
+#include "mod_reminders.h"
+#include "mod_button.h"
+#include "mod_web.h"
+
+void alert_start(const char* text) {
+  strncpy(g.alertText, text, sizeof(g.alertText) - 1);
+  g.alerting = true;
+  g.alertSince = millis();
+  Serial.printf("Reminder: %s\n", text);
+  nod_once();
+}
+
+void alert_stop() {
+  g.alerting = false;
+  buzzer_off();
+}
+
+void setup() {
+  Serial.begin(115200);
+  load_settings();
+  // Offline things first, then Wi-Fi (which may wait for setup), then what needs the network.
+  if (S.pins.sda >= 0 && S.pins.scl >= 0) setup_display();
+  if (S.unset) ui_status("Not set up yet: install again from Poiara");
+  if (S.has(F_FACE)) setup_face();
+  if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
+  if (S.has(F_NOD) && S.pins.servo >= 0) setup_nod();
+  if (S.has(F_DISMISS_BUTTON) && S.pins.button >= 0) setup_button();
+  setup_wifi();
+  if (S.has(F_CLOCK)) setup_clock();
+  if (S.has(F_REMINDERS)) setup_reminders();
+  if (wifiUp) setup_web();
+}
+
+void loop() {
+  loop_display();
+  loop_buzzer();
+  loop_nod();
+  loop_reminders();
+  loop_button();
+  loop_web();
+  delay(5);
+}
