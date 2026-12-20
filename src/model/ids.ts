@@ -1,4 +1,4 @@
-export const FEATURE_IDS = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
+export const FEATURE_IDS = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod", "speech", "voice"] as const;
 export type FeatureId = (typeof FEATURE_IDS)[number];
 
 export const PART_IDS = [
@@ -7,6 +7,10 @@ export const PART_IDS = [
   "buzzer-passive-12mm",
   "button-tact-12mm",
   "servo-sg90",
+  "ips-1.69-st7789",
+  "amp-max98357a",
+  "speaker-28mm",
+  "mic-inmp441",
   "wires-dupont-ff-20",
   "screws-m2x8",
 ] as const;

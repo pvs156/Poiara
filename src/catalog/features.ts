@@ -53,4 +53,19 @@ export const FEATURES: Record<FeatureId, Feature> = {
     module: "nod",
     keywords: ["nod", "nods", "nodding", "tilt", "head", "move", "moves", "moving", "motion", "wave"],
   },
+  speech: {
+    name: "Speaks out loud",
+    description: "Says your reminders and answers out loud through a small speaker.",
+    needs: ["amp-max98357a", "speaker-28mm"],
+    module: "speech",
+    keywords: ["speak", "speaks", "speaking", "talk", "talks", "loud", "speaker", "say", "says"],
+  },
+  voice: {
+    name: "Voice commands",
+    description: "Hold the button and ask for a reminder, the time or your next reminder.",
+    needs: ["mic-inmp441", "button-tact-12mm"],
+    module: "voice",
+    keywords: ["voice", "listen", "listens", "ask", "command", "commands", "hear", "microphone", "mic"],
+    dependsOn: ["speech", "reminders"],
+  },
 };

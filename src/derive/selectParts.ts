@@ -26,6 +26,8 @@ export function selectParts(features: FeatureId[]): PartLine[] {
     for (const partId of FEATURES[f].needs) add(partId, 1, `Needed for: ${FEATURES[f].name}`);
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  // With the amplifier fitted, chimes and the alarm play through the speaker.
+  if (lines.has("amp-max98357a")) lines.delete("buzzer-passive-12mm");
   return [...lines.values()];
 }
 

@@ -1,9 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { selectParts, bomRows, bomCsv, validateFeatures } from "@/derive/selectParts";
+import { withDependencies } from "@/ai/mapPrompt";
 
 const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
 
 describe("selectParts", () => {
+  it("the speaker replaces the buzzer", () => {
+    const ids = selectParts(["reminders", "speech"]).map((p) => p.partId);
+    expect(ids).toEqual(expect.arrayContaining(["amp-max98357a", "speaker-28mm"]));
+    expect(ids).not.toContain("buzzer-passive-12mm");
+  });
+  it("voice adds the microphone and exactly one button", () => {
+    const ids = selectParts(withDependencies(["voice"])).map((p) => p.partId);
+    expect(ids.filter((x) => x === "button-tact-12mm")).toHaveLength(1);
+    expect(ids).toContain("mic-inmp441");
+  });
   it("full desk bot gets every part once, wires as a pack", () => {
     const ids = selectParts([...DESK]).map((p) => p.partId).sort();
     expect(ids).toEqual(
