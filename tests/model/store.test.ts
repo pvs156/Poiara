@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { exportProjectJson, importProjectJson, STORAGE_KEY } from "@/model/store";
+import { exportProjectJson, importProjectJson, STORAGE_KEY, DESIGNS_KEY } from "@/model/store";
 import { newProject } from "@/model/project";
 
 describe("project import/export", () => {
@@ -15,5 +15,8 @@ describe("project import/export", () => {
   });
   it("uses the v1 storage key", () => {
     expect(STORAGE_KEY).toBe("poiara.project.v1");
+  });
+  it("keeps several designs under the designs key", () => {
+    expect(DESIGNS_KEY).toBe("poiara.designs.v1");
   });
 });

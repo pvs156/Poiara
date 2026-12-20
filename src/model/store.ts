@@ -1,8 +1,11 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist, type PersistStorage } from "zustand/middleware";
+import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 
+/** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
 export const STORAGE_KEY = "poiara.project.v1";
+export const DESIGNS_KEY = "poiara.designs.v1";
 
 export function exportProjectJson(p: ProjectDoc): string {
   return JSON.stringify(p, null, 2);
@@ -20,25 +23,74 @@ export function importProjectJson(s: string): ProjectDoc {
   return parsed.data;
 }
 
-type Store = {
+const newId = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
+
+type Store = DesignsState & {
+  /** Always the open design's doc. */
   project: ProjectDoc;
   set: (patch: Partial<ProjectDoc>) => void;
   replace: (p: ProjectDoc) => void;
+  /** Clears the open design in place. */
   reset: (prompt?: string) => void;
+  /** Adds a fresh design, opens it, and returns its id. */
+  newDesign: (prompt?: string) => string;
+  open: (id: string) => void;
+  rename: (id: string, name: string) => void;
+  remove: (id: string) => void;
+  /** Replaces the whole list (used by account sync). */
+  apply: (next: DesignsState) => void;
+};
+
+/** localStorage under DESIGNS_KEY; when that is absent, the legacy single project is read once (and left in place). */
+const designsStorage: PersistStorage<DesignsState> = {
+  getItem: () => {
+    if (typeof localStorage === "undefined") return null;
+    const state = readSaved(localStorage.getItem(DESIGNS_KEY), localStorage.getItem(STORAGE_KEY), newId(), nowIso());
+    return state ? { state, version: 0 } : null;
+  },
+  setItem: (_name, value) => {
+    try {
+      localStorage.setItem(DESIGNS_KEY, JSON.stringify(value));
+    } catch {
+      // storage full or blocked: keep working in memory
+    }
+  },
+  removeItem: () => localStorage.removeItem(DESIGNS_KEY),
 };
 
 export const useProject = create<Store>()(
   persist(
-    (set) => ({
-      project: newProject(""),
-      set: (patch) => set((s) => ({ project: { ...s.project, ...patch } })),
-      replace: (p) => set({ project: p }),
-      reset: (prompt = "") => set({ project: newProject(prompt) }),
-    }),
+    (setState, get) => {
+      const go = (next: DesignsState) => setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
+      const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
+      const start = initialState(newId(), nowIso());
+      return {
+        ...start,
+        project: openDoc(start),
+        set: (patch) => go(updateOpen(cur(), { ...get().project, ...patch }, nowIso())),
+        replace: (p) => go(updateOpen(cur(), p, nowIso())),
+        reset: (prompt = "") => go(updateOpen(cur(), newProject(prompt), nowIso())),
+        newDesign: (prompt) => {
+          const id = newId();
+          go(addDesign(cur(), id, nowIso(), prompt));
+          return id;
+        },
+        open: (id) => go(openDesign(cur(), id)),
+        rename: (id, name) => go(renameDesign(cur(), id, name, nowIso())),
+        remove: (id) => go(removeDesign(cur(), id, newId(), nowIso())),
+        apply: (next) => go(next),
+      };
+    },
     {
-      name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ project: s.project }),
+      name: DESIGNS_KEY,
+      storage: designsStorage,
+      partialize: (s) => ({ designs: s.designs, openId: s.openId }),
+      merge: (persisted, current) => {
+        const p = persisted as DesignsState | undefined;
+        return p ? { ...current, designs: p.designs, openId: p.openId, project: openDoc(p) } : current;
+      },
     },
   ),
 );
