@@ -23,6 +23,13 @@ describe("repo hygiene", () => {
     expect(wf).toMatch(/D1 database id not set/);
   });
 
+  it("the toolchain script makes the install folder before installing arduino-cli (CI machines don't have it)", () => {
+    const sh = readFileSync("scripts/setup-toolchain.sh", "utf8");
+    const mk = sh.indexOf('mkdir -p "$HOME/.local/bin"');
+    expect(mk).toBeGreaterThan(-1);
+    expect(mk).toBeLessThan(sh.indexOf("install.sh"));
+  });
+
   it("DEPLOY.md gives the secret command with the Worker's config", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toContain("npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc");
   });

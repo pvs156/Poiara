@@ -3,7 +3,12 @@
 set -euo pipefail
 if ! command -v arduino-cli >/dev/null; then
   if command -v brew >/dev/null; then brew install arduino-cli
-  else curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh; export PATH="$HOME/.local/bin:$PATH"; fi
+  else
+    # The installer refuses a missing BINDIR (fresh CI machines don't have ~/.local/bin).
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR="$HOME/.local/bin" sh
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
 fi
 arduino-cli config init --overwrite >/dev/null
 arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
