@@ -25,31 +25,42 @@ describe("flash error hints", () => {
   });
 });
 
+type Loader = Parameters<typeof flash>[2] extends infer D ? D : never;
+const fakeDeps = (log: { calls: string[]; files: { address: number; size: number }[] }) => ({
+  requestPort: async () => ({}) as SerialPort,
+  makeLoader: () => ({
+    main: async () => { log.calls.push("main"); return "ESP32-S3"; },
+    writeFlash: async (o: { fileArray: { data: Uint8Array; address: number }[]; reportProgress?: (i: number, w: number, t: number) => void }) => {
+      for (const [i, f] of o.fileArray.entries()) {
+        log.files.push({ address: f.address, size: f.data.length });
+        o.reportProgress?.(i, f.data.length, f.data.length);
+      }
+    },
+    after: async () => { log.calls.push("after"); },
+    disconnect: async () => { log.calls.push("disconnect"); },
+  }),
+});
+
 describe("flash", () => {
-  it("writes the image at 0x0, reports progress and resets", async () => {
-    const calls: string[] = [];
-    let seen: { address: number; size: number } | null = null;
+  it("writes every image at its address, reports progress over all bytes and resets", async () => {
+    const log = { calls: [] as string[], files: [] as { address: number; size: number }[] };
     const pct: number[] = [];
-    await flash(new Uint8Array(1000), (p) => pct.push(p), {
-      requestPort: async () => ({}) as SerialPort,
-      makeLoader: () => ({
-        main: async () => { calls.push("main"); return "ESP32-S3"; },
-        writeFlash: async (o) => {
-          seen = { address: o.fileArray[0].address, size: o.fileArray[0].data.length };
-          o.reportProgress?.(0, 500, 1000);
-          o.reportProgress?.(0, 1000, 1000);
-        },
-        after: async () => { calls.push("after"); },
-        disconnect: async () => { calls.push("disconnect"); },
-      }),
-    });
-    expect(seen).toEqual({ address: 0, size: 1000 });
+    await flash(
+      [
+        { data: new Uint8Array(100), address: 0x0 },
+        { data: new Uint8Array(300), address: 0x10000 },
+      ],
+      (p) => pct.push(p),
+      fakeDeps(log) as unknown as Loader,
+    );
+    expect(log.files).toEqual([{ address: 0x0, size: 100 }, { address: 0x10000, size: 300 }]);
+    expect(pct).toContain(25);
     expect(pct.at(-1)).toBe(100);
-    expect(calls).toEqual(["main", "after", "disconnect"]);
+    expect(log.calls).toEqual(["main", "after", "disconnect"]);
   });
   it("wraps failures in a FlashError with a hint", async () => {
     await expect(
-      flash(new Uint8Array(10), () => {}, {
+      flash([{ data: new Uint8Array(10), address: 0 }], () => {}, {
         requestPort: async () => ({}) as SerialPort,
         makeLoader: () => ({ main: async () => { throw new Error("Timeout"); }, writeFlash: async () => {}, after: async () => {}, disconnect: async () => {} }),
       }),

@@ -27,9 +27,14 @@ type LoaderLike = {
   after: () => Promise<void>;
   disconnect: () => Promise<void>;
 };
-type Deps = { requestPort: () => Promise<SerialPort>; makeLoader: (port: SerialPort) => LoaderLike | Promise<LoaderLike> };
+export type Deps = { requestPort: () => Promise<SerialPort>; makeLoader: (port: SerialPort) => LoaderLike | Promise<LoaderLike> };
+
+type TestHook = { __poiaraTestLoader?: () => LoaderLike };
 
 async function defaultDeps(): Promise<Deps> {
+  // End-to-end tests install a fake loader here (no USB in a test browser). Unset in real use.
+  const hook = (globalThis as TestHook).__poiaraTestLoader;
+  if (hook) return { requestPort: async () => ({}) as SerialPort, makeLoader: () => hook() };
   const { ESPLoader, Transport } = await import("esptool-js");
   return {
     requestPort: () => (navigator as Navigator & { serial: { requestPort: () => Promise<SerialPort> } }).serial.requestPort(),
@@ -46,22 +51,26 @@ async function defaultDeps(): Promise<Deps> {
   };
 }
 
-/** Flash a merged ESP32-S3 image (bootloader + partitions + app) at offset 0x0, then reset the board. */
-export async function flash(bin: Uint8Array, onProgress: (pct: number) => void, deps?: Deps): Promise<void> {
+export type FlashImage = { data: Uint8Array; address: number };
+
+/** Writes each image at its address (one connection), then resets the board. Progress is over all bytes. */
+export async function flash(images: FlashImage[], onProgress: (pct: number) => void, deps?: Deps): Promise<void> {
   const d = deps ?? (await defaultDeps());
+  const total = images.reduce((a, i) => a + i.data.length, 0) || 1;
+  const before = images.map((_, i) => images.slice(0, i).reduce((a, x) => a + x.data.length, 0));
   let loader: LoaderLike | null = null;
   try {
     const port = await d.requestPort();
     loader = await d.makeLoader(port);
     await loader.main();
     await loader.writeFlash({
-      fileArray: [{ data: bin, address: 0x0 }],
-      reportProgress: (_i, written, total) => onProgress(Math.round((written / total) * 100)),
-    });
+      fileArray: images.map((i) => ({ data: i.data, address: i.address })),
+      reportProgress: (i, written) => onProgress(Math.round(((before[i] + written) / total) * 100)),
+    } as Pick<FlashOptions, "fileArray" | "reportProgress">);
     onProgress(100);
     await loader.after();
   } catch (e) {
-    throw explainFlashError(e);
+    throw e instanceof FlashError ? e : explainFlashError(e);
   } finally {
     await loader?.disconnect().catch(() => {});
   }

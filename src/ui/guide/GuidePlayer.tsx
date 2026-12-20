@@ -55,7 +55,7 @@ function FlashPanel() {
     }
     setState("flashing");
     try {
-      await flash(bin, setPct);
+      await flash([{ data: bin, address: 0x0 }], setPct); // replaced by installFirmware in the next commit
       setState("done");
     } catch (e) {
       setErr(e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again."));
