@@ -21,8 +21,20 @@ const podProject = (features: FeatureId[]) => project(features, "pod");
 const ALL: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
 
 describe("the Pod and the voice parts", () => {
-  // Task 1 changed the screen; Task 6 rewrites this and removes the todo.
-  it.todo("the pod has its own steps: no neck or servo, screen before the back plate");
+  it("the pod has its own steps: no neck or servo, screen before the back plate", () => {
+    const steps = buildGuide(podProject(["clock", "face"]));
+    const ids = steps.map((s) => s.id);
+    expect(ids).not.toContain("servo");
+    expect(ids).not.toContain("head");
+    expect(ids).not.toContain("strain-relief");
+    expect(ids.indexOf("display")).toBeGreaterThan(-1);
+    expect(ids.indexOf("display")).toBeLessThan(ids.indexOf("close"));
+    const display = steps.find((s) => s.id === "display")!;
+    expect(display.scene.parts).toEqual(["ips-2.4-st7789"]);
+    expect(display.scene.pieces).toEqual(["body"]);
+    const wire = steps.find((s) => s.id === "wire-ips-2.4-st7789")!;
+    expect(wire.instructions.join(" ")).not.toContain("neck");
+  });
   it("the speaker and microphone steps say where they go", () => {
     const steps = buildGuide(podProject(["speech", "voice"]));
     const spk = steps.find((s) => s.id === "wire-amp-max98357a")!;
@@ -46,8 +58,44 @@ describe("the Pod and the voice parts", () => {
 });
 
 describe("buildGuide", () => {
-  // Task 1 changed the screen; Task 6 rewrites this and removes the todo.
-  it.todo("has the 12 spec sections in order for the desk bot");
+  it("has the 12 spec sections in order for the desk bot", () => {
+    const steps = buildGuide(project(ALL, "rounded-cube"));
+    const sections = steps.map((s) => s.section);
+    expect([...sections]).toEqual([...sections].sort((a, b) => a - b));
+    expect([...new Set(sections)]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+  it("a Classic mounts the 2.4-inch screen in the head, seen from the front", () => {
+    const display = buildGuide(project(ALL, "rounded-cube")).find((s) => s.id === "display")!;
+    expect(display.scene.parts).toEqual(["ips-2.4-st7789"]);
+    expect(display.scene.pieces).toEqual(["head"]);
+    expect(display.scene.camera).toBe("front");
+  });
+  it("the screen's wire step carries the pin-order warning and the 3V3 rule", () => {
+    const wire = buildGuide(project(ALL, "rounded-cube")).find((s) => s.id === "wire-ips-2.4-st7789")!;
+    expect(wire.instructions).toContain("Screens from different sellers put these pins in a different order. Match the printed labels, not the positions. BL, BLK and LED all mean the backlight.");
+    expect(wire.warning).toContain("VCC goes to 3V3.");
+    expect(wire.instructions.join(" ")).toContain("round channel in the neck");
+    expect(wire.scene.highlightPins).toHaveLength(8);
+  });
+  it("a Classic gets a strain-relief step after the neck wiring; a Pod does not", () => {
+    const steps = buildGuide(project(ALL, "rounded-cube"));
+    const i = steps.findIndex((s) => s.id === "strain-relief");
+    expect(i).toBeGreaterThan(steps.findIndex((s) => s.id === "wire-ips-2.4-st7789"));
+    expect(i).toBeLessThan(steps.findIndex((s) => s.id === "flash"));
+    const text = steps[i].instructions.join(" ");
+    expect(text).toContain("Tie the wire bundle with a cable tie on each side of the neck, leaving a little slack so nodding never pulls the wires tight.");
+    expect(buildGuide(podProject(ALL)).some((s) => s.id === "strain-relief")).toBe(false);
+  });
+  it("old designs with the 1.69-inch screen or the OLED still get their guides", () => {
+    for (const id of ["ips-1.69-st7789", "oled-1.3-sh1106"] as const) {
+      const p = project(["clock", "face", "nod"], "rounded-cube");
+      p.parts = p.parts.map((x) => (x.partId === "ips-2.4-st7789" ? { ...x, partId: id } : x));
+      p.pins = assignPins(p.parts);
+      const steps = buildGuide(p);
+      expect(steps.find((s) => s.id === "display")!.scene.parts).toEqual([id]);
+      expect(steps.some((s) => s.id === `wire-${id}`)).toBe(true);
+    }
+  });
   it("highlights exactly each part's wires on its wiring step", () => {
     const p = project(ALL);
     for (const s of buildGuide(p).filter((s) => s.scene.highlightPins?.length)) {
@@ -59,8 +107,10 @@ describe("buildGuide", () => {
     const steps = buildGuide(project(ALL));
     expect(steps.find((s) => s.id === "servo")!.instructions.join(" ")).toMatch(/5V/);
   });
-  // Task 1 changed the screen; Task 6 rewrites this and removes the todo.
-  it.todo("warns about 3V3 on the display");
+  it("warns about 3V3 on the display", () => {
+    const steps = buildGuide(project(ALL, "rounded-cube"));
+    expect(steps.find((s) => s.id === "wire-ips-2.4-st7789")!.warning).toMatch(/3V3/);
+  });
   it("step 8 flashes and step 9 is Wi-Fi", () => {
     const steps = buildGuide(project(ALL));
     expect(steps.find((s) => s.section === 8)!.action).toBe("flash");
@@ -83,6 +133,13 @@ describe("buildGuide", () => {
   it("the kit step uses amazon.com when no region is set", () => {
     const buy = buildGuide(project(ALL)).find((s) => s.id === "kit")!.buy!;
     expect(buy[0].links[0].url).toMatch(/^https:\/\/www\.amazon\.com\//);
+  });
+  it("the blank-screen line names the 2.4-inch screen's clock and data pins, and there is a backlight line", () => {
+    const time = testsFor(project(ALL, "rounded-cube")).find((t) => t.id === "time")!;
+    const blank = time.onNo.find((l) => l.startsWith("Blank screen"))!;
+    expect(blank).toContain("GPIO12");
+    expect(blank).toContain("GPIO11");
+    expect(time.onNo).toContain("Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3.");
   });
   it("every test has troubleshooting for a No", () => {
     for (const t of testsFor(project(ALL))) expect(t.onNo.length).toBeGreaterThan(0);

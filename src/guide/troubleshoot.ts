@@ -6,7 +6,7 @@ export function testsFor(p: ProjectDoc): BotTest[] {
   const on = new Set(p.features.filter((f) => f.enabled).map((f) => f.id));
   const pin = (partId: string, partPin: string) => p.pins.find((x) => x.partId === partId && x.partPin === partPin)?.boardPin ?? "?";
   const out: BotTest[] = [];
-  const tft = p.parts.some((x) => x.partId === "ips-1.69-st7789");
+  const tftPart = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => p.parts.some((x) => x.partId === id));
   if (on.has("speech"))
     out.push({
       id: "chime",
@@ -21,9 +21,10 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       id: "time",
       question: "Does the screen show the right time?",
       onNo: [
-        tft
-          ? `Blank screen: check the screen's wires — VCC to 3V3, GND to GND, SCL (yellow) to ${pin("ips-1.69-st7789", "SCL")}, SDA (blue) to ${pin("ips-1.69-st7789", "SDA")}, and the four green wires (CS, DC, RES, BLK).`
+        tftPart
+          ? `Blank screen: check the screen's wires — VCC to 3V3, GND to GND, SCL (yellow) to ${pin(tftPart, "SCL")}, SDA (blue) to ${pin(tftPart, "SDA")}, and the four green wires (CS, DC, RES, BLK).`
           : "Blank screen: check the display's 4 wires — VCC to 3V3, GND to GND, SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
+        ...(tftPart ? ["Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3."] : []),
         "Says “syncing time…”: the bot isn't on Wi-Fi yet — redo step 9.",
         "Wrong hour: open http://poiara.local and set your time zone at the bottom of the page.",
       ],

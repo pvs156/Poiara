@@ -31,6 +31,9 @@ export type GuideStep = {
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
 
+const PIN_ORDER_WARNING =
+  "Screens from different sellers put these pins in a different order. Match the printed labels, not the positions. BL, BLK and LED all mean the backlight.";
+
 const WIRE_NAME: Record<string, string> = { red: "red", black: "black", blue: "blue", yellow: "yellow", orange: "orange", green: "green" };
 
 function wireLines(p: ProjectDoc, partId: PartId): string[] {
@@ -45,7 +48,9 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const buzzer = has(p, "buzzer-passive-12mm");
   const button = has(p, "button-tact-12mm");
   const servo = has(p, "servo-sg90");
-  const tft = has(p, "ips-1.69-st7789");
+  // The colour screen: the 2.4" on every new design, the 1.69" on bots already built with it.
+  const tftPart: PartId | undefined = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => has(p, id));
+  const tft = tftPart !== undefined;
   const amp = has(p, "amp-max98357a");
   const mic = has(p, "mic-inmp441");
   const style = STYLES[p.shell.styleId];
@@ -110,18 +115,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       scene: { pieces: ["head"], parts: ["oled-1.3-sh1106"], highlight: ["oled-1.3-sh1106"], ghost: true, anim: [{ target: "oled-1.3-sh1106", kind: "slide", from: [0, 0, -45], ms: 1600 }], camera: "front" },
     });
 
-  if (tft)
+  if (tftPart)
     steps.push({
       id: "display",
       section: 4,
       title: "Mount the screen",
       instructions: [
-        "Lay the body face-down.",
+        style.nods ? "Turn the head upside down." : "Lay the body face-down.",
         "Slide the screen into the rails behind the window, glass facing the window, pins at the top.",
         "It should rest on the small ledge at the bottom of the window.",
       ],
-      needs: ['1.69" colour screen'],
-      scene: { pieces: ["body"], parts: ["ips-1.69-st7789"], highlight: ["ips-1.69-st7789"], ghost: true, anim: [{ target: "ips-1.69-st7789", kind: "slide", from: [0, 45, 0], ms: 1600 }], camera: "front" },
+      needs: [tftPart === "ips-2.4-st7789" ? '2.4" colour screen' : '1.69" colour screen'],
+      scene: { pieces: [style.nods ? "head" : "body"], parts: [tftPart], highlight: [tftPart], ghost: true, anim: [{ target: tftPart, kind: "slide", from: style.nods ? [0, 0, -45] : [0, 45, 0], ms: 1600 }], camera: "front" },
     });
 
   const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({
@@ -129,7 +134,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     section,
     title,
     instructions: [
-      ...(partId === "oled-1.3-sh1106" || (partId === "button-tact-12mm" && buttonOnHead) ? ["Thread these wires down through the round channel in the neck."] : []),
+      ...(partId === "oled-1.3-sh1106" || (partId === tftPart && style.nods) || (partId === "button-tact-12mm" && buttonOnHead) ? ["Thread these wires down through the round channel in the neck."] : []),
       ...wireLines(p, partId),
       "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
     ],
@@ -152,7 +157,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         warning: "VCC goes to 3V3, not 5V — 5V can damage the display.",
       }),
     );
-  if (tft) steps.push(wireStep("ips-1.69-st7789", 5, "Wire the screen", { warning: "On this screen SCL and SDA are the SPI clock and data, not I²C. VCC goes to 3V3." }));
+  if (tftPart)
+    steps.push(
+      wireStep(tftPart, 5, "Wire the screen", {
+        instructions: [
+          ...(style.nods ? ["Thread these wires down through the round channel in the neck."] : []),
+          ...wireLines(p, tftPart),
+          PIN_ORDER_WARNING,
+          "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+        ],
+        warning: "On this screen SCL and SDA are the SPI clock and data, not I²C. VCC goes to 3V3.",
+      }),
+    );
   if (amp)
     steps.push(
       wireStep("amp-max98357a", 6, "Wire the speaker", {
@@ -187,6 +203,16 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         ],
       }),
     );
+
+  if (style.nods)
+    steps.push({
+      id: "strain-relief",
+      section: 6,
+      title: "Tie the wires at the neck",
+      instructions: ["Tie the wire bundle with a cable tie on each side of the neck, leaving a little slack so nodding never pulls the wires tight."],
+      needs: ["2 small cable ties"],
+      scene: { pieces: wirePieces, parts: "all", ghost: true, anim: [], camera: "left" },
+    });
 
   if (servo)
     steps.push({
@@ -237,7 +263,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     ],
     needs: ["Your phone", "Your Wi-Fi name and password"],
     action: "wifi",
-    scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tft ? ["ips-1.69-st7789"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tft ? ["ips-1.69-st7789"] : [], anim: [], camera: "front" },
+    scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : [], anim: [], camera: "front" },
   });
 
   if (servo)
