@@ -14,6 +14,12 @@ void nod_once() {
   lastNod = millis();
 }
 
+/** "Hello": the head nods, or on a body without a neck (the Pod) the face smiles. */
+void gesture() {
+  if (nodOn) nod_once();
+  else face_smile();
+}
+
 void setup_nod() {
   nodSeq[1] = constrain(S.nod.min, 0, 180);
   nodSeq[2] = constrain(S.nod.max, 0, 180);

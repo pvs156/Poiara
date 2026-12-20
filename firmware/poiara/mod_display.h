@@ -1,48 +1,103 @@
 #pragma once
+// The screen: the 1.3" OLED over U8g2, or the colour screen (mod_tft.h), both drawn through Screen.
 #include <Wire.h>
 #include <U8g2lib.h>
+#include "screen.h"
+#include "mod_tft.h"
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+
+class OledScreen : public Screen {
+ public:
+  int w() override { return 128; }
+  int h() override { return 64; }
+  bool color() override { return false; }
+  void clear() override { u8g2.clearBuffer(); }
+  void ink(uint16_t c) { u8g2.setDrawColor(c ? 1 : 0); }
+  void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) override {
+    ink(c);
+    r = min(r, min(w, h) / 2 - 1);
+    if (r < 1) u8g2.drawBox(x, y, w, h);
+    else u8g2.drawRBox(x, y, w, h, r);
+    ink(1);
+  }
+  void fillRect(int x, int y, int w, int h, uint16_t c) override {
+    ink(c);
+    u8g2.drawBox(x, y, w, h);
+    ink(1);
+  }
+  void fillCircle(int x, int y, int r, uint16_t c) override {
+    ink(c);
+    u8g2.drawDisc(x, y, r);
+    ink(1);
+  }
+  void font(uint8_t size) { u8g2.setFont(size >= 3 ? u8g2_font_logisoso20_tn : size == 2 ? u8g2_font_7x14B_tf : u8g2_font_6x12_tf); }
+  void text(int x, int y, const char* s, uint8_t size) override {
+    font(size);
+    u8g2.drawStr(x, y, s);
+  }
+  int textWidth(const char* s, uint8_t size) override {
+    font(size);
+    return u8g2.getStrWidth(s);
+  }
+  void flush() override { u8g2.sendBuffer(); }
+};
+
+static OledScreen oled;
 static bool displayOn = false;
 static char statusLine[96] = "";
 static uint32_t statusUntil = 0;
 
-void draw_face(int y0, int h);
+void draw_face(Screen& s, int y0, int h, bool happy);
+bool face_happy();
 void draw_time(int y0);
 
-static void draw_wrapped(const char* s, int y, int lineH) {
+/** Small text, wrapped to the screen's width. */
+static void draw_wrapped(const char* str, int y, int lineH) {
   char buf[96];
-  strncpy(buf, s, sizeof(buf) - 1);
+  strncpy(buf, str, sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = 0;
-  char* word = strtok(buf, " ");
-  char line[32] = "";
-  while (word) {
-    if (strlen(line) + strlen(word) + 1 > 21) {
-      u8g2.drawStr(0, y, line);
+  char line[64] = "";
+  int x = screen->w() > 128 ? 8 : 0;
+  for (char* word = strtok(buf, " "); word; word = strtok(nullptr, " ")) {
+    char next[64];
+    snprintf(next, sizeof(next), "%s%s%s", line, line[0] ? " " : "", word);
+    if (line[0] && screen->textWidth(next, 1) > screen->w() - 2 * x) {
+      screen->text(x, y, line, 1);
       y += lineH;
-      line[0] = 0;
+      strncpy(line, word, sizeof(line) - 1);
+      line[sizeof(line) - 1] = 0;
+    } else {
+      strncpy(line, next, sizeof(line) - 1);
+      line[sizeof(line) - 1] = 0;
     }
-    if (line[0]) strcat(line, " ");
-    strncat(line, word, sizeof(line) - strlen(line) - 1);
-    word = strtok(nullptr, " ");
   }
-  if (line[0]) u8g2.drawStr(0, y, line);
+  if (line[0]) screen->text(x, y, line, 1);
 }
+
+/** Line height for small text on this screen. */
+static int lineH() { return screen->h() > 64 ? 22 : 13; }
 
 void ui_status(const char* s) {
   Serial.println(s);
   if (!displayOn) return;
   strncpy(statusLine, s, sizeof(statusLine) - 1);
   statusUntil = millis() + 8000;
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x12_tf);
-  draw_wrapped(statusLine, 14, 13);
-  u8g2.sendBuffer();
+  screen->clear();
+  draw_wrapped(statusLine, lineH() + 1, lineH());
+  screen->flush();
 }
 
 void setup_display() {
-  Wire.begin(S.pins.sda, S.pins.scl);
-  u8g2.begin();
+  if (S.display == D_IPS && S.tft.sck >= 0) {
+    if (!setup_tft()) return;
+  } else if (S.display == D_OLED && S.pins.sda >= 0 && S.pins.scl >= 0) {
+    Wire.begin(S.pins.sda, S.pins.scl);
+    u8g2.begin();
+    screen = &oled;
+  } else {
+    return;
+  }
   displayOn = true;
   ui_status("Hello! Poiara is waking up...");
 }
@@ -52,22 +107,20 @@ void loop_display() {
   static uint32_t last = 0;
   if (millis() - last < 80) return;
   last = millis();
-  u8g2.clearBuffer();
+  const int H = screen->h();
+  screen->clear();
   if (g.alerting) {
-    u8g2.setFont(u8g2_font_7x14B_tf);
-    u8g2.drawStr(0, 14, "Reminder");
-    u8g2.setFont(u8g2_font_6x12_tf);
-    draw_wrapped(g.alertText, 30, 12);
+    screen->text(screen->w() > 128 ? 8 : 0, H > 64 ? 30 : 14, "Reminder", 2);
+    draw_wrapped(g.alertText, H > 64 ? 62 : 30, H > 64 ? 22 : 12);
   } else if (S.unset || millis() < statusUntil) {
-    u8g2.setFont(u8g2_font_6x12_tf);
-    draw_wrapped(S.unset ? "Not set up yet: install again from Poiara" : statusLine, 14, 13);
+    draw_wrapped(S.unset ? "Not set up yet: install again from Poiara" : statusLine, lineH() + 1, lineH());
   } else if (S.has(F_FACE) && S.has(F_CLOCK)) {
-    draw_face(0, 40);
-    draw_time(62);
+    draw_face(*screen, 0, H * 40 / 64, face_happy());
+    draw_time(H * 62 / 64);
   } else if (S.has(F_FACE)) {
-    draw_face(4, 56);
+    draw_face(*screen, H / 16, H * 56 / 64, face_happy());
   } else if (S.has(F_CLOCK)) {
-    draw_time(44);
+    draw_time(H * 44 / 64);
   }
-  u8g2.sendBuffer();
+  screen->flush();
 }

@@ -125,6 +125,26 @@ describe("universal sketch", () => {
     expect(readFileSync(join(DIR, "poiara.ino"), "utf8")).toMatch(/startupLine\(/);
   });
 
+  it("one face module draws on either screen", () => {
+    const face = readFileSync(join(DIR, "mod_face.h"), "utf8");
+    expect(face).toMatch(/Screen&/);
+    expect(face).not.toMatch(/u8g2\./);
+    expect(readFileSync(join(DIR, "mod_clock.h"), "utf8")).not.toMatch(/u8g2\./);
+    expect(readFileSync(join(DIR, "mod_tft.h"), "utf8")).toMatch(/Panel_ST7789/);
+    expect(readFileSync(join(DIR, "mod_tft.h"), "utf8")).not.toMatch(/TFT_eSPI|#define\s+TFT_/);
+  });
+  it("the button tells a press from a 0.4 s hold", () => {
+    expect(readFileSync(join(DIR, "mod_button.h"), "utf8")).toMatch(/\b400\b/);
+    expect(readFileSync(join(DIR, "mod_button.h"), "utf8")).toMatch(/talk_start\(\)/);
+  });
+  it("the speaker replaces the buzzer for chimes", () => {
+    expect(readFileSync(join(DIR, "mod_buzzer.h"), "utf8")).toMatch(/audioOn/);
+    expect(readFileSync(join(DIR, "mod_audio.h"), "utf8")).toMatch(/I2SClass/);
+  });
+  it("the Pod smiles where the others nod", () => {
+    expect(readFileSync(join(DIR, "mod_nod.h"), "utf8")).toMatch(/void gesture\(\)[\s\S]*face_smile\(\)/);
+  });
+
   it.skipIf(!hasCli)("compiles once for the ESP32-S3", () => {
     const r = spawnSync("arduino-cli", ["compile", "--fqbn", "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi", DIR], { encoding: "utf8", timeout: 600_000 });
     expect(r.status, (r.stdout + r.stderr).slice(-3000)).toBe(0);
