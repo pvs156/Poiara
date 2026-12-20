@@ -143,6 +143,37 @@ export const PARTS: Part[] = [
     extra: { viewW: 27.97, viewH: 32.63 },
   },
   {
+    /**
+     * Generic 2.4" IPS ST7789 240x320 SPI module, no touch panel, no SD slot. Source: nominal values,
+     * not read from a datasheet (board 70 x 43 x 4.6 incl. glass, visible 48.96 x 36.72 centred, header on
+     * the left, $10); verify with calipers against the module you buy. BLK must be a switched backlight
+     * input; if the board has no switchable BLK, wire BLK to 3V3 instead.
+     */
+    id: "ips-2.4-st7789",
+    name: '2.4" IPS colour screen (ST7789, 320×240)',
+    category: "display",
+    size: [70, 43, 4.6],
+    mountHoles: [],
+    cutouts: [{ face: "front", shape: "rect", w: 48.96, h: 36.72, offset: [0, 0] }],
+    pins: [
+      { name: "VCC", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "SCL", kind: "gpio" },
+      { name: "SDA", kind: "gpio" },
+      { name: "RES", kind: "gpio" },
+      { name: "DC", kind: "gpio" },
+      { name: "CS", kind: "gpio" },
+      { name: "BLK", kind: "gpio" },
+    ],
+    voltage: 3.3,
+    price: 10,
+    search: "2.4 inch IPS LCD ST7789 240x320 SPI no touch",
+    aliSearch: "2.4 inch ST7789 240x320 IPS",
+    wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
+    /** Visible area and its centre relative to the board centre (landscape, mm); pinSide -1 = header on the left, +1 = right. */
+    extra: { visW: 48.96, visH: 36.72, visOffX: 0, visOffY: 0, pinSide: -1 },
+  },
+  {
     id: "amp-max98357a",
     name: "MAX98357A I²S amplifier board",
     category: "audio",

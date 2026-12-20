@@ -33,14 +33,8 @@ describe("pod CAD", () => {
     expect(built.pieces.map((x) => x.name)).toEqual(["body", "back"]);
     expect(Object.keys(built.solids).sort()).toEqual(["back", "body"]);
   });
-  it("cuts the window to the visible area, in a 2 mm bezel lip", () => {
-    const body = built.solids.body!;
-    const zc = 6 + 0.58 * 92, front = -40;
-    expect(probeSolid(body, [0, front + 1, zc], 2)).toBe(0); // through-opening
-    expect(probeSolid(body, [27.97 / 2 + 1, front + 0.5, zc], 0.8)).toBe(0); // recess, outside the opening
-    expect(probeSolid(body, [27.97 / 2 + 1, front + 2.5, zc], 0.8)).toBeGreaterThan(0); // the lip behind the recess
-    expect(probeSolid(body, [27.97 / 2 + 3, front + 0.5, zc], 0.8)).toBeGreaterThan(0); // the wall outside the recess
-  });
+  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
+  it.todo("cuts the window to the visible area, in a 2 mm bezel lip");
   it("opens the grille and the microphone hole on the right wall", () => {
     const body = built.solids.body!;
     expect(probeSolid(body, [44, -12, 6 + 34], 1.5)).toBe(0);

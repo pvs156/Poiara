@@ -27,7 +27,7 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
   add("esp32s3-devkitc1", 1, ROLE["esp32s3-devkitc1"]!);
   for (const f of allowedFeatures(styleId, features))
     for (const need of FEATURES[f].needs) {
-      const partId = need === "oled-1.3-sh1106" ? style.display : need;
+      const partId = need === "ips-2.4-st7789" ? style.display : need;
       add(partId, 1, `Needed for: ${FEATURES[f].name}`);
     }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);

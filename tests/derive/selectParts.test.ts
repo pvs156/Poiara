@@ -7,7 +7,7 @@ const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "no
 describe("selectParts", () => {
   it("the pod gets the colour screen and no servo", () => {
     const ids = selectParts(["clock", "face", "nod"], "pod").map((p) => p.partId);
-    expect(ids).toContain("ips-1.69-st7789");
+    expect(ids).toContain("ips-2.4-st7789");
     expect(ids).not.toContain("oled-1.3-sh1106");
     expect(ids).not.toContain("servo-sg90");
   });
@@ -24,7 +24,7 @@ describe("selectParts", () => {
   it("full desk bot gets every part once, wires as a pack", () => {
     const ids = selectParts([...DESK]).map((p) => p.partId).sort();
     expect(ids).toEqual(
-      ["button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "oled-1.3-sh1106", "screws-m2x8", "servo-sg90", "wires-dupont-ff-20"].sort(),
+      ["button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "ips-2.4-st7789", "screws-m2x8", "servo-sg90", "wires-dupont-ff-20"].sort(),
     );
     const parts = selectParts([...DESK]);
     for (const p of parts) if (p.partId !== "wires-dupont-ff-20" && p.partId !== "screws-m2x8") expect(p.qty).toBe(1);
@@ -68,5 +68,11 @@ describe("BOM", () => {
     const old = selectParts(["clock"]).map((l) => (l.partId === "wires-dupont-ff-20" ? { ...l, role: "Connects every part to the board, no soldering" } : l));
     for (const r of bomRows(old, "US")) expect(r.role).not.toMatch(/no soldering/i);
     expect(bomCsv(old, "US")).not.toMatch(/no soldering/i);
+  });
+  it.each(["rounded-cube", "retro-tv", "pod"] as const)("%s gets the 2.4-inch screen for a face", (style) => {
+    const ids = selectParts(["face"], style).map((l) => l.partId);
+    expect(ids).toContain("ips-2.4-st7789");
+    expect(ids).not.toContain("oled-1.3-sh1106");
+    expect(ids).not.toContain("ips-1.69-st7789");
   });
 });

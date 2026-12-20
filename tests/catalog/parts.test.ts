@@ -43,4 +43,13 @@ describe("parts library", () => {
     expect(getPart("ips-1.69-st7789").extra).toMatchObject({ viewW: 27.97, viewH: 32.63 });
     expect(getPart("mic-inmp441").pins.map((p) => p.name)).toEqual(["VDD", "GND", "L/R", "SCK", "WS", "SD"]);
   });
+  it("has the 2.4-inch screen with SPI pins and a landscape visible area", () => {
+    const p = getPart("ips-2.4-st7789");
+    expect(p.category).toBe("display");
+    expect(p.voltage).toBe(3.3);
+    expect(p.pins.map((x) => x.name)).toEqual(["VCC", "GND", "SCL", "SDA", "RES", "DC", "CS", "BLK"]);
+    expect(p.extra!.visW).toBeGreaterThanOrEqual(48);
+    expect(p.extra!.visH).toBeGreaterThanOrEqual(36);
+    expect(p.size[0]).toBeGreaterThan(p.size[1]); // landscape
+  });
 });

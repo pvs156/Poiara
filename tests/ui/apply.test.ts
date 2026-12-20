@@ -11,13 +11,13 @@ describe("the body choice drives features, parts and pins", () => {
     applyStyle("pod");
     const p = useProject.getState().project;
     expect(p.features.map((f) => f.id)).toEqual(["clock", "face"]);
-    expect(p.parts.map((x) => x.partId)).toContain("ips-1.69-st7789");
+    expect(p.parts.map((x) => x.partId)).toContain("ips-2.4-st7789");
     expect(p.pins.some((x) => x.partId === "servo-sg90" || x.partId === "oled-1.3-sh1106")).toBe(false);
-    expect(p.pins.some((x) => x.partId === "ips-1.69-st7789" && x.boardPin === "GPIO12")).toBe(true);
+    expect(p.pins.some((x) => x.partId === "ips-2.4-st7789" && x.boardPin === "GPIO12")).toBe(true);
     applyStyle("rounded-cube");
     const q = useProject.getState().project;
     expect(q.features.map((f) => f.id)).not.toContain("nod");
-    expect(q.parts.map((x) => x.partId)).toContain("oled-1.3-sh1106");
+    expect(q.parts.map((x) => x.partId)).toContain("ips-2.4-st7789");
   });
   it("ticking nod on the pod does nothing", () => {
     applyStyle("pod");

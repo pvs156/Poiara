@@ -68,7 +68,7 @@ export const podStyle: StyleDef = {
   buttonOn: "body",
   pieces: ["body", "back"],
   nods: false,
-  display: "ips-1.69-st7789",
+  display: "ips-2.4-st7789",
   unavailable: { nod: "The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod." },
   layout,
   pieceBoxes(p) {

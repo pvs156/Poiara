@@ -13,14 +13,14 @@ export const FEATURES: Record<FeatureId, Feature> = {
   clock: {
     name: "Show the time",
     description: "Keeps time over Wi-Fi and shows it on the screen.",
-    needs: ["oled-1.3-sh1106"],
+    needs: ["ips-2.4-st7789"],
     module: "clock",
     keywords: ["time", "clock", "hour", "minute", "date", "watch"],
   },
   reminders: {
     name: "Reminders",
     description: "Add reminders on the bot's own web page; it shows them and alerts you.",
-    needs: ["oled-1.3-sh1106"],
+    needs: ["ips-2.4-st7789"],
     module: "reminders",
     keywords: ["remind", "reminder", "reminders", "todo", "to-do", "schedule", "task", "meeting", "appointment"],
     dependsOn: ["clock", "dismiss-button", "alarm-sound"],
@@ -28,7 +28,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
   face: {
     name: "Animated face",
     description: "Blinking eyes on the screen give it personality.",
-    needs: ["oled-1.3-sh1106"],
+    needs: ["ips-2.4-st7789"],
     module: "face",
     keywords: ["face", "eyes", "eye", "cute", "expression", "emotion", "blink", "smile", "personality"],
   },

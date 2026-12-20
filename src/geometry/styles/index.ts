@@ -28,7 +28,7 @@ export function bossPositions(p: ShellParams, servo = true): [number, number][] 
   ];
 }
 
-const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "oled-1.3-sh1106" as PartId, unavailable: {} };
+const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
 
 function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | keyof typeof NODDER>): StyleDef {
   const pivotZ = (p: ShellParams) => p.height - W - C - 6.1 - 1;
