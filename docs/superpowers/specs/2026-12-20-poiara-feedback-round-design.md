@@ -126,6 +126,14 @@ Uploading your own body is explicitly later.
   - two round holes on one side, for the microphone and the speaker grille;
   - a small embossed logo mark in the lower front corner.
 - **Pod print pieces:** a front shell (`body`) and a back plate (`back`), screwed together, no supports. No `head`, `neck` or `pin`; a project on the pod has no servo, and the nod feature is unavailable there.
+- **Pod size (designer's call; the sketch is described here, not committed):** body 90 mm wide × 80 mm deep × 92 mm tall, plus 6 mm feet.
+  - **Screen window:** the screen's visible area plus a 2 mm bezel lip, centred left to right, with its centre at 58% of the body height.
+  - **Feet:** two 22 mm discs, 30 mm apart.
+  - **Top stub:** 16 mm across, 8 mm tall, centred.
+  - **Side holes:** a 6 mm microphone hole and a 24 mm speaker grille, on the right side.
+  - **Logo:** a 7 mm embossed mark, front lower-left.
+  - **Inside:** the board lies flat on the floor, the amplifier and speaker sit against the right wall, and the microphone sits behind its hole.
+  - **Override:** the builder may grow the body if the fit checks need it, and says so.
 
 **Pod display:**
 - **Part:** `ips-1.69-st7789`, 240×280, SPI, 3.3 V.
@@ -147,17 +155,20 @@ Uploading your own body is explicitly later.
 **New parts:**
 - `amp-max98357a`: an I²S amplifier board, with a 28 mm 8 Ω speaker as a separate catalog part `speaker-28mm`.
 - `mic-inmp441`: an I²S microphone board.
-- `button-talk`: a 12 mm tactile button, used as the talk button.
+- **No separate talk button:** the existing button (`button-tact-12mm`) does both jobs. A quick press dismisses a reminder or nods/smiles; holding it for 0.4 s or longer starts talking. The cube and TV keep it on the head; the pod has it in the top stub. Voice needs the button, so ticking voice adds it.
+- **No buzzer with a speaker:** when the speaker is fitted, chimes and the alarm sound play through it and the buzzer is dropped from the parts list.
 
 **New features:**
 - **"Speaks out loud"** (`speech`): needs the amplifier and speaker.
-- **"Voice commands"** (`voice`): needs speech, the microphone, the talk button and Wi-Fi.
+- **"Voice commands"** (`voice`): needs speech, the microphone, the button and Wi-Fi.
 
 Both are available on all three bodies. On the cube and the TV, the speaker and microphone go in the body piece's side wall, which needs new cutouts; the talk button goes on top of the head. On the pod they use the side holes and the top stub.
 
+**Pins:** a fully loaded pod needs about 15 signal pins. `assignPins` grows its safe-pin pool beyond today's 12 `DEFAULT_SIGNAL_PINS`, still never using strapping pins, the USB pins (GPIO19 and 20), or the board's flash and PSRAM pins (GPIO26–37 on N8R8).
+
 **Settings file (still version 1; missing fields mean "not fitted"):**
 - `display` (`"oled-1.3"` or `"ips-1.69"`).
-- New pins: `pins.tft` (`{sck, mosi, cs, dc, rst, bl}`), `pins.amp` (`{bclk, lrc, din}`), `pins.mic` (`{sck, ws, sd}`), `pins.talk`.
+- New pins: `pins.tft` (`{sck, mosi, cs, dc, rst, bl}`), `pins.amp` (`{bclk, lrc, din}`), `pins.mic` (`{sck, ws, sd}`). The talk button is the existing `pins.button`.
 - `server` (the site's origin).
 - `device` (the bot's key, see below).
 
@@ -169,7 +180,12 @@ Older firmware ignores fields it doesn't know.
 - **Spoken reminders:** when a reminder is added on the bot's page, the bot fetches its speech from `/api/tts` and stores it in the SPIFFS partition (the spiffs entry in `partitions.csv`), which Install never writes. At reminder time it plays a chime and then the stored speech, with no network needed. If the speech isn't cached, it plays the chime only.
 
 **Device keys:**
-- At Install, the browser calls `POST /api/bots`, which returns a new random device key (32 bytes, base64url). The Worker stores only its hash, in the `bots` table.
+- The key lives on the bot only: in its settings partition. The browser never saves it in the project, localStorage, the exported project file or synced designs.
+- **First install:** before writing, Install reads the bot's current settings partition (esptool can read flash).
+  - If the partition holds a device key, that key is reused.
+  - Only a bot with none gets a new one from `POST /api/bots`: 32 random bytes, base64url. The Worker stores only its hash, in the `bots` table.
+- **Reinstall:** keeps the same key, the same `bots` row, the same daily limits and the same account link.
+- **Limits:** `POST /api/bots` allows 5 new bots per visitor per day and 100 per day site-wide. The site-wide voice cap (300 a day) still bounds the total spend whatever the number of keys.
 - The key goes into the settings file.
 - If the person is signed in (track D), the bot is linked to their account. Signed out, it's an anonymous bot with the same limits.
 
@@ -213,6 +229,17 @@ Older firmware ignores fields it doesn't know.
 
 **Designs:**
 - `GET/PUT/DELETE /api/designs[/:id]`, owner-only, with docs validated by the existing project schema and at most 256 KB each.
+- **Several designs for everyone, signed in or not:**
+  - The browser store goes from one project to a list plus an "open design" pointer. The existing single project migrates in as the first entry.
+  - "My bots" lists them, with New, Open, Rename and Delete.
+- **Signing in on a device:**
+  - Local designs the account doesn't have yet are uploaded as extra designs, never overwriting.
+  - The account's designs are then downloaded.
+  - The design that was open stays open.
+- **Saves:** each design carries `updated_at`.
+  - Opening a design takes the newer of the local and account copies.
+  - Saving sends the local copy with the `updated_at` it was based on.
+  - If the account copy has moved on since, the save keeps both: the other copy is stored as "<name> (from another device)". Nothing is lost silently.
 
 **App:**
 - **Header button:** "Sign in" in the `/make` header. The first time, it offers "Create a passkey".
@@ -297,6 +324,11 @@ Older firmware ignores fields it doesn't know.
 - 17 Amazon stores plus an AliExpress fallback; prices stay US and are labelled.
 - Passkey accounts hold no email or name; there's a delete-account option; sessions last 30 days.
 - The settings format stays version 1, with new optional fields.
+- Pod size: 90 × 80 × 92 mm body plus 6 mm feet; window centre at 58% height; speaker and microphone on the right side.
+- One button for dismiss and talk (press or hold); no buzzer when the speaker is fitted.
+- Device keys live only on the bot. Install reads them back and reuses them, so a reinstall keeps the same key. New bots are limited to 5 per visitor and 100 a day.
+- Everyone gets several designs. Signing in uploads local designs as extras and never overwrites; conflicting saves keep both copies.
+- The owner's sketch is described in words, not committed to the public repo.
 - Merge order is A, then B+C, then D.
 
 ## 10. Left to the builder
