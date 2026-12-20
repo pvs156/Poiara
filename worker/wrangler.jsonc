@@ -16,8 +16,7 @@
     {
       "binding": "DB",
       "database_name": "poiara",
-      // Replace after `npx wrangler d1 create poiara` (see DEPLOY.md).
-      "database_id": "REPLACE_AFTER_wrangler_d1_create",
+      "database_id": "0d5ad786-0054-4624-b259-5890598618f1",
       "migrations_dir": "migrations"
     }
   ]
