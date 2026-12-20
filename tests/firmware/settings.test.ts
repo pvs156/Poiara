@@ -3,7 +3,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
-import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE } from "@/firmware/settings";
+import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, startupLine, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE } from "@/firmware/settings";
 
 function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
   const p = newProject(prompt);
@@ -12,6 +12,78 @@ function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
   p.pins = assignPins(p.parts);
   return p;
 }
+
+// Until the style drives the parts (Task 6): the pod with the OLED swapped for the colour screen by hand.
+function podProject(features: FeatureId[]): ProjectDoc {
+  const p = newProject("pod bot");
+  p.shell = { ...p.shell, styleId: "pod" as never };
+  p.features = features.map((id) => ({ id, enabled: true }));
+  p.parts = selectParts(features).map((l) => (l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l));
+  p.pins = assignPins(p.parts);
+  return p;
+}
+
+/** A v1 image around arbitrary JSON, as an older Poiara would have written it. */
+function rawImage(obj: unknown): Uint8Array {
+  const json = new TextEncoder().encode(JSON.stringify(obj));
+  const out = new Uint8Array(4096).fill(0xff);
+  out.set([0x50, 0x53, 0x45, 0x54, 1], 0);
+  const v = new DataView(out.buffer);
+  v.setUint16(5, json.length, true);
+  v.setUint32(7, crc32(json), true);
+  out.set(json, 11);
+  return out;
+}
+
+describe("settings: screen, audio, server and device", () => {
+  it("a pod with voice encodes the new fields and decodes them back", () => {
+    const s = settingsFor(podProject(["clock", "face", "speech", "voice"]), { timeZone: "UTC", server: "https://poiara.example.workers.dev", device: "k".repeat(43) });
+    expect(s.body).toBe("pod");
+    expect(s.display).toBe("ips-1.69");
+    expect(s.pins.tft).toEqual({ sck: 12, mosi: 11, cs: 10, dc: 13, rst: 14, bl: 21 });
+    expect(s.pins.amp).toEqual({ bclk: 15, lrc: 16, din: 17 });
+    expect(s.pins.mic).toEqual({ sck: 39, ws: 40, sd: 41 });
+    expect(s.pins.sda).toBe(-1);
+    expect(s.server).toBe("https://poiara.example.workers.dev");
+    expect(s.device).toBe("k".repeat(43));
+    expect(decodeSettings(encodeSettings(s))).toEqual(s);
+  });
+  it("old settings without the new fields still decode, as not fitted", () => {
+    const old = { features: ["clock"], pins: { sda: 8, scl: 9, buzzer: -1, button: -1, servo: -1 }, tz: "UTC0", name: "x", nod: { min: 70, max: 110, every: 0 }, blink: 5 };
+    const d = decodeSettings(rawImage(old))!;
+    expect(d).not.toBeNull();
+    expect(d.display).toBeUndefined();
+    expect(d.pins.amp).toBeUndefined();
+  });
+  it("a cube without voice has no amp, mic, tft, server or device keys", () => {
+    const s = settingsFor(project(["clock", "face", "nod"]));
+    expect(s.body).toBe("rounded-cube");
+    expect(s.display).toBe("oled-1.3");
+    expect(Object.keys(s.pins).sort()).toEqual(["button", "buzzer", "scl", "sda", "servo"]);
+    expect("device" in s || "server" in s).toBe(false);
+  });
+  it("no display part means no display field", () => {
+    expect("display" in settingsFor(newProject("nothing"))).toBe(false);
+  });
+  it("the start-up line reads the same as the firmware's", () => {
+    const s = settingsFor(project(["clock", "face", "nod"]));
+    expect(startupLine(s, "abc1234")).toBe("Poiara abc1234 · body rounded-cube · features: clock, face, nod · display on GPIO8/9");
+    expect(startupLine(null, "abc1234")).toBe("Poiara abc1234 · Not set up yet: install again from Poiara");
+  });
+  it("the start-up line names the colour screen's pins, no display, and an unknown body", () => {
+    const pod = settingsFor(podProject(["clock", "face"]));
+    expect(startupLine(pod, "v")).toBe("Poiara v · body pod · features: clock, face · display on GPIO12/11/10/13/14/21");
+    const bare = { ...settingsFor(newProject("x")), body: undefined };
+    expect(startupLine(bare, "v")).toBe("Poiara v · body unknown · features: none · no display");
+  });
+  it("the summary never shows the device key", () => {
+    const s = settingsFor(podProject(["speech", "voice"]), { device: "SECRETKEY".padEnd(43, "x") });
+    expect(settingsSummary(s)).not.toContain("SECRETKEY");
+    expect(settingsSummary(s)).toMatch(/Speaker on GPIO15\/16\/17/);
+    expect(settingsSummary(s)).toMatch(/Microphone on GPIO39\/40\/41/);
+    expect(settingsSummary(settingsFor(podProject(["clock"])))).toMatch(/Screen on GPIO12\/11\/10/);
+  });
+});
 
 describe("settings image", () => {
   it("has the agreed size and offsets", () => {

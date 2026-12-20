@@ -4,7 +4,7 @@
  * The firmware's settings_core.h reads exactly this; keep the two in step.
  */
 import type { ProjectDoc } from "@/model/project";
-import { FEATURE_IDS, type FeatureId } from "@/model/ids";
+import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 
 export const SETTINGS_SIZE = 4096;
 /** The `poiara` data partition in firmware/poiara/partitions.csv. */
@@ -16,13 +16,25 @@ const MAGIC = [0x50, 0x53, 0x45, 0x54]; // "PSET"
 const VERSION = 1;
 const HEADER = 11;
 
+export type TftPins = { sck: number; mosi: number; cs: number; dc: number; rst: number; bl: number };
+export type AmpPins = { bclk: number; lrc: number; din: number };
+export type MicPins = { sck: number; ws: number; sd: number };
+export type DisplayKind = "oled-1.3" | "ips-1.69";
+
+/** Every field after `blink` is optional: a missing field means "not fitted", so older images still read. */
 export type BotSettings = {
   features: FeatureId[];
-  pins: { sda: number; scl: number; buzzer: number; button: number; servo: number };
+  pins: { sda: number; scl: number; buzzer: number; button: number; servo: number; tft?: TftPins; amp?: AmpPins; mic?: MicPins };
   tz: string;
   name: string;
   nod: { min: number; max: number; every: number };
   blink: number;
+  body?: StyleId;
+  display?: DisplayKind;
+  /** The site's origin, for voice and speech. */
+  server?: string;
+  /** The bot's device key. It lives only in the bot's settings partition: never print or store it elsewhere. */
+  device?: string;
 };
 
 const TZ: Record<string, string> = {
@@ -144,13 +156,14 @@ export function timeZoneNote(iana: string | undefined, now: Date = new Date()): 
   return `Your time zone (${iana}) isn't in our list yet, so the bot's clock uses ${label} without daylight saving. You can set the exact rule on the bot's own page after it connects to Wi-Fi.`;
 }
 
-export function settingsFor(project: ProjectDoc, opts: { timeZone?: string } = {}): BotSettings {
+export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; server?: string; device?: string } = {}): BotSettings {
   const on = new Set(project.features.filter((f) => f.enabled).map((f) => f.id));
+  const fitted = new Set(project.parts.map((l) => l.partId));
   const pin = (partId: string, partPin: string) => {
     const a = project.pins.find((x) => x.partId === partId && x.partPin === partPin);
     return a ? Number(a.boardPin.replace("GPIO", "")) : -1;
   };
-  return {
+  const s: BotSettings = {
     features: FEATURE_IDS.filter((id) => on.has(id)),
     pins: {
       sda: pin("oled-1.3-sh1106", "SDA"),
@@ -163,7 +176,35 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string } = {
     name: project.prompt.trim().slice(0, 24).trim() || "Poiara",
     nod: { min: 70, max: 110, every: 0 },
     blink: 5,
+    body: project.shell.styleId,
   };
+  const tft = "ips-1.69-st7789";
+  if (fitted.has(tft)) {
+    s.display = "ips-1.69";
+    s.pins.tft = { sck: pin(tft, "SCL"), mosi: pin(tft, "SDA"), cs: pin(tft, "CS"), dc: pin(tft, "DC"), rst: pin(tft, "RES"), bl: pin(tft, "BLK") };
+  } else if (fitted.has("oled-1.3-sh1106")) s.display = "oled-1.3";
+  if (fitted.has("amp-max98357a"))
+    s.pins.amp = { bclk: pin("amp-max98357a", "BCLK"), lrc: pin("amp-max98357a", "LRC"), din: pin("amp-max98357a", "DIN") };
+  if (fitted.has("mic-inmp441")) s.pins.mic = { sck: pin("mic-inmp441", "SCK"), ws: pin("mic-inmp441", "WS"), sd: pin("mic-inmp441", "SD") };
+  if (opts.server) s.server = opts.server;
+  if (opts.device) s.device = opts.device;
+  return s;
+}
+
+/** Which screen the bot drives. An image with no `display` field but I²C pins is an older OLED image. */
+function displayOf(s: BotSettings): DisplayKind | null {
+  if (s.display === "ips-1.69" && s.pins.tft) return "ips-1.69";
+  if (s.display === "oled-1.3" || (s.display === undefined && s.pins.sda >= 0)) return "oled-1.3";
+  return null;
+}
+
+/** The firmware's boot line, character for character (settings_core.h prints the same). */
+export function startupLine(s: BotSettings | null, version: string): string {
+  if (!s) return `Poiara ${version} · Not set up yet: install again from Poiara`;
+  const d = displayOf(s);
+  const t = s.pins.tft;
+  const display = d === "ips-1.69" && t ? `display on GPIO${t.sck}/${t.mosi}/${t.cs}/${t.dc}/${t.rst}/${t.bl}` : d === "oled-1.3" ? `display on GPIO${s.pins.sda}/${s.pins.scl}` : "no display";
+  return `Poiara ${version} · body ${s.body ?? "unknown"} · features: ${s.features.length ? s.features.join(", ") : "none"} · ${display}`;
 }
 
 let table: Uint32Array | null = null;
@@ -212,8 +253,11 @@ export function decodeSettings(bytes: Uint8Array): BotSettings | null {
 export function settingsSummary(s: BotSettings): string {
   const parts = [`Features: ${s.features.length ? s.features.join(", ") : "none"}`];
   if (s.pins.sda >= 0) parts.push(`Display on GPIO${s.pins.sda}/${s.pins.scl}`);
+  if (s.pins.tft) parts.push(`Screen on GPIO${s.pins.tft.sck}/${s.pins.tft.mosi}/${s.pins.tft.cs}`);
   if (s.pins.servo >= 0) parts.push(`Servo on GPIO${s.pins.servo}`);
   if (s.pins.buzzer >= 0) parts.push(`Buzzer on GPIO${s.pins.buzzer}`);
   if (s.pins.button >= 0) parts.push(`Button on GPIO${s.pins.button}`);
+  if (s.pins.amp) parts.push(`Speaker on GPIO${s.pins.amp.bclk}/${s.pins.amp.lrc}/${s.pins.amp.din}`);
+  if (s.pins.mic) parts.push(`Microphone on GPIO${s.pins.mic.sck}/${s.pins.mic.ws}/${s.pins.mic.sd}`);
   return parts.join(" · ");
 }
