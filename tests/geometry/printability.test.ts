@@ -3,9 +3,9 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions } from "@/geometry/styles";
+import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES } from "@/geometry/styles";
 import { checkNodSweep, WALL as W } from "@/geometry/checks";
-import { STYLE_IDS, type StyleId } from "@/model/ids";
+import type { StyleId } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
 beforeAll(async () => {
@@ -21,7 +21,7 @@ function deskBot(styleId: StyleId): ProjectDoc {
   return p;
 }
 
-describe.each(STYLE_IDS)("printable, assemblable pieces — %s", (styleId) => {
+describe.each(NODDING_STYLES)("printable, assemblable pieces — %s", (styleId) => {
   const p = deskBot(styleId);
   const s = STYLES[styleId];
   const d = p.shell.params;

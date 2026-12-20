@@ -44,7 +44,7 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
       max: +maxR.toFixed(1),
       message: `Corner radius is too large for the walls — keep it at or below ${maxR.toFixed(1)} mm.`,
     });
-  if (parts.some((x) => x.partId === "servo-sg90")) issues.push(...checkNodSweep(styleId, params));
+  if (style.nods && parts.some((x) => x.partId === "servo-sg90")) issues.push(...checkNodSweep(styleId, params));
   if (issues.length) return issues;
   const pl = style.layout(parts, params);
   for (let i = 0; i < pl.length; i++)
@@ -52,7 +52,7 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
       if (pl[i].piece === pl[j].piece && aabbOverlap(pl[i].box, pl[j].box, CLEAR))
         issues.push({ code: "collision", message: `${pl[i].partId} and ${pl[j].partId} would overlap — make the shell bigger.` });
   for (const [name, b] of Object.entries(style.pieceBoxes(params)))
-    for (let k = 0; k < 3; k++)
+    for (let k = 0; b && k < 3; k++)
       if (b.max[k] - b.min[k] > BED)
         issues.push({ code: "bed", message: `The ${name} is larger than a ${BED} mm print bed — make the shell smaller.` });
   return issues;

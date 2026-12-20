@@ -1,10 +1,12 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
-import type { PartId, PieceName, StyleId } from "@/model/ids";
+import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
 import { getPart } from "@/catalog/parts";
+import { W, C, BOARD_LIFT, VOICE_AT, has, box, placeVoiceParts, type StyleDef } from "./common";
+import { podStyle, podMinimums } from "./pod";
 
-const W = 2.0;
-const C = 0.4;
+export { BOARD_LIFT, PIN_DEPTH, VOICE_AT, type StyleDef } from "./common";
+export { POD } from "./pod";
 
 /** Neck block half-sizes (part of the head) and hinge post. */
 export const NECK = { halfX: 8, halfY: 10, belowPivot: 8, channelX: -1.5, channelY: 6, channelR: 3 };
@@ -12,10 +14,6 @@ export const NECK = { halfX: 8, halfY: 10, belowPivot: 8, channelX: -1.5, channe
 export const HINGE = { gap: 0.3, outerX: 20, columnX: 16, halfY: 5, pinD: 3, holeD: 3.6 };
 /** SG90 (datasheet): case 22.8 × 12.2 × 22.7 mm, tabs 4.7 mm past each end, shaft 5.9 mm from one end; hornGap = shaft + horn hub showing. */
 export const SERVO = { L: 22.8, W: 12.2, H: 22.7, tab: 4.7, shaftFromEnd: 5.9, hornGap: 2.5 };
-/** Board sits with its header pin tips this far above the floor so female Dupont plugs fit underneath. */
-export const BOARD_LIFT = 18;
-/** Pin tips to the bottom of the board's PCB (DevKitC-1 headers). */
-export const PIN_DEPTH = 8.5;
 
 /** Back-plate screw bosses (x, z). With a servo, the upper pair sits below the slot the servo slides in through. */
 export function bossPositions(p: ShellParams, servo = true): [number, number][] {
@@ -30,32 +28,17 @@ export function bossPositions(p: ShellParams, servo = true): [number, number][] 
   ];
 }
 
-export type StyleDef = {
-  id: StyleId;
-  name: string;
-  blurb: string;
-  defaults: ShellParams;
-  buttonOn: "head" | "body";
-  layout: (parts: ProjectDoc["parts"], p: ShellParams) => Placement[];
-  pieceBoxes: (p: ShellParams) => Record<PieceName, AABB>;
-  /** z of the nod axis (axis runs along X through y = 0). */
-  pivotZ: (p: ShellParams) => number;
-  headBottomZ: (p: ShellParams) => number;
-  antennas: boolean;
-  feet: boolean;
-  bezel: number;
-};
+const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "oled-1.3-sh1106" as PartId, unavailable: {} };
 
-const has = (parts: ProjectDoc["parts"], id: PartId) => parts.some((p) => p.partId === id);
-const box = (min: [number, number, number], max: [number, number, number]): AABB => ({ min, max });
-
-function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ">): StyleDef {
+function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | keyof typeof NODDER>): StyleDef {
   const pivotZ = (p: ShellParams) => p.height - W - C - 6.1 - 1;
   const headBottomZ = (p: ShellParams) => p.height + p.neckGap;
   return {
     ...cfg,
+    ...NODDER,
     pivotZ,
     headBottomZ,
+    topZ: (p) => headBottomZ(p) + p.headHeight + (cfg.antennas ? 25 : 0),
     layout(parts, p) {
       const out: Placement[] = [];
       const hw = p.width / 2, hd = p.depth / 2;
@@ -90,6 +73,8 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
           put("button-tact-12mm", "body", box([x1 - 12, -hd + W + C, top - 7.3], [x1, -hd + W + C + 12, top]));
         }
       }
+      // Speaker, microphone and amplifier against the body's right wall, clear of the hinge post (x <= 20).
+      placeVoiceParts(parts, p, 0, put);
       return out;
     },
     pieceBoxes(p) {
@@ -128,27 +113,44 @@ export const STYLES: Record<StyleId, StyleDef> = {
     feet: false,
     bezel: 8,
   }),
+  pod: podStyle,
 };
+
+/** The bodies with a head on a neck. */
+export const NODDING_STYLES: StyleId[] = (Object.keys(STYLES) as StyleId[]).filter((id) => STYLES[id].nods);
+
+/** The features this body can do, in the given order. */
+export function allowedFeatures(styleId: StyleId, ids: FeatureId[]): FeatureId[] {
+  return ids.filter((id) => !STYLES[styleId].unavailable[id]);
+}
 
 /** Smallest value each slider can take for these parts in this style (mm). */
 export function minimums(styleId: StyleId, parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height" | "headHeight", number>> {
   const s = STYLES[styleId];
+  if (!s.nods) return podMinimums(parts);
   const servo = has(parts, "servo-sg90");
+  const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
+  // The voice parts hug the right wall; their inner face must clear the hinge post (with a servo) or the board.
+  const beside = servo ? 20 : 13;
   const widthInterior = Math.max(
     has(parts, "oled-1.3-sh1106") ? 35.4 : 0,
     26,
     servo ? 2 * (NECK.halfX + 22.7) : 0,
     has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0,
     s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 2 * (NECK.halfX + C + 12) : 0,
+    speaker ? 2 * (beside + C + 5) : 0,
+    mic || amp ? 2 * (beside + C + 3) : 0,
   );
   const headDepthInterior = 4 + (s.buttonOn === "head" && has(parts, "button-tact-12mm") ? C + 12 : 0) + C;
-  const depthInterior = Math.max(69 + C, headDepthInterior, servo ? 32.2 : 0);
+  const depthInterior = Math.max(69 + C, headDepthInterior, servo ? 32.2 : 0, mic || amp ? 2 * (VOICE_AT.mic[0] + 7) : 0);
   // Board stack; servo cradle (servo + its floor) under the roof; neck block above the board.
   const boardTop = W + BOARD_LIFT + 13;
   const height = Math.max(
     boardTop + C + (s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 7.3 + C : 0) + W,
     servo ? boardTop + C + 2 + C + SERVO.W + C + 1 + W : 0,
     boardTop + C + NECK.belowPivot + 6.1 + 1 + C + W,
+    mic ? VOICE_AT.mic[1] + 7 + C + W : 0,
+    speaker ? VOICE_AT.speaker[1] + 14 + C + W : 0,
   );
   return {
     width: widthInterior + 2 * W + 2 * C,

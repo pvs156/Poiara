@@ -150,7 +150,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const [replay, setReplay] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
-  const top = style.headBottomZ(p) + p.headHeight + (style.antennas ? 25 : 0);
+  const top = style.topZ(p);
   const done = new Set(project.guide.completed);
 
   const go = (i: number) => set({ guide: { ...project.guide, current: Math.max(0, Math.min(steps.length - 1, i)) } });

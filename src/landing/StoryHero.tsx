@@ -4,8 +4,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { STYLES } from "@/geometry/styles";
-import { STYLE_IDS, type StyleId, type PartId } from "@/model/ids";
+import { STYLES, NODDING_STYLES } from "@/geometry/styles";
+import { type StyleId, type PartId } from "@/model/ids";
 import { getPart } from "@/catalog/parts";
 import { buildGuide } from "@/guide/steps";
 import { startFresh } from "@/ui/state";
@@ -495,7 +495,7 @@ export function StoryHero() {
       }
       size = [Math.round(hi[0] - lo[0]), Math.round(hi[1] - lo[1]), Math.round(hi[2])];
     } else {
-      const boxes = Object.values(STYLES[shownStyle].pieceBoxes(params));
+      const boxes = Object.values(STYLES[shownStyle].pieceBoxes(params)).filter((b) => b !== undefined);
       size = [
         Math.round(Math.max(...boxes.map((b) => b.max[0])) - Math.min(...boxes.map((b) => b.min[0]))),
         Math.round(Math.max(...boxes.map((b) => b.max[1])) - Math.min(...boxes.map((b) => b.min[1]))),
@@ -606,7 +606,7 @@ export function StoryHero() {
               {cta}
               <div className="story-bodies" role="group" aria-label="Body">
                 <span>Body</span>
-                {STYLE_IDS.map((id) => (
+                {NODDING_STYLES.map((id) => (
                   <button key={id} className={styleId === id ? "on" : ""} aria-pressed={styleId === id} onClick={() => setStyleId(id)}>
                     {STYLES[id].name}
                   </button>

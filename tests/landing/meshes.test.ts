@@ -5,7 +5,7 @@ import { HERO_PARAMS, heroProject, encodeF32, decodeF32, type LandingMesh } from
 import { buildLandingMesh } from "@/landing/buildLandingMesh";
 import { initCad } from "@/geometry/build";
 import { checkFit } from "@/geometry/checks";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, NODDING_STYLES } from "@/geometry/styles";
 import { STYLE_IDS } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 describe("hero params", () => {
   it("use the approved coral", () => expect(HERO_PARAMS.color).toBe("#e9603f"));
-  it.each(STYLE_IDS)("fit every part in %s", (s) => {
+  it.each(NODDING_STYLES)("fit every part in %s", (s) => {
     expect(checkFit(heroProject(s).parts, s, HERO_PARAMS)).toEqual([]);
   });
   it("keep the board, display and servo in the same place for every style", () => {
@@ -31,7 +31,7 @@ describe("float encoding", () => {
   });
 });
 
-describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
+describe.each(NODDING_STYLES)("prebuilt mesh %s", (s) => {
   it("matches what the CAD pipeline builds today (no drift)", async () => {
     const fresh = await buildLandingMesh(s);
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;

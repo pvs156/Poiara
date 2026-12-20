@@ -68,7 +68,7 @@ export function Studio() {
 
   const block = canLeave(step, d, model.status === "ready");
   const p = d.project.shell.params;
-  const top = d.style.headBottomZ(p) + p.headHeight + (d.style.antennas ? 25 : 0);
+  const top = d.style.topZ(p);
   const showViewer = step >= 2 && d.project.parts.length > 0;
 
   const next = async () => {
