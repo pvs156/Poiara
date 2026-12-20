@@ -40,28 +40,48 @@ test("without Web Serial, the install step explains and offers a download", asyn
   await expect(page.getByRole("main")).toContainText("Chrome or Edge");
 });
 
-/** A fake bot on USB: each open() streams `lines`; `stayOpen` keeps it plugged in; `busy` makes open() fail like a held port. */
-async function fakeBot(page: Page, opts: { lines: string[]; stayOpen?: boolean; busy?: boolean }) {
-  await page.addInitScript((o) => {
+type FakePort = { lines: string[]; stayOpen?: boolean; busy?: boolean; openDelay?: number; failOpens?: number };
+
+/**
+ * Fake bots on USB. Each open() streams `lines`; `stayOpen` keeps it plugged in; `busy` makes open() fail like a held port;
+ * `openDelay` slows open(); `failOpens` makes the first N opens fail like a board still re-enumerating. Opening an open
+ * port fails like Chrome does. With several ports, the picker (requestPort) returns the last one.
+ */
+async function fakeBot(page: Page, opts: FakePort | FakePort[]) {
+  await page.addInitScript((all) => {
     Object.defineProperty(Navigator.prototype, "serial", { get: () => ({}), configurable: true });
     const w = window as unknown as { __poiaraTestSerial: unknown; __poiaraOpens: number };
     w.__poiaraOpens = 0;
-    const port = {
-      readable: null as ReadableStream<Uint8Array> | null,
-      async open() {
-        if (o.busy) throw new DOMException("The port is already open.", "InvalidStateError");
-        w.__poiaraOpens++;
-        port.readable = new ReadableStream<Uint8Array>({
-          start(c) {
-            for (const l of o.lines) c.enqueue(new TextEncoder().encode(l));
-            if (!o.stayOpen) setTimeout(() => c.close(), 50);
-          },
-        });
-      },
-      async close() {},
-    };
-    w.__poiaraTestSerial = port;
-  }, opts);
+    const ports = all.map((o) => {
+      let isOpen = false;
+      let fails = o.failOpens ?? 0;
+      const port = {
+        readable: null as ReadableStream<Uint8Array> | null,
+        async open() {
+          if (o.busy) throw new DOMException("The port is already open.", "InvalidStateError");
+          if (isOpen) throw new DOMException("The port is already open.", "InvalidStateError");
+          if (o.openDelay) await new Promise((r) => setTimeout(r, o.openDelay));
+          if (fails > 0) {
+            fails--;
+            throw new DOMException("Failed to execute 'open' on 'SerialPort': Failed to open serial port.", "NetworkError");
+          }
+          isOpen = true;
+          w.__poiaraOpens++;
+          port.readable = new ReadableStream<Uint8Array>({
+            start(c) {
+              for (const l of o.lines) c.enqueue(new TextEncoder().encode(l));
+              if (!o.stayOpen) setTimeout(() => c.close(), 50);
+            },
+          });
+        },
+        async close() {
+          isOpen = false;
+        },
+      };
+      return port;
+    });
+    w.__poiaraTestSerial = ports.length === 1 ? ports[0] : ports;
+  }, Array.isArray(opts) ? opts : [opts]);
 }
 
 async function openStep(page: Page, name: RegExp) {
@@ -155,4 +175,40 @@ test("after Install, the bot's log opens by itself", async ({ page }) => {
   await page.getByRole("button", { name: "Install to my bot" }).click();
   await expect(page.getByText(/Done\. The bot is restarting/)).toBeVisible();
   await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("Poiara abc · body rounded-cube");
+});
+
+test("leaving the step while the port opens doesn't leave it stuck open", async ({ page }) => {
+  await fakeBot(page, { lines: ["still here\n"], stayOpen: true, openDelay: 1500 });
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
+  await page.waitForTimeout(2000);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("still here");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+});
+
+test("with several allowed ports, the button lets you pick", async ({ page }) => {
+  await fakeBot(page, [{ lines: [], busy: true }, { lines: ["the right bot\n"], stayOpen: true }]);
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("the right bot");
+});
+
+test("after Install, a board still restarting is retried quietly", async ({ page }) => {
+  test.skip(!hasFirmware, "run npm run firmware:build first");
+  await fakeBot(page, { lines: ["Poiara abc · body rounded-cube\n"], stayOpen: true, failOpens: 1 });
+  await page.addInitScript(() => {
+    (window as unknown as { __poiaraTestLoader: unknown }).__poiaraTestLoader = () => ({
+      main: async () => "ESP32-S3",
+      writeFlash: async () => {},
+      after: async () => {},
+      disconnect: async () => {},
+    });
+  });
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  await expect(page.getByText(/Done\. The bot is restarting/)).toBeVisible();
+  await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("Poiara abc · body rounded-cube");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });

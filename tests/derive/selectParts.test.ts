@@ -47,4 +47,9 @@ describe("BOM", () => {
     expect(csv).toContain("amazon.de");
     expect(csv).toContain("aliexpress.com");
   });
+  it("a project saved before the claims change doesn't say no soldering", () => {
+    const old = selectParts(["clock"]).map((l) => (l.partId === "wires-dupont-ff-20" ? { ...l, role: "Connects every part to the board, no soldering" } : l));
+    for (const r of bomRows(old, "US")) expect(r.role).not.toMatch(/no soldering/i);
+    expect(bomCsv(old, "US")).not.toMatch(/no soldering/i);
+  });
 });

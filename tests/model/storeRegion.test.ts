@@ -50,4 +50,10 @@ describe("project region", () => {
     const { newProject } = await import("@/model/project");
     expect(() => importProjectJson(JSON.stringify({ ...newProject("x"), region: "ZZ" }))).toThrow(/not a Poiara project/);
   });
+  it("replaces a saved region this build doesn't know", async () => {
+    const { newProject } = await import("@/model/project");
+    const saved = { ...newProject("bot"), region: "ZZ" };
+    const { useProject } = await loadStore({ "poiara.project.v1": JSON.stringify({ state: { project: saved }, version: 0 }) }, "en-IN");
+    expect(useProject.getState().project.region).toBe("IN");
+  });
 });

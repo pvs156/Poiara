@@ -31,11 +31,11 @@ export function selectParts(features: FeatureId[]): PartLine[] {
 
 export type BomRow = { name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };
 
-/** Prices are the catalog's US numbers whatever the country; only the store links change. */
+/** Roles of fixed parts come from ROLE, not the saved line, so older projects pick up copy fixes. Prices are the catalog's US numbers whatever the country; only the store links change. */
 export function bomRows(parts: PartLine[], country: Country): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
-    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: l.role };
+    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
   });
 }
 

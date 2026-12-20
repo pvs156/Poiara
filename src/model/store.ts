@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
-import { defaultCountry } from "@/catalog/regions";
+import { defaultCountry, isCountry } from "@/catalog/regions";
 
 export const STORAGE_KEY = "poiara.project.v1";
 
@@ -23,7 +23,7 @@ export function importProjectJson(s: string): ProjectDoc {
 
 /** The browser's country, for projects that don't have one yet (new, imported, or saved before regions). */
 function withRegion(p: ProjectDoc): ProjectDoc {
-  if (p.region) return p;
+  if (isCountry(p.region)) return p; // persisted storage isn't schema-checked: replace codes this build doesn't know
   const language = typeof navigator === "undefined" ? "" : (navigator.language ?? "");
   return { ...p, region: defaultCountry(language) };
 }
