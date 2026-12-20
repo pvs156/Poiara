@@ -33,18 +33,31 @@ const SIZE_WORDS: Record<string, [SizeParam[], number]> = {
   smaller: [["width", "depth", "height"], -STEP],
 };
 
-const NEGATIVE = new Set(["no", "not", "without", "remove", "drop", "delete", "disable", "lose", "ditch", "skip", "stop", "kill"]);
+const NEGATIVE = new Set(["no", "not", "without", "remove", "drop", "delete", "disable", "lose", "ditch", "skip", "stop", "kill", "don't", "dont", "never", "rid", "off"]);
 const POSITIVE = new Set(["add", "include", "with", "enable", "give", "want", "need", "get", "plus", "also", "have"]);
 const QUESTION = new Set(["what", "why", "how", "when", "where", "which", "who", "does", "do", "is", "are", "can", "could", "should", "explain", "tell"]);
 const SWITCH = new Set(["make", "switch", "change", "use", "go", "turn", "set", "try"]);
 
 const words = (s: string): string[] => s.toLowerCase().match(/[a-z0-9'-]+/g) ?? [];
 
-function bodyIn(w: string[]): StyleId | undefined {
-  const has = (...xs: string[]) => w.some((x) => xs.includes(x));
-  const named: StyleId | undefined = has("pod", "pods") ? "pod" : has("retro", "tv", "television", "vintage", "crt") ? "retro-tv" : has("classic", "cube", "rounded") ? "rounded-cube" : undefined;
-  if (!named) return undefined;
-  return w.length <= 3 || w.some((x) => SWITCH.has(x)) ? named : undefined;
+const STYLE_WORD = "(?:retro|tv|television|vintage|crt|pod|pods|classic|cube|rounded)";
+const SWITCH_RE = `(?:${[...SWITCH].join("|")})`;
+const BODY_SWITCH = new RegExp(`^${SWITCH_RE}\\s+(?:(?:it|me|to|into|a|an|the)\\s+)*(${STYLE_WORD}(?:\\s+${STYLE_WORD})*)(?:\\s+(?:body|shape|style))?$`);
+const BODY_BARE = new RegExp(`^(${STYLE_WORD}(?:\\s+${STYLE_WORD})*)$`);
+const COLOR_WORD = `(${Object.keys(COLORS).join("|")})`;
+const COLOR_SWITCH = new RegExp(`^(?:(?:${[...SWITCH].join("|")}|paint|colou?r)\\s+(?:(?:it|to|the|my|bot|robot|case|body|shell)\\s+)*)?${COLOR_WORD}$`);
+
+/** A body is named only as the whole clause: "pod", "switch to pod", "make it a retro tv". */
+function bodyIn(clause: string[]): StyleId | undefined {
+  const m = clause.join(" ").match(BODY_SWITCH) ?? clause.join(" ").match(BODY_BARE);
+  if (!m) return undefined;
+  const w = m[1].split(" ");
+  return w.some((x) => ["pod", "pods"].includes(x)) ? "pod" : w.some((x) => ["retro", "tv", "television", "vintage", "crt"].includes(x)) ? "retro-tv" : "rounded-cube";
+}
+
+/** A colour counts only as the whole clause: "blue", "make it blue", "colour it green". */
+function colorIn(clause: string[]): string | undefined {
+  return clause.join(" ").match(COLOR_SWITCH)?.[1];
 }
 
 function featuresIn(clause: string[]): FeatureId[] {
@@ -82,11 +95,15 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
 
   const add = new Set<FeatureId>();
   const remove = new Set<FeatureId>();
-  for (const clause of text.split(/,|;|\band\b|\.|\balso\b|\bbut\b/i).map(words)) {
+  const clauses = text.split(/,|;|\band\b|\.|\balso\b|\bbut\b/i).map(words).filter((c) => c.length);
+  let mode: "add" | "remove" | undefined;
+  for (const clause of clauses) {
+    if (clause.some((x) => NEGATIVE.has(x))) mode = "remove";
+    else if (clause.some((x) => POSITIVE.has(x))) mode = "add";
     const ids = featuresIn(clause);
-    if (!ids.length) continue;
-    if (clause.some((x) => NEGATIVE.has(x))) ids.forEach((id) => remove.add(id));
-    else if (clause.some((x) => POSITIVE.has(x))) withDependencies(ids).forEach((id) => add.add(id));
+    if (!ids.length || !mode) continue;
+    if (mode === "remove") ids.forEach((id) => remove.add(id));
+    else withDependencies(ids).forEach((id) => add.add(id));
   }
   if (add.size || remove.size) {
     edits.push({ kind: "set_features", add: FEATURE_IDS.filter((id) => add.has(id) && !remove.has(id)), remove: FEATURE_IDS.filter((id) => remove.has(id)) });
@@ -94,8 +111,9 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
     if (remove.size) said.push(`removing ${list([...remove].map((id) => FEATURES[id].name.toLowerCase()))}`);
   }
 
-  const style = bodyIn(all);
-  if (style) {
+  for (const clause of clauses) {
+    const style = bodyIn(clause);
+    if (!style) continue;
     edits.push({ kind: "set_body", styleId: style });
     said.push(`switching to the ${STYLES[style].name} body`);
   }
@@ -107,8 +125,9 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
     said.push(`making it ${w}`);
   }
 
-  const color = all.find((w) => COLORS[w]);
-  if (color) {
+  for (const clause of clauses) {
+    const color = colorIn(clause);
+    if (!color) continue;
     edits.push({ kind: "set_color", hex: COLORS[color] });
     said.push(`colouring it ${color}`);
   }

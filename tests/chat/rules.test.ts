@@ -69,6 +69,32 @@ describe("chatRules on a design with parts", () => {
   });
 });
 
+describe("chatRules does not change what was not asked", () => {
+  const only = (m: string) => chatRules(m, classic()).edits;
+  const speaker = (m: string) => only(m).flatMap((e) => (e.kind === "set_features" ? e.add : []));
+  it("reads negations as removals", () => {
+    expect(only("I don't want the nod")).toEqual([{ kind: "set_features", add: [], remove: ["nod"] }]);
+    expect(speaker("don't add a speaker")).toEqual([]);
+    expect(only("don't add a speaker")).toEqual([{ kind: "set_features", add: [], remove: ["speech"] }]);
+    expect(only("get rid of the nod")).toEqual([{ kind: "set_features", add: [], remove: ["nod"] }]);
+  });
+  it("switches body only when asked to", () => {
+    for (const m of ["remove the pod", "no tv", "add a pod"]) expect(only(m).some((e) => e.kind === "set_body")).toBe(false);
+    expect(only("make the tv bigger").map((e) => e.kind)).toEqual(["set_size", "set_size", "set_size"]);
+    expect(only("pod")).toEqual([{ kind: "set_body", styleId: "pod" }]);
+    expect(only("switch to pod")).toEqual([{ kind: "set_body", styleId: "pod" }]);
+  });
+  it("recolours only when asked to", () => {
+    for (const m of ["remove the black screen", "add a green led"]) expect(only(m).some((e) => e.kind === "set_color")).toBe(false);
+    expect(only("make it blue")).toEqual([{ kind: "set_color", hex: "#3b82f6" }]);
+    expect(only("blue")).toEqual([{ kind: "set_color", hex: "#3b82f6" }]);
+  });
+  it("carries the verb to the next clause", () => {
+    const f = only("add a clock and a speaker")[0];
+    expect(f.kind === "set_features" && f.add).toEqual(expect.arrayContaining(["clock", "speech"]));
+  });
+});
+
 describe("chatRules on an empty design", () => {
   it("maps the first message to a body and features", () => {
     const r = chatRules("a retro tv clock that beeps", newProject("x"));
