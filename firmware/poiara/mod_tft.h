@@ -1,5 +1,6 @@
 #pragma once
-// The 1.69" 240×280 ST7789 colour screen, through LovyanGFX configured at run time from the settings' pins.
+// The ST7789 colour screen, through LovyanGFX configured at run time from the settings' pins:
+// the 2.4" 320×240 landscape panel, or the 1.69" 240×280 portrait one on already-built Pods.
 #include <LovyanGFX.hpp>
 #include "screen.h"
 
@@ -8,11 +9,11 @@ class PodPanel : public lgfx::LGFX_Device {
   lgfx::Panel_ST7789 panel;
   lgfx::Bus_SPI bus;
   lgfx::Light_PWM light;
-  void configure(const TftPins& p) {
+  void configure(const TftPins& p, bool big) {
     auto b = bus.config();
     b.spi_host = SPI2_HOST;
     b.spi_mode = 0;
-    b.freq_write = 40000000;
+    b.freq_write = big ? 24000000 : 40000000;
     b.pin_sclk = p.sck;
     b.pin_mosi = p.mosi;
     b.pin_miso = -1;
@@ -24,11 +25,11 @@ class PodPanel : public lgfx::LGFX_Device {
     c.pin_rst = p.rst;
     c.pin_busy = -1;
     c.panel_width = 240;
-    c.panel_height = 280;
+    c.panel_height = big ? 320 : 280;
     c.memory_width = 240;
     c.memory_height = 320;
     c.offset_x = 0;
-    c.offset_y = 20;
+    c.offset_y = big ? 0 : 20;
     c.invert = true;
     c.readable = false;
     c.bus_shared = false;
@@ -49,20 +50,24 @@ class TftScreen : public Screen {
   PodPanel lcd;
   LGFX_Sprite canvas{&lcd};
   bool sprite = false;
+  int width = 240, height = 280;
   lgfx::LovyanGFX& g() { return sprite ? (lgfx::LovyanGFX&)canvas : (lgfx::LovyanGFX&)lcd; }
-  bool begin(const TftPins& p) {
-    lcd.configure(p);
+  bool begin(const TftPins& p, bool big) {
+    lcd.configure(p, big);
     if (!lcd.init()) return false;
+    if (big) lcd.setRotation(1);  // landscape
+    width = big ? 320 : 240;
+    height = big ? 240 : 280;
     lcd.setBrightness(200);
     lcd.fillScreen(TFT_BLACK);
     // A full-screen buffer in PSRAM stops flicker; without PSRAM it draws straight to the panel.
     canvas.setPsram(true);
     canvas.setColorDepth(16);
-    sprite = canvas.createSprite(240, 280) != nullptr;
+    sprite = canvas.createSprite(width, height) != nullptr;
     return true;
   }
-  int w() override { return 240; }
-  int h() override { return 280; }
+  int w() override { return width; }
+  int h() override { return height; }
   bool color() override { return true; }
   void clear() override { g().fillScreen(TFT_BLACK); }
   void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) override { g().fillRoundRect(x, y, w, h, r, c); }
@@ -89,9 +94,9 @@ class TftScreen : public Screen {
 static TftScreen* tft = nullptr;
 
 /** True when the colour screen answered. */
-bool setup_tft() {
+bool setup_tft(bool big) {
   tft = new TftScreen();
-  if (!tft->begin(S.tft)) {
+  if (!tft->begin(S.tft, big)) {
     delete tft;
     tft = nullptr;
     return false;

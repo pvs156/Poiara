@@ -1,5 +1,5 @@
 #pragma once
-// One drawing surface for both screens: the 1.3" OLED (mod_display.h) and the 1.69" colour screen (mod_tft.h).
+// One drawing surface for both screens: the 1.3" OLED (mod_display.h) and the colour screen (mod_tft.h).
 // Colours are RGB565; the OLED draws any non-black colour as lit.
 #include <stdint.h>
 

@@ -144,6 +144,31 @@ describe("universal sketch", () => {
     expect(decodeSettings(runHostRoundTrip(rawImage(old)))?.display).toBe("oled-1.3");
   });
 
+  it.skipIf(!hasGpp)("colour faces glance aside for 600 ms every 7 s, alternating sides; the OLED never does", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "poiara-face-"));
+    const exe = join(tmp, "face");
+    const built = spawnSync("g++", ["-std=c++17", "tests/firmware/host/face_host.cpp", "-I", DIR, "-o", exe], { encoding: "utf8" });
+    if (built.status !== 0) throw new Error(built.stderr);
+    const times = Array.from({ length: 4 * 70 }, (_, i) => i * 100); // every 100 ms over four 7 s periods
+    const glance = (w: number) => spawnSync(exe, [String(w), ...times.map(String)], { encoding: "utf8" }).stdout.trim().split(" ").map(Number);
+    for (const w of [320, 240]) {
+      const out = glance(w);
+      expect(out).toHaveLength(times.length);
+      const signs: number[] = [];
+      for (let p = 0; p < 4; p++) {
+        const period = out.slice(p * 70, p * 70 + 70);
+        const moved = period.filter((v) => v !== 0);
+        expect(moved, `w=${w} period ${p}`).toHaveLength(6); // 600 ms of 7000
+        expect(new Set(moved.map(Math.abs)), `w=${w}`).toEqual(new Set([Math.floor(w / 12)]));
+        expect(new Set(moved.map(Math.sign)).size).toBe(1);
+        signs.push(Math.sign(moved[0]));
+      }
+      expect(signs[0]).not.toBe(signs[1]);
+      expect(signs).toEqual([signs[0], -signs[0], signs[0], -signs[0]]);
+    }
+    for (const w of [128, 64]) expect(glance(w).every((v) => v === 0), `w=${w}`).toBe(true);
+  });
+
   it("the version is compiled in and the FQBN enables PSRAM", () => {
     expect(readFileSync(join(DIR, "poiara.ino"), "utf8")).toMatch(/#ifndef POIARA_VERSION/);
     expect(readFileSync("scripts/build-firmware.ts", "utf8")).toMatch(/PSRAM=opi[\s\S]*POIARA_VERSION|POIARA_VERSION[\s\S]*PSRAM=opi/);

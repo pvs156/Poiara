@@ -1,5 +1,6 @@
 #pragma once
-// One face for both screens. On the colour screen it gets coral cheeks; while happy it smiles.
+// One face for both screens. On the colour screen it gets coral cheeks and glances aside now and then; while happy it smiles.
+#include "face_core.h"
 
 static uint32_t nextBlink = 0, blinkUntil = 0, happyUntil = 0;
 
@@ -18,7 +19,7 @@ void draw_face(Screen& s, int y0, int h, bool happy) {
   const int k = s.w() / 128;  // 1 on the OLED, about 2 on the colour screen
   int eyeW = 26 * k, eyeH = h * 6 / 10, gap = 24 * k;
   if (happy) eyeH = eyeH * 2 / 3;  // a happy squint
-  int cx = s.w() / 2, cy = y0 + h / 2 - (happy ? h / 10 : 0);
+  int cx = s.w() / 2 + glance_offset(now, s.w()), cy = y0 + h / 2 - (happy ? h / 10 : 0);
   for (int side = -1; side <= 1; side += 2) {
     int x = cx + side * (gap / 2 + eyeW / 2) - eyeW / 2;
     if (closed) s.fillRect(x, cy - k, eyeW, 3 * k, C_WHITE);

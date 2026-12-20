@@ -89,8 +89,8 @@ void ui_status(const char* s) {
 }
 
 void setup_display() {
-  if (S.display == D_IPS && S.tft.sck >= 0) {
-    if (!setup_tft()) return;
+  if ((S.display == D_IPS || S.display == D_IPS24) && S.tft.sck >= 0) {
+    if (!setup_tft(S.display == D_IPS24)) return;
   } else if (S.display == D_OLED && S.pins.sda >= 0 && S.pins.scl >= 0) {
     Wire.begin(S.pins.sda, S.pins.scl);
     u8g2.begin();
