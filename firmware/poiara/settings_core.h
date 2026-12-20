@@ -15,7 +15,7 @@ static const size_t SETTINGS_HEADER = 11;
 enum Feature : uint8_t { F_CLOCK, F_REMINDERS, F_FACE, F_ALARM_SOUND, F_DISMISS_BUTTON, F_NOD, F_SPEECH, F_VOICE, F_COUNT };
 static const char* const FEATURE_NAMES[F_COUNT] = {"clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod", "speech", "voice"};
 
-enum Display : uint8_t { D_NONE, D_OLED, D_IPS };
+enum Display : uint8_t { D_NONE, D_OLED, D_IPS, D_IPS24 };
 
 struct Pins { int sda, scl, buzzer, button, servo; };
 struct TftPins { int sck, mosi, cs, dc, rst, bl; };
@@ -116,7 +116,8 @@ static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   s.blink = doc["blink"] | 5;
   copyStr(s.body, doc["body"] | "", sizeof(s.body));
   const char* d = doc["display"] | "";
-  if (strcmp(d, "ips-1.69") == 0) s.display = D_IPS;
+  if (strcmp(d, "ips-2.4") == 0) s.display = D_IPS24;
+  else if (strcmp(d, "ips-1.69") == 0) s.display = D_IPS;
   else if (strcmp(d, "oled-1.3") == 0) s.display = D_OLED;
   else if (!*d && s.pins.sda >= 0) s.display = D_OLED;  // older images: I²C pins mean the OLED
   else s.display = D_NONE;
@@ -158,7 +159,8 @@ static size_t settingsToJson(const Settings& s, char* out, size_t cap) {
   doc["nod"]["every"] = s.nod.every;
   doc["blink"] = s.blink;
   if (s.body[0]) doc["body"] = s.body;
-  if (s.display == D_IPS) doc["display"] = "ips-1.69";
+  if (s.display == D_IPS24) doc["display"] = "ips-2.4";
+  else if (s.display == D_IPS) doc["display"] = "ips-1.69";
   else if (s.display == D_OLED && s.pins.sda >= 0) doc["display"] = "oled-1.3";
   if (s.server[0]) doc["server"] = s.server;
   if (s.device[0]) doc["device"] = s.device;
@@ -194,7 +196,9 @@ static void startupLine(const Settings* s, const char* version, char* out, size_
       strncat(feats, FEATURE_NAMES[i], sizeof(feats) - strlen(feats) - 1);
     }
   char disp[64];
-  if (s->display == D_IPS && s->tft.sck >= 0)
+  if (s->display == D_IPS24 && s->tft.sck >= 0)
+    snprintf(disp, sizeof(disp), "2.4in display on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
+  else if (s->display == D_IPS && s->tft.sck >= 0)
     snprintf(disp, sizeof(disp), "display on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
   else if (s->display == D_OLED && s->pins.sda >= 0)
     snprintf(disp, sizeof(disp), "display on GPIO%d/%d", s->pins.sda, s->pins.scl);

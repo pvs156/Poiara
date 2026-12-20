@@ -119,6 +119,31 @@ describe("universal sketch", () => {
     expect(runHost(rawImage(old))).toBe("ok Poiara dev · body unknown · features: clock, face · display on GPIO8/9");
   });
 
+  it.skipIf(!hasHost)("the 2.4-inch screen's start-up line matches byte for byte and names the screen", () => {
+    const s = settingsFor(project(["clock", "face", "nod"]));
+    const line = startupLine(s, "dev");
+    expect(line).toMatch(/ · 2\.4in display on GPIO12\/11\/10\/13\/14\/21$/);
+    expect(runHost(encodeSettings(s))).toBe(`ok ${line}`);
+  });
+
+  it.skipIf(!hasHost)("the C++ side keeps ips-2.4, ips-1.69 and oled-1.3 apart and writes each back unchanged", () => {
+    const base = { features: ["clock", "face"], tz: "UTC0", name: "x", nod: { min: 70, max: 110, every: 0 }, blink: 5 };
+    const tft = { sck: 12, mosi: 11, cs: 10, dc: 13, rst: 14, bl: 21 };
+    const cases: [string, object, string][] = [
+      ["ips-2.4", { ...base, display: "ips-2.4", pins: { sda: -1, scl: -1, buzzer: -1, button: -1, servo: -1, tft } }, "2.4in display on GPIO12/11/10/13/14/21"],
+      ["ips-1.69", { ...base, display: "ips-1.69", pins: { sda: -1, scl: -1, buzzer: -1, button: -1, servo: -1, tft } }, "display on GPIO12/11/10/13/14/21"],
+      ["oled-1.3", { ...base, display: "oled-1.3", pins: { sda: 8, scl: 9, buzzer: -1, button: -1, servo: -1 } }, "display on GPIO8/9"],
+    ];
+    for (const [kind, obj, tail] of cases) {
+      const img = rawImage(obj);
+      expect(runHost(img), kind).toBe(`ok Poiara dev · body unknown · features: clock, face · ${tail}`);
+      expect(decodeSettings(runHostRoundTrip(img))?.display, kind).toBe(kind);
+    }
+    // No display field with I2C pins is still the OLED, and re-encodes as one.
+    const old = { ...base, pins: { sda: 8, scl: 9, buzzer: -1, button: -1, servo: -1 } };
+    expect(decodeSettings(runHostRoundTrip(rawImage(old)))?.display).toBe("oled-1.3");
+  });
+
   it("the version is compiled in and the FQBN enables PSRAM", () => {
     expect(readFileSync(join(DIR, "poiara.ino"), "utf8")).toMatch(/#ifndef POIARA_VERSION/);
     expect(readFileSync("scripts/build-firmware.ts", "utf8")).toMatch(/PSRAM=opi[\s\S]*POIARA_VERSION|POIARA_VERSION[\s\S]*PSRAM=opi/);
