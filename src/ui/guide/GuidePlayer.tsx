@@ -254,6 +254,12 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           Step {idx + 1} of {steps.length}
         </p>
         <h1>{step.title}</h1>
+        {/* A half-built design moved to the new screen: say so wherever the guide is picked up again. */}
+        {project.screenUpgradedAt && (
+          <p className="note" role="status">
+            Updated to the bigger 2.4-inch screen.
+          </p>
+        )}
         <ol className="instructions">
           {step.instructions.map((x) => (
             <li key={x}>{x}</li>

@@ -136,3 +136,23 @@ test("a saved design with the old OLED moves to the bigger screen", async ({ pag
   await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)')).toBeVisible();
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 });
+
+test("a half-built design moved to the bigger screen says so in the guide", async ({ page }) => {
+  const doc = newProject("a half-built clock bot");
+  doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }];
+  doc.parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+  doc.pins = assignPins(doc.parts);
+  doc.guide = { completed: ["kit", "prep"], current: 2 };
+  const designs = { state: { designs: [{ id: "half", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "half" }, version: 0 };
+  await page.goto("/make");
+  await page.evaluate((d) => {
+    localStorage.clear();
+    localStorage.setItem("poiara.designs.v1", JSON.stringify(d));
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 0, mode: "guide" }, version: 0 }));
+  }, designs);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Mount the ESP32 board" })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Check your kit/ }).click();
+  await expect(page.getByRole("main").getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
+});
