@@ -351,3 +351,16 @@ test("waitlist names the field that needs fixing", async ({ page }) => {
   await page.locator("#kit").getByRole("button", { name: "Save me a kit" }).click();
   await expect(page.locator("#kit")).toContainText("Check your email address.");
 });
+
+test("the bot's face screen is big enough to read as a face, and fits its head", async ({ page }) => {
+  await ready(page);
+  for (const style of ["rounded-cube", "retro-tv"] as const) {
+    if (style === "retro-tv") await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: "Retro TV" }).click();
+    await expect(hero(page)).toHaveAttribute("data-style", style);
+    await expect.poll(() => num(page, "data-screen-w")).toBeGreaterThanOrEqual(45);
+    const w = await num(page, "data-screen-w");
+    const h = await num(page, "data-screen-h");
+    expect(h).toBeGreaterThanOrEqual(26);
+    expect(w).toBeLessThan(80); // the head is 80 mm wide
+  }
+});

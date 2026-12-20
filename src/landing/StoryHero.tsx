@@ -64,6 +64,51 @@ const centreOf = (p: { box: { min: number[]; max: number[] } }): [number, number
   (p.box.min[2] + p.box.max[2]) / 2,
 ];
 
+/** A rounded rectangle in the XY plane with UVs spanning 0..1, so a texture fills it. */
+function roundedRect(w: number, h: number, r: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const x = -w / 2;
+  const y = -h / 2;
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + w - r, y);
+  shape.quadraticCurveTo(x + w, y, x + w, y + r);
+  shape.lineTo(x + w, y + h - r);
+  shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  shape.lineTo(x + r, y + h);
+  shape.quadraticCurveTo(x, y + h, x, y + h - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+  const g = new THREE.ShapeGeometry(shape, 8);
+  const pos = g.getAttribute("position");
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uv[i * 2] = (pos.getX(i) - x) / w;
+    uv[i * 2 + 1] = (pos.getY(i) - y) / h;
+  }
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  return g;
+}
+
+/**
+ * The landing bot's face plate: a larger screen on the front of the head, so the face reads from across the room.
+ * Sized from the head itself (about 2/3 of its width), placed just in front of its front face (model space: front is −Y).
+ */
+function facePlate(head: THREE.BufferGeometry, params: { width: number; headHeight: number }, displayZ?: number) {
+  head.computeBoundingBox();
+  const b = head.boundingBox!;
+  const w = Math.min(params.width * 0.66, 56);
+  const h = Math.min(params.headHeight * 0.62, w * 0.64, 36);
+  // Centre on the real display where there is one (the Retro TV's antennas would pull a bounding-box centre up).
+  const cz = displayZ ?? (b.min.z + b.max.z) / 2;
+  return {
+    w,
+    h,
+    at: [(b.min.x + b.max.x) / 2, b.min.y - 0.4, cz] as [number, number, number],
+    bezel: roundedRect(w + 4, h + 4, 6),
+    screen: roundedRect(w, h, 4.5),
+  };
+}
+
 function webglAvailable(): boolean {
   try {
     const c = document.createElement("canvas");
@@ -111,6 +156,15 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
   const anchorRefs = useRef<Map<PartId, THREE.Object3D>>(new Map());
   const shellMat = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#e9603f", roughness: 0.5, clearcoat: 0.15, sheen: 0.3, transparent: true, opacity: 0 }), []);
   const fade = useRef(0);
+  // The face plate: a bigger screen on the front of the head (landing only), sized to the head and moving with it.
+  const plateMats = useMemo(
+    () => ({
+      // A lit screen: shown as drawn, not shaded or tone-mapped, so the mint eyes and cheeks keep their colour.
+      screen: new THREE.MeshBasicMaterial({ map: face.texture, toneMapped: false, transparent: true }),
+      bezel: new THREE.MeshPhysicalMaterial({ color: 0x15181a, roughness: 0.3, clearcoat: 0.6, transparent: true }),
+    }),
+    [face],
+  );
 
   useEffect(() => {
     const pmrem = new THREE.PMREMGenerator(gl);
@@ -125,7 +179,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
       shellMat.dispose();
       face.texture.dispose();
     };
-  }, [gl, scene, shellMat, face]);
+  }, [gl, scene, shellMat, face, plateMats]);
   useEffect(() => {
     fade.current = 0;
   }, [mesh]);
@@ -139,6 +193,12 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
   const headParts = useMemo(() => new Set(placements.filter((p) => p.piece === "head").map((p) => p.partId)), [placements]);
   const wires = useMemo(() => wireEnds(mesh?.pins ?? fallback.pins, placements), [mesh, fallback, placements]);
   const firmware = mesh?.firmware ?? "";
+  const displayZ = useMemo(() => {
+    const d = placements.find((p) => p.partId === "oled-1.3-sh1106");
+    return d ? (d.box.min[2] + d.box.max[2]) / 2 : undefined;
+  }, [placements]);
+  const plate = useMemo(() => (geos ? facePlate(geos.head, mesh?.params ?? HERO_PARAMS, displayZ) : null), [geos, mesh, displayZ]);
+  useEffect(() => () => void (plate && (plate.screen.dispose(), plate.bezel.dispose())), [plate]);
   useEffect(() => {
     live.current.typedShown = -1;
   }, [firmware, live]);
@@ -220,7 +280,18 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
     const asleep = !L.reduced && t < WAKE_AT;
     const period = L.reduced ? 8 : 4.2;
     const d = new Date();
-    face.draw(asleep || t % period > period - 0.15 ? 0.1 : 1, `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
+    // Now and then the eyes glance left, then right (screen animation, like the blink; none with reduced motion).
+    const g = t % 7;
+    const look = L.reduced || asleep ? 0 : g > 3 && g < 4.1 ? -0.8 : g > 4.1 && g < 5 ? 0.8 : 0;
+    face.draw({
+      open: asleep || t % period > period - 0.15 ? 0.1 : 1,
+      look,
+      happy: asked !== 0 || landed !== 0 ? 1 : 0,
+      time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+    });
+    // The plate leaves faster than the shell, so a see-through bot shows only its real display.
+    plateMats.screen.opacity = plateMats.bezel.opacity = Math.max(0, shellMat.opacity * 2 - 1);
+    plateMats.screen.visible = plateMats.bezel.visible = plateMats.screen.opacity > 0.01;
 
     // Code panel types out with the scroll (written to the DOM directly, not through React).
     const typed = Math.round(s.typed * 120) / 120;
@@ -257,6 +328,10 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
       el.dataset.parts = String(partRefs.current.size);
       el.dataset.shell = geos ? "ready" : failed ? "missing" : "loading";
       if ((geos || failed) && W > 0) el.dataset.ready = "true";
+      if (plate) {
+        el.dataset.screenW = plate.w.toFixed(1);
+        el.dataset.screenH = plate.h.toFixed(1);
+      }
     }
   }, 1);
 
@@ -301,7 +376,17 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
           <group position={[0, 0, pivotZ]}>
             <group ref={pivot}>
               <group position={[0, 0, -pivotZ]}>
-                {geos && (["neck", "head"] as HeroPieceName[]).map((n) => <mesh key={n} ref={piece(n)} geometry={geos[n]} material={shellMat} castShadow receiveShadow />)}
+                {geos &&
+                  (["neck", "head"] as HeroPieceName[]).map((n) => (
+                    <mesh key={n} ref={piece(n)} geometry={geos[n]} material={shellMat} castShadow receiveShadow>
+                      {n === "head" && plate && (
+                        <group position={plate.at} rotation={[Math.PI / 2, 0, 0]}>
+                          <mesh geometry={plate.bezel} material={plateMats.bezel} />
+                          <mesh geometry={plate.screen} material={plateMats.screen} position={[0, 0, 0.3]} />
+                        </group>
+                      )}
+                    </mesh>
+                  ))}
                 {placements.filter((p) => TAGGED.includes(p.partId) && headParts.has(p.partId)).map((p) => part(p, true))}
               </group>
             </group>
