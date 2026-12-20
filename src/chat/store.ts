@@ -1,0 +1,77 @@
+/** Chat history per design: this browser only (never synced), the last 50 messages, deleted with its design. */
+import { create } from "zustand";
+import { persist, type PersistStorage } from "zustand/middleware";
+import type { Edit } from "./edits";
+
+export const CHAT_KEY = "poiara.chat.v1";
+export const MAX_MESSAGES = 50;
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant" | "system";
+  text: string;
+  /** The change notes under a reply. */
+  notes?: string[];
+  /** Set when the reply changed the design; see `canUndo` in ./send. */
+  undoId?: string;
+  /** Edits waiting for the person's yes (a built design). */
+  pending?: { edits: Edit[] };
+};
+
+type ChatState = {
+  byDesign: Record<string, ChatMessage[]>;
+  push: (designId: string, m: ChatMessage) => void;
+  update: (designId: string, id: string, patch: Partial<ChatMessage>) => void;
+  clear: (designId: string) => void;
+};
+
+type Persisted = { byDesign: Record<string, ChatMessage[]> };
+
+// Typed without the DOM lib: the Worker's type check compiles this file too (through src/model/store.ts).
+type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void };
+const local = (): StorageLike | undefined => (globalThis as { localStorage?: StorageLike }).localStorage;
+
+const chatStorage: PersistStorage<Persisted> = {
+  getItem: (name) => {
+    try {
+      const raw = local()?.getItem(name);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { state?: { byDesign?: unknown } };
+      const byDesign = parsed?.state?.byDesign;
+      return byDesign && typeof byDesign === "object" ? { state: { byDesign: byDesign as Persisted["byDesign"] }, version: 0 } : null;
+    } catch {
+      return null; // corrupt: start empty
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      local()?.setItem(name, JSON.stringify(value));
+    } catch {
+      // storage full or blocked: keep working in memory
+    }
+  },
+  removeItem: (name) => local()?.removeItem(name),
+};
+
+export const useChat = create<ChatState>()(
+  persist(
+    (setState) => ({
+      byDesign: {},
+      push: (designId, m) =>
+        setState((s) => ({ byDesign: { ...s.byDesign, [designId]: [...(s.byDesign[designId] ?? []), m].slice(-MAX_MESSAGES) } })),
+      update: (designId, id, patch) =>
+        setState((s) => {
+          const list = s.byDesign[designId];
+          if (!list?.some((m) => m.id === id)) return s;
+          return { byDesign: { ...s.byDesign, [designId]: list.map((m) => (m.id === id ? { ...m, ...patch } : m)) } };
+        }),
+      clear: (designId) =>
+        setState((s) => {
+          if (!(designId in s.byDesign)) return s;
+          const { [designId]: _gone, ...rest } = s.byDesign;
+          return { byDesign: rest };
+        }),
+    }),
+    { name: CHAT_KEY, storage: chatStorage, partialize: (s) => ({ byDesign: s.byDesign }) },
+  ),
+);

@@ -4,6 +4,7 @@ import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDes
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 import { upgradeScreen } from "./upgradeScreen";
 import { defaultCountry, isCountry } from "@/catalog/regions";
+import { useChat } from "@/chat/store";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
 export const STORAGE_KEY = "poiara.project.v1";
@@ -54,6 +55,9 @@ const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?
 type Store = DesignsState & {
   /** Always the open design's doc. */
   project: ProjectDoc;
+  /** Counts changes to the open design (not saved): chat Undo is offered only while this hasn't moved. Guide-only
+   * patches (`guide`, `installedAt`), renames and switching designs don't count. */
+  rev: number;
   set: (patch: Partial<ProjectDoc>) => void;
   replace: (p: ProjectDoc) => void;
   /** Clears the open design in place. */
@@ -68,6 +72,9 @@ type Store = DesignsState & {
   /** Records that design `id` was installed to a bot at `at` (whichever design is open by then). */
   markInstalled: (id: string, at: string) => void;
 };
+
+/** Patches the build guide makes: they don't change the design itself. */
+const GUIDE_KEYS: string[] = ["guide", "installedAt"];
 
 /** True while taking another tab's list, so it isn't written straight back (each tab keeps its own open design). */
 let fromOtherTab = false;
@@ -93,16 +100,18 @@ const designsStorage: PersistStorage<DesignsState> = {
 export const useProject = create<Store>()(
   persist(
     (setState, get) => {
-      const show = (next: DesignsState) => setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
-      const go = (raw: DesignsState) => show(withRegions(raw));
+      const show = (next: DesignsState, bump = false) =>
+        setState({ designs: next.designs, openId: next.openId, project: openDoc(next), rev: get().rev + (bump ? 1 : 0) });
+      const go = (raw: DesignsState, bump = false) => show(withRegions(raw), bump);
       const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
       const start = prepare(initialState(newId(), nowIso()));
       return {
         ...start,
         project: openDoc(start),
-        set: (patch) => go(updateOpen(cur(), { ...get().project, ...patch }, nowIso())),
-        replace: (p) => go(updateOpen(cur(), p, nowIso())),
-        reset: (prompt = "") => go(updateOpen(cur(), newProject(prompt), nowIso())),
+        rev: 0,
+        set: (patch) => go(updateOpen(cur(), { ...get().project, ...patch }, nowIso()), !Object.keys(patch).every((k) => GUIDE_KEYS.includes(k))),
+        replace: (p) => go(updateOpen(cur(), p, nowIso()), true),
+        reset: (prompt = "") => go(updateOpen(cur(), newProject(prompt), nowIso()), true),
         newDesign: (prompt) => {
           const id = newId();
           go(addDesign(cur(), id, nowIso(), prompt));
@@ -110,8 +119,16 @@ export const useProject = create<Store>()(
         },
         open: (id) => go(openDesign(cur(), id)),
         rename: (id, name) => go(renameDesign(cur(), id, name, nowIso())),
-        remove: (id) => go(removeDesign(cur(), id, newId(), nowIso())),
-        apply: (next) => show(prepare(next)),
+        remove: (id) => {
+          go(removeDesign(cur(), id, newId(), nowIso()));
+          useChat.getState().clear(id);
+        },
+        apply: (next) => {
+          const before = get().project;
+          const p = prepare(next);
+          // sync or another tab replaced the open design's contents: that counts as a change
+          show(p, p.openId === get().openId && JSON.stringify(openDoc(p)) !== JSON.stringify(before));
+        },
         markInstalled: (id, at) => {
           const s = cur();
           if (!s.designs.some((d) => d.id === id)) return;
