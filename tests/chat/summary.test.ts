@@ -22,6 +22,18 @@ describe("designSummary", () => {
     expect(bytes(s)).toBeLessThanOrEqual(8192);
   });
 
+  it("gives all seven sizes, so relative changes to any of them are possible", () => {
+    const d = classic();
+    const params = { ...d.shell.params, width: 91, depth: 72, height: 63, cornerRadius: 7, headHeight: 44, neckGap: 5, faceScale: 1.2 };
+    const s = designSummary({ ...d, shell: { ...d.shell, params } }, []);
+    const body = s.split("\n").find((l) => l.startsWith("Body:"))!;
+    expect(body).toContain("91 × 72 × 63 mm");
+    expect(body).toContain("corner radius 7 mm");
+    expect(body).toContain("head height 44 mm");
+    expect(body).toContain("neck gap 5 mm");
+    expect(body).toContain("face size 1.2");
+  });
+
   it("says built once the guide has passed the flash step", () => {
     const d = { ...classic(), guide: { completed: ["flash"], current: 5 } };
     expect(designSummary(d, [])).toContain("built: yes");

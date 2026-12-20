@@ -34,7 +34,7 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
 
   const head = [
     `Name: ${capped}`,
-    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, colour ${oneLine(p.color)}`,
+    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, head height ${p.headHeight} mm, neck gap ${p.neckGap} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [
