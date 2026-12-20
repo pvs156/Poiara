@@ -2,7 +2,7 @@ import type { AABB, FitIssue } from "./types";
 const W = 2.0;
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { StyleId } from "@/model/ids";
-import { STYLES, minimums, NECK, BOARD_LIFT } from "./styles";
+import { STYLES, minimums, NECK, BOARD_LIFT, podCornerIssue } from "./styles";
 
 export const WALL = W;
 export const CLEAR = 0.4;
@@ -35,6 +35,10 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
         min: +min.toFixed(1),
         message: `${LABEL[k]} is too small for the parts inside — set ${LABEL[k].toLowerCase()} to at least ${min.toFixed(1)} mm.`,
       });
+  }
+  if (styleId === "pod" && !issues.some((i) => i.param === "width")) {
+    const corner = podCornerIssue(parts, params);
+    if (corner) issues.push(corner);
   }
   const maxR = Math.min(params.width, params.depth) / 2 - WALL - 1;
   if (params.cornerRadius > maxR)

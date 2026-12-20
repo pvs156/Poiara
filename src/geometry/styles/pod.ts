@@ -1,6 +1,6 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
-import type { Placement } from "../types";
+import type { FitIssue, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
 import { W, C, BOARD_LIFT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
 
@@ -119,4 +119,39 @@ export function podMinimums(parts: ProjectDoc["parts"]): Partial<Record<"width" 
     mic ? POD.micAt[1] + 7 + C + W : 0,
   );
   return { width: widthInterior + 2 * W + 2 * C, depth: depthInterior + 2 * W + C, height };
+}
+
+/**
+ * Whether the screen (board, its side rails and the ledge under it, with clearance) stays inside the rounded
+ * corners of the Pod's front, which are rounded in the front view (XZ) with the corner radius.
+ */
+function screenClearsCorners(part: Part, p: ShellParams): boolean {
+  const b = podScreenWindow(p, part).board;
+  const zc = POD.foot + p.height / 2;
+  const x = Math.max(Math.abs(b.min[0]), Math.abs(b.max[0])) + C + 2;
+  const zs = [b.max[2] + C - zc, b.min[2] - C - 2 - zc];
+  // The inner skin, as buildPod draws it: W in from the outer skin, its radius clamped the same way.
+  const A = p.width / 2 - W, B = p.height / 2 - W;
+  const r = Math.max(0.5, Math.min(p.cornerRadius - W, A - 0.5, B - 0.5));
+  return zs.every((z) => Math.hypot(Math.max(0, x - (A - r)), Math.max(0, Math.abs(z) - (B - r))) <= r + 1e-9);
+}
+
+/** A width issue when the Pod's rounded front corners would cut into the screen, with the width that clears them. */
+export function podCornerIssue(parts: ProjectDoc["parts"], p: ShellParams): FitIssue | null {
+  const part = displayOf(parts);
+  if (!part || screenClearsCorners(part, p)) return null;
+  let lo = p.width, hi = p.width + 200;
+  if (!screenClearsCorners(part, { ...p, width: hi })) return null; // only the height can fix it: the height minimum says so
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (screenClearsCorners(part, { ...p, width: mid })) hi = mid;
+    else lo = mid;
+  }
+  const min = Math.ceil(hi * 10) / 10;
+  return {
+    code: "too-small",
+    param: "width",
+    min,
+    message: `The Pod's rounded corners would cut into the screen — set width to at least ${min.toFixed(1)} mm, or lower the corner radius.`,
+  };
 }

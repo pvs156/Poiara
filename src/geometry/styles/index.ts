@@ -4,6 +4,7 @@ import type { AABB, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
 import { W, C, BOARD_LIFT, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
 import { podStyle, podMinimums, podScreenWindow } from "./pod";
+export { podCornerIssue } from "./pod";
 
 export { BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
 export { POD } from "./pod";
@@ -14,6 +15,11 @@ export { POD } from "./pod";
  * and the hinge pin hole (right face, from x = 2), at least 1 mm clear of both, so the block is 22 mm wide.
  */
 export const NECK = { halfX: 11, halfY: 10, belowPivot: 8, channelX: -3.25, channelY: 4, channelR: 4 };
+export type Neck = typeof NECK;
+/** The neck bots with the 1.3" OLED were built with: a reprinted piece must still mate with their printed body. */
+export const LEGACY_NECK: Neck = { halfX: 8, halfY: 10, belowPivot: 8, channelX: -1.5, channelY: 6, channelR: 3 };
+/** The neck for this design: the legacy one for OLED bots, the wide one (ten screen and button wires) otherwise. */
+export const neckFor = (parts: ProjectDoc["parts"]): Neck => (displayOf(parts)?.id === "oled-1.3-sh1106" ? LEGACY_NECK : NECK);
 /** Hinge post: from the neck's right face (+gap) out to x = outerX, standing on a column from the floor. */
 export const HINGE = { gap: 0.3, outerX: 20, columnX: 16, halfY: 5, pinD: 3, holeD: 3.6 };
 /** SG90 (datasheet): case 22.8 × 12.2 × 22.7 mm, tabs 4.7 mm past each end, shaft 5.9 mm from one end; hornGap = shaft + horn hub showing. */
@@ -79,7 +85,7 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
       put("esp32s3-devkitc1", "body", box([-13, hd - W - C - 69, bz0], [13, hd - W - C, bz0 + 13]));
       if (has(parts, "servo-sg90")) {
         const zp = pivotZ(p);
-        const x1 = -(NECK.halfX + SERVO.hornGap);
+        const x1 = -(neckFor(parts).halfX + SERVO.hornGap);
         // Shaft on the nod axis (y = 0): the case runs from shaftFromEnd in front of it to the rest behind.
         put("servo-sg90", "body", box([x1 - SERVO.H, SERVO.shaftFromEnd - SERVO.L - SERVO.tab, zp - SERVO.W / 2], [x1, SERVO.shaftFromEnd + SERVO.tab, zp + SERVO.W / 2]));
       }
@@ -168,6 +174,7 @@ export function minimums(
   // Old designs with the OLED keep the minimums they were built with.
   const oled = display?.id === "oled-1.3-sh1106";
   const screen = display && !oled ? display : null;
+  const neck = neckFor(parts);
   const servo = has(parts, "servo-sg90");
   const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
   // The voice parts hug the right wall; their inner face must clear the hinge post (with a servo) or the board.
@@ -176,9 +183,9 @@ export function minimums(
     oled ? 35.4 : 0,
     26,
     // The servo beside the neck with its cradle clearance; the cradle's 2 mm outer wall merges into the side wall.
-    servo ? 2 * (NECK.halfX + SERVO.hornGap + SERVO.H + C) : 0,
+    servo ? 2 * (neck.halfX + SERVO.hornGap + SERVO.H + C) : 0,
     has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0,
-    s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 2 * (NECK.halfX + C + 12) : 0,
+    s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 2 * (neck.halfX + C + 12) : 0,
     speaker ? 2 * (beside + C + 5) : 0,
     mic || amp ? 2 * (beside + C + 3) : 0,
   );
@@ -192,7 +199,7 @@ export function minimums(
   const height = Math.max(
     boardTop + C + (s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 7.3 + C : 0) + W,
     servo ? boardTop + C + 2 + C + SERVO.W + C + 1 + W : 0,
-    boardTop + C + NECK.belowPivot + 6.1 + 1 + C + W,
+    boardTop + C + neck.belowPivot + 6.1 + 1 + C + W,
     mic ? VOICE_AT.mic[1] + 7 + C + W : 0,
     speaker ? VOICE_AT.speaker[1] + 14 + C + W : 0,
   );
@@ -200,7 +207,7 @@ export function minimums(
     // The screen board sits on the flat of the head's front, clear of the rounded corners.
     width: Math.max(widthInterior + 2 * W + 2 * C, screen ? screen.size[0] + 2 * C + 2 * Math.max(cornerRadius, W) : 0),
     // The board, then a Dupont plug on its header, all in front of the neck beam (|y| <= NECK.halfY).
-    depth: Math.max(depthInterior + 2 * W + C, screen ? 2 * (W + C + screen.size[2] + DUPONT + C + NECK.halfY) : 0),
+    depth: Math.max(depthInterior + 2 * W + C, screen ? 2 * (W + C + screen.size[2] + DUPONT + C + neck.halfY) : 0),
     height,
     // Board plus walls and clearance above and below, and room for the ledge under it.
     headHeight: oled ? 33.5 + 2 * C + W + 2 : screen ? screen.size[1] + 2 * W + 2 * C + 6 : 2 * W + 10,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { STYLES, minimums, NODDING_STYLES, allowedFeatures, screenWindow, NECK, HINGE, SERVO } from "@/geometry/styles";
+import { STYLES, minimums, NODDING_STYLES, allowedFeatures, screenWindow, NECK, LEGACY_NECK, neckFor, HINGE, SERVO } from "@/geometry/styles";
 import { getPart } from "@/catalog/parts";
 import { checkFit, aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
 import { selectParts } from "@/derive/selectParts";
@@ -72,6 +72,38 @@ describe("minimums", () => {
     expect(m.width).toBeCloseTo(35.4 + 2 * WALL + 2 * CLEAR, 1);
     expect(m.headHeight).toBeCloseTo(33.5 + 2 * CLEAR + WALL + 2, 5);
   });
+});
+
+const toOled = (parts: ReturnType<typeof selectParts>) => parts.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+
+describe("old OLED bots keep their neck", () => {
+  it("the OLED design gets the pre-2.4-inch neck, the 2.4-inch design the wide one", () => {
+    expect(LEGACY_NECK).toEqual({ halfX: 8, halfY: 10, belowPivot: 8, channelX: -1.5, channelY: 6, channelR: 3 });
+    expect(neckFor(toOled(desk))).toBe(LEGACY_NECK);
+    expect(neckFor(desk)).toBe(NECK);
+  });
+  it.each(NODDING_STYLES)("%s places an OLED bot's servo where it always was", (id) => {
+    const servo = (parts: ReturnType<typeof selectParts>) => STYLES[id].layout(parts, STYLES[id].defaults).find((x) => x.partId === "servo-sg90")!.box;
+    expect(servo(toOled(desk)).max[0]).toBeCloseTo(-(8 + SERVO.hornGap), 5);
+    expect(servo(desk).max[0]).toBeCloseTo(-(NECK.halfX + SERVO.hornGap), 5);
+  });
+});
+
+describe("pod screen corners", () => {
+  const parts = selectParts(["face", "clock"], "pod");
+  it("reports a pod whose rounded front corners would cut the screen", () => {
+    const issues = checkFit(parts, "pod", { ...STYLES.pod.defaults, width: 80, height: 60 });
+    const w = issues.find((i) => i.param === "width");
+    expect(w?.code).toBe("too-small");
+    expect(w!.min!).toBeGreaterThan(80);
+    expect(w?.message).toMatch(/corner/i);
+    // At the width it asks for, the corners clear.
+    expect(checkFit(parts, "pod", { ...STYLES.pod.defaults, width: w!.min! + 0.1, height: 60 }).filter((i) => i.param === "width")).toEqual([]);
+  });
+  it("a smaller corner radius clears it too", () => {
+    expect(checkFit(parts, "pod", { ...STYLES.pod.defaults, width: 80, height: 60, cornerRadius: 4 }).filter((i) => i.param === "width")).toEqual([]);
+  });
+  it("the pod defaults still fit", () => expect(checkFit(parts, "pod", STYLES.pod.defaults)).toEqual([]));
 });
 
 describe("the 2.4-inch screen", () => {

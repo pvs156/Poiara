@@ -52,6 +52,26 @@ describe.each(NODDING_STYLES)("buildPieces %s", (styleId) => {
     // A ledge under the board, joined to the front wall.
     expect(probeSolid(head, [0, front + W + 1, win.board.min[2] - C - 1], 1)).toBeGreaterThan(0.5);
   }, 60000);
+  it("keeps an old OLED bot's neck, roof opening and hinge post where they were", async () => {
+    const oled = deskBot(styleId);
+    oled.parts = oled.parts.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    const d = oled.shell.params;
+    const s = STYLES[styleId];
+    const zp = s.pivotZ(d), z0 = s.headBottomZ(d);
+    const [o, n] = [(await buildPieces(oled)).solids, (await buildPieces(deskBot(styleId))).solids];
+    // Neck block: 16 mm wide for the OLED bot, 22 mm for the 2.4-inch one.
+    expect(probeSolid(o.neck!, [9.5, 0, zp - 4], 1)).toBe(0);
+    expect(probeSolid(n.neck!, [9.5, 0, zp - 4], 1)).toBeGreaterThan(0.5);
+    // Old channel at (-1.5, 6), radius 3: open at its centre, solid 3.6 mm to the right.
+    expect(probeSolid(o.neck!, [-1.5, 6, z0 + 2], 1)).toBe(0);
+    expect(probeSolid(o.neck!, [2.1, 6, z0 + 2], 0.5)).toBeGreaterThan(0.05);
+    // Roof opening ±8.5 mm in x: the roof at x = 10 is solid for the OLED bot, open for the 2.4-inch one.
+    expect(probeSolid(o.body!, [10, 12, d.height - W / 2], 0.8)).toBeGreaterThan(0.1);
+    expect(probeSolid(n.body!, [10, 12, d.height - W / 2], 0.8)).toBe(0);
+    // Hinge post starts at 8.3 for the OLED bot (solid at x = 9.5 beside the pin hole).
+    expect(probeSolid(o.body!, [9.5, 3.5, zp], 0.8)).toBeGreaterThan(0.1);
+    expect(probeSolid(n.body!, [9.5, 3.5, zp], 0.8)).toBe(0);
+  }, 120000);
   it("still builds an old design's OLED window", async () => {
     const p = deskBot(styleId);
     p.parts = p.parts.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));

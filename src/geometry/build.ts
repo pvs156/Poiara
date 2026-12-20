@@ -2,7 +2,7 @@ import { setOC, draw, drawRoundedRectangle, makeBox, makeCylinder, measureVolume
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PieceName } from "@/model/ids";
 import { PIECE_NAMES } from "@/model/ids";
-import { STYLES, NECK, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, displayOf, screenWindow, type StyleDef } from "./styles";
+import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, displayOf, screenWindow, type StyleDef } from "./styles";
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
@@ -56,11 +56,12 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
     body = body.fuse(block([a, by0, W], [b, by1, pcbZ + 6]));
   }
   body = body.fuse(block([-11, by0, W], [11, by0 + 4, pcbZ])).fuse(block([-11, by1 - 4, W], [11, by1, pcbZ]));
+  const nk = neckFor(project.parts);
   // Neck opening in the roof (the neck piece passes through it).
-  body = body.cut(block([-NECK.halfX - 0.5, -NECK_OPENING_HALF_Y, p.height - W - 1], [NECK.halfX + 0.5, NECK_OPENING_HALF_Y, p.height + 1]));
+  body = body.cut(block([-nk.halfX - 0.5, -NECK_OPENING_HALF_Y, p.height - W - 1], [nk.halfX + 0.5, NECK_OPENING_HALF_Y, p.height + 1]));
   if (parts.has("servo-sg90")) {
     // Servo cradle under the roof, open at the back so the servo slides in, standing on a column from the floor.
-    const x1 = -(NECK.halfX + SERVO.hornGap), x0 = x1 - SERVO.H;
+    const x1 = -(nk.halfX + SERVO.hornGap), x0 = x1 - SERVO.H;
     const y0 = SERVO.shaftFromEnd - SERVO.L - SERVO.tab, y1 = SERVO.shaftFromEnd + SERVO.tab;
     const sz0 = zp - SERVO.W / 2, sz1 = zp + SERVO.W / 2;
     body = body
@@ -68,7 +69,7 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
       .fuse(block([x0 - C - 2, y0 - C - 2, W], [-16, y1 + C + 2, sz0 - C - 2 + 0.01]))
       .cut(block([x0 - C, y0 - C, sz0 - C], [x1 + 0.1, hd + 1, sz1 + C]));
     // Hinge post with the pin hole on the nod axis, on its own column.
-    const hx0 = NECK.halfX + HINGE.gap;
+    const hx0 = nk.halfX + HINGE.gap;
     body = body
       .fuse(block([hx0, -HINGE.halfY, zp - 5], [HINGE.outerX, HINGE.halfY, p.height - W]))
       .fuse(block([HINGE.columnX, -HINGE.halfY, W], [HINGE.outerX, HINGE.halfY, zp - 5 + 0.01]))
@@ -172,22 +173,23 @@ function buildNeck(s: StyleDef, project: ProjectDoc): Shape3D {
   const z0 = s.headBottomZ(p);
   const zp = s.pivotZ(p);
   const xi = hw - W - C;
-  const y = NECK.halfY;
+  const nk = neckFor(project.parts);
+  const y = nk.halfY;
   let neck = block([-xi, -y, z0], [xi, y, z0 + 4])
     .fuse(block([-xi, -y, z0], [-xi + 3, y, z0 + 12]))
     .fuse(block([xi - 3, -y, z0], [xi, y, z0 + 12]))
-    .fuse(block([-NECK.halfX, -y, zp - NECK.belowPivot], [NECK.halfX, y, z0 + 4]))
+    .fuse(block([-nk.halfX, -y, zp - nk.belowPivot], [nk.halfX, y, z0 + 4]))
     .cut(cylX(0.9, -xi - 1, -xi + 4, 0, z0 + 8))
     .cut(cylX(0.9, xi - 4, xi + 1, 0, z0 + 8))
     // Wire channel for the head's display and button wires.
-    .cut(cylZ(NECK.channelR, zp - NECK.belowPivot - 1, z0 + 5, NECK.channelX, NECK.channelY));
+    .cut(cylZ(nk.channelR, zp - nk.belowPivot - 1, z0 + 5, nk.channelX, nk.channelY));
   if (project.parts.some((x) => x.partId === "servo-sg90")) {
     neck = neck
       // Servo horn pocket (single-arm SG90 horn) on the left face.
-      .cut(cylX(3.75, -NECK.halfX - 0.1, -NECK.halfX + SERVO.hornGap, 0, zp))
-      .cut(block([-NECK.halfX - 0.1, -2.6, zp], [-NECK.halfX + SERVO.hornGap, 2.6, zp + 16]))
+      .cut(cylX(3.75, -nk.halfX - 0.1, -nk.halfX + SERVO.hornGap, 0, zp))
+      .cut(block([-nk.halfX - 0.1, -2.6, zp], [-nk.halfX + SERVO.hornGap, 2.6, zp + 16]))
       // Pin hole on the right face.
-      .cut(cylX(HINGE.holeD / 2, 2, NECK.halfX + 0.1, 0, zp));
+      .cut(cylX(HINGE.holeD / 2, 2, nk.halfX + 0.1, 0, zp));
   }
   return neck as Shape3D;
 }
