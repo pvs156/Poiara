@@ -3,31 +3,33 @@
 import { useEffect } from "react";
 import { upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
-import { designsApi, SignedOutError } from "./api";
+import { designsApi, SignedOutError, type DesignsApi } from "./api";
 import { saveOne } from "./sync";
 import { useAccount } from "./useAccount";
 
 export const SAVE_DELAY_MS = 1500;
 
-async function saveDirty() {
+/** Saves every changed design. Exported for tests. */
+export async function saveDirty(api: DesignsApi = designsApi) {
   const dirty = useProject.getState().designs.filter((d) => d.dirty);
   if (!dirty.length) return;
   useAccount.getState().setSync("saving");
-  try {
-    for (const d of dirty) {
-      const r = await saveOne(d, designsApi, () => crypto.randomUUID(), useAccount.getState().me?.id);
+  let failed = false;
+  for (const d of dirty) {
+    try {
+      const r = await saveOne(d, api, () => crypto.randomUUID(), useAccount.getState().me?.id);
       const live = useProject.getState();
       const now = live.designs.find((x) => x.id === d.id);
       if (!now) continue; // deleted while saving
       // Edited again while saving: keep the new edits (still dirty), on top of the new base.
-      const saved = now.updatedAt !== d.updatedAt ? { ...now, id: r.saved.id, baseUpdatedAt: r.saved.baseUpdatedAt, dirty: true } : r.saved;
+      const saved = now.updatedAt !== d.updatedAt ? { ...now, id: r.saved.id, owner: r.saved.owner, baseUpdatedAt: r.saved.baseUpdatedAt, dirty: true } : r.saved;
       live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [saved, ...(r.extra ? [r.extra] : [])], r.renamedFrom ? { [r.renamedFrom]: saved.id } : {}));
+    } catch (e) {
+      if (e instanceof SignedOutError) return useAccount.getState().ended();
+      failed = true; // this one stays dirty and is tried again on the next change; the others still save
     }
-    useAccount.getState().setSync("saved");
-  } catch (e) {
-    if (e instanceof SignedOutError) useAccount.getState().ended();
-    else useAccount.getState().setSync("offline");
   }
+  useAccount.getState().setSync(failed ? "offline" : "saved");
 }
 
 export function useAccountSync() {
