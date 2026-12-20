@@ -1,0 +1,32 @@
+# Deploying Poiara
+
+Poiara runs on Cloudflare's free plan: the site is static files, and one Worker serves them plus two routes (`/api/map` and `/api/waitlist`, stored in D1). Every push to `main` tests, builds the firmware and the site, and deploys, once the steps below are done. Until then the deploy job skips with a notice.
+
+## One-time setup (the owner does these; they involve your accounts and secrets)
+
+1. Create a free Cloudflare account.
+2. Create an API token with the "Edit Cloudflare Workers" template, plus D1 edit.
+3. Add GitHub repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. Run `npx wrangler secret put ANTHROPIC_API_KEY` and paste the key when prompted.
+5. In the Anthropic Console, set a monthly spend limit for that key.
+
+Then create the database and point the Worker at it:
+
+```bash
+npx wrangler d1 create poiara
+```
+
+Copy the `database_id` it prints into `worker/wrangler.jsonc` (replacing `REPLACE_AFTER_wrangler_d1_create`) and commit. The next push to `main` deploys. The site appears at `https://poiara.<your-subdomain>.workers.dev`.
+
+Without the Anthropic key the site still works: `/api/map` uses the built-in keyword rules.
+
+## Running it locally
+
+```bash
+npm run dev          # the app on http://localhost:3000 (pass -p 3123 to match the tests)
+npm run worker:dev   # the Worker on :8787; the dev server sends /api/* here
+```
+
+Run `npm run worker:migrate:local` once to create the local D1 tables. To build the firmware you need arduino-cli: `bash scripts/setup-toolchain.sh`, then `npm run firmware:build`.
+
+To try exactly what Cloudflare runs: `npm run build`, then `E2E_STATIC=1 npx playwright test`.
