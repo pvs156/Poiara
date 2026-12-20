@@ -52,6 +52,7 @@ test("install writes the three firmware images and the settings, never nvs", asy
     w.__poiaraWrites = [];
     w.__poiaraTestLoader = () => ({
       main: async () => "ESP32-S3",
+      readFlash: async (_addr: number, size: number) => new Uint8Array(size).fill(0xff),
       writeFlash: async (o: { fileArray: { address: number }[] }) => { for (const f of o.fileArray) w.__poiaraWrites.push(f.address); },
       after: async () => {},
       disconnect: async () => {},

@@ -62,8 +62,37 @@ describe("flash", () => {
     await expect(
       flash([{ data: new Uint8Array(10), address: 0 }], () => {}, {
         requestPort: async () => ({}) as SerialPort,
-        makeLoader: () => ({ main: async () => { throw new Error("Timeout"); }, writeFlash: async () => {}, after: async () => {}, disconnect: async () => {} }),
+        makeLoader: () => ({ main: async () => { throw new Error("Timeout"); }, readFlash: async () => new Uint8Array(0), writeFlash: async () => {}, after: async () => {}, disconnect: async () => {} }),
       }),
     ).rejects.toBeInstanceOf(FlashError);
+  });
+});
+
+describe("reading before writing", () => {
+  it("reads the settings partition before writing, on the same connection", async () => {
+    const calls: string[] = [];
+    let ports = 0;
+    const deps = {
+      requestPort: async () => (ports++, {} as SerialPort),
+      makeLoader: () => ({
+        main: async () => (calls.push("main"), "ESP32-S3"),
+        readFlash: async (addr: number, size: number) => (calls.push(`read 0x${addr.toString(16)} ${size}`), new Uint8Array(size).fill(0xff)),
+        writeFlash: async () => void calls.push("write"),
+        after: async () => void calls.push("after"),
+        disconnect: async () => void calls.push("disconnect"),
+      }),
+    };
+    let seen = 0;
+    await flash(
+      async (io) => {
+        seen = (await io.readFlash(0x310000, 4096)).length;
+        return [{ data: new Uint8Array(10), address: 0x310000 }];
+      },
+      () => {},
+      deps as never,
+    );
+    expect(seen).toBe(4096);
+    expect(ports).toBe(1);
+    expect(calls).toEqual(["main", "read 0x310000 4096", "write", "after", "disconnect"]);
   });
 });

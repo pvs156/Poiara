@@ -5,7 +5,7 @@ import { buildGuide, type GuideStep } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
 import JSZip from "jszip";
 import { canFlash, FlashError } from "@/flash/flasher";
-import { installFirmware } from "@/firmware/install";
+import { installFirmware, wantsDevice } from "@/firmware/install";
 import { timeZoneNote } from "@/firmware/settings";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
@@ -48,8 +48,10 @@ function FlashPanel() {
     setPct(0);
     setState("flashing");
     try {
-      await installFirmware(useProject.getState().project, setPct);
+      const project = useProject.getState().project;
+      const res = await installFirmware(project, setPct);
       setState("done");
+      if (res.device === "none" && wantsDevice(project)) setNote("Voice needs one more step: install again while you're online.");
     } catch (e) {
       setErr(e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again."));
       setState("error");
