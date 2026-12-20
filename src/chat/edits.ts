@@ -18,7 +18,7 @@ export const EditSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("set_body"), styleId: z.enum(STYLE_IDS) }),
   z.object({ kind: z.literal("set_size"), param: z.enum(SIZE_PARAMS), value: z.number().finite() }),
   z.object({ kind: z.literal("set_color"), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour is #rrggbb") }),
-  z.object({ kind: z.literal("rename"), name: z.string().min(1, "a name needs 1 to 60 characters").max(60, "a name needs 1 to 60 characters") }),
+  z.object({ kind: z.literal("rename"), name: z.string().trim().min(1, "a name needs 1 to 60 characters").max(60, "a name needs 1 to 60 characters") }),
 ]);
 export type Edit = z.infer<typeof EditSchema>;
 
@@ -78,7 +78,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, color: e.hex } } };
       notes.push(`color ${e.hex}`);
     } else {
-      name = e.name.trim();
+      name = e.name;
       notes.push(`name → ${name}`);
     }
   }

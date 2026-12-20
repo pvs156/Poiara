@@ -27,6 +27,14 @@ describe("parseEdits", () => {
   });
 });
 
+describe("parseEdits names", () => {
+  it("drops a whitespace-only name and trims a padded one", () => {
+    const { edits, dropped } = parseEdits([{ kind: "rename", name: "   " }, { kind: "rename", name: ` ${"y".repeat(60)} ` }]);
+    expect(dropped).toHaveLength(1);
+    expect(edits).toEqual([{ kind: "rename", name: "y".repeat(60) }]);
+  });
+});
+
 describe("applyEdits", () => {
   it("set_body switches the body to its defaults and re-derives", () => {
     const d = classic();
