@@ -37,6 +37,13 @@ describe("repo hygiene", () => {
     expect(deploy.match(/actions\/checkout@/g)?.length).toBe(1);
   });
 
+  it("test and dev Workers keep remote bindings off (CI has no Cloudflare token; Workers AI would need one)", () => {
+    const pw = readFileSync("playwright.config.ts", "utf8");
+    const cmds = [...pw.matchAll(/wrangler dev[^"]*/g)].map((m) => m[0]);
+    expect(cmds.length).toBeGreaterThan(0);
+    for (const c of cmds) expect(c).toMatch(/ --local\b/);
+    expect(pkg.scripts["worker:dev"]).toMatch(/ --local\b/);
+  });
   it("DEPLOY.md says passkeys are tied to the site's host", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toMatch(/passkeys? .*tied to the (site's )?host/i);
   });

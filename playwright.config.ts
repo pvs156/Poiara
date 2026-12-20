@@ -12,6 +12,6 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   use: { baseURL: base, ...devices["Desktop Chrome"] },
   webServer: STATIC
-    ? { command: "npm run worker:migrate:local && npx wrangler dev -c worker/wrangler.jsonc --port 3124", url: base, reuseExistingServer: false, timeout: 180_000 }
+    ? { command: "npm run worker:migrate:local && npx wrangler dev -c worker/wrangler.jsonc --local --port 3124", url: base, reuseExistingServer: false, timeout: 180_000 }
     : [worker, { command: "npx next dev -H 127.0.0.1 -p 3123", url: "http://localhost:3123", reuseExistingServer: true, timeout: 180_000 }],
 });
