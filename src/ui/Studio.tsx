@@ -88,7 +88,7 @@ function Workspace() {
             <span className="logo" aria-hidden>
               ◐
             </span>
-            Poiara
+            <span className="brand-word">Poiara</span>
           </a>
           <span className="design-sep" aria-hidden>
             /
