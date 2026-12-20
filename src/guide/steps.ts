@@ -67,7 +67,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       "Lay out every part from the parts list and the printed pieces.",
       "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
     ],
-    needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge"],
+    needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge", ...(style.nods ? ["2 small cable ties"] : [])],
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
     buy: p.parts.map((x) => {
       const part = getPart(x.partId);
@@ -115,6 +115,9 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       scene: { pieces: ["head"], parts: ["oled-1.3-sh1106"], highlight: ["oled-1.3-sh1106"], ghost: true, anim: [{ target: "oled-1.3-sh1106", kind: "slide", from: [0, 0, -45], ms: 1600 }], camera: "front" },
     });
 
+  // The 2.4" header is on a short edge: pinSide says which side, as seen from the front (landscape). Others: the top.
+  const pinSide = tftPart ? getPart(tftPart).extra?.pinSide : undefined;
+  const tftPins = pinSide === undefined ? "pins at the top" : `pins on the ${pinSide < 0 ? "left" : "right"} as seen from the front of the bot`;
   if (tftPart)
     steps.push({
       id: "display",
@@ -122,7 +125,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       title: "Mount the screen",
       instructions: [
         style.nods ? "Turn the head upside down." : "Lay the body face-down.",
-        "Slide the screen into the rails behind the window, glass facing the window, pins at the top.",
+        `Slide the screen into the rails behind the window, glass facing the window, ${tftPins}.`,
         "It should rest on the small ledge at the bottom of the window.",
       ],
       needs: [tftPart === "ips-2.4-st7789" ? '2.4" colour screen' : '1.69" colour screen'],

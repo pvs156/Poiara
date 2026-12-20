@@ -178,3 +178,26 @@ describe("offlineGuideHtml", () => {
     expect(html).toContain('src="data:image/png;base64,AAAA"');
   });
 });
+
+describe("final review fixes", () => {
+  const mount = (p: ProjectDoc) => buildGuide(p).find((s) => s.id === "display")!.instructions.join(" ");
+  it("the 2.4-inch screen's pins go on the left as seen from the front, on every body", () => {
+    for (const styleId of ["rounded-cube", "retro-tv", "pod"] as const) {
+      const text = mount(project(["clock", "face"], styleId));
+      expect(text, styleId).toContain("pins on the left as seen from the front of the bot");
+      expect(text, styleId).not.toContain("pins at the top");
+    }
+  });
+  it("the 1.69-inch screen and the OLED keep their wording", () => {
+    for (const id of ["ips-1.69-st7789", "oled-1.3-sh1106"] as const) {
+      const p = project(["clock", "face", "nod"], "rounded-cube");
+      p.parts = p.parts.map((x) => (x.partId === "ips-2.4-st7789" ? { ...x, partId: id } : x));
+      p.pins = assignPins(p.parts);
+      expect(mount(p), id).toContain("glass facing the window, pins at the top.");
+    }
+  });
+  it("the kit lists the cable ties on a nodding body, not on the Pod", () => {
+    expect(buildGuide(project(ALL)).find((s) => s.id === "kit")!.needs).toContain("2 small cable ties");
+    expect(buildGuide(podProject(["clock", "face"])).find((s) => s.id === "kit")!.needs.join(" ")).not.toContain("cable tie");
+  });
+});
