@@ -86,8 +86,34 @@ describe("applyEdits", () => {
   });
 });
 
+describe("applyEdits skips edits that change nothing", () => {
+  it("set_features asking for what is already on leaves the doc as it was, with no notes", () => {
+    const d = { ...classic(), firmware: { status: "ok" as const, files: {} } };
+    const r = applyEdits(d, [{ kind: "set_features", add: ["clock"], remove: ["speech"] }]);
+    expect(r.doc).toEqual(d);
+    expect(r.notes).toEqual([]);
+  });
+  it("set_size to the current value, or clamped to it, leaves the doc as it was, with no notes", () => {
+    const d = classic();
+    const r = applyEdits(d, [{ kind: "set_size", param: "width", value: d.shell.params.width }]);
+    expect(r.doc).toEqual(d);
+    expect(r.notes).toEqual([]);
+    const atMax = { ...d, shell: { ...d.shell, params: { ...d.shell.params, width: SIZE_MAX.width } } };
+    const r2 = applyEdits(atMax, [{ kind: "set_size", param: "width", value: SIZE_MAX.width + 50 }]);
+    expect(r2.doc).toEqual(atMax);
+    expect(r2.notes).toEqual([]);
+  });
+});
+
 describe("needsConfirm", () => {
   const size: Edit = { kind: "set_size", param: "width", value: 90 };
+  it("is false on a built design when the structural edits change nothing", () => {
+    const b = built(classic());
+    expect(needsConfirm(b, [{ kind: "set_features", add: ["clock"], remove: [] }])).toBe(false);
+    expect(needsConfirm(b, [{ kind: "set_body", styleId: "rounded-cube" }])).toBe(false);
+    expect(needsConfirm(b, [{ kind: "set_size", param: "width", value: b.shell.params.width }])).toBe(false);
+    expect(needsConfirm(b, [{ kind: "set_size", param: "width", value: b.shell.params.width }, { kind: "set_color", hex: "#123456" }])).toBe(false);
+  });
   it("is true for structural edits on a built design", () => {
     expect(needsConfirm(built(classic()), [size])).toBe(true);
     expect(needsConfirm(built(classic()), [{ kind: "set_body", styleId: "pod" }])).toBe(true);

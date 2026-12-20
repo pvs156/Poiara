@@ -96,6 +96,12 @@ describe("chatRules does not change what was not asked", () => {
 });
 
 describe("chatRules on an empty design", () => {
+  it("never emits an empty set_features when nothing matched", () => {
+    const r = chatRules("a robot", newProject("x"));
+    expect(r.edits.some((e) => e.kind === "set_features" && !e.add.length && !e.remove.length)).toBe(false);
+    expect(r.edits).toEqual([{ kind: "set_body", styleId: "rounded-cube" }]);
+  });
+
   it("maps the first message to a body and features", () => {
     const r = chatRules("a retro tv clock that beeps", newProject("x"));
     expect(r.edits[0]).toEqual({ kind: "set_body", styleId: "retro-tv" });

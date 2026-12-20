@@ -75,7 +75,8 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
     if (m.features.length === 0 && m.unsupported.length > 0) return offline;
     const names = m.features.map((f) => FEATURES[f].name.toLowerCase());
     const reply = `Started a ${STYLES[m.styleId].name} body${names.length ? ` with: ${list(names)}` : ""}.${m.unsupported.length ? ` I couldn't do: ${list(m.unsupported)}.` : ""}`;
-    return { reply, edits: [{ kind: "set_body", styleId: m.styleId }, { kind: "set_features", add: m.features, remove: [] }], source: "rules" };
+    const edits: Edit[] = [{ kind: "set_body", styleId: m.styleId }, ...(m.features.length ? [{ kind: "set_features" as const, add: m.features, remove: [] }] : [])];
+    return { reply, edits, source: "rules" };
   }
 
   const text = message.trim();

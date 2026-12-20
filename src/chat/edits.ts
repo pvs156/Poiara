@@ -56,6 +56,8 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
     if (e.kind === "set_features") {
       const before = enabledIds(d);
       const want = FEATURE_IDS.filter((id) => (before.includes(id) || e.add.includes(id)) && !e.remove.includes(id));
+      // asking for what is already on changes nothing (re-deriving could swap a built bot's parts)
+      if (want.length === before.length && want.every((id) => before.includes(id))) continue;
       d = { ...d, ...deriveFor(d, want, d.shell.styleId) };
       const after = enabledIds(d);
       for (const id of after) if (!before.includes(id)) notes.push(`added ${FEATURES[id].name}`);
@@ -70,6 +72,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       const min = sizeMin(d, e.param);
       const value = Math.min(max, Math.max(min, e.value));
       const old = d.shell.params[e.param];
+      if (value === old) continue;
       const label = SIZE_LABEL[e.param];
       if (value !== e.value) notes.push(`${label} ${e.value} → ${value} (${value === max ? "the most" : "the least"} it can be)`);
       else if (value !== old) notes.push(`${label} ${old} → ${value}`);
@@ -85,9 +88,14 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
   return { doc: d, notes, ...(name !== undefined ? { name } : {}) };
 }
 
-/** A built design needs the user's yes before its features, body or size change. */
+const STRUCTURAL: Edit["kind"][] = ["set_features", "set_body", "set_size"];
+const structureOf = (d: ProjectDoc) => JSON.stringify([d.features, d.parts, d.pins, d.shell]);
+
+/** A built design needs the user's yes before its features, parts, pins or shell actually change (colour aside). */
 export function needsConfirm(doc: ProjectDoc, edits: Edit[]): boolean {
-  return isBuilt(doc) && edits.some((e) => e.kind === "set_features" || e.kind === "set_body" || e.kind === "set_size");
+  if (!isBuilt(doc)) return false;
+  const structural = edits.filter((e) => STRUCTURAL.includes(e.kind));
+  return structural.length > 0 && structureOf(applyEdits(doc, structural).doc) !== structureOf(doc);
 }
 
 /** What undo puts back. The design's name lives outside the doc, so the caller passes it in. */
