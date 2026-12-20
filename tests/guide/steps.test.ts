@@ -141,6 +141,14 @@ describe("buildGuide", () => {
     expect(blank).toContain("GPIO11");
     expect(time.onNo).toContain("Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3.");
   });
+  it("the face-only check names the colour screen's 8 wires, and the OLED's 4", () => {
+    const face = testsFor(project(["face"], "rounded-cube")).find((t) => t.id === "face")!;
+    expect(face.onNo[0]).toContain("8 wires");
+    for (const pin of ["VCC", "GND", "SCL", "SDA", "RES", "DC", "CS", "BLK"]) expect(face.onNo[0]).toContain(pin);
+    const p = project(["face"], "rounded-cube");
+    p.parts = p.parts.map((x) => (x.partId === "ips-2.4-st7789" ? { ...x, partId: "oled-1.3-sh1106" as const } : x));
+    expect(testsFor(p).find((t) => t.id === "face")!.onNo[0]).toContain("4 wires");
+  });
   it("every test has troubleshooting for a No", () => {
     for (const t of testsFor(project(ALL))) expect(t.onNo.length).toBeGreaterThan(0);
   });
