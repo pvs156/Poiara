@@ -6,6 +6,7 @@ import { selectParts } from "@/derive/selectParts";
 import { STYLES, POD, bossPositions } from "@/geometry/styles";
 import { withDependencies } from "@/ai/mapPrompt";
 import type { FeatureId } from "@/model/ids";
+import { getPart } from "@/catalog/parts";
 
 const require = createRequire(import.meta.url);
 beforeAll(async () => {
@@ -33,8 +34,19 @@ describe("pod CAD", () => {
     expect(built.pieces.map((x) => x.name)).toEqual(["body", "back"]);
     expect(Object.keys(built.solids).sort()).toEqual(["back", "body"]);
   });
-  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
-  it.todo("cuts the window to the visible area, in a 2 mm bezel lip");
+  it("cuts a landscape window to the visible area, in a 2 mm bezel lip", () => {
+    const body = built.solids.body!;
+    const { visW, visH } = getPart("ips-2.4-st7789").extra!;
+    expect(visW).toBeGreaterThan(visH);
+    const zc = 6 + 0.58 * 92, front = -40;
+    expect(probeSolid(body, [0, front + 1, zc], 2)).toBe(0); // through-opening
+    expect(probeSolid(body, [visW / 2 - 1, front + 1, zc], 1)).toBe(0); // the opening runs the visible width
+    expect(probeSolid(body, [0, front + 1, zc + visH / 2 - 1], 1)).toBe(0); // and the visible height
+    expect(probeSolid(body, [visW / 2 + 1, front + 0.5, zc], 0.8)).toBe(0); // recess, outside the opening
+    expect(probeSolid(body, [visW / 2 + 1, front + 2.5, zc], 0.8)).toBeGreaterThan(0); // the lip behind the recess
+    expect(probeSolid(body, [visW / 2 + 3, front + 0.5, zc], 0.8)).toBeGreaterThan(0); // the wall outside the recess
+    expect(probeSolid(body, [0, front + 0.5, zc + visH / 2 + 3], 0.8)).toBeGreaterThan(0); // and above it
+  });
   it("opens the grille and the microphone hole on the right wall", () => {
     const body = built.solids.body!;
     expect(probeSolid(body, [44, -12, 6 + 34], 1.5)).toBe(0);

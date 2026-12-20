@@ -1,8 +1,8 @@
-import { setOC, drawRoundedRectangle, makeBox, makeCylinder, measureVolume, type Shape3D } from "replicad";
+import { setOC, draw, drawRoundedRectangle, makeBox, makeCylinder, measureVolume, type Shape3D } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PieceName } from "@/model/ids";
 import { PIECE_NAMES } from "@/model/ids";
-import { STYLES, NECK, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, type StyleDef } from "./styles";
+import { STYLES, NECK, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, displayOf, screenWindow, type StyleDef } from "./styles";
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
@@ -105,6 +105,16 @@ function buildBack(s: StyleDef, project: ProjectDoc): Shape3D {
   return back;
 }
 
+/** A brace across x0..x1 under a ledge (y from the wall yw to yb, underside at z), sloping 45° back to the wall,
+ * cut off at the bed (zBed) if it would reach it. A ledge on the bed needs none. */
+function brace45(x0: number, x1: number, yw: number, yb: number, z: number, zBed: number): Shape3D {
+  const d = yb - yw;
+  const drop = Math.min(d, z - zBed);
+  let pen = draw([yw, z + 0.01]).lineTo([yb, z + 0.01]).lineTo([yb - drop, z - drop]);
+  if (drop < d) pen = pen.lineTo([yw, z - drop]);
+  return pen.close().sketchOnPlane("YZ", x0).extrude(x1 - x0) as Shape3D;
+}
+
 /** Head shell: prints upright (open bottom on the bed). The neck piece screws into its side walls. */
 function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
   const p = project.shell.params;
@@ -117,26 +127,31 @@ function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
   );
   // Screw holes for the neck piece's tabs.
   head = head.cut(cylX(1.2, -hw - 1, -hw + W + 1, 0, z0 + 8)).cut(cylX(1.2, hw - W - 1, hw + 1, 0, z0 + 8));
-  if (parts.has("oled-1.3-sh1106")) {
-    // 1 mm bezel recess sized by faceScale ("XZ" faces -Y, so +2 extrudes outward from y = -hd + 1), then the screen window.
-    const bw = Math.min((30 + 2 * s.bezel) * p.faceScale, p.width - 2 * Math.max(p.cornerRadius, W) - 4);
-    const bh = Math.min((15 + 2 * s.bezel) * p.faceScale, p.headHeight - 8);
+  const display = displayOf(project.parts);
+  if (display) {
+    // Bezel recess 1 mm deep ("XZ" faces -Y, so +2 extrudes outward from y = -hd + 1), then the window on the visible area.
+    const win = screenWindow(s.id, p, display);
     head = head.cut(
-      drawRoundedRectangle(bw, bh, Math.min(3, bh / 2 - 0.1)).sketchOnPlane("XZ", 0).extrude(2).translate(0, -hd + 1, zc + 2) as Shape3D,
+      drawRoundedRectangle(win.recessW, win.recessH, Math.min(3, win.recessH / 2 - 0.1)).sketchOnPlane("XZ", 0).extrude(2).translate(win.cx, -hd + 1, win.cz) as Shape3D,
     );
-    head = head.cut(block([-15, -hd - 1, zc + 2 - 7.5], [15, -hd + W + 1, zc + 2 + 7.5]));
-    // Side rails, back stops and a ledge hold the display against the front wall.
+    head = head.cut(block([win.cx - win.w / 2, -hd - 1, win.cz - win.h / 2], [win.cx + win.w / 2, -hd + W + 1, win.cz + win.h / 2]));
+    // Side rails, back stops and a ledge, sized from the board, hold it against the front wall.
+    const b = win.board;
+    const [x0, x1, bz0, bz1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
+    const yb = -hd + W + (b.max[1] - b.min[1]) + C;
     for (const sx of [-1, 1]) {
-      const xi = sx * (17.7 + C);
-      const [a, b] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
-      head = head.fuse(block([a, -hd + W, zc - 16.75], [b, -hd + W + 4 + C + 1.5, zc + 16.75]));
+      const xi = sx < 0 ? x0 - C : x1 + C;
+      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
+      head = head.fuse(block([a, -hd + W, bz0], [c, yb + 1.5, bz1]));
       const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
-      head = head.fuse(block([sa, -hd + W + 4 + C, zc - 16.75], [sb, -hd + W + 4 + C + 1.5, zc + 16.75]));
+      head = head.fuse(block([sa, yb, bz0], [sb, yb + 1.5, bz1]));
     }
-    head = head.fuse(block([-17.7 - C - 2, -hd + W, zc - 16.75 - C - 2], [17.7 + C + 2, -hd + W + 4 + C, zc - 16.75 - C]));
+    head = head.fuse(block([x0 - C - 2, -hd + W, bz0 - C - 2], [x1 + C + 2, yb, bz0 - C]));
+    // A 45° brace under the ledge, from the front wall, so the head still prints upright without supports.
+    if (bz0 - C - 2 - z0 > 0.5) head = head.fuse(brace45(x0 - C - 2, x1 + C + 2, -hd + W, yb, bz0 - C - 2, z0));
   }
   if (s.buttonOn === "head" && parts.has("button-tact-12mm")) {
-    const yc = -hd + W + C + 4 + C + 6;
+    const yc = -hd + W + C + (display ? display.size[2] : 4) + C + 6;
     head = head.cut(cylZ(6.25, z0 + p.headHeight - W - 1, z0 + p.headHeight + 1, 0, yc));
   }
   if (s.antennas) {

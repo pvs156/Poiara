@@ -1,8 +1,8 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import type { Placement } from "../types";
-import { getPart } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, has, box, placeVoiceParts, type StyleDef } from "./common";
+import { getPart, type Part } from "@/catalog/parts";
+import { W, C, BOARD_LIFT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
 
 /**
  * The Pod: one soft block on two feet, a big colour screen, the button in a stub on top.
@@ -26,8 +26,28 @@ export const POD = {
   grilleAt: [-12, 34] as [number, number],
 };
 
-const SCREEN = { w: 31.5, h: 39, t: 4.5 };
 const SWITCH = { side: 12, h: 7.3 };
+
+/**
+ * The Pod's screen: the window (visible area) centred at windowAt of the body height, the board behind it
+ * pressed against the front wall (the 2 mm bezel recess plus a 1 mm lip), the recess 2 mm wider all round.
+ */
+export function podScreenWindow(p: ShellParams, part: Part): ScreenWindow {
+  const [sw, sh, st] = part.size;
+  const v = visibleArea(part);
+  const cz = POD.foot + POD.windowAt * p.height;
+  const zc = cz - v.offY;
+  const yf = -p.depth / 2 + POD.lip + 1 + C;
+  return {
+    board: box([-sw / 2, yf, zc - sh / 2], [sw / 2, yf + st, zc + sh / 2]),
+    cx: v.offX,
+    cz,
+    w: v.w,
+    h: v.h,
+    recessW: v.w + 2 * POD.lip,
+    recessH: v.h + 2 * POD.lip,
+  };
+}
 
 function layout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
   const out: Placement[] = [];
@@ -38,14 +58,8 @@ function layout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
   const bz0 = floor + W + BOARD_LIFT;
   put("esp32s3-devkitc1", "body", box([-13, hd - W - C - 69, bz0], [13, hd - W - C, bz0 + 13]));
   // Screen behind the window, pressed against the front wall.
-  const display = parts.find((l) => getPart(l.partId).category === "display");
-  if (display) {
-    const s = getPart(display.partId).size;
-    const zc = floor + POD.windowAt * p.height;
-    // The front wall is the 2 mm bezel recess plus a 1 mm lip.
-    const yf = -hd + POD.lip + 1 + C;
-    put(display.partId, "body", box([-s[0] / 2, yf, zc - s[1] / 2], [s[0] / 2, yf + s[2], zc + s[1] / 2]));
-  }
+  const display = displayOf(parts);
+  if (display) put(display.id, "body", podScreenWindow(p, display).board);
   placeVoiceParts(parts, p, floor, put, { speaker: POD.grilleAt, mic: POD.micAt });
   // Without a speaker, the buzzer sits in the front-left corner on the floor, sound holes in the left wall.
   if (has(parts, "buzzer-passive-12mm")) {
@@ -90,14 +104,17 @@ export const podStyle: StyleDef = {
 /** Smallest width, depth and body height (mm, feet not included) for these parts in the Pod. */
 export function podMinimums(parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height", number>> {
   const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
-  const screen = parts.some((l) => getPart(l.partId).category === "display");
-  const widthInterior = Math.max(screen ? SCREEN.w : 0, 26, speaker ? 2 * (13 + C + 5) : 0, mic || amp ? 2 * (13 + C + 3) : 0, has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0);
-  const depthInterior = Math.max(69 + C, mic || amp ? 2 * (POD.micAt[0] + 9) : 0);
+  const screen = displayOf(parts);
+  const [sw, sh, st] = screen ? screen.size : [0, 0, 0];
+  const offY = screen ? visibleArea(screen).offY : 0;
+  const widthInterior = Math.max(sw, 26, speaker ? 2 * (13 + C + 5) : 0, mic || amp ? 2 * (13 + C + 3) : 0, has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0);
+  // The screen sits in the thicker front wall; a Dupont plug on its header reaches back behind it.
+  const depthInterior = Math.max(69 + C, mic || amp ? 2 * (POD.micAt[0] + 9) : 0, screen ? POD.lip + 1 - W + C + st + DUPONT + C : 0);
   const boardTop = W + BOARD_LIFT + 13;
   const height = Math.max(
     boardTop + C + W,
-    // The screen's top must stay under the roof with its centre at windowAt of the height.
-    screen ? (SCREEN.h / 2 + C + W) / (1 - POD.windowAt) : 0,
+    // The board's top must stay under the roof with the window's centre at windowAt of the height.
+    screen ? (sh / 2 - offY + C + W) / (1 - POD.windowAt) : 0,
     speaker ? POD.grilleAt[1] + 14 + C + W : 0,
     mic ? POD.micAt[1] + 7 + C + W : 0,
   );

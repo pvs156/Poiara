@@ -26,7 +26,7 @@ const LABEL: Record<string, string> = {
 export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): FitIssue[] {
   const style = STYLES[styleId];
   const issues: FitIssue[] = [];
-  const mins = minimums(styleId, parts);
+  const mins = minimums(styleId, parts, params.cornerRadius);
   for (const [k, min] of Object.entries(mins) as [keyof typeof mins, number][]) {
     if (params[k] + 1e-9 < min)
       issues.push({

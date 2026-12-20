@@ -1,6 +1,7 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
+import { getPart, type Part } from "@/catalog/parts";
 
 export const W = 2.0;
 export const C = 0.4;
@@ -8,6 +9,33 @@ export const C = 0.4;
 export const BOARD_LIFT = 18;
 /** Pin tips to the bottom of the board's PCB (DevKitC-1 headers). */
 export const PIN_DEPTH = 8.5;
+
+/** A female Dupont plug on a header pin, housing plus the bend in its wire (mm). */
+export const DUPONT = 14;
+
+/** The screen's visible area and its centre relative to the board centre (mm). Older parts name it viewW/viewH or only a cutout. */
+export function visibleArea(part: Part): { w: number; h: number; offX: number; offY: number } {
+  const e = part.extra ?? {};
+  const cut = part.cutouts.find((c) => c.face === "front");
+  return {
+    w: e.visW ?? e.viewW ?? cut?.w ?? part.size[0],
+    h: e.visH ?? e.viewH ?? cut?.h ?? part.size[1],
+    offX: e.visOffX ?? cut?.offset[0] ?? 0,
+    offY: e.visOffY ?? cut?.offset[1] ?? 0,
+  };
+}
+
+/** The display this design has, if any: old built designs keep the OLED or the 1.69" screen. */
+export function displayOf(parts: ProjectDoc["parts"]): Part | null {
+  const line = parts.find((l) => getPart(l.partId).category === "display");
+  return line ? getPart(line.partId) : null;
+}
+
+/**
+ * Where the screen goes in the front wall: the board's box, the window (visible area, centre cx, cz) and the
+ * bezel recess round it, the same centre. The window follows the visible area, not the board centre.
+ */
+export type ScreenWindow = { board: AABB; cx: number; cz: number; w: number; h: number; recessW: number; recessH: number };
 
 export type StyleDef = {
   id: StyleId;

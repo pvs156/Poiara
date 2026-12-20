@@ -1,9 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { STYLES, minimums, NODDING_STYLES, allowedFeatures } from "@/geometry/styles";
+import { STYLES, minimums, NODDING_STYLES, allowedFeatures, screenWindow, NECK, HINGE, SERVO } from "@/geometry/styles";
+import { getPart } from "@/catalog/parts";
 import { checkFit, aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
 import { selectParts } from "@/derive/selectParts";
 import { withDependencies } from "@/ai/mapPrompt";
 import type { FeatureId } from "@/model/ids";
+import { STYLE_IDS } from "@/model/ids";
 
 const desk = selectParts(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"]);
 
@@ -36,9 +38,101 @@ describe.each(NODDING_STYLES)("style %s", (styleId) => {
   });
 });
 
+const SCREEN = getPart("ips-2.4-st7789");
+const [BW, BH, BT] = SCREEN.size;
+const VIS = SCREEN.extra!;
+const centre = (b: { min: number[]; max: number[] }) => [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2);
+
 describe("minimums", () => {
-  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
-  it.todo("head needs room for the OLED");
+  it("head needs room for the 2.4-inch screen", () => {
+    const m = minimums("rounded-cube", selectParts(["clock"]));
+    const r = STYLES["rounded-cube"].defaults.cornerRadius;
+    expect(m.width).toBeCloseTo(BW + 2 * CLEAR + 2 * Math.max(r, WALL), 5);
+    expect(m.headHeight).toBeCloseTo(BH + 2 * WALL + 2 * CLEAR + 6, 5);
+    // The board, then a 14 mm Dupont plug on its header, in front of the neck beam.
+    expect(m.depth).toBeGreaterThanOrEqual(2 * (WALL + CLEAR + BT + 14 + CLEAR + NECK.halfY));
+  });
+  it("a bigger corner radius needs a wider head, and checkFit says so", () => {
+    const parts = selectParts(["clock"]);
+    expect(minimums("rounded-cube", parts, 12).width).toBeCloseTo(BW + 2 * CLEAR + 24, 5);
+    const d = STYLES["rounded-cube"].defaults;
+    const w = checkFit(parts, "rounded-cube", { ...d, cornerRadius: 12 }).find((i) => i.param === "width");
+    expect(w?.code).toBe("too-small");
+  });
+  it("the wider neck still keeps the servo cradle inside the body at the minimum width", () => {
+    const m = minimums("rounded-cube", desk, WALL);
+    expect(m.width! / 2).toBeGreaterThanOrEqual(NECK.halfX + SERVO.hornGap + SERVO.H + CLEAR + 2 - 1e-9);
+    // An old 80 mm design with a servo still fits.
+    const old = desk.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    expect(minimums("rounded-cube", old, 12).width).toBeLessThanOrEqual(80);
+  });
+  it("an old design with the OLED keeps its old minimums", () => {
+    const parts = selectParts(["clock"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    const m = minimums("rounded-cube", parts);
+    expect(m.width).toBeCloseTo(35.4 + 2 * WALL + 2 * CLEAR, 1);
+    expect(m.headHeight).toBeCloseTo(33.5 + 2 * CLEAR + WALL + 2, 5);
+  });
+});
+
+describe("the 2.4-inch screen", () => {
+  it.each(STYLE_IDS)("%s defaults fit the 2.4-inch screen with no issues", (id) => {
+    const parts = selectParts(["face", "clock", "nod"], id); // nod is dropped for the pod
+    expect(checkFit(parts, id, STYLES[id].defaults)).toEqual([]);
+  });
+  it("Classic stays at or under 90 mm wide, with a 6 mm corner", () => {
+    expect(STYLES["rounded-cube"].defaults.width).toBeLessThanOrEqual(90);
+    expect(STYLES["rounded-cube"].defaults.cornerRadius).toBe(6);
+  });
+  it.each(STYLE_IDS)("%s head window matches the screen's visible area and follows its offset", (id) => {
+    const s = STYLES[id];
+    const d = s.defaults;
+    const parts = selectParts(["face", "clock"], id);
+    const placed = s.layout(parts, d).find((x) => x.partId === "ips-2.4-st7789")!.box;
+    const win = screenWindow(id, d, SCREEN);
+    expect(win.board).toEqual(placed);
+    const [bx, , bz] = centre(placed);
+    expect(win.cx).toBeCloseTo(bx + VIS.visOffX, 5);
+    expect(win.cz).toBeCloseTo(bz + VIS.visOffY, 5);
+    expect(win.w).toBeGreaterThanOrEqual(VIS.visW);
+    expect(win.h).toBeGreaterThanOrEqual(VIS.visH);
+    expect(win.recessW).toBeGreaterThanOrEqual(win.w);
+    expect(win.recessH).toBeGreaterThanOrEqual(win.h);
+    // A module whose visible area sits off the board centre: the window moves with it, the board doesn't.
+    const off = { ...SCREEN, extra: { ...VIS, visOffX: 4, visOffY: -3 } };
+    const w2 = screenWindow(id, d, off);
+    const [bx2, , bz2] = centre(w2.board);
+    expect(w2.cx).toBeCloseTo(bx2 + 4, 5);
+    expect(w2.cz).toBeCloseTo(bz2 - 3, 5);
+    expect(w2.w).toBeGreaterThanOrEqual(VIS.visW);
+    if (s.nods) expect(w2.board).toEqual(win.board);
+    else expect(w2.cz).toBeCloseTo(win.cz, 5); // the Pod keeps its window at windowAt
+  });
+  it.each(NODDING_STYLES)("%s face recess never shrinks the window below the visible area", (id) => {
+    const d = { ...STYLES[id].defaults, faceScale: 0.5 };
+    const win = screenWindow(id, d, SCREEN);
+    expect(win.recessW).toBeGreaterThanOrEqual(VIS.visW);
+    expect(win.recessH).toBeGreaterThanOrEqual(VIS.visH);
+  });
+  it.each(NODDING_STYLES)("%s window and recess stay on the flat of the head's front", (id) => {
+    const s = STYLES[id];
+    const d = s.defaults;
+    const win = screenWindow(id, d, SCREEN);
+    const flat = d.width / 2 - Math.max(d.cornerRadius, WALL);
+    expect(Math.abs(win.cx) + win.recessW / 2).toBeLessThanOrEqual(flat);
+    const z0 = s.headBottomZ(d);
+    expect(win.board.min[2]).toBeGreaterThanOrEqual(z0 + WALL + CLEAR);
+    expect(win.board.max[2]).toBeLessThanOrEqual(z0 + d.headHeight - WALL - CLEAR);
+  });
+  it("neck channel fits ten wires and stays inside the neck, clear of the horn pocket and pin hole", () => {
+    const { channelX: x, channelY: y, channelR: r } = NECK;
+    expect(r).toBeGreaterThanOrEqual(4);
+    expect(Math.abs(x) + r).toBeLessThanOrEqual(NECK.halfX - 1.2);
+    expect(Math.abs(y) + r).toBeLessThanOrEqual(NECK.halfY - 1.2);
+    // Distance from the channel circle to a rectangle (x0..x1, |y| <= hy) must be at least 1 mm.
+    const gap = (x0: number, x1: number, hy: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(Math.abs(y) - hy, 0)) - r;
+    expect(gap(-NECK.halfX, -NECK.halfX + SERVO.hornGap, 3.75)).toBeGreaterThanOrEqual(1);
+    expect(gap(2, NECK.halfX, HINGE.holeD / 2)).toBeGreaterThanOrEqual(1);
+  });
 });
 
 const podParts = (f: FeatureId[]) => selectParts(f, "pod");

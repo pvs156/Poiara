@@ -1,15 +1,19 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
-import { getPart } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, VOICE_AT, has, box, placeVoiceParts, type StyleDef } from "./common";
-import { podStyle, podMinimums } from "./pod";
+import { getPart, type Part } from "@/catalog/parts";
+import { W, C, BOARD_LIFT, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
+import { podStyle, podMinimums, podScreenWindow } from "./pod";
 
-export { BOARD_LIFT, PIN_DEPTH, VOICE_AT, type StyleDef } from "./common";
+export { BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
 export { POD } from "./pod";
 
-/** Neck block half-sizes (part of the head) and hinge post. */
-export const NECK = { halfX: 8, halfY: 10, belowPivot: 8, channelX: -1.5, channelY: 6, channelR: 3 };
+/**
+ * Neck block half-sizes (part of the head) and its wire channel. The channel takes about ten wires (eight for
+ * the screen, two for the button) with their Dupont plugs; it runs between the servo horn pocket (left face)
+ * and the hinge pin hole (right face, from x = 2), at least 1 mm clear of both, so the block is 22 mm wide.
+ */
+export const NECK = { halfX: 11, halfY: 10, belowPivot: 8, channelX: -3.25, channelY: 4, channelR: 4 };
 /** Hinge post: from the neck's right face (+gap) out to x = outerX, standing on a column from the floor. */
 export const HINGE = { gap: 0.3, outerX: 20, columnX: 16, halfY: 5, pinD: 3, holeD: 3.6 };
 /** SG90 (datasheet): case 22.8 × 12.2 × 22.7 mm, tabs 4.7 mm past each end, shaft 5.9 mm from one end; hornGap = shaft + horn hub showing. */
@@ -26,6 +30,32 @@ export function bossPositions(p: ShellParams, servo = true): [number, number][] 
     [-x, top],
     [x, top],
   ];
+}
+
+/** The head's screen: the board centred in the head against the front wall, the window on its visible area. */
+function headScreenWindow(bezel: number, p: ShellParams, part: Part): ScreenWindow {
+  const [sw, sh, st] = part.size;
+  const v = visibleArea(part);
+  const hd = p.depth / 2;
+  const zc = p.height + p.neckGap + p.headHeight / 2;
+  const cx = v.offX, cz = zc + v.offY;
+  // The recess is the frame round the window, sized by faceScale, kept on the flat of the front and inside the
+  // head's height, and never smaller than the visible area.
+  const flatW = p.width - 2 * Math.max(p.cornerRadius, W) - 4 - 2 * Math.abs(cx);
+  return {
+    board: box([-sw / 2, -hd + W + C, zc - sh / 2], [sw / 2, -hd + W + C + st, zc + sh / 2]),
+    cx,
+    cz,
+    w: v.w,
+    h: v.h,
+    recessW: Math.max(v.w, Math.min((v.w + 2 * bezel) * p.faceScale, flatW)),
+    recessH: Math.max(v.h, Math.min((v.h + 2 * bezel) * p.faceScale, p.headHeight - 8)),
+  };
+}
+
+/** Where `part`'s window, recess and board go on this style's face. Used by the layout, the build and the tests. */
+export function screenWindow(styleId: StyleId, p: ShellParams, part: Part): ScreenWindow {
+  return STYLES[styleId].nods ? headScreenWindow(STYLES[styleId].bezel, p, part) : podScreenWindow(p, part);
 }
 
 const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
@@ -58,14 +88,13 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
         put("buzzer-passive-12mm", "body", box([x0, -hd + W + C, W + C], [x0 + 9.5, -hd + W + C + 12, W + C + 12]));
       }
       const z0 = headBottomZ(p);
-      if (has(parts, "oled-1.3-sh1106")) {
-        const zc = z0 + p.headHeight / 2;
-        put("oled-1.3-sh1106", "head", box([-17.7, -hd + W + C, zc - 16.75], [17.7, -hd + W + C + 4, zc + 16.75]));
-      }
+      const display = displayOf(parts);
+      if (display) put(display.id, "head", headScreenWindow(cfg.bezel, p, display).board);
       if (has(parts, "button-tact-12mm")) {
         if (cfg.buttonOn === "head") {
           const top = z0 + p.headHeight - W;
-          const y0 = -hd + W + C + 4 + C;
+          // Behind the screen board.
+          const y0 = -hd + W + C + (display ? display.size[2] : 4) + C;
           put("button-tact-12mm", "head", box([-6, y0, top - 7.3], [6, y0 + 12, top]));
         } else {
           const top = p.height - W;
@@ -97,7 +126,7 @@ export const STYLES: Record<StyleId, StyleDef> = {
     id: "rounded-cube",
     name: "Rounded cube",
     blurb: "Soft, modern block with a big friendly face.",
-    defaults: { width: 80, depth: 80, height: 58, cornerRadius: 12, headHeight: 52, neckGap: 17, faceScale: 1, color: "#f4efe6" },
+    defaults: { width: 84, depth: 80, height: 58, cornerRadius: 6, headHeight: 54, neckGap: 17, faceScale: 1, color: "#f4efe6" },
     buttonOn: "head",
     antennas: false,
     feet: false,
@@ -124,24 +153,39 @@ export function allowedFeatures(styleId: StyleId, ids: FeatureId[]): FeatureId[]
   return ids.filter((id) => !STYLES[styleId].unavailable[id]);
 }
 
-/** Smallest value each slider can take for these parts in this style (mm). */
-export function minimums(styleId: StyleId, parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height" | "headHeight", number>> {
+/**
+ * Smallest value each slider can take for these parts in this style (mm). The head's width depends on the corner
+ * radius (the screen board must sit on the flat of the front); without one, the style's default radius is used.
+ */
+export function minimums(
+  styleId: StyleId,
+  parts: ProjectDoc["parts"],
+  cornerRadius = STYLES[styleId].defaults.cornerRadius,
+): Partial<Record<"width" | "depth" | "height" | "headHeight", number>> {
   const s = STYLES[styleId];
   if (!s.nods) return podMinimums(parts);
+  const display = displayOf(parts);
+  // Old designs with the OLED keep the minimums they were built with.
+  const oled = display?.id === "oled-1.3-sh1106";
+  const screen = display && !oled ? display : null;
   const servo = has(parts, "servo-sg90");
   const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
   // The voice parts hug the right wall; their inner face must clear the hinge post (with a servo) or the board.
   const beside = servo ? 20 : 13;
   const widthInterior = Math.max(
-    has(parts, "oled-1.3-sh1106") ? 35.4 : 0,
+    oled ? 35.4 : 0,
     26,
-    servo ? 2 * (NECK.halfX + 22.7) : 0,
+    // The servo beside the neck with its cradle clearance; the cradle's 2 mm outer wall merges into the side wall.
+    servo ? 2 * (NECK.halfX + SERVO.hornGap + SERVO.H + C) : 0,
     has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0,
     s.buttonOn === "body" && has(parts, "button-tact-12mm") ? 2 * (NECK.halfX + C + 12) : 0,
     speaker ? 2 * (beside + C + 5) : 0,
     mic || amp ? 2 * (beside + C + 3) : 0,
   );
-  const headDepthInterior = 4 + (s.buttonOn === "head" && has(parts, "button-tact-12mm") ? C + 12 : 0) + C;
+  const headButton = s.buttonOn === "head" && has(parts, "button-tact-12mm");
+  const headDepthInterior = screen
+    ? screen.size[2] + C + Math.max(DUPONT, headButton ? 12 : 0) + C
+    : 4 + (headButton ? C + 12 : 0) + C;
   const depthInterior = Math.max(69 + C, headDepthInterior, servo ? 32.2 : 0, mic || amp ? 2 * (VOICE_AT.mic[0] + 9) : 0);
   // Board stack; servo cradle (servo + its floor) under the roof; neck block above the board.
   const boardTop = W + BOARD_LIFT + 13;
@@ -153,9 +197,12 @@ export function minimums(styleId: StyleId, parts: ProjectDoc["parts"]): Partial<
     speaker ? VOICE_AT.speaker[1] + 14 + C + W : 0,
   );
   return {
-    width: widthInterior + 2 * W + 2 * C,
-    depth: depthInterior + 2 * W + C,
+    // The screen board sits on the flat of the head's front, clear of the rounded corners.
+    width: Math.max(widthInterior + 2 * W + 2 * C, screen ? screen.size[0] + 2 * C + 2 * Math.max(cornerRadius, W) : 0),
+    // The board, then a Dupont plug on its header, all in front of the neck beam (|y| <= NECK.halfY).
+    depth: Math.max(depthInterior + 2 * W + C, screen ? 2 * (W + C + screen.size[2] + DUPONT + C + NECK.halfY) : 0),
     height,
-    headHeight: has(parts, "oled-1.3-sh1106") ? 33.5 + 2 * C + W + 2 : 2 * W + 10,
+    // Board plus walls and clearance above and below, and room for the ledge under it.
+    headHeight: oled ? 33.5 + 2 * C + W + 2 : screen ? screen.size[1] + 2 * W + 2 * C + 6 : 2 * W + 10,
   };
 }

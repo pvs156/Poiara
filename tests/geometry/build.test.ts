@@ -3,7 +3,9 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { STYLES, NODDING_STYLES } from "@/geometry/styles";
+import { STYLES, NODDING_STYLES, screenWindow } from "@/geometry/styles";
+import { getPart } from "@/catalog/parts";
+import { WALL as W, CLEAR as C } from "@/geometry/checks";
 import { STYLE_IDS } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
@@ -33,6 +35,31 @@ describe.each(NODDING_STYLES)("buildPieces %s", (styleId) => {
       expect(piece.mesh.positions.length % 9).toBe(0);
     }
   }, 60000);
-  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
-  it.todo("cuts the screen window through the head front");
+  it("cuts the screen window through the head front", async () => {
+    const p = deskBot(styleId);
+    const d = p.shell.params;
+    const head = (await buildPieces(p)).solids.head!;
+    const front = -d.depth / 2;
+    const win = screenWindow(styleId, d, getPart("ips-2.4-st7789"));
+    expect(probeSolid(head, [win.cx, front + 1, win.cz], 1)).toBeLessThan(0.01);
+    // The window's corners are open: it is the visible area, landscape.
+    expect(probeSolid(head, [win.cx + win.w / 2 - 1, front + 1, win.cz + win.h / 2 - 1], 1)).toBeLessThan(0.01);
+    // Inside the bezel recess but outside the window, only the recess is cut: the wall behind it is solid.
+    expect(probeSolid(head, [win.cx + win.w / 2 + 1.5, front + 0.5, win.cz], 0.8)).toBeLessThan(0.01);
+    expect(probeSolid(head, [win.cx + win.w / 2 + 1.5, front + 1.6, win.cz], 0.5)).toBeGreaterThan(0.1);
+    // The face recess never breaks through the wall.
+    expect(probeSolid(head, [win.cx, front + 1.6, win.cz + win.h / 2 + 1.5], 0.5)).toBeGreaterThan(0.1);
+    // A ledge under the board, joined to the front wall.
+    expect(probeSolid(head, [0, front + W + 1, win.board.min[2] - C - 1], 1)).toBeGreaterThan(0.5);
+  }, 60000);
+  it("still builds an old design's OLED window", async () => {
+    const p = deskBot(styleId);
+    p.parts = p.parts.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    const d = p.shell.params;
+    const head = (await buildPieces(p)).solids.head!;
+    const front = -d.depth / 2;
+    const zc = d.height + d.neckGap + d.headHeight / 2 + 2;
+    expect(probeSolid(head, [0, front + 1, zc], 1)).toBeLessThan(0.01);
+    expect(probeSolid(head, [24, front + 1.6, zc], 0.5)).toBeGreaterThan(0.1);
+  }, 60000);
 });

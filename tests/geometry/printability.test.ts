@@ -3,8 +3,9 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES } from "@/geometry/styles";
-import { checkNodSweep, WALL as W } from "@/geometry/checks";
+import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES, screenWindow } from "@/geometry/styles";
+import { checkNodSweep, WALL as W, CLEAR as C } from "@/geometry/checks";
+import { getPart } from "@/catalog/parts";
 import type { StyleId } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
@@ -54,8 +55,17 @@ describe.each(NODDING_STYLES)("printable, assemblable pieces — %s", (styleId) 
     expect(probeSolid(solids.body!, [18, 0, W + 10], 1)).toBeGreaterThan(0.5);
   });
   it("the neck has a wire channel from the head down to the pivot", () => {
-    expect(probeSolid(solids.neck!, [-1.5, 6, zp], 2)).toBe(0);
-    expect(probeSolid(solids.neck!, [-1.5, 6, z0 + 2], 2)).toBe(0);
+    expect(probeSolid(solids.neck!, [NECK.channelX, NECK.channelY, zp], 2)).toBe(0);
+    expect(probeSolid(solids.neck!, [NECK.channelX, NECK.channelY, z0 + 2], 2)).toBe(0);
+    // Wide enough for ten wires: open 3 mm either side of its centre line.
+    expect(probeSolid(solids.neck!, [NECK.channelX + 3, NECK.channelY, z0 + 2], 1)).toBe(0);
+    expect(probeSolid(solids.neck!, [NECK.channelX - 3, NECK.channelY, z0 + 2], 1)).toBe(0);
+  });
+  it("the screen ledge in the head is braced at 45° to the front wall, so it prints without supports", () => {
+    const win = screenWindow(styleId, d, getPart("ips-2.4-st7789"));
+    const under = win.board.min[2] - C - 2; // the ledge's underside
+    expect(probeSolid(solids.head!, [0, -hd + W + 0.75, under - 1], 0.5)).toBeGreaterThan(0.1); // brace at the wall
+    expect(probeSolid(solids.head!, [0, -hd + W + 4.5, under - 3], 0.5)).toBe(0); // open below the diagonal
   });
   it("the back plate opening clears both USB-C ports", () => {
     const zUsb = W + BOARD_LIFT + 11.7;

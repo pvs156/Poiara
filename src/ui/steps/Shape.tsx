@@ -21,7 +21,7 @@ export function ShapeStep() {
   const { project, issues } = useDerived();
   const set = useProject((s) => s.set);
   const p = project.shell.params;
-  const mins = minimums(project.shell.styleId, project.parts);
+  const mins = minimums(project.shell.styleId, project.parts, p.cornerRadius);
   const setParam = (k: keyof ShellParams, v: number | string) => set({ shell: { ...project.shell, params: { ...p, [k]: v } } });
   return (
     <section>

@@ -5,7 +5,7 @@
 import { drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import { getPart } from "@/catalog/parts";
-import { POD, BOARD_LIFT, PIN_DEPTH, bossPositions } from "./styles";
+import { POD, BOARD_LIFT, PIN_DEPTH, bossPositions, screenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
 
@@ -14,7 +14,6 @@ export const POD_FRONT = POD.lip + 1;
 /** How far the top, bottom and side panels bulge outward at their middle (mm). */
 export const POD_BULGE = 1.5;
 const SEAM = { w: 0.8, depth: 0.5, fromFront: 5 };
-const SCREEN_T = 4.5;
 
 const block = (min: Vec3, max: Vec3) => makeBox(min, max);
 const cylX = (r: number, x0: number, x1: number, y: number, z: number) => makeCylinder(r, x1 - x0, [x0, y, z], [1, 0, 0]);
@@ -72,23 +71,22 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   // Screen window: the visible area through the front, in a 2 mm-deep recess 2 mm wider on every side.
   const screen = project.parts.find((l) => getPart(l.partId).category === "display");
   if (screen) {
-    const part = getPart(screen.partId);
-    const vw = part.extra?.viewW ?? part.size[0], vh = part.extra?.viewH ?? part.size[1];
-    const zc = f + POD.windowAt * p.height;
+    const win = screenWindow("pod", p, getPart(screen.partId));
     // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
-    body = body.cut(drawRoundedRectangle(vw + 2 * POD.lip, vh + 2 * POD.lip, 3).sketchOnPlane("XZ", [0, -hd + POD.lip, zc]).extrude(POD.lip + 1) as Shape3D);
-    body = body.cut(drawRoundedRectangle(vw, vh, 1.5).sketchOnPlane("XZ", [0, -hd + POD_FRONT + 1, zc]).extrude(POD_FRONT + 2) as Shape3D);
-    // Side rails, back stops and a bottom ledge hold the screen against the front wall.
-    const [sw, sh] = [part.size[0] / 2, part.size[1] / 2];
-    const yf = -hd + POD_FRONT, yb = yf + C + SCREEN_T;
+    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, 3).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
+    body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
+    // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
+    const b = win.board;
+    const [x0, x1, z0, z1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
+    const yf = -hd + POD_FRONT, yb = yf + C + (b.max[1] - b.min[1]);
     for (const sx of [-1, 1]) {
-      const xi = sx * (sw + C);
-      const [a, b] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
-      body = body.fuse(block([a, yf - 0.5, zc - sh], [b, yb + 1.5, zc + sh]));
+      const xi = sx < 0 ? x0 - C : x1 + C;
+      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
+      body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
       const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
-      body = body.fuse(block([sa, yb, zc - sh], [sb, yb + 1.5, zc + sh]));
+      body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
     }
-    body = body.fuse(block([-sw - C - 2, yf - 0.5, zc - sh - C - 2], [sw + C + 2, yb, zc - sh - C]));
+    body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
   }
 
   // Board rails along its sides, and end posts under its two short ends, as in the other bodies.
