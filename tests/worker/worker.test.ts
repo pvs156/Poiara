@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import worker from "../../worker/src/index";
-import { handleMap } from "../../worker/src/map";
+import { handleMap, MAP_DAILY_CAP } from "../../worker/src/map";
 import { handleWaitlist } from "../../worker/src/waitlist";
 import { fakeD1 } from "./d1fake";
 
@@ -112,5 +112,35 @@ describe("/api/waitlist", () => {
     expect(await r.json()).toEqual({ error: "unavailable" });
     const logged = JSON.stringify([...spy.mock.calls, ...log.mock.calls]);
     expect(logged).not.toMatch(/example\.com/i);
+  });
+});
+
+describe("rate limits beyond one IP", () => {
+  const ip = (addr: string) => ({ "cf-connecting-ip": addr });
+  it("treats every address in one IPv6 /64 as one visitor", async () => {
+    const db = fakeD1();
+    const messages = { create: vi.fn(async () => CLAUDE_OK) };
+    const now = 1_000_000_000_000;
+    for (let i = 0; i < 20; i++) await handleMap(req("/api/map", { prompt: "a clock" }, ip(`2001:db8:1:2::${(i + 1).toString(16)}`)), env(db, "k"), { messages, now });
+    const r = await handleMap(req("/api/map", { prompt: "a clock" }, ip("2001:db8:1:2:ffff::99")), env(db, "k"), { messages, now });
+    expect(await r.json()).toMatchObject({ source: "rules" });
+    expect(messages.create).toHaveBeenCalledTimes(20);
+  });
+  it("caps Claude calls for the whole site per day, then serves the rules", async () => {
+    const db = fakeD1();
+    const messages = { create: vi.fn(async () => CLAUDE_OK) };
+    const now = 1_000_000_000_000;
+    for (let i = 0; i < MAP_DAILY_CAP; i++) await handleMap(req("/api/map", { prompt: "a clock" }, ip(`10.0.${Math.floor(i / 250)}.${i % 250}`)), env(db, "k"), { messages, now });
+    const r = await handleMap(req("/api/map", { prompt: "a clock" }, ip("10.9.9.9")), env(db, "k"), { messages, now });
+    expect(await r.json()).toMatchObject({ source: "rules" });
+    expect(messages.create).toHaveBeenCalledTimes(MAP_DAILY_CAP);
+  }, 60_000);
+  it("clears counters from finished windows", async () => {
+    const db = fakeD1();
+    const now = 1_000_000_000_000;
+    for (let i = 0; i < 30; i++) await handleMap(req("/api/map", { prompt: "a clock" }, ip(`10.1.0.${i}`)), env(db), { now });
+    await handleMap(req("/api/map", { prompt: "a clock" }, ip("10.2.0.1")), env(db), { now: now + 2 * 24 * 3600_000, sweep: true });
+    const n = Number((db.raw.prepare("SELECT count(*) AS n FROM rate").get() as { n: number }).n);
+    expect(n).toBeLessThanOrEqual(2);
   });
 });

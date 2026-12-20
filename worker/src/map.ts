@@ -3,11 +3,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import { mapPromptRules, mapWithClaude, type MessagesLike } from "../../src/ai/mapPrompt";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
-import { allow } from "./rate";
+import { allow, sweep, visitorKey } from "./rate";
 
 export const MAP_LIMIT = { count: 20, windowSec: 10 * 60 };
+/** Site-wide ceiling on Claude calls per day, whatever the addresses. Past it, everyone gets the rules. */
+export const MAP_DAILY_CAP = 2000;
 
-export async function handleMap(req: Request, env: Env, deps: { messages?: MessagesLike; now?: number } = {}): Promise<Response> {
+export async function handleMap(req: Request, env: Env, deps: { messages?: MessagesLike; now?: number; sweep?: boolean } = {}): Promise<Response> {
   const g = await guardJson(req, 16 * 1024, env.ALLOWED_ORIGINS);
   if (!g.ok) return g.response;
   const raw = (g.body as { prompt?: unknown })?.prompt;
@@ -15,7 +17,10 @@ export async function handleMap(req: Request, env: Env, deps: { messages?: Messa
   if (!prompt.trim()) return json(mapPromptRules(""));
   let allowed = false;
   try {
-    allowed = await allow(env.DB, `map:${clientIp(req)}`, MAP_LIMIT.count, MAP_LIMIT.windowSec, deps.now);
+    if (deps.sweep ?? Math.random() < 0.01) await sweep(env.DB, deps.now);
+    allowed =
+      (await allow(env.DB, `map:${visitorKey(clientIp(req))}`, MAP_LIMIT.count, MAP_LIMIT.windowSec, deps.now)) &&
+      (await allow(env.DB, "map:all", MAP_DAILY_CAP, 24 * 3600, deps.now));
   } catch {
     allowed = false; // no counter, no Claude: the rules are free
   }

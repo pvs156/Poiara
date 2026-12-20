@@ -2,7 +2,7 @@
 import { WaitlistSchema } from "../../src/landing/waitlistSchema";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
-import { allow } from "./rate";
+import { allow, visitorKey } from "./rate";
 
 export const WAITLIST_LIMIT = { count: 5, windowSec: 60 * 60 };
 
@@ -13,7 +13,7 @@ export async function handleWaitlist(req: Request, env: Env, now = Date.now()): 
   if (!parsed.success) return json({ error: "invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") }, 400);
   if (parsed.data.website) return json({ ok: true }); // honeypot: look successful, store nothing
   try {
-    if (!(await allow(env.DB, `waitlist:${clientIp(req)}`, WAITLIST_LIMIT.count, WAITLIST_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
+    if (!(await allow(env.DB, `waitlist:${visitorKey(clientIp(req))}`, WAITLIST_LIMIT.count, WAITLIST_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
     const at = new Date(now).toISOString();
     const e = parsed.data;
     await env.DB.prepare(
