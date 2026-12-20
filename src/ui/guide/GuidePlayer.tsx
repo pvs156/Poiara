@@ -49,10 +49,11 @@ function FlashPanel() {
     setPct(0);
     setState("flashing");
     try {
-      const project = useProject.getState().project;
+      const { project, designs, openId } = useProject.getState();
+      const id = (designs.find((d) => d.id === openId) ?? designs[0]).id; // the design `project` comes from
       const res = await installFirmware(project, setPct);
-      // Built now: this design keeps its parts from here on.
-      useProject.getState().set({ installedAt: new Date().toISOString() });
+      // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
+      useProject.getState().markInstalled(id, new Date().toISOString());
       setState("done");
       if (res.device === "none" && wantsDevice(project)) setNote("Voice needs one more step: install again while you're online.");
     } catch (e) {

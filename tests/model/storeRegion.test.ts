@@ -122,4 +122,31 @@ describe("saved designs move to the 2.4-inch screen", () => {
     s.apply({ designs: [{ ...s.designs[0], doc: await oledDoc() }], openId: s.openId });
     expect(screens(useProject.getState().project)).toEqual(["ips-2.4-st7789"]);
   });
+
+  it("doesn't upgrade a design while it's being edited: unticking the test step keeps its parts", async () => {
+    const built = await oledDoc({ guide: { completed: ["test"], current: 9 } });
+    const { useProject } = await loadStore({ "poiara.designs.v1": saved([built]) }, "en-US");
+    expect(useProject.getState().project.parts).toEqual(built.parts);
+    useProject.getState().set({ guide: { completed: [], current: 9 } });
+    expect(useProject.getState().project.parts).toEqual(built.parts);
+    expect(useProject.getState().project.screenUpgradedAt).toBeUndefined();
+    useProject.getState().replace({ ...useProject.getState().project, prompt: "renamed" });
+    useProject.getState().newDesign("another");
+    expect(useProject.getState().designs[0].doc.parts).toEqual(built.parts);
+  });
+
+  it("marks the design that was installed, by id, even when another design is open by then", async () => {
+    const { useProject } = await loadStore({}, "en-US");
+    const first = useProject.getState().openId;
+    const second = useProject.getState().newDesign("another");
+    expect(useProject.getState().openId).toBe(second);
+    useProject.getState().markInstalled(first, "2026-12-20T12:00:00.000Z");
+    const byId = (id: string) => useProject.getState().designs.find((d) => d.id === id)!;
+    expect(byId(first).doc.installedAt).toBe("2026-12-20T12:00:00.000Z");
+    expect(byId(first).dirty).toBe(true);
+    expect(byId(second).doc.installedAt).toBeUndefined();
+    expect(useProject.getState().project.installedAt).toBeUndefined();
+    useProject.getState().markInstalled("gone", "2026-12-20T12:00:00.000Z");
+    expect(useProject.getState().designs.map((d) => d.id)).toEqual([first, second]);
+  });
 });

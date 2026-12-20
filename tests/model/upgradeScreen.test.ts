@@ -6,6 +6,8 @@ import { checkFit } from "@/geometry/checks";
 import { STYLES, minimums } from "@/geometry/styles";
 import type { FeatureId, PartId, StyleId } from "@/model/ids";
 import { isBuilt, upgradeScreen } from "@/model/upgradeScreen";
+import { buildGuide } from "@/guide/steps";
+import { settingsFor } from "@/firmware/settings";
 
 const NOW = "2026-12-20T12:00:00.000Z";
 
@@ -30,6 +32,37 @@ describe("isBuilt", () => {
     expect(isBuilt({ ...oledClassic, installedAt: "2026-12-01T00:00:00Z" })).toBe(true);
     expect(isBuilt({ ...oledClassic, guide: { completed: ["print", "test"], current: 9 } })).toBe(true);
     expect(isBuilt({ ...oledClassic, guide: { completed: ["print"], current: 3 } })).toBe(false);
+  });
+});
+
+describe("old bots built before installedAt", () => {
+  /** Every guide step id, in order, up to and including `last`. */
+  const upTo = (d: ProjectDoc, last: string) => {
+    const ids = buildGuide(d).map((s) => s.id);
+    return ids.slice(0, ids.indexOf(last) + 1);
+  };
+
+  it("counts the install step or any later step as built", () => {
+    const ids = buildGuide(oledClassic).map((s) => s.id);
+    for (const id of ids.slice(ids.indexOf("flash"))) expect(isBuilt({ ...oledClassic, guide: { completed: [id], current: 0 } }), id).toBe(true);
+    for (const id of ids.slice(0, ids.indexOf("flash"))) expect(isBuilt({ ...oledClassic, guide: { completed: [id], current: 0 } }), id).toBe(false);
+  });
+
+  it("leaves an old OLED design whose guide got as far as the install alone", () => {
+    const d = { ...oledClassic, guide: { completed: upTo(oledClassic, "flash"), current: 8 } };
+    expect(d.guide.completed).toContain("kit");
+    expect(d.guide.completed).not.toContain("test");
+    expect(upgradeScreen(d, NOW)).toBe(d);
+  });
+
+  it("still upgrades one that only got as far as printing", () => {
+    const d = { ...oledClassic, guide: { completed: ["kit", "print"], current: 1 } };
+    expect(ids(upgradeScreen(d, NOW))).toContain("ips-2.4-st7789");
+  });
+
+  it("reinstalling an old built OLED bot still writes OLED settings", () => {
+    const d = { ...oledClassic, guide: { completed: upTo(oledClassic, "flash"), current: 8 } };
+    expect(settingsFor(upgradeScreen(d, NOW)).display).toBe("oled-1.3");
   });
 });
 

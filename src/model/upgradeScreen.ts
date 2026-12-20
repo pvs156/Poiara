@@ -7,9 +7,15 @@ import { STYLES, allowedFeatures, minimums, podCornerIssue } from "@/geometry/st
 
 const OLD_SCREENS: PartId[] = ["oled-1.3-sh1106", "ips-1.69-st7789"];
 
-/** Built: installed from the app, or the guide's test step is done. A built design is never changed. */
+/**
+ * The guide's install step and every step after it (src/guide/steps.ts). Designs saved before installedAt existed
+ * count as built once any of these is ticked: the "test" step alone is rarely ticked, as it has no Next button.
+ */
+const BUILT_STEPS = ["flash", "wifi", "head", "close", "test"];
+
+/** Built: installed from the app, or the guide reached the install step. A built design is never changed. */
 export function isBuilt(doc: ProjectDoc): boolean {
-  return Boolean(doc.installedAt) || doc.guide.completed.includes("test");
+  return Boolean(doc.installedAt) || doc.guide.completed.some((id) => BUILT_STEPS.includes(id));
 }
 
 /**

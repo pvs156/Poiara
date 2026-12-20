@@ -46,7 +46,8 @@ const withScreens = (s: DesignsState): DesignsState => {
   });
   return designs.every((d, i) => d === s.designs[i]) ? s : { ...s, designs };
 };
-/** What every list goes through on its way in. */
+/** What every list goes through on its way in from outside (saved, synced, another tab). Edits only fill in regions:
+ * upgrading on every edit would move a design to the new screen mid-guide (unticking a step, say). */
 const prepare = (s: DesignsState): DesignsState => withScreens(withRegions(s));
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
@@ -64,6 +65,8 @@ type Store = DesignsState & {
   remove: (id: string) => void;
   /** Replaces the whole list (used by account sync). */
   apply: (next: DesignsState) => void;
+  /** Records that design `id` was installed to a bot at `at` (whichever design is open by then). */
+  markInstalled: (id: string, at: string) => void;
 };
 
 /** True while taking another tab's list, so it isn't written straight back (each tab keeps its own open design). */
@@ -90,10 +93,8 @@ const designsStorage: PersistStorage<DesignsState> = {
 export const useProject = create<Store>()(
   persist(
     (setState, get) => {
-      const go = (raw: DesignsState) => {
-        const next = prepare(raw);
-        setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
-      };
+      const show = (next: DesignsState) => setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
+      const go = (raw: DesignsState) => show(withRegions(raw));
       const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
       const start = prepare(initialState(newId(), nowIso()));
       return {
@@ -110,7 +111,12 @@ export const useProject = create<Store>()(
         open: (id) => go(openDesign(cur(), id)),
         rename: (id, name) => go(renameDesign(cur(), id, name, nowIso())),
         remove: (id) => go(removeDesign(cur(), id, newId(), nowIso())),
-        apply: (next) => go(next),
+        apply: (next) => show(prepare(next)),
+        markInstalled: (id, at) => {
+          const s = cur();
+          if (!s.designs.some((d) => d.id === id)) return;
+          go({ ...s, designs: s.designs.map((d) => (d.id === id ? { ...d, doc: { ...d.doc, installedAt: at }, updatedAt: at, dirty: true } : d)) });
+        },
       };
     },
     {
