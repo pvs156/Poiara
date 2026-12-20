@@ -42,7 +42,8 @@ export const box = (min: [number, number, number], max: [number, number, number]
  * Where the voice parts sit on the right wall, as (y, z) of their centres, z measured from the floor of the body.
  * The amplifier stands on the floor under the microphone.
  */
-export const VOICE_AT = { speaker: [-4, W + C + 14] as [number, number], mic: [22, 34] as [number, number] };
+// y kept under 29 so the amplifier clears the back-plate screw ribs (they reach 8 mm in from the back wall).
+export const VOICE_AT = { speaker: [-6, W + C + 14] as [number, number], mic: [19, 34] as [number, number] };
 
 type Put = (partId: PartId, piece: PieceName, b: AABB) => void;
 

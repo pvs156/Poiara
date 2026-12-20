@@ -42,7 +42,9 @@ function layout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
   if (display) {
     const s = getPart(display.partId).size;
     const zc = floor + POD.windowAt * p.height;
-    put(display.partId, "body", box([-s[0] / 2, -hd + W + C, zc - s[1] / 2], [s[0] / 2, -hd + W + C + s[2], zc + s[1] / 2]));
+    // The front wall is the 2 mm bezel recess plus a 1 mm lip.
+    const yf = -hd + POD.lip + 1 + C;
+    put(display.partId, "body", box([-s[0] / 2, yf, zc - s[1] / 2], [s[0] / 2, yf + s[2], zc + s[1] / 2]));
   }
   placeVoiceParts(parts, p, floor, put, { speaker: POD.grilleAt, mic: POD.micAt });
   // Button in the stub, its body 1 mm below the stub top.

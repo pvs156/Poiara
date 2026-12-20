@@ -28,7 +28,7 @@ export async function buildLandingMesh(styleId: StyleId): Promise<LandingMesh> {
   hash.update(JSON.stringify(project.shell));
   const pieces = {} as LandingMesh["pieces"];
   for (const name of HERO_PIECES) {
-    const { positions, normals } = lightMesh(solids[name as HeroPieceName]);
+    const { positions, normals } = lightMesh(solids[name as HeroPieceName]!);
     hash.update(positions);
     hash.update(normals);
     pieces[name] = { positions: encodeF32(positions), normals: encodeF32(normals) };

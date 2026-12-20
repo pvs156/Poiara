@@ -36,7 +36,7 @@ describe.each(NODDING_STYLES)("buildPieces %s", (styleId) => {
   it("cuts the screen window through the head front", async () => {
     const p = deskBot(styleId);
     const res = await buildPieces(p);
-    const head = res.solids.head;
+    const head = res.solids.head!;
     const front = -p.shell.params.depth / 2;
     const zc = p.shell.params.height + p.shell.params.neckGap + p.shell.params.headHeight / 2 + 2;
     expect(probeSolid(head, [0, front + 1, zc], 1)).toBeLessThan(0.01);

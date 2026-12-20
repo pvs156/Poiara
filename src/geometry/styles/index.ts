@@ -142,7 +142,7 @@ export function minimums(styleId: StyleId, parts: ProjectDoc["parts"]): Partial<
     mic || amp ? 2 * (beside + C + 3) : 0,
   );
   const headDepthInterior = 4 + (s.buttonOn === "head" && has(parts, "button-tact-12mm") ? C + 12 : 0) + C;
-  const depthInterior = Math.max(69 + C, headDepthInterior, servo ? 32.2 : 0, mic || amp ? 2 * (VOICE_AT.mic[0] + 7) : 0);
+  const depthInterior = Math.max(69 + C, headDepthInterior, servo ? 32.2 : 0, mic || amp ? 2 * (VOICE_AT.mic[0] + 9) : 0);
   // Board stack; servo cradle (servo + its floor) under the roof; neck block above the board.
   const boardTop = W + BOARD_LIFT + 13;
   const height = Math.max(
