@@ -6,6 +6,35 @@ import { wiringSvg, pinTable } from "@/derive/assignPins";
 import { buildGuide } from "@/guide/steps";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { exportProjectJson } from "@/model/store";
+import { encodeSettings, settingsFor, SETTINGS_OFFSET } from "@/firmware/settings";
+
+/** The universal firmware as downloaded from the site: three images at their offsets, plus the sketch source. */
+export type PackFirmware = { images: { name: string; data: Uint8Array; address: number }[]; source: Record<string, string> };
+
+const hex = (n: number) => `0x${n.toString(16)}`;
+
+export const FLASH_TXT = (f: PackFirmware) => {
+  const at = (name: string) => hex(f.images.find((i) => i.name === name)?.address ?? 0);
+  return `Installing Poiara's firmware without the browser
+================================================
+
+The easiest way is the Install step in Poiara (Chrome or Edge). To do it by hand,
+install esptool (pip install esptool), plug the bot in, and run from this folder:
+
+esptool.py --chip esp32s3 write_flash ${at("bootloader")} bootloader.bin ${at("partitions")} partitions.bin ${at("app")} app.bin ${hex(SETTINGS_OFFSET)} poiara-settings.bin
+
+This keeps the bot's saved Wi-Fi and reminders: nothing is written to the nvs area (0x9000-0xffff).
+It replaces settings changed on the bot (time zone, nod, blink, name) with the ones from your design.
+`;
+};
+
+/** Adds the firmware files to a zip folder: images, this design's settings, FLASH.txt and the source. */
+export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZone?: string) {
+  for (const i of f.images) folder.file(`${i.name}.bin`, i.data);
+  folder.file("poiara-settings.bin", encodeSettings(settingsFor(p, { timeZone })));
+  folder.file("FLASH.txt", FLASH_TXT(f));
+  for (const [name, src] of Object.entries(f.source)) folder.file(`source/${name}`, src);
+}
 
 export const packName = (p: ProjectDoc) => `poiara-${p.shell.styleId}-build-pack.zip`;
 
@@ -72,7 +101,7 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
-export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], bin: Uint8Array | undefined, stills: Record<string, string>): Promise<Blob> {
+export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: PackFirmware | null, stills: Record<string, string>, timeZone?: string): Promise<Blob> {
   const zip = new JSZip();
   for (const piece of pieces) zip.file(`print/${piece.name}.stl`, piece.stl);
   zip.file("print/poiara.3mf", await threeMf(pieces));
@@ -80,13 +109,8 @@ export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], bin: Uint8A
   zip.file("parts/bom.csv", bomCsv(p.parts));
   zip.file("wiring/wiring.svg", wiringSvg(p.parts, p.pins));
   zip.file("wiring/pins.csv", csv(pinTable(p.pins)));
-  for (const [name, src] of Object.entries(p.firmware.files)) zip.file(`firmware/${name}`, src);
-  if (p.firmware.status === "ok" && bin) zip.file("firmware/poiara.bin", bin);
-  else
-    zip.file(
-      "firmware/NOT-COMPILED.txt",
-      `This firmware has not been compiled yet, so there is no poiara.bin.\n\nOpen Poiara, go to Code, press Compile, then download the pack again.\n${p.firmware.log ? `\nLast message:\n${p.firmware.log}\n` : ""}`,
-    );
+  if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
+  else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills));
   zip.file("project.poiara.json", exportProjectJson(p));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });

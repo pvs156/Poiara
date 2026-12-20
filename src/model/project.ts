@@ -31,7 +31,7 @@ export const ProjectDocSchema = z.object({
   pins: z.array(PinAssignmentSchema),
   firmware: z.object({
     status: z.enum(["none", "not-compiled", "failed", "ok"]),
-    files: z.record(z.string(), z.string()),
+    files: z.record(z.string(), z.string()).default({}),
     log: z.string().optional(),
   }),
   guide: z.object({ completed: z.array(z.string()), current: z.number().int().nonnegative() }),

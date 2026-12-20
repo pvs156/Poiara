@@ -4,8 +4,7 @@ import { useModel } from "../state";
 import { useDerived } from "../derive";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
 import { buildPack, packName } from "@/export/buildPack";
-import { generateFirmware } from "@/firmware/generate";
-import { compileCurrent } from "@/firmware/compileClient";
+import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { bomRows } from "@/derive/selectParts";
 
 function save(blob: Blob, name: string) {
@@ -24,18 +23,15 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const ready = model.status === "ready" && !!model.pieces && issues.length === 0;
-  const fw = project.firmware;
+  const { state: fwState } = useFirmware();
   const total = bomRows(project.parts).reduce((a, r) => a + r.total, 0);
 
   const download = async () => {
     setBusy("Packing…");
     try {
-      let p = useProject.getState().project;
-      if (p.firmware.status === "none") {
-        useProject.getState().set({ firmware: { status: "not-compiled", files: generateFirmware(p, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }), log: "Not compiled yet." } });
-        p = useProject.getState().project;
-      }
-      save(await buildPack(p, model.pieces!, useModel.getState().firmwareBin, useModel.getState().stills), packName(p));
+      const p = useProject.getState().project;
+      const f = await loadFirmware();
+      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone), packName(p));
     } finally {
       setBusy(null);
     }
@@ -51,16 +47,7 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
         <li>🔌 Wiring diagram and pin table</li>
         <li>
           💾 Firmware —{" "}
-          {fw.status === "ok" ? (
-            <span className="ok">compiled</span>
-          ) : (
-            <>
-              <span className="bad-text">not compiled</span>{" "}
-              <button className="linkish" onClick={async () => { setBusy("Compiling…"); try { await compileCurrent(); } finally { setBusy(null); } }} disabled={!!busy}>
-                compile now
-              </button>
-            </>
-          )}
+          {fwState === "ready" ? <span className="ok">ready, with your bot&apos;s settings</span> : fwState === "missing" ? <span className="bad-text">not available right now</span> : "checking…"}
         </li>
         <li>📖 A printable copy of the build guide</li>
       </ul>

@@ -3,8 +3,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
-import { canFlash, flash, FlashError } from "@/flash/flasher";
-import { compileCurrent } from "@/firmware/compileClient";
+import JSZip from "jszip";
+import { canFlash, FlashError } from "@/flash/flasher";
+import { installFirmware } from "@/firmware/install";
+import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
+import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
@@ -18,44 +21,33 @@ function downloadBlob(data: BlobPart, name: string, type = "application/octet-st
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Make sure a compiled image exists; returns it or null with the reason recorded in the project. */
-async function ensureFirmware(): Promise<Uint8Array | null> {
-  const have = useModel.getState().firmwareBin;
-  if (have && useProject.getState().project.firmware.status === "ok") return have;
-  const fw = await compileCurrent();
-  return fw.status === "ok" ? (useModel.getState().firmwareBin ?? null) : null;
-}
-
 function FlashPanel() {
   const support = canFlash();
-  const fw = useProject((s) => s.project.firmware);
-  const [state, setState] = useState<"idle" | "compiling" | "flashing" | "done" | "error">("idle");
+  const { state: fwState } = useFirmware();
+  const [state, setState] = useState<"idle" | "flashing" | "done" | "error">("idle");
   const [pct, setPct] = useState(0);
   const [err, setErr] = useState<FlashError | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const download = async (e: React.MouseEvent) => {
     e.preventDefault();
-    setState("compiling");
-    const bin = await ensureFirmware();
-    setState("idle");
-    if (bin) downloadBlob(bin as BlobPart, "poiara.bin");
-    else setNote(useProject.getState().project.firmware.log ?? "The firmware could not be compiled.");
+    const f = await loadFirmware();
+    if (!f) {
+      setNote("The firmware isn't available right now. Check your connection and try again.");
+      return;
+    }
+    const zip = new JSZip();
+    addFirmware(zip.folder("poiara-firmware")!, useProject.getState().project, f, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    downloadBlob(await zip.generateAsync({ type: "blob" }), "poiara-firmware.zip", "application/zip");
   };
 
   const install = async () => {
     setErr(null);
     setNote(null);
-    setState("compiling");
-    const bin = await ensureFirmware();
-    if (!bin) {
-      setState("error");
-      setNote(useProject.getState().project.firmware.log ?? "The firmware could not be compiled.");
-      return;
-    }
+    setPct(0);
     setState("flashing");
     try {
-      await flash([{ data: bin, address: 0x0 }], setPct); // replaced by installFirmware in the next commit
+      await installFirmware(useProject.getState().project, setPct);
       setState("done");
     } catch (e) {
       setErr(e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again."));
@@ -67,9 +59,11 @@ function FlashPanel() {
     <div className="action-panel">
       {support.ok ? (
         <>
-          <button className="primary big" onClick={install} disabled={state === "compiling" || state === "flashing"}>
-            {state === "compiling" ? "Preparing the software…" : state === "flashing" ? `Installing… ${pct}%` : state === "done" ? "Installed ✓ — install again" : "Install to my bot"}
+          <p className="small">This replaces settings changed on the bot.</p>
+          <button className="primary big" onClick={install} disabled={state === "flashing" || fwState === "missing"}>
+            {state === "flashing" ? `Installing… ${pct}%` : state === "done" ? "Installed ✓ — install again" : "Install to my bot"}
           </button>
+          {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
           {state === "flashing" && (
             <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div style={{ width: `${pct}%` }} />
@@ -92,7 +86,7 @@ function FlashPanel() {
         <a href="#" onClick={download}>
           Download firmware
         </a>{" "}
-        {fw.status === "ok" ? "(compiled)" : "(compiles first)"} — flash it at address 0x0 with esptool if you prefer.
+        — the three firmware files, your settings and FLASH.txt with the esptool command, if you&apos;d rather install by hand.
       </p>
     </div>
   );

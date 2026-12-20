@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
-const hasCli = spawnSync("arduino-cli", ["core", "list"], { encoding: "utf8" }).stdout?.includes("esp32:esp32") ?? false;
+const hasFirmware = existsSync("public/firmware/manifest.json") || existsSync("out/firmware/manifest.json");
 
 test("a retro TV desk bot, end to end", async ({ page }) => {
   test.setTimeout(600_000);
@@ -22,18 +22,15 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   await expect(page.locator(".wiring svg .wire")).toHaveCount(11);
   await next.click();
 
-  if (hasCli) {
-    await page.getByRole("button", { name: "Compile" }).click();
-    await expect(page.getByTestId("firmware-status")).toHaveText("Compiled — ready to install", { timeout: 400_000 });
-  }
+  if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Ready to install", { timeout: 30_000 });
   await next.click();
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));
   const names = Object.keys(zip.files);
-  for (const n of ["print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "parts/bom.csv", "wiring/wiring.svg", "guide.html", "firmware/poiara/poiara.ino"])
+  for (const n of ["print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "parts/bom.csv", "wiring/wiring.svg", "guide.html"])
     expect(names).toContain(n);
-  expect(names).toContain(hasCli ? "firmware/poiara.bin" : "firmware/NOT-COMPILED.txt");
+  for (const n of hasFirmware ? ["firmware/app.bin", "firmware/FLASH.txt", "firmware/poiara-settings.bin", "firmware/source/poiara.ino"] : ["firmware/NOT-AVAILABLE.txt"]) expect(names).toContain(n);
 
   await page.getByRole("button", { name: "Start the build guide" }).click();
   const titles: string[] = [];

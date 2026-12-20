@@ -4,7 +4,7 @@ import { buildPack, threeMf, packName } from "@/export/buildPack";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import { generateFirmware } from "@/firmware/generate";
+import { decodeSettings, settingsFor } from "@/firmware/settings";
 import type { BuiltPiece } from "@/geometry/build";
 import type { FeatureId, PieceName } from "@/model/ids";
 
@@ -14,9 +14,17 @@ function project(status: ProjectDoc["firmware"]["status"]): ProjectDoc {
   p.features = ALL.map((id) => ({ id, enabled: true }));
   p.parts = selectParts(ALL);
   p.pins = assignPins(p.parts);
-  p.firmware = { status, files: generateFirmware(p) };
+  p.firmware = { status, files: {} };
   return p;
 }
+const FIRMWARE = {
+  images: [
+    { name: "bootloader", data: new Uint8Array([1]), address: 0x0 },
+    { name: "partitions", data: new Uint8Array([2]), address: 0x8000 },
+    { name: "app", data: new Uint8Array([3]), address: 0x10000 },
+  ],
+  source: { "poiara.ino": "void setup() {}", "partitions.csv": "nvs, data, nvs, 0x9000, 0x5000" },
+};
 const tri = (name: PieceName): BuiltPiece => ({
   name,
   volume: 1,
@@ -31,20 +39,32 @@ async function paths(blob: Blob) {
 }
 
 describe("buildPack", () => {
-  it("contains every planned file when firmware compiled", async () => {
-    const { names, zip } = await paths(await buildPack(project("ok"), pieces, new Uint8Array([1, 2, 3]), {}));
+  it("contains every planned file, with the universal firmware and this design's settings", async () => {
+    const p = project("ok");
+    const { names, zip } = await paths(await buildPack(p, pieces, FIRMWARE, {}));
     for (const n of [
       "print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "print/PRINT-SETTINGS.txt",
-      "parts/bom.csv", "wiring/wiring.svg", "wiring/pins.csv", "firmware/poiara/poiara.ino", "firmware/poiara/config.h",
-      "firmware/poiara.bin", "guide.html", "project.poiara.json",
+      "parts/bom.csv", "wiring/wiring.svg", "wiring/pins.csv",
+      "firmware/bootloader.bin", "firmware/partitions.bin", "firmware/app.bin", "firmware/poiara-settings.bin", "firmware/FLASH.txt",
+      "firmware/source/poiara.ino", "firmware/source/partitions.csv",
+      "guide.html", "project.poiara.json",
     ])
       expect(names).toContain(n);
     expect(await zip.file("print/PRINT-SETTINGS.txt")!.async("string")).toMatch(/head: as exported, open bottom on the bed/);
+    const settings = new Uint8Array(await zip.file("firmware/poiara-settings.bin")!.async("uint8array"));
+    expect(decodeSettings(settings)?.features).toEqual(settingsFor(p).features);
   });
-  it("marks uncompiled firmware and leaves out the .bin", async () => {
-    const { names } = await paths(await buildPack(project("not-compiled"), pieces, undefined, {}));
-    expect(names).toContain("firmware/NOT-COMPILED.txt");
-    expect(names).not.toContain("firmware/poiara.bin");
+  it("writes the exact esptool command, which keeps Wi-Fi and reminders", async () => {
+    const { zip } = await paths(await buildPack(project("ok"), pieces, FIRMWARE, {}));
+    const txt = await zip.file("firmware/FLASH.txt")!.async("string");
+    expect(txt).toContain("esptool.py --chip esp32s3 write_flash 0x0 bootloader.bin 0x8000 partitions.bin 0x10000 app.bin 0x310000 poiara-settings.bin");
+    expect(txt).toMatch(/keeps .*Wi-Fi.*reminders/i);
+  });
+  it("says so when the firmware couldn't be downloaded", async () => {
+    const { names, zip } = await paths(await buildPack(project("not-compiled"), pieces, null, {}));
+    expect(names).toContain("firmware/NOT-AVAILABLE.txt");
+    expect(names).not.toContain("firmware/app.bin");
+    expect(await zip.file("firmware/NOT-AVAILABLE.txt")!.async("string")).toContain("The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.");
   });
   it("names the pack after the style", () => {
     expect(packName(project("ok"))).toBe("poiara-rounded-cube-build-pack.zip");

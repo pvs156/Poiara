@@ -1,4 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
+import { existsSync } from "node:fs";
+
+const hasFirmware = existsSync("public/firmware/manifest.json") || existsSync("out/firmware/manifest.json");
 
 async function designDeskBot(page: Page) {
   await page.goto("/make");
@@ -39,4 +42,26 @@ test("test step shows fixes for a No", async ({ page }) => {
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
   await expect(page.getByText(/check the display's 4 wires/i)).toBeVisible();
+});
+
+test("install writes the three firmware images and the settings, never nvs", async ({ page }) => {
+  test.skip(!hasFirmware, "run npm run firmware:build first");
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, "serial", { get: () => ({}), configurable: true });
+    const w = window as unknown as { __poiaraWrites: number[]; __poiaraTestLoader: unknown };
+    w.__poiaraWrites = [];
+    w.__poiaraTestLoader = () => ({
+      main: async () => "ESP32-S3",
+      writeFlash: async (o: { fileArray: { address: number }[] }) => { for (const f of o.fileArray) w.__poiaraWrites.push(f.address); },
+      after: async () => {},
+      disconnect: async () => {},
+    });
+  });
+  await designDeskBot(page);
+  await page.getByRole("button", { name: "Build guide" }).click();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
+  await expect(page.getByText("This replaces settings changed on the bot.")).toBeVisible();
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  await expect(page.getByText(/Done\. The bot is restarting/)).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { __poiaraWrites: number[] }).__poiaraWrites)).toEqual([0x0, 0x8000, 0x10000, 0x310000]);
 });

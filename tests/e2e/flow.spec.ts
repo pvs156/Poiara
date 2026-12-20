@@ -39,3 +39,16 @@ test("describe → shape → export, with a fit error on a too-small width", asy
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
   expect(download.suggestedFilename()).toBe("poiara-rounded-cube-build-pack.zip");
 });
+
+test("Code shows the bot's settings, not a compiler", async ({ page }) => {
+  await page.goto("/make");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Describe your gadget").fill("a desk robot that shows the time, has a face and nods");
+  for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Code", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your bot's settings" })).toBeVisible();
+  await expect(page.getByTestId("settings-summary")).toHaveText(/^Features: .*clock.* · Display on GPIO\d+\/\d+/);
+  await expect(page.getByRole("link", { name: "See the firmware source" })).toHaveAttribute("href", "https://github.com/pvs156/Poiara/tree/main/firmware/poiara");
+  await expect(page.getByRole("button", { name: "Compile" })).toHaveCount(0);
+});
