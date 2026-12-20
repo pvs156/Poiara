@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, screenWindow } from "@/geometry/styles";
 import { STYLE_IDS, type StyleId, type PartId } from "@/model/ids";
 import { getPart } from "@/catalog/parts";
 import { buildGuide } from "@/guide/steps";
@@ -42,9 +42,9 @@ function startNod(L: Live, now: number) {
   L.nods += 1;
 }
 
-const TAGGED: PartId[] = ["esp32s3-devkitc1", "oled-1.3-sh1106", "ips-1.69-st7789", "servo-sg90", "buzzer-passive-12mm", "button-tact-12mm"];
+const TAGGED: PartId[] = ["esp32s3-devkitc1", "ips-2.4-st7789", "servo-sg90", "buzzer-passive-12mm", "button-tact-12mm"];
 const tagName = (id: PartId) =>
-  ({ "esp32s3-devkitc1": "ESP32-S3 board", "oled-1.3-sh1106": '1.3" display', "ips-1.69-st7789": '1.69" colour screen', "servo-sg90": "SG90 servo", "buzzer-passive-12mm": "Buzzer", "button-tact-12mm": "Button" })[id as string] ??
+  ({ "esp32s3-devkitc1": "ESP32-S3 board", "ips-2.4-st7789": '2.4" colour screen', "servo-sg90": "SG90 servo", "buzzer-passive-12mm": "Buzzer", "button-tact-12mm": "Button" })[id as string] ??
   getPart(id).name;
 
 /** Where each shell piece flies when the bot comes apart (model mm, Z up, front −Y). */
@@ -56,8 +56,7 @@ const PART_OUT: Partial<Record<PartId, [number, number, number]>> = {
   "servo-sg90": [120, -70, 20],
   "buzzer-passive-12mm": [-150, -40, 40],
   "button-tact-12mm": [150, -30, 50],
-  "oled-1.3-sh1106": [0, -110, 30],
-  "ips-1.69-st7789": [0, -110, 30],
+  "ips-2.4-st7789": [0, -110, 30],
 };
 const centreOf = (p: { box: { min: number[]; max: number[] } }): [number, number, number] => [
   (p.box.min[0] + p.box.max[0]) / 2,
@@ -92,13 +91,12 @@ function roundedRect(w: number, h: number, r: number): THREE.BufferGeometry {
 
 /**
  * The landing bot's face plate: a larger screen on the front of the head, so the face reads from across the room.
- * Sized from the head itself (about 2/3 of its width), placed just in front of its front face (model space: front is −Y).
+ * Sized to the 2.4" panel's visible area (from the geometry's screen window), placed just in front of the head's front face (model space: front is −Y).
  */
-function facePlate(head: THREE.BufferGeometry, params: { width: number; headHeight: number }, displayZ?: number) {
+function facePlate(head: THREE.BufferGeometry, win: { w: number; h: number }, displayZ?: number) {
   head.computeBoundingBox();
   const b = head.boundingBox!;
-  const w = Math.min(params.width * 0.66, 56);
-  const h = Math.min(params.headHeight * 0.62, w * 0.64, 36);
+  const { w, h } = win;
   // Centre on the real display where there is one (the Retro TV's antennas would pull a bounding-box centre up).
   const cz = displayZ ?? (b.min.z + b.max.z) / 2;
   return {
@@ -199,7 +197,8 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
     return d ? (d.box.min[2] + d.box.max[2]) / 2 : undefined;
   }, [placements]);
   // Only a head gets the big face plate; the Pod shows its real screen through its window.
-  const plate = useMemo(() => (geos?.head ? facePlate(geos.head, mesh?.params ?? HERO_PARAMS, displayZ) : null), [geos, mesh, displayZ]);
+  const win = useMemo(() => screenWindow(mesh?.styleId ?? styleId, mesh?.params ?? HERO_PARAMS, getPart("ips-2.4-st7789")), [mesh, styleId]);
+  const plate = useMemo(() => (geos?.head ? facePlate(geos.head, win, displayZ) : null), [geos, win, displayZ]);
   const nods = STYLES[mesh?.styleId ?? styleId].nods;
   const seenNods = useRef(0);
   useEffect(() => () => void (plate && (plate.screen.dispose(), plate.bezel.dispose())), [plate]);
@@ -337,10 +336,9 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
       el.dataset.parts = String(partRefs.current.size);
       el.dataset.shell = geos ? "ready" : failed ? "missing" : "loading";
       if ((geos || failed) && W > 0) el.dataset.ready = "true";
-      if (plate) {
-        el.dataset.screenW = plate.w.toFixed(1);
-        el.dataset.screenH = plate.h.toFixed(1);
-      }
+      // The face plate on a head; on the Pod the real window is the screen. Either way, the panel's visible area.
+      el.dataset.screenW = (plate ?? win).w.toFixed(1);
+      el.dataset.screenH = (plate ?? win).h.toFixed(1);
     }
   }, 1);
 

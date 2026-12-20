@@ -30,8 +30,10 @@ describe("hero params", () => {
     const at = (s: (typeof STYLE_IDS)[number], id: string) => STYLES[s].layout(heroProject(s).parts, HERO_PARAMS).find((p) => p.partId === id)!.box;
     for (const id of ["esp32s3-devkitc1", "servo-sg90"]) expect(at("retro-tv", id)).toEqual(at("rounded-cube", id));
   });
-  // Task 1 changed the screen; Task 4 places the 2.4-inch screen in the head layouts, and this adds it back.
-  it.todo("keeps the screen in the same place for every nodding style");
+  it("keeps the screen in the same place for every nodding style", () => {
+    const at = (s: (typeof NODDING_STYLES)[number]) => STYLES[s].layout(heroProject(s).parts, HERO_PARAMS).find((p) => p.partId === "ips-2.4-st7789")!.box;
+    for (const s of NODDING_STYLES) expect(at(s)).toEqual(at("rounded-cube"));
+  });
 });
 
 describe("float encoding", () => {
@@ -50,6 +52,14 @@ describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
     expect(committed.firmware).toContain("S.has(");
     expect(committed.firmware).not.toContain("#if HAS_");
   });
-  // Task 1 changed the screen; Task 5 rewrites this and removes the todo.
-  it.todo("matches what the CAD pipeline builds today (no drift)");
+  it("includes the 2.4-inch screen on its board", async () => {
+    const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
+    expect(committed.placements.map((p) => p.partId)).toContain("ips-2.4-st7789");
+  });
+  it("matches what the CAD pipeline builds today (no drift)", async () => {
+    const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
+    const fresh = await buildLandingMesh(s);
+    expect(committed.hash).toBe(fresh.hash);
+    expect(committed.params).toEqual(fresh.params);
+  }, 60000);
 });

@@ -354,14 +354,16 @@ test("waitlist names the field that needs fixing", async ({ page }) => {
 
 test("the bot's face screen is big enough to read as a face, and fits its head", async ({ page }) => {
   await ready(page);
-  for (const style of ["rounded-cube", "retro-tv"] as const) {
-    if (style === "retro-tv") await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: "Retro TV" }).click();
+  const bodies = { "rounded-cube": "Rounded cube", "retro-tv": "Retro TV", pod: "Pod" } as const;
+  for (const style of ["rounded-cube", "retro-tv", "pod"] as const) {
+    if (style !== "rounded-cube") await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: bodies[style] }).click();
     await expect(hero(page)).toHaveAttribute("data-style", style);
-    await expect.poll(() => num(page, "data-screen-w")).toBeGreaterThanOrEqual(45);
+    // The 2.4-inch panel shows 48.96 x 36.72 mm.
+    await expect.poll(() => num(page, "data-screen-w")).toBeGreaterThanOrEqual(48);
     const w = await num(page, "data-screen-w");
     const h = await num(page, "data-screen-h");
-    expect(h).toBeGreaterThanOrEqual(26);
-    expect(w).toBeLessThan(80); // the head is 80 mm wide
+    expect(h).toBeGreaterThanOrEqual(36);
+    expect(w).toBeLessThan(84); // the head is 84 mm wide
   }
 });
 

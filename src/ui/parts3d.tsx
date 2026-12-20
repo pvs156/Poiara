@@ -3,6 +3,8 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { Placement, Vec3 } from "@/geometry/types";
+import { getPart } from "@/catalog/parts";
+import { visibleArea } from "@/geometry/styles";
 
 /** Detailed, recognisable part models drawn inside their layout boxes (model units: mm, Z up, front is −Y). */
 
@@ -71,6 +73,28 @@ function Display({ p, face }: { p: Placement; face?: THREE.Texture }) {
   );
 }
 
+/** The 2.4" colour screen: a dark board with its glass face over the visible area, header pins down the left edge. */
+function ColourScreen({ p, face }: { p: Placement; face?: THREE.Texture }) {
+  const [w, d, h] = size(p);
+  const v = visibleArea(getPart(p.partId));
+  return (
+    <group>
+      <mesh material={M.pcbBlack} castShadow>
+        <boxGeometry args={[w, d, h]} />
+      </mesh>
+      <mesh position={[v.offX, -d / 2 - 0.05, v.offY]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[v.w, v.h]} />
+        {face ? <meshStandardMaterial map={face} emissive={0xffffff} emissiveMap={face} emissiveIntensity={1} /> : <meshStandardMaterial color={0x06090a} roughness={0.15} />}
+      </mesh>
+      {Array.from({ length: 8 }, (_, k) => (
+        <mesh key={k} position={[-w / 2 + 1.3, d / 2 + 3, (k - 3.5) * 2.54]} material={M.gold}>
+          <boxGeometry args={[0.64, 6, 0.64]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 function Servo({ p }: { p: Placement }) {
   const [w, d, h] = size(p);
   // Case length runs along Y (tabs at both ends), shaft points +X toward the neck.
@@ -126,6 +150,9 @@ export function PartModel({ placement, faceTexture }: { placement: Placement; fa
     case "oled-1.3-sh1106":
     case "ips-1.69-st7789":
       body = <Display p={placement} face={faceTexture} />;
+      break;
+    case "ips-2.4-st7789":
+      body = <ColourScreen p={placement} face={faceTexture} />;
       break;
     case "speaker-28mm":
       body = <Buzzer p={placement} />;

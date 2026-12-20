@@ -41,6 +41,7 @@ export type ViewerProps = {
 const PART_COLOR: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "#2b6cb0",
   "oled-1.3-sh1106": "#1a202c",
+  "ips-2.4-st7789": "#111827",
   "buzzer-passive-12mm": "#2d3748",
   "button-tact-12mm": "#e53e3e",
   "servo-sg90": "#3182ce",
