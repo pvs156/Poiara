@@ -42,7 +42,7 @@ describe("minimums", () => {
   });
 });
 
-const podParts = (f: FeatureId[]) => selectParts(f).map((l) => (l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l));
+const podParts = (f: FeatureId[]) => selectParts(f, "pod");
 const POD_FULL = podParts(withDependencies(["clock", "face", "reminders", "speech", "voice"]));
 describe("pod", () => {
   const s = STYLES.pod;

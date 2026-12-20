@@ -5,6 +5,12 @@ import { withDependencies } from "@/ai/mapPrompt";
 const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
 
 describe("selectParts", () => {
+  it("the pod gets the colour screen and no servo", () => {
+    const ids = selectParts(["clock", "face", "nod"], "pod").map((p) => p.partId);
+    expect(ids).toContain("ips-1.69-st7789");
+    expect(ids).not.toContain("oled-1.3-sh1106");
+    expect(ids).not.toContain("servo-sg90");
+  });
   it("the speaker replaces the buzzer", () => {
     const ids = selectParts(["reminders", "speech"]).map((p) => p.partId);
     expect(ids).toEqual(expect.arrayContaining(["amp-max98357a", "speaker-28mm"]));

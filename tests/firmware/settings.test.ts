@@ -13,12 +13,11 @@ function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
   return p;
 }
 
-// Until the style drives the parts (Task 6): the pod with the OLED swapped for the colour screen by hand.
 function podProject(features: FeatureId[]): ProjectDoc {
   const p = newProject("pod bot");
-  p.shell = { ...p.shell, styleId: "pod" as never };
+  p.shell = { ...p.shell, styleId: "pod" };
   p.features = features.map((id) => ({ id, enabled: true }));
-  p.parts = selectParts(features).map((l) => (l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l));
+  p.parts = selectParts(features, "pod");
   p.pins = assignPins(p.parts);
   return p;
 }

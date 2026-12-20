@@ -71,3 +71,26 @@ test.describe("a time zone Poiara doesn't know yet", () => {
     await expect(page.getByRole("note")).toContainText(/Your time zone \(Asia\/Kath?mandu\) isn't in our list yet/); // browsers may report the older spelling
   });
 });
+
+test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
+  await page.goto("/make");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.getByLabel("Describe your gadget").fill("a clock with a face");
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Shape" })).toBeVisible();
+  const pod = page.getByRole("button", { name: /^Pod/ });
+  await pod.click();
+  await expect(pod).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Neck gap")).toHaveCount(0);
+
+  await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+  await expect(page.getByText('1.69" IPS colour screen (ST7789, 240×280)').first()).toBeVisible();
+  await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
+
+  await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Features" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Nodding head" })).toBeDisabled();
+  await expect(page.getByText("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.")).toBeVisible();
+});

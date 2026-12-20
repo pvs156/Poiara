@@ -1,6 +1,7 @@
 "use client";
 import { FEATURES } from "@/catalog/features";
 import { FEATURE_IDS } from "@/model/ids";
+import { STYLES } from "@/geometry/styles";
 import { useDerived } from "../derive";
 import { applyFeatures } from "./apply";
 
@@ -18,13 +19,15 @@ export function FeaturesStep() {
         {FEATURE_IDS.map((id) => {
           const f = FEATURES[id];
           const needed = enabled.filter((x) => (FEATURES[x].dependsOn ?? []).includes(id));
+          const unavailable = STYLES[project.shell.styleId].unavailable[id];
           return (
             <li key={id}>
               <label className="feature">
-                <input type="checkbox" aria-label={f.name} aria-describedby={`fd-${id}`} checked={enabled.includes(id)} onChange={(e) => toggle(id, e.target.checked)} />
+                <input type="checkbox" aria-label={f.name} aria-describedby={`fd-${id}`} checked={enabled.includes(id)} disabled={!!unavailable} onChange={(e) => toggle(id, e.target.checked)} />
                 <span>
                   <strong>{f.name}</strong>
                   <small id={`fd-${id}`}>{f.description}</small>
+                  {unavailable && <small className="unavailable">{unavailable}</small>}
                   {needed.length > 0 && <small className="dep">Needed by {needed.map((n) => FEATURES[n].name).join(", ")}</small>}
                 </span>
               </label>

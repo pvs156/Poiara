@@ -12,7 +12,7 @@ beforeAll(async () => {
   await initCad((await import("replicad-opencascadejs")).default, require.resolve("replicad-opencascadejs/wasm"));
 }, 60000);
 
-const podParts = (f: FeatureId[]) => selectParts(f).map((l) => (l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l));
+const podParts = (f: FeatureId[]) => selectParts(f, "pod");
 function podDesign(features: FeatureId[]): ProjectDoc {
   const p = newProject("pod bot");
   const all = withDependencies(features);

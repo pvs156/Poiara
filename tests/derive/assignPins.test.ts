@@ -43,8 +43,7 @@ describe("assignPins", () => {
 });
 
 describe("SPI and I²S pins", () => {
-  const POD_ALL = selectParts(withDependencies(["clock", "face", "reminders", "speech", "voice"])).map((l) =>
-    l.partId === "oled-1.3-sh1106" ? { ...l, partId: "ips-1.69-st7789" as const } : l);
+  const POD_ALL = selectParts(withDependencies(["clock", "face", "reminders", "speech", "voice"]), "pod");
   it("a fully loaded pod gets fixed SPI and I²S pins", () => {
     const a = assignPins(POD_ALL);
     const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;

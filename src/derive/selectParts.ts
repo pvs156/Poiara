@@ -1,7 +1,8 @@
 import { buyLinks } from "@/catalog/regions";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
-import type { FeatureId, PartId } from "@/model/ids";
+import type { FeatureId, PartId, StyleId } from "@/model/ids";
+import { STYLES, allowedFeatures } from "@/geometry/styles";
 import type { ProjectDoc } from "@/model/project";
 
 type PartLine = ProjectDoc["parts"][number];
@@ -16,14 +17,19 @@ export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
 }
 
-export function selectParts(features: FeatureId[]): PartLine[] {
+/** The parts for these features in this body. Features the body can't do are dropped; the body picks the screen. */
+export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-cube"): PartLine[] {
+  const style = STYLES[styleId];
   const lines = new Map<PartId, PartLine>();
   const add = (partId: PartId, qty: number, role: string) => {
     if (!lines.has(partId)) lines.set(partId, { partId, qty, role });
   };
   add("esp32s3-devkitc1", 1, ROLE["esp32s3-devkitc1"]!);
-  for (const f of features)
-    for (const partId of FEATURES[f].needs) add(partId, 1, `Needed for: ${FEATURES[f].name}`);
+  for (const f of allowedFeatures(styleId, features))
+    for (const need of FEATURES[f].needs) {
+      const partId = need === "oled-1.3-sh1106" ? style.display : need;
+      add(partId, 1, `Needed for: ${FEATURES[f].name}`);
+    }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
   // With the amplifier fitted, chimes and the alarm play through the speaker.

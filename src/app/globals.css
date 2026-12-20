@@ -69,6 +69,8 @@ textarea { resize: vertical; font-weight: 400; line-height: 1.45; }
 .feature span { display: grid; gap: 2px; }
 .feature small { color: var(--muted); }
 .feature .dep { color: var(--accent); }
+.feature .unavailable { color: var(--muted); }
+.feature input:disabled + span strong { opacity: 0.55; }
 .unsupported { margin-top: 16px; padding: 12px; border-radius: var(--radius); background: #fbf3e6; }
 .unsupported p { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
 
