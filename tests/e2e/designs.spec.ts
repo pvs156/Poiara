@@ -4,7 +4,14 @@ import { newProject } from "../../src/model/project";
 const myBots = (page: Page) => page.getByRole("dialog", { name: "My bots" });
 const items = (page: Page) => myBots(page).getByRole("listitem");
 const item = (page: Page, name: string) => items(page).filter({ hasText: name });
-const describe = (page: Page) => page.getByLabel("Describe your gadget");
+const designName = (page: Page) => page.getByTestId("design-name");
+const EMPTY = "Describe your bot on the left to start";
+async function say(page: Page, text: string) {
+  const box = page.getByRole("textbox", { name: "Message Poiara" });
+  await box.fill(text);
+  await box.press("Enter");
+  await expect(page.getByRole("log", { name: "Chat" })).toContainText(text);
+}
 
 async function openMyBots(page: Page) {
   await page.getByRole("button", { name: "My bots" }).click();
@@ -22,7 +29,8 @@ test("an old saved project becomes the first of my bots", async ({ page }) => {
     localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
   }, newProject("keep me"));
   await page.reload();
-  await expect(describe(page)).toHaveValue("keep me");
+  await expect(designName(page)).toHaveText("keep me");
+  await expect(page.getByText(EMPTY)).toBeVisible();
   await openMyBots(page);
   await expect(items(page)).toHaveCount(1);
   await expect(items(page).first()).toContainText("keep me");
@@ -36,7 +44,8 @@ test("a corrupt saved project gives one fresh design", async ({ page }) => {
     localStorage.setItem("poiara.project.v1", "{bad");
   });
   await page.reload();
-  await expect(describe(page)).toHaveValue("");
+  await expect(designName(page)).toHaveText("Untitled bot");
+  await expect(page.getByText(EMPTY)).toBeVisible();
   await openMyBots(page);
   await expect(items(page)).toHaveCount(1);
   await expect(items(page).first()).toContainText("Untitled bot");
@@ -46,17 +55,23 @@ async function severalDesigns(page: Page) {
   await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await describe(page).fill("a lamp");
+  await say(page, "a lamp");
+  await expect(designName(page)).toHaveText("a lamp");
   await page.getByRole("button", { name: "New project" }).click();
-  await expect(describe(page)).toHaveValue("");
-  await describe(page).fill("a clock");
+  await expect(designName(page)).toHaveText("Untitled bot");
+  await expect(page.getByText(EMPTY)).toBeVisible();
+  await expect(page.getByRole("log", { name: "Chat" })).not.toContainText("a lamp");
+  await say(page, "a clock");
+  await expect(designName(page)).toHaveText("a clock");
   await openMyBots(page);
   await expect(items(page)).toHaveCount(2);
   await expect(item(page, "a clock")).toContainText("Open now");
 
   await item(page, "a lamp").getByRole("button", { name: "Open" }).click();
   await expect(myBots(page)).toBeHidden();
-  await expect(describe(page)).toHaveValue("a lamp");
+  await expect(designName(page)).toHaveText("a lamp");
+  await expect(page.getByRole("log", { name: "Chat" })).toContainText("a lamp");
+  await expect(page.getByRole("log", { name: "Chat" })).not.toContainText("a clock");
 
   await openMyBots(page);
   await item(page, "a lamp").getByRole("button", { name: "Rename" }).click();
@@ -66,7 +81,7 @@ async function severalDesigns(page: Page) {
   await expect(item(page, "Desk lamp")).toBeVisible();
 
   await page.reload();
-  await expect(describe(page)).toHaveValue("a lamp");
+  await expect(designName(page)).toHaveText("Desk lamp");
   await openMyBots(page);
   await expect(items(page)).toHaveCount(2);
   await expect(item(page, "Desk lamp")).toContainText("Open now");
@@ -75,7 +90,7 @@ async function severalDesigns(page: Page) {
   await item(page, "a clock").getByRole("button", { name: "Delete" }).click();
   await expect(items(page)).toHaveCount(1);
   await closeMyBots(page);
-  await expect(describe(page)).toHaveValue("a lamp");
+  await expect(designName(page)).toHaveText("Desk lamp");
 }
 
 test("my bots keeps several designs, signed out", async ({ page }) => {
@@ -94,15 +109,20 @@ test("two tabs don't wipe each other's designs", async ({ context }) => {
   await one.goto("/make");
   await one.evaluate(() => localStorage.clear());
   await one.reload();
-  await describe(one).fill("first design");
+  await say(one, "first design");
   const two = await context.newPage();
   await two.goto("/make");
-  await expect(describe(two)).toHaveValue("first design");
+  await expect(designName(two)).toHaveText("first design");
 
   await one.getByRole("button", { name: "New project" }).click();
-  await describe(one).fill("made in tab one");
-  await describe(two).fill("first design, edited in tab two");
-  await expect(describe(two)).toHaveValue("first design, edited in tab two");
+  await say(one, "made in tab one");
+  await openMyBots(two);
+  await item(two, "first design").getByRole("button", { name: "Rename" }).click();
+  const field = myBots(two).getByRole("textbox", { name: /New name/ });
+  await field.fill("first design, edited in tab two");
+  await field.press("Enter");
+  await closeMyBots(two);
+  await expect(designName(two)).toHaveText("first design, edited in tab two");
 
   await one.reload();
   await openMyBots(one);

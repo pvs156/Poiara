@@ -30,20 +30,21 @@ test("landing hero has the headline and one button", async ({ page }) => {
   await expect(hero(page).locator("[data-cta]")).toHaveText("Start with a sentence");
 });
 
-test("start with a sentence opens the Describe step and keeps the project", async ({ page }) => {
+test("start with a sentence opens the chat and keeps the project", async ({ page }) => {
   await page.goto("/");
   await page.evaluate((proj) => {
-    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 4, mode: "design" }, version: 0 }));
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { tab: "code", mode: "design" }, version: 0 }));
     localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
   }, newProject("x"));
   await page.reload();
   await hero(page).getByRole("link", { name: "Start with a sentence" }).click();
   await expect(page).toHaveURL(/\/make$/);
-  await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
-  await expect(page.getByLabel("Describe your gadget")).toHaveValue("x");
+  await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+  await expect(page.getByTestId("design-name")).toHaveText("x");
 });
 
-test("start with a sentence opens Describe even if the build guide was open", async ({ page }) => {
+test("start with a sentence opens the chat even if the build guide was open", async ({ page }) => {
   await page.goto("/");
   await page.evaluate((proj) => {
     localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
@@ -51,8 +52,9 @@ test("start with a sentence opens Describe even if the build guide was open", as
   }, newProject("keep me"));
   await page.reload();
   await hero(page).locator("[data-cta]").click();
-  await expect(page.getByRole("heading", { name: "What do you want to build?" })).toBeVisible();
-  await expect(page.getByLabel("Describe your gadget")).toHaveValue("keep me");
+  await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+  await expect(page.getByTestId("design-name")).toHaveText("keep me");
 });
 
 // ---------- the story ----------

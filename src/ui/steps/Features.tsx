@@ -5,7 +5,7 @@ import { STYLES } from "@/geometry/styles";
 import { useDerived } from "../derive";
 import { applyFeatures } from "./apply";
 
-export function FeaturesStep() {
+export function FeaturesStep({ embedded = false }: { embedded?: boolean }) {
   const { project, enabled, pinError } = useDerived();
   const toggle = (id: (typeof FEATURE_IDS)[number], on: boolean) => {
     const next = on ? [...enabled, id] : enabled.filter((x) => x !== id && !(FEATURES[x].dependsOn ?? []).includes(id));
@@ -13,8 +13,14 @@ export function FeaturesStep() {
   };
   return (
     <section>
-      <h1>Features</h1>
-      <p className="lede">Here is what your gadget will do. Tick or untick anything.</p>
+      {embedded ? (
+        <h3 className="drawer-h">Features</h3>
+      ) : (
+        <>
+          <h1>Features</h1>
+          <p className="lede">Here is what your gadget will do. Tick or untick anything.</p>
+        </>
+      )}
       <ul className="feature-list">
         {FEATURE_IDS.map((id) => {
           const f = FEATURES[id];

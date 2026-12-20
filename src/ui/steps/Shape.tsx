@@ -18,7 +18,7 @@ const SLIDERS: { key: NumKey; label: string; max: number; step: number; unit?: s
   { key: "faceScale", label: "Face size", max: SIZE_MAX.faceScale, step: 0.05, unit: "×" },
 ];
 
-export function ShapeStep() {
+export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
   const { project, issues } = useDerived();
   const set = useProject((s) => s.set);
   const p = project.shell.params;
@@ -26,8 +26,14 @@ export function ShapeStep() {
   const setParam = (k: keyof ShellParams, v: number | string) => set({ shell: { ...project.shell, params: { ...p, [k]: v } } });
   return (
     <section>
-      <h1>Shape</h1>
-      <p className="lede">Pick a style, then make it yours. Poiara keeps every part fitting inside.</p>
+      {embedded ? (
+        <h3 className="drawer-h">Body</h3>
+      ) : (
+        <>
+          <h1>Shape</h1>
+          <p className="lede">Pick a style, then make it yours. Poiara keeps every part fitting inside.</p>
+        </>
+      )}
       <div className="styles">
         {STYLE_IDS.map((id) => (
           <button key={id} className={project.shell.styleId === id ? "style-card on" : "style-card"} onClick={() => applyStyle(id)} aria-pressed={project.shell.styleId === id}>
@@ -36,6 +42,7 @@ export function ShapeStep() {
           </button>
         ))}
       </div>
+      {embedded && <h3 className="drawer-h">Size and colour</h3>}
       <div className="sliders">
         {SLIDERS.filter((s) => STYLES[project.shell.styleId].nods || !["headHeight", "neckGap", "faceScale"].includes(s.key)).map((s) => {
           const issue = issues.find((i) => i.param === s.key);

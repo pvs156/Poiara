@@ -9,7 +9,7 @@ export function WireStep() {
   const rows = pinTable(project.pins);
   return (
     <section>
-      <h1>Wire</h1>
+      <h1>Wiring</h1>
       <p className="lede">Every wire, colour-coded. The build guide walks through these one part at a time.</p>
       <div className="wiring" dangerouslySetInnerHTML={{ __html: svg }} />
       <table className="pins">

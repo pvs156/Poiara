@@ -6,6 +6,9 @@ import { useProject, exportProjectJson, importProjectJson } from "@/model/store"
 import { buildPack, packName } from "@/export/buildPack";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { bomRows } from "@/derive/selectParts";
+import type { Tab } from "../state";
+import type { Blocker } from "../workspace/blockers";
+import { ExportBlockers } from "../workspace/ExportBlockers";
 
 function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -16,13 +19,13 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
+export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () => void; blockers: Blocker[]; onGo: (t: Tab) => void }) {
   const { project, issues } = useDerived();
   const model = useModel();
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const ready = model.status === "ready" && !!model.pieces && issues.length === 0;
+  const ready = model.status === "ready" && !!model.pieces && issues.length === 0 && blockers.length === 0;
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
 
@@ -41,6 +44,7 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
     <section>
       <h1>Export</h1>
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
+      <ExportBlockers blockers={blockers} onGo={onGo} />
       <ul className="pack-list">
         <li>🖨 5 printable pieces (STL + 3MF) and print settings</li>
         <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
@@ -54,7 +58,8 @@ export function ExportStep({ onStartGuide }: { onStartGuide: () => void }) {
       <button className="primary big" disabled={!ready || !!busy} onClick={download}>
         {busy ?? "Download build pack"}
       </button>
-      <button className="secondary big" onClick={onStartGuide}>
+      {!blockers.length && model.status !== "ready" && <p className="note">The model is still building…</p>}
+      <button className="secondary big" onClick={onStartGuide} disabled={!project.parts.length}>
         Start the build guide
       </button>
       <h2>Project file</h2>

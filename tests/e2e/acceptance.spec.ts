@@ -10,20 +10,20 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByLabel("Describe your gadget").fill("a cute retro tv desk robot that shows the time, reminds me of things and nods");
-  const next = page.getByRole("button", { name: "Next", exact: true });
-  await next.click();
+  const box = page.getByRole("textbox", { name: "Message Poiara" });
+  await box.fill("a cute retro tv desk robot that shows the time, reminds me of things and nods");
+  await box.press("Enter");
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+  await page.getByRole("button", { name: "Adjust", exact: true }).click();
   for (const f of ["Show the time", "Reminders", "Animated face", "Alarm sound", "Dismiss button", "Nodding head"]) await expect(page.getByLabel(f)).toBeChecked();
-  await next.click();
-  await next.click();
   await expect(page.getByRole("button", { name: /Retro TV/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
-  await next.click();
+  await tab("Wiring").click();
   await expect(page.locator(".wiring svg .wire")).toHaveCount(15); // screen 8, buzzer 2, button 2, servo 3
-  await next.click();
+  await tab("Code").click();
 
   if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Ready to install", { timeout: 30_000 });
-  await next.click();
+  await tab("Export").click();
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));

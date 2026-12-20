@@ -1,0 +1,203 @@
+"use client";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useProject } from "@/model/store";
+import { useChat, type ChatMessage } from "@/chat/store";
+import { canUndo, confirmPending, sendChat, undo } from "@/chat/send";
+import { restyle } from "@/derive/design";
+import { useUi } from "../state";
+
+/** The starter chips: the old Describe step's example sentences. */
+export const STARTERS = [
+  "A cute desk robot that shows the time, reminds me of things and nods when it's time",
+  "A retro TV desk clock with a face that blinks",
+  "A little reminder buddy that beeps and has a button to dismiss",
+];
+
+export const UNDO_GONE = "Undo isn't available after later changes.";
+const NO_MESSAGES: ChatMessage[] = [];
+
+/** Our own fixed copy only (system notes): *words* become <em>. Everything else is plain text. */
+export function withEmphasis(text: string): ReactNode {
+  return text.split(/(\*[^*]+\*)/g).map((part, i) =>
+    part.startsWith("*") && part.endsWith("*") && part.length > 2 ? <em key={i}>{part.slice(1, -1)}</em> : <Fragment key={i}>{part}</Fragment>,
+  );
+}
+
+/** The person's message. The first one on an empty design (no parts, no chat) starts it from its body's own sizes,
+ * as Describe did, and becomes its description (and so its name) unless it already has one. */
+export async function send(text: string): Promise<void> {
+  const message = text.trim();
+  if (!message) return;
+  const s = useProject.getState();
+  const first = !s.project.parts.length && !(useChat.getState().byDesign[s.openId]?.length ?? 0);
+  if (first) s.set({ ...(s.project.prompt.trim() ? {} : { prompt: message }), ...restyle(s.project, s.project.shell.styleId) });
+  await sendChat(message);
+}
+
+function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
+  // re-render when the design changes, so Undo goes away
+  useProject((s) => s.rev);
+  useProject((s) => s.openId);
+  if (!m.notes?.length && !m.undoId) return null;
+  const undoable = m.undoId ? canUndo(m.undoId) : false;
+  return (
+    <div className="msg-notes">
+      {m.notes?.length ? (
+        <ul className="change-notes" aria-label="Changes">
+          {m.notes.map((n, i) => (
+            <li key={i}>
+              <span aria-hidden className="tick">
+                ✓
+              </span>
+              {n}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="msg-actions">
+        {m.undoId &&
+          (undoable ? (
+            <button className="msg-btn" onClick={() => undo(m.undoId!)}>
+              Undo
+            </button>
+          ) : (
+            <span className="undo-gone">{UNDO_GONE}</span>
+          ))}
+        <button className="msg-btn see-it" onClick={onSeeIt}>
+          See it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Message({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
+  if (m.role === "system")
+    return (
+      <li className="msg system">
+        {withEmphasis(m.text)}
+      </li>
+    );
+  const text = m.text.trim() || (m.notes?.length ? "" : "…");
+  return (
+    <li className={`msg ${m.role}`}>
+      {text && <p className="msg-text">{text}</p>}
+      {m.role === "assistant" && <Notes m={m} onSeeIt={onSeeIt} />}
+      {m.pending && (
+        <div className="msg-actions">
+          <button className="msg-btn strong" onClick={() => confirmPending(m.id, true)}>
+            Yes, change it
+          </button>
+          <button className="msg-btn" onClick={() => confirmPending(m.id, false)}>
+            No, leave it
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function ChatPanel({ empty }: { empty: boolean }) {
+  const openId = useProject((s) => s.openId);
+  const messages = useChat((s) => s.byDesign[openId] ?? NO_MESSAGES);
+  const { setChatOpen, setNarrowView, setTab } = useUi();
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    const el = log.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, busy]);
+
+  // grow the composer with its text, up to a few lines
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [draft]);
+
+  const go = async (text: string) => {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    setDraft("");
+    try {
+      await send(text);
+    } finally {
+      setBusy(false);
+      box.current?.focus();
+    }
+  };
+  const seeIt = () => {
+    setTab("bot");
+    setNarrowView("bot");
+  };
+
+  return (
+    <div className="chat">
+      <div className="chat-head">
+        <h2 className="chat-title">Chat</h2>
+        <button className="icon-btn collapse" aria-label="Collapse chat" title="Collapse chat" onClick={() => setChatOpen(false)}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>
+            <path d="M12.5 5 7.5 10l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </div>
+      <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Chat">
+        <ul className="msgs">
+          {empty && messages.length === 0 && <li className="msg assistant intro">Tell me what your bot should do. I&apos;ll pick its parts and a body you can print.</li>}
+          {messages.map((m) => (
+            <Message key={m.id} m={m} onSeeIt={seeIt} />
+          ))}
+          {busy && (
+            <li className="msg assistant thinking" aria-label="Poiara is thinking">
+              <span className="dots" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+            </li>
+          )}
+        </ul>
+        {empty && messages.length === 0 && (
+          <div className="starters" role="group" aria-label="Try one of these">
+            {STARTERS.map((s) => (
+              <button key={s} className="starter" onClick={() => go(s)}>
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(draft);
+        }}
+      >
+        <textarea
+          ref={box}
+          rows={1}
+          aria-label="Message Poiara"
+          placeholder="Ask or change something…"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void go(draft);
+            }
+          }}
+        />
+        <button type="submit" className="send" aria-label="Send" disabled={busy || !draft.trim()}>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>
+            <path d="M10 15.5v-11M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+      </form>
+    </div>
+  );
+}

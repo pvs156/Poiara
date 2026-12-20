@@ -1,7 +1,15 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { addAuthenticator, copyCredentials, removeAuthenticator, type Authenticator } from "./webauthn";
 
-const describe = (page: Page) => page.getByLabel("Describe your gadget");
+const composer = (page: Page) => page.getByRole("textbox", { name: "Message Poiara" });
+const designName = (page: Page) => page.getByTestId("design-name");
+/** Starts the open (empty) design from a chat message: the sentence becomes its description and name. */
+async function say(page: Page, text: string) {
+  await composer(page).fill(text);
+  await composer(page).press("Enter");
+  await expect(page.getByRole("log", { name: "Chat" })).toContainText(text);
+  await expect(designName(page)).toHaveText(text);
+}
 const header = (page: Page) => page.locator("header.topbar");
 const signInDialog = (page: Page) => page.getByRole("dialog", { name: "Sign in to Poiara" });
 const accountPanel = (page: Page) => page.getByRole("dialog", { name: "Your account" });
@@ -17,7 +25,7 @@ async function computer(browser: Browser): Promise<{ context: BrowserContext; pa
   await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(describe(page)).toBeVisible();
+  await expect(composer(page)).toBeVisible();
   return { context, page, auth };
 }
 
@@ -43,7 +51,7 @@ async function me(page: Page) {
 
 test("a design follows a passkey to another computer", async ({ browser }) => {
   const a = await computer(browser);
-  await describe(a.page).fill("a lamp that nods");
+  await say(a.page, "a lamp that nods");
   await createPasskey(a.page);
   await expect(a.page.getByTestId("sync-status")).toHaveText("Saved to your account");
 
@@ -54,21 +62,21 @@ test("a design follows a passkey to another computer", async ({ browser }) => {
   const lamp = myBots(b.page).getByRole("listitem").filter({ hasText: "a lamp that nods" });
   await expect(lamp).toBeVisible();
   await lamp.getByRole("button", { name: "Open" }).click();
-  await expect(describe(b.page)).toHaveValue("a lamp that nods");
+  await expect(designName(b.page)).toHaveText("a lamp that nods");
 });
 
 test("signing in keeps this browser's designs and uploads them as extras", async ({ browser }) => {
   const a = await computer(browser);
-  await describe(a.page).fill("a lamp that nods");
+  await say(a.page, "a lamp that nods");
   await createPasskey(a.page);
   await expect(a.page.getByTestId("sync-status")).toHaveText("Saved to your account");
 
   const b = await computer(browser);
-  await describe(b.page).fill("a clock");
+  await say(b.page, "a clock");
   await copyCredentials(a.auth, b.auth);
   await signIn(b.page);
   await expect(b.page.getByTestId("sync-status")).toHaveText("Saved to your account");
-  await expect(describe(b.page)).toHaveValue("a clock");
+  await expect(designName(b.page)).toHaveText("a clock");
   expect(await botNames(b.page)).toEqual(expect.arrayContaining(["a lamp that nods", "a clock"]));
 
   // The clock reached the account too: A sees it after a reload.
@@ -122,7 +130,7 @@ test("an unknown passkey is explained", async ({ browser }) => {
 
 test("sign out and delete my account", async ({ browser }) => {
   const a = await computer(browser);
-  await describe(a.page).fill("a lamp");
+  await say(a.page, "a lamp");
   await createPasskey(a.page);
   await expect(a.page.getByTestId("sync-status")).toHaveText("Saved to your account");
 
@@ -148,25 +156,28 @@ test("sign out and delete my account", async ({ browser }) => {
 
 test("an ended session falls back to signed out", async ({ browser }) => {
   const a = await computer(browser);
-  await describe(a.page).fill("a lamp");
+  await say(a.page, "a lamp");
   await createPasskey(a.page);
   await expect(a.page.getByTestId("sync-status")).toHaveText("Saved to your account");
   await a.context.clearCookies();
   await a.page.reload();
   await expect(header(a.page).getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(describe(a.page)).toHaveValue("a lamp");
+  await expect(designName(a.page)).toHaveText("a lamp");
   await expect(a.page.locator(".studio").getByRole("alert")).toHaveCount(0); // Next adds its own route-announcer alert outside the app
 });
 
 test("a session that ends while editing falls back to signed out", async ({ browser }) => {
   const a = await computer(browser);
-  await describe(a.page).fill("a lamp");
+  await say(a.page, "a lamp");
   await createPasskey(a.page);
   await expect(a.page.getByTestId("sync-status")).toHaveText("Saved to your account");
   await a.context.clearCookies();
-  await describe(a.page).fill("a lamp that blinks");
+  // an edit by hand: tick a feature in Adjust
+  await a.page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await a.page.getByLabel("Show the time").check();
   await expect(header(a.page).getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(a.page.getByTestId("sync-status")).toHaveCount(0);
-  await expect(describe(a.page)).toHaveValue("a lamp that blinks");
-  expect(await botNames(a.page)).toEqual(["a lamp that blinks"]);
+  await expect(a.page.getByLabel("Show the time")).toBeChecked();
+  await expect(designName(a.page)).toHaveText("a lamp");
+  expect(await botNames(a.page)).toEqual(["a lamp"]);
 });

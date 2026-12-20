@@ -7,9 +7,9 @@ import { displayName, upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { useModel, useUi } from "./state";
 
-/** Open the design tool at its first step with nothing built yet. */
+/** Open the design on its Bot tab with nothing built yet. */
 function startAt0() {
-  useUi.getState().setStep(0);
+  useUi.getState().setTab("bot");
   useModel.getState().set({ pieces: null, status: "idle" });
 }
 

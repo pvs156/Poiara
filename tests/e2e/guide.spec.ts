@@ -7,8 +7,9 @@ async function designDeskBot(page: Page) {
   await page.goto("/make");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.getByLabel("Describe your gadget").fill("a cute desk robot that shows the time, reminds me of things and nods");
-  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  const box = page.getByRole("textbox", { name: "Message Poiara" });
+  await box.fill("a cute desk robot that shows the time, reminds me of things and nods");
+  await box.press("Enter");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
 }
 

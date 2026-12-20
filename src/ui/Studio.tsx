@@ -1,21 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/model/store";
+import { useChat } from "@/chat/store";
 import { useDerived } from "./derive";
-import { STEPS, useUi, useModel } from "./state";
+import { useUi, useModel } from "./state";
 import { buildInWorker } from "@/geometry/client";
-import { Viewer, type CameraView } from "./Viewer";
-import { DescribeStep } from "./steps/Describe";
-import { FeaturesStep } from "./steps/Features";
-import { PartsStep } from "./steps/Parts";
-import { ShapeStep } from "./steps/Shape";
-import { WireStep } from "./steps/Wire";
-import { CodeStep } from "./steps/Code";
-import { ExportStep } from "./steps/Export";
 import { GuidePlayer } from "./guide/GuidePlayer";
 import { MyBots } from "./MyBots";
 import { AccountButton, SyncStatus } from "@/account/AccountButton";
 import { useAccountSync } from "@/account/useAccountSync";
+import { ChatPanel } from "./workspace/ChatPanel";
+import { BotTabs } from "./workspace/BotTabs";
+import { EmptyState } from "./workspace/EmptyState";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
 function useModelBuilder() {
@@ -41,72 +37,69 @@ function useModelBuilder() {
   }, [key, issues.length]);
 }
 
-function canLeave(step: number, d: ReturnType<typeof useDerived>, modelReady: boolean): string | null {
-  if (step === 0 && !d.project.prompt.trim()) return "Describe what you want to build.";
-  if (step === 1 && d.enabled.length === 0) return "Pick at least one feature";
-  if (step === 1 && d.pinError) return d.pinError;
-  if (step === 3 && d.issues.length) return "Fix the shape issues first.";
-  if (step === 3 && !modelReady) return "The model is still building.";
-  return null;
+/** What the header and the existing-design note call the open design. */
+function useDesignName(): string {
+  return useProject((s) => {
+    const d = s.designs.find((x) => x.id === s.openId);
+    return (d?.name || d?.doc.prompt.trim() || "Untitled bot").replace(/\*/g, "");
+  });
 }
 
-export function Studio() {
-  useModelBuilder();
-  useAccountSync();
-  const d = useDerived();
-  const { step, setStep, mode, setMode } = useUi();
-  const model = useModel();
-  const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<CameraView>("iso");
-  const [exploded, setExploded] = useState(0);
-  const [nod, setNod] = useState(false);
-  const [showParts, setShowParts] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
-  const [showBots, setShowBots] = useState(false);
+/** A design that already has parts and no chat starts its chat with a note naming it. */
+function useExistingDesignNote(name: string) {
+  const openId = useProject((s) => s.openId);
+  const hasParts = useProject((s) => s.project.parts.length > 0);
+  const count = useChat((s) => s.byDesign[openId]?.length ?? 0);
   useEffect(() => {
-    setHydrated(true);
+    if (!hasParts || count > 0) return;
+    useChat.getState().push(openId, { id: crypto.randomUUID(), role: "system", text: `This is *${name}*. Ask me to change it or ask about it.` });
+  }, [openId, hasParts, count, name]);
+}
+
+/** Below 900 px the workspace shows one side at a time. */
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia("(max-width: 899px)");
+    const on = () => setNarrow(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
   }, []);
-  const onNextRef = useRef<null | (() => Promise<void> | void)>(null);
+  return narrow;
+}
 
-  if (!hydrated) return <div className="boot">Loading Poiara…</div>;
-  if (mode === "guide") return <GuidePlayer onExit={() => setMode("design")} />;
-
-  const block = canLeave(step, d, model.status === "ready");
-  const p = d.project.shell.params;
-  const top = d.style.topZ(p);
-  const showViewer = step >= 2 && d.project.parts.length > 0;
-
-  const next = async () => {
-    if (onNextRef.current) {
-      setBusy(true);
-      try {
-        await onNextRef.current();
-      } finally {
-        setBusy(false);
-      }
-    }
-    setStep(Math.min(step + 1, STEPS.length - 1));
-  };
-
-  const panels = [
-    <DescribeStep key="d" registerNext={(fn) => (onNextRef.current = fn)} />,
-    <FeaturesStep key="f" />,
-    <PartsStep key="p" />,
-    <ShapeStep key="s" />,
-    <WireStep key="w" />,
-    <CodeStep key="c" />,
-    <ExportStep key="e" onStartGuide={() => setMode("guide")} />,
-  ];
+function Workspace() {
+  const narrow = useNarrow();
+  const d = useDerived();
+  const { chatOpen, setChatOpen, narrowView, setNarrowView, setMode, setTab } = useUi();
+  const [showBots, setShowBots] = useState(false);
+  const openId = useProject((s) => s.openId);
+  const chatCount = useChat((s) => s.byDesign[openId]?.length ?? 0);
+  const name = useDesignName();
+  useExistingDesignNote(name);
+  const empty = d.project.parts.length === 0 && chatCount === 0;
 
   return (
-    <div className="studio">
+    <div className="studio ws" data-chat={chatOpen || narrow ? "open" : "closed"} data-view={narrowView}>
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Poiara home">
-          <span className="logo" aria-hidden>
-            ◐
+        <div className="topbar-left">
+          <a className="brand" href="/" aria-label="Poiara home">
+            <span className="logo" aria-hidden>
+              ◐
+            </span>
+            Poiara
+          </a>
+          <span className="design-sep" aria-hidden>
+            /
           </span>
-          Poiara
-        </a>
+          <button className="design-name" onClick={() => setShowBots(true)} title={`${name} · open My bots`}>
+            <span data-testid="design-name">{name}</span>
+            <span aria-hidden className="caret">
+              ▾
+            </span>
+          </button>
+        </div>
         <div className="topbar-right">
           <SyncStatus />
           <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
@@ -120,7 +113,8 @@ export function Studio() {
             onClick={() => {
               useProject.getState().newDesign();
               useModel.getState().set({ pieces: null, status: "idle" });
-              setStep(0);
+              setTab("bot");
+              setNarrowView("chat");
             }}
           >
             New project
@@ -129,91 +123,46 @@ export function Studio() {
         </div>
       </header>
       {showBots && <MyBots onClose={() => setShowBots(false)} />}
-      <nav className="rail" aria-label="Steps">
-        <ol>
-          {STEPS.map((s, i) => (
-            <li key={s}>
-              <button
-                className={i === step ? "rail-item active" : i < step ? "rail-item done" : "rail-item"}
-                onClick={() => i <= step && setStep(i)}
-                disabled={i > step}
-                aria-current={i === step ? "step" : undefined}
-              >
-                <span className="rail-num">{i < step ? "✓" : i + 1}</span>
-                {s}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <main className="panel">
-        {panels[step]}
-        <div className="panel-nav">
-          {step > 0 && (
-            <button className="secondary" onClick={() => setStep(step - 1)}>
-              Back
-            </button>
-          )}
-          {step < STEPS.length - 1 && (
-            <button className="primary" onClick={next} disabled={!!block || busy} title={block ?? undefined}>
-              {busy ? "Thinking…" : "Next"}
-            </button>
-          )}
-          {block && step !== 0 && <span className="hint">{block}</span>}
-        </div>
-      </main>
-      <section className="stage" aria-label="3D view">
-        {showViewer ? (
-          <>
-            <Viewer
-              pieces={model.pieces}
-              placements={d.placements}
-              color={p.color}
-              pivotZ={d.style.pivotZ(p)}
-              size={{ width: p.width, depth: p.depth, height: p.height, top }}
-              ghost={showParts}
-              showParts={showParts ? "all" : "none"}
-              exploded={exploded}
-              nodAnimate={nod}
-              camera={view}
-            />
-            <div className="stage-tools">
-              <div className="views" role="group" aria-label="Camera views">
-                {(["front", "back", "left", "right", "top", "bottom", "iso"] as CameraView[]).map((v) => (
-                  <button key={v} className={view === v ? "chip on" : "chip"} onClick={() => setView(v)}>
-                    {v === "iso" ? "3D" : v[0].toUpperCase() + v.slice(1)}
-                  </button>
-                ))}
-              </div>
-              <label className="exploded">
-                Exploded
-                <input type="range" min={0} max={1} step={0.01} value={exploded} onChange={(e) => setExploded(+e.target.value)} />
-              </label>
-              <button className={showParts ? "chip on" : "chip"} onClick={() => setShowParts(!showParts)}>
-                See inside
-              </button>
-              {d.project.parts.some((x) => x.partId === "servo-sg90") && (
-                <button className={nod ? "chip on" : "chip"} onClick={() => setNod(!nod)}>
-                  {nod ? "Stop nod" : "Preview nod"}
-                </button>
-              )}
-            </div>
-            <div className="model-status" data-testid="model-status">
-              {d.issues.length
-                ? "Fix the shape to rebuild"
-                : model.status === "building" || model.status === "idle"
-                  ? "Building model…"
-                  : model.status === "error"
-                    ? `Model error: ${model.error}`
-                    : "Model ready"}
-            </div>
-          </>
+      <div className="view-switch" role="group" aria-label="View">
+        {(["chat", "bot"] as const).map((v) => (
+          <button key={v} className={narrowView === v ? "seg on" : "seg"} aria-pressed={narrowView === v} onClick={() => setNarrowView(v)}>
+            {v === "chat" ? "Chat" : "Bot"}
+          </button>
+        ))}
+      </div>
+      <aside className="chat-pane" aria-label="Chat with Poiara">
+        {chatOpen || narrow ? (
+          <ChatPanel empty={empty} />
         ) : (
-          <div className="stage-empty">
-            <p>Your gadget will appear here in 3D once its parts are chosen.</p>
+          <div className="chat-rail">
+            <button className="icon-btn rail-open" aria-label="Open chat" title="Open chat" onClick={() => setChatOpen(true)}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+                <path
+                  d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
           </div>
         )}
-      </section>
+      </aside>
+      <main className="bot-pane">{empty ? <EmptyState styleId={d.project.shell.styleId} /> : <BotTabs onStartGuide={() => setMode("guide")} />}</main>
     </div>
   );
+}
+
+export function Studio() {
+  useModelBuilder();
+  useAccountSync();
+  const { mode, setMode } = useUi();
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+  if (!hydrated) return <div className="boot">Loading Poiara…</div>;
+  if (mode === "guide") return <GuidePlayer onExit={() => setMode("design")} />;
+  return <Workspace />;
 }
