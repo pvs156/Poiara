@@ -35,8 +35,17 @@ function rawImage(obj: unknown): Uint8Array {
 }
 
 describe("settings: screen, audio, server and device", () => {
+  it("a pod with voice encodes the new fields and decodes them back", () => {
+    const s = settingsFor(podProject(["clock", "face", "speech", "voice"]), { timeZone: "UTC", server: "https://poiara.example.workers.dev", device: "k".repeat(43) });
+    expect(s.body).toBe("pod");
+    expect(s.pins.amp).toEqual({ bclk: 15, lrc: 16, din: 17 });
+    expect(s.pins.mic).toEqual({ sck: 39, ws: 40, sd: 41 });
+    expect(s.server).toBe("https://poiara.example.workers.dev");
+    expect(s.device).toBe("k".repeat(43));
+    expect(decodeSettings(encodeSettings(s))).toEqual(s);
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("a pod with voice encodes the new fields and decodes them back");
+  it.todo("a pod with voice gets display ips-2.4 and the screen's tft pins with no sda");
   it("old settings without the new fields still decode, as not fitted", () => {
     const old = { features: ["clock"], pins: { sda: 8, scl: 9, buzzer: -1, button: -1, servo: -1 }, tz: "UTC0", name: "x", nod: { min: 70, max: 110, every: 0 }, blink: 5 };
     const d = decodeSettings(rawImage(old))!;
@@ -44,17 +53,37 @@ describe("settings: screen, audio, server and device", () => {
     expect(d.display).toBeUndefined();
     expect(d.pins.amp).toBeUndefined();
   });
+  it("a cube without voice has no server or device keys", () => {
+    const s = settingsFor(project(["clock", "face", "nod"]));
+    expect(s.body).toBe("rounded-cube");
+    expect("device" in s || "server" in s).toBe(false);
+    expect(s.pins.amp).toBeUndefined();
+    expect(s.pins.mic).toBeUndefined();
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("a cube without voice has no amp, mic, tft, server or device keys");
+  it.todo("a cube without voice has display ips-2.4 and only the screen, button, buzzer and servo pins");
   it("no display part means no display field", () => {
     expect("display" in settingsFor(newProject("nothing"))).toBe(false);
   });
+  it("the start-up line says when the bot is not set up yet", () => {
+    expect(startupLine(null, "abc1234")).toBe("Poiara abc1234 · Not set up yet: install again from Poiara");
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
   it.todo("the start-up line reads the same as the firmware's");
+  it("the start-up line says no display and an unknown body", () => {
+    const bare = { ...settingsFor(newProject("x")), body: undefined };
+    expect(startupLine(bare, "v")).toBe("Poiara v · body unknown · features: none · no display");
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("the start-up line names the colour screen's pins, no display, and an unknown body");
+  it.todo("the start-up line names the colour screen's pins");
+  it("the summary never shows the device key", () => {
+    const s = settingsFor(podProject(["speech", "voice"]), { device: "SECRETKEY".padEnd(43, "x") });
+    expect(settingsSummary(s)).not.toContain("SECRETKEY");
+    expect(settingsSummary(s)).toMatch(/Speaker on GPIO15\/16\/17/);
+    expect(settingsSummary(s)).toMatch(/Microphone on GPIO39\/40\/41/);
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("the summary never shows the device key");
+  it.todo("the summary names the screen's pins");
 });
 
 describe("settings image", () => {
@@ -77,8 +106,15 @@ describe("settings image", () => {
     expect(decodeSettings(b)).toEqual(s);
   });
 
+  it("uses the design's pins and the bot's time zone", () => {
+    const s = settingsFor(project(["clock", "face", "nod"]), { timeZone: "Europe/London" });
+    expect(s.tz).toBe("GMT0BST,M3.5.0/1,M10.5.0");
+    expect(s.pins.servo).toBeGreaterThan(0);
+    expect(s.nod).toEqual({ min: 70, max: 110, every: 0 });
+    expect(s.blink).toBe(5);
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("uses the design's pins and the bot's time zone");
+  it.todo("the design's screen pins come through (the old pins.sda line)");
 
   it("defaults the time zone to UTC0", () => {
     expect(settingsFor(project(["clock"])).tz).toBe("UTC0");
@@ -112,8 +148,11 @@ describe("settings image", () => {
     expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
   });
 
+  it("summarises in plain words", () => {
+    expect(settingsSummary(settingsFor(project(["clock", "face", "nod"])))).toMatch(/^Features: clock, face, nod · .*Servo on GPIO\d+$/);
+  });
   // Task 1 changed the screen; Task 2 rewrites this and removes the todo.
-  it.todo("summarises in plain words");
+  it.todo("the summary names the screen's pins in plain words");
 });
 
 describe("time zones", () => {

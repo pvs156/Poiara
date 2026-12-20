@@ -55,8 +55,12 @@ describe("buildGuide", () => {
       expect(s.scene.highlightPins).toEqual(p.pins.filter((x) => x.partId === part));
     }
   });
+  it("warns about 5V on the servo", () => {
+    const steps = buildGuide(project(ALL));
+    expect(steps.find((s) => s.id === "servo")!.instructions.join(" ")).toMatch(/5V/);
+  });
   // Task 1 changed the screen; Task 6 rewrites this and removes the todo.
-  it.todo("warns about 3V3 on the display and 5V on the servo");
+  it.todo("warns about 3V3 on the display");
   it("step 8 flashes and step 9 is Wi-Fi", () => {
     const steps = buildGuide(project(ALL));
     expect(steps.find((s) => s.section === 8)!.action).toBe("flash");

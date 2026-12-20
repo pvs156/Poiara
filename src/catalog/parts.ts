@@ -167,8 +167,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 10,
-    search: "2.4 inch IPS LCD ST7789 240x320 SPI no touch",
-    aliSearch: "2.4 inch ST7789 240x320 IPS",
+    search: "2.4 inch IPS LCD ST7789 240x320 SPI",
+    aliSearch: "2.4 inch IPS ST7789 240x320",
     wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
     /** Visible area and its centre relative to the board centre (landscape, mm); pinSide -1 = header on the left, +1 = right. */
     extra: { visW: 48.96, visH: 36.72, visOffX: 0, visOffY: 0, pinSide: -1 },

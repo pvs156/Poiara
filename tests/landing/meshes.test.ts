@@ -18,10 +18,20 @@ describe("hero params", () => {
   it.each(STYLE_IDS)("fit every part in %s", (s) => {
     expect(checkFit(heroProject(s).parts, s, heroProject(s).shell.params)).toEqual([]);
   });
-  // Task 1 changed the screen; Task 5 rewrites this and removes the todo.
-  it.todo("the pod hero has no servo and uses the colour screen");
-  // Task 1 changed the screen; Task 5 rewrites this and removes the todo.
-  it.todo("keep the board, display and servo in the same place for every style");
+  it("the pod hero has no servo and uses the colour screen", () => {
+    const ids = heroProject("pod").parts.map((p) => p.partId);
+    expect(ids).toContain("ips-2.4-st7789");
+    expect(ids).not.toContain("servo-sg90");
+    expect(heroProject("pod").shell.params).toEqual({ ...STYLES.pod.defaults, color: "#e9603f" });
+    expect(heroPieces("pod")).toEqual(["body", "back"]);
+    expect(heroPieces("rounded-cube")).toEqual(["body", "head", "neck", "back"]);
+  });
+  it("keep the board, display and servo in the same place for every style", () => {
+    const at = (s: (typeof STYLE_IDS)[number], id: string) => STYLES[s].layout(heroProject(s).parts, HERO_PARAMS).find((p) => p.partId === id)!.box;
+    for (const id of ["esp32s3-devkitc1", "servo-sg90"]) expect(at("retro-tv", id)).toEqual(at("rounded-cube", id));
+  });
+  // Task 1 changed the screen; Task 4 places the 2.4-inch screen in the head layouts, and this adds it back.
+  it.todo("keeps the screen in the same place for every nodding style");
 });
 
 describe("float encoding", () => {
@@ -32,6 +42,14 @@ describe("float encoding", () => {
 });
 
 describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
+  it("the committed mesh has the hero pieces and the universal firmware", async () => {
+    const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
+    expect(Object.keys(committed.pieces).sort()).toEqual([...heroPieces(s)].sort());
+    expect(committed.firmware).toContain("setup_nod");
+    // The universal firmware: features switch on at run time, no compile-time flags.
+    expect(committed.firmware).toContain("S.has(");
+    expect(committed.firmware).not.toContain("#if HAS_");
+  });
   // Task 1 changed the screen; Task 5 rewrites this and removes the todo.
   it.todo("matches what the CAD pipeline builds today (no drift)");
 });

@@ -46,10 +46,20 @@ const POD_FULL = podParts(withDependencies(["clock", "face", "reminders", "speec
 describe("pod", () => {
   const s = STYLES.pod;
   it("defaults fit a fully loaded pod with no issues", () => expect(checkFit(POD_FULL, "pod", s.defaults)).toEqual([]));
-  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
-  it.todo("is 90 × 80 × 92 on 6 mm feet, with only body and back");
-  // Task 1 changed the screen; Task 4 rewrites this and removes the todo.
-  it.todo("puts the screen's centre at 58% of the body height");
+  it("is 90 × 80 × 92 on 6 mm feet, with only body and back", () => {
+    expect(s.pieces).toEqual(["body", "back"]);
+    expect(s.nods).toBe(false);
+    expect(s.display).toBe("ips-2.4-st7789");
+    const b = s.pieceBoxes(s.defaults).body!;
+    expect([b.max[0] - b.min[0], b.max[1] - b.min[1]]).toEqual([90, 80]);
+    expect(b.min[2]).toBe(0);
+    expect(s.topZ(s.defaults)).toBeCloseTo(6 + 92 + 8, 5);
+  });
+  it("puts the screen's centre at 58% of the body height", () => {
+    const scr = s.layout(POD_FULL, s.defaults).find((p) => p.partId === "ips-2.4-st7789")!.box;
+    expect((scr.min[2] + scr.max[2]) / 2).toBeCloseTo(6 + 0.58 * 92, 1);
+    expect((scr.min[0] + scr.max[0]) / 2).toBeCloseTo(0, 5);
+  });
   it("speaker and microphone sit against the right wall, with no overlaps", () => {
     const pl = s.layout(POD_FULL, s.defaults);
     for (const id of ["speaker-28mm", "mic-inmp441", "amp-max98357a"]) expect(pl.find((p) => p.partId === id)!.box.max[0]).toBeCloseTo(45 - WALL - CLEAR, 5);
