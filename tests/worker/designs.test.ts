@@ -96,6 +96,51 @@ describe("/api/designs", () => {
     expect(copy!.name.endsWith(" (from another device)")).toBe(true);
   });
 
+  it("keeps both copies when another save lands between the check and the write", async () => {
+    const db = fakeD1();
+    const { cookie } = await signIn(db, { now: NOW });
+    const t1 = ((await (await put(db, cookie, "d1", { name: "Lamp", doc, baseUpdatedAt: null }, NOW)).json()) as Put).updatedAt;
+    // A second computer's save (also based on t1) commits just before this one writes.
+    let raced = false;
+    const racing = {
+      ...db,
+      prepare(sql: string) {
+        if (!raced && /^\s*UPDATE designs/i.test(sql)) {
+          raced = true;
+          db.raw.prepare("UPDATE designs SET doc = ?, updated_at = ? WHERE id = 'd1'").run(JSON.stringify(newProject("other computer")), new Date(NOW + 500).toISOString());
+        }
+        return db.prepare(sql);
+      },
+    } as DB;
+    const r = await handleDesigns(call("/api/designs/d1", { method: "PUT", body: { name: "Lamp", doc: newProject("this computer"), baseUpdatedAt: t1 }, cookie }), env(racing), NOW + 1000);
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as Put;
+    expect(body.copy?.name).toBe("Lamp (from another device)");
+    const prompts = (db.raw.prepare("SELECT doc FROM designs").all() as { doc: string }[]).map((x) => JSON.parse(x.doc).prompt).sort();
+    expect(prompts).toEqual(["other computer", "this computer"]);
+  });
+
+  it("keeps both when two first saves of one id arrive together", async () => {
+    const db = fakeD1();
+    const { userId, cookie } = await signIn(db, { now: NOW });
+    let raced = false;
+    const racing = {
+      ...db,
+      prepare(sql: string) {
+        if (!raced && /^\s*INSERT INTO designs/i.test(sql)) {
+          raced = true;
+          db.raw.prepare("INSERT INTO designs VALUES ('d1', ?, 'Lamp', ?, ?)").run(userId, JSON.stringify(newProject("first")), new Date(NOW).toISOString());
+        }
+        return db.prepare(sql);
+      },
+    } as DB;
+    const r = await handleDesigns(call("/api/designs/d1", { method: "PUT", body: { name: "Lamp", doc: newProject("second"), baseUpdatedAt: null }, cookie }), env(racing), NOW + 1000);
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as Put).copy).toBeTruthy();
+    const prompts = (db.raw.prepare("SELECT doc FROM designs").all() as { doc: string }[]).map((x) => JSON.parse(x.doc).prompt).sort();
+    expect(prompts).toEqual(["first", "second"]);
+  });
+
   it("makes every save later than the last", async () => {
     const db = fakeD1();
     const { cookie } = await signIn(db, { now: NOW });

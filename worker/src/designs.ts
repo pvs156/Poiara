@@ -62,30 +62,36 @@ export async function handleDesigns(req: Request, env: Env, now = Date.now()): P
   const body = parseBody(g.body);
   if (!body) return reply({ error: "invalid" }, 400);
   const docText = JSON.stringify(body.doc);
-  const row = await find();
-  if (row && row.user_id !== s.userId) return notFound();
+  const insert = (newId: string, name: string, doc: string, at: string) =>
+    db.prepare("INSERT INTO designs (id, user_id, name, doc, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO NOTHING").bind(newId, s.userId, name, doc, at).run();
 
-  if (!row) {
-    const n = await db.prepare("SELECT count(*) AS n FROM designs WHERE user_id = ?1").bind(s.userId).first<{ n: number }>();
-    if (Number(n?.n ?? 0) >= DESIGNS_PER_USER) return reply({ error: "too many designs" }, 403);
-    const updatedAt = new Date(now).toISOString();
-    await db
-      .prepare("INSERT INTO designs (id, user_id, name, doc, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)")
-      .bind(id, s.userId, body.name, docText, updatedAt)
-      .run();
-    return reply({ updatedAt });
-  }
+  // Compare-and-set: every write is conditional on what was read, so a save that lands in between is never overwritten.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const row = await find();
+    if (row && row.user_id !== s.userId) return notFound();
 
-  let copy: { id: string; name: string; updatedAt: string } | undefined;
-  if (row.updated_at !== body.baseUpdatedAt) {
-    // The account copy moved on since this one was based on it: keep it under a new id.
-    copy = { id: crypto.randomUUID(), name: row.name.slice(0, 80 - CONFLICT_SUFFIX.length) + CONFLICT_SUFFIX, updatedAt: row.updated_at };
-    await db
-      .prepare("INSERT INTO designs (id, user_id, name, doc, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)")
-      .bind(copy.id, s.userId, copy.name, row.doc, copy.updatedAt)
+    if (!row) {
+      const n = await db.prepare("SELECT count(*) AS n FROM designs WHERE user_id = ?1").bind(s.userId).first<{ n: number }>();
+      if (Number(n?.n ?? 0) >= DESIGNS_PER_USER) return reply({ error: "too many designs" }, 403);
+      const updatedAt = new Date(now).toISOString();
+      if ((await insert(id, body.name, docText, updatedAt)).meta.changes === 1) return reply({ updatedAt });
+      continue; // created meanwhile: go again against that row
+    }
+
+    let copy: { id: string; name: string; updatedAt: string } | undefined;
+    if (row.updated_at !== body.baseUpdatedAt) {
+      // The account copy moved on since this one was based on it: keep it under a new id.
+      copy = { id: crypto.randomUUID(), name: row.name.slice(0, 80 - CONFLICT_SUFFIX.length) + CONFLICT_SUFFIX, updatedAt: row.updated_at };
+      await insert(copy.id, copy.name, row.doc, copy.updatedAt);
+    }
+    const updatedAt = new Date(Math.max(now, Date.parse(row.updated_at) + 1)).toISOString();
+    const done = await db
+      .prepare("UPDATE designs SET name = ?2, doc = ?3, updated_at = ?4 WHERE id = ?1 AND user_id = ?5 AND updated_at = ?6")
+      .bind(id, body.name, docText, updatedAt, s.userId, row.updated_at)
       .run();
+    if (done.meta.changes === 1) return reply(copy ? { updatedAt, copy } : { updatedAt });
+    // Another save landed first: drop this attempt's copy (the next one copies the newer row) and go again.
+    if (copy) await db.prepare("DELETE FROM designs WHERE id = ?1").bind(copy.id).run();
   }
-  const updatedAt = new Date(Math.max(now, Date.parse(row.updated_at) + 1)).toISOString();
-  await db.prepare("UPDATE designs SET name = ?2, doc = ?3, updated_at = ?4 WHERE id = ?1").bind(id, body.name, docText, updatedAt).run();
-  return reply(copy ? { updatedAt, copy } : { updatedAt });
+  return reply({ error: "busy" }, 503);
 }
