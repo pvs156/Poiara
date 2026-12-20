@@ -1,4 +1,5 @@
 /** Poiara on Cloudflare: static pages and firmware from ASSETS, plus two small API routes. */
+import { handleAuth, handleMe } from "./auth";
 import type { Env } from "./env";
 import { handleMap } from "./map";
 import { handleWaitlist } from "./waitlist";
@@ -8,6 +9,8 @@ export default {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/map") return handleMap(req, env);
     if (pathname === "/api/waitlist") return handleWaitlist(req, env);
+    if (pathname.startsWith("/api/auth/")) return handleAuth(req, env);
+    if (pathname === "/api/me") return handleMe(req, env);
     if (pathname.startsWith("/api/")) return Response.json({ error: "not found" }, { status: 404 });
     return env.ASSETS.fetch(req);
   },
