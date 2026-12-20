@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Route } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 import { selectParts } from "../../src/derive/selectParts";
 import { assignPins } from "../../src/derive/assignPins";
@@ -96,30 +96,37 @@ async function openBuilt(page: Page) {
 
 test("a built design asks first: No leaves the body, Yes changes it", async ({ page }) => {
   await openBuilt(page);
-  expect(await storedStyle(page)).toBe("retro-tv");
+  await expect.poll(() => storedStyle(page)).toBe("retro-tv");
   await say(page, "make it a pod");
   await expect(chatLog(page).getByText(BUILT_CONFIRM)).toBeVisible();
   await expect(chatLog(page).getByRole("button", { name: /^Yes/ })).toBeVisible();
   await chatLog(page).getByRole("button", { name: /^No/ }).click();
   await expect(chatLog(page).getByRole("button", { name: /^Yes/ })).toHaveCount(0);
-  expect(await storedStyle(page)).toBe("retro-tv");
+  await expect(chatLog(page).getByText("OK, I left it as it is.")).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect.poll(() => storedStyle(page)).toBe("retro-tv");
 
   await say(page, "make it a pod");
   await expect(chatLog(page).getByText(BUILT_CONFIRM)).toHaveCount(2);
   await chatLog(page).getByRole("button", { name: /^Yes/ }).click();
   await expect(chatLog(page).getByText("Body → Pod")).toBeVisible();
-  expect(await storedStyle(page)).toBe("pod");
+  await expect.poll(() => storedStyle(page)).toBe("pod");
 });
 
-test("when /api/chat fails: the offline note shows once and simple commands still work", async ({ page }) => {
-  await page.route("**/api/chat", (r) => r.fulfill({ status: 500, body: "boom" }));
-  await startRetro(page);
-  await say(page, "add a speaker");
-  await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText("added Speaks out loud");
-  await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("84 → 89");
-  await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
-});
+for (const [label, fail] of [
+  ["returns 500", (r: Route) => r.fulfill({ status: 500, body: "boom" })],
+  ["is unreachable", (r: Route) => r.abort()],
+] as const) {
+  test(`when /api/chat ${label}: the offline note shows once and simple commands still work`, async ({ page }) => {
+    await page.route("**/api/chat", fail);
+    await startRetro(page);
+    await say(page, "add a speaker");
+    await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText("added Speaks out loud");
+    await say(page, "make it wider");
+    await expect(chatLog(page)).toContainText("84 → 89");
+    await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
+  });
+}
 
 test("Shift+Enter makes a new line and does not send", async ({ page }) => {
   await fresh(page);
