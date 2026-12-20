@@ -155,6 +155,24 @@ Off-topic questions get a short, polite "I can only help with your Poiara bot." 
 
 Poiara's existing tokens: cream background, coral accent, the current type scale and radii. No new brand. The chat panel uses the surface colour with a 1 px divider. The composer is pinned to the bottom, with a send button, Enter to send and Shift+Enter for a new line. The tabs use the current pill/segmented style.
 
+## Calls made after the builder check (designer's calls)
+
+1. **Empty state and the first message.**
+   - The empty state shows only when the open design has no parts **and** no chat history.
+   - On a design that already has parts (a saved design, or one opened from My bots), the workspace opens straight onto the tabs. Its chat starts with one system note: "This is *\<name\>*. Ask me to change it or ask about it."
+   - The first message on such a design is an ordinary edit request, never a rebuild from scratch. `mapPromptRules` and the first-message path apply only to an empty design.
+   - Starter chips show only in the empty state.
+2. **Confirm on built designs.**
+   - `set_features`, `set_body` and `set_size` ask first: a size change on a built bot means reprinting.
+   - `set_color` and `rename` go straight through.
+   - The **client** does the gating, because the Worker only sees `built: true`. The Worker returns proposed edits, and the client shows the confirm before applying them. Tool descriptions tell Claude that edits to a built bot will be confirmed by the person.
+   - Undo after a confirmed change works the same as any other change.
+3. **What Undo restores, and when.**
+   - A snapshot holds `name`, `prompt`, `features`, `parts`, `pins`, `shell` and `firmware`, taken just before a reply's edits are applied.
+   - Any later change to the design invalidates that Undo: another chat reply, a slider, a checkbox, a body pick. A guide tick doesn't count.
+   - Detect this with a change counter in the design store, bumped on every design `set`.
+   - After a reload the snapshots are gone. Saved change notes then show "Undo isn't available after later changes." in place of the button.
+
 ## Owner decisions to confirm
 
 1. **The Claude key** must be set on the Worker for the chat to answer questions and understand free-form requests (`npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc`). Each message costs a Claude call; the daily cap above bounds it.
