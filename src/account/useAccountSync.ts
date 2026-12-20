@@ -15,7 +15,7 @@ async function saveDirty() {
   useAccount.getState().setSync("saving");
   try {
     for (const d of dirty) {
-      const r = await saveOne(d, designsApi, () => crypto.randomUUID());
+      const r = await saveOne(d, designsApi, () => crypto.randomUUID(), useAccount.getState().me?.id);
       const live = useProject.getState();
       const now = live.designs.find((x) => x.id === d.id);
       if (!now) continue; // deleted while saving

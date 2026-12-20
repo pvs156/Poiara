@@ -43,6 +43,8 @@ export function mergeLive(snapshot: DesignsState, next: DesignsState & { renamed
       return e ? { ...e, id: d.id, baseUpdatedAt: d.baseUpdatedAt, owner: d.owner ?? e.owner, dirty: true } : d;
     });
   for (const e of live.designs) if (!before.has(e.id) && !designs.some((x) => x.id === e.id)) designs.push(e);
+  // Edited here while the sync dropped it (deleted elsewhere): keep the edit, to be uploaded again.
+  for (const [id, e] of edited) if (before.has(e.id) && !designs.some((x) => x.id === id)) designs.push({ ...e, id, dirty: true });
   const liveOpen = to(live.openId);
   const openId = live.openId !== snapshot.openId && designs.some((d) => d.id === liveOpen) ? liveOpen : designs.some((d) => d.id === next.openId) ? next.openId : designs[0].id;
   return { designs, openId };
@@ -53,7 +55,7 @@ export const useAccount = create<Account>()((set, get) => {
     set({ sync: "saving" });
     const snapshot = designsNow();
     try {
-      const next = await syncAll(snapshot, designsApi, () => crypto.randomUUID());
+      const next = await syncAll(snapshot, designsApi, () => crypto.randomUUID(), get().me?.id);
       useProject.getState().apply(mergeLive(snapshot, next, designsNow()));
       set({ sync: "saved" });
     } catch (e) {

@@ -128,6 +128,39 @@ describe("syncAll", () => {
     expect(r.openId).toBe("a");
   });
 
+  it("drops a clean design that was deleted from this account on another computer", async () => {
+    const f = fakeApi({ b: { owner: "me", name: "Clock", doc: newProject("clock"), updatedAt: T1 } }, "me");
+    const s: DesignsState = {
+      designs: [local("a", "lamp", { owner: "me", baseUpdatedAt: T1, dirty: false }), local("b", "clock", { owner: "me", baseUpdatedAt: T1, dirty: false })],
+      openId: "a",
+    };
+    const r = await syncAll(s, f.api, ids(), "me");
+    expect(f.puts).toEqual([]);
+    expect(r.designs.map((d) => d.id)).toEqual(["b"]);
+    expect(r.openId).toBe("b");
+    expect(f.rows.a).toBeUndefined();
+  });
+
+  it("re-uploads a design deleted elsewhere when this browser has unsaved edits", async () => {
+    const f = fakeApi({}, "me");
+    const r = await syncAll({ designs: [local("a", "lamp", { owner: "me", baseUpdatedAt: T1, dirty: true })], openId: "a" }, f.api, ids(), "me");
+    expect(f.puts).toEqual([{ id: "a", baseUpdatedAt: null, name: "lamp" }]);
+    expect(r.designs.map((d) => d.id)).toEqual(["a"]);
+  });
+
+  it("uploads clean designs saved to another account as extras", async () => {
+    const f = fakeApi({ a: { owner: "them", name: "Lamp", doc: newProject("lamp"), updatedAt: T1 } }, "me");
+    const r = await syncAll({ designs: [local("a", "lamp", { owner: "them", baseUpdatedAt: T1, dirty: false })], openId: "a" }, f.api, ids(), "me");
+    expect(r.designs.map((d) => [d.id, d.owner])).toEqual([["new-1", "me"]]);
+    expect(f.rows.a.owner).toBe("them");
+  });
+
+  it("marks saved and downloaded designs with the account", async () => {
+    const f = fakeApi({ c: { owner: "me", name: "Clock", doc: newProject("a clock"), updatedAt: T1 } }, "me");
+    const r = await syncAll({ designs: [local("a", "a lamp")], openId: "a" }, f.api, ids(), "me");
+    expect(r.designs.map((d) => d.owner)).toEqual(["me", "me"]);
+  });
+
   it("leaves local designs alone when the session has ended", async () => {
     const api: DesignsApi = {
       list: async () => {

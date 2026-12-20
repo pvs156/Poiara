@@ -36,4 +36,12 @@ describe("mergeLive", () => {
     expect(r.designs.map((x) => x.id)).toEqual(["a", "n"]);
     expect(r.openId).toBe("n");
   });
+
+  it("keeps a design edited during the sync even if the sync dropped it", () => {
+    const snapshot: DesignsState = { designs: [d("a", "lamp", { dirty: false }), d("b", "clock")], openId: "b" };
+    const next: DesignsState = { designs: [d("b", "clock", { dirty: false })], openId: "b" };
+    const live: DesignsState = { designs: [d("a", "lamp edited", { updatedAt: T9 }), d("b", "clock")], openId: "b" };
+    const r = mergeLive(snapshot, next, live);
+    expect(r.designs.find((x) => x.id === "a")?.doc.prompt).toBe("lamp edited");
+  });
 });
