@@ -5,16 +5,17 @@ import { STYLE_IDS } from "@/model/ids";
 import type { ShellParams } from "@/model/project";
 import { useDerived } from "../derive";
 import { applyStyle } from "./apply";
+import { SIZE_MAX } from "@/chat/edits";
 
 type NumKey = Exclude<keyof ShellParams, "color">;
 const SLIDERS: { key: NumKey; label: string; max: number; step: number; unit?: string }[] = [
-  { key: "width", label: "Width", max: 160, step: 1 },
-  { key: "depth", label: "Depth", max: 160, step: 1 },
-  { key: "height", label: "Body height", max: 120, step: 1 },
-  { key: "headHeight", label: "Head height", max: 120, step: 1 },
-  { key: "neckGap", label: "Neck gap", max: 40, step: 0.5 },
-  { key: "cornerRadius", label: "Corner radius", max: 40, step: 0.5 },
-  { key: "faceScale", label: "Face size", max: 1.8, step: 0.05, unit: "×" },
+  { key: "width", label: "Width", max: SIZE_MAX.width, step: 1 },
+  { key: "depth", label: "Depth", max: SIZE_MAX.depth, step: 1 },
+  { key: "height", label: "Body height", max: SIZE_MAX.height, step: 1 },
+  { key: "headHeight", label: "Head height", max: SIZE_MAX.headHeight, step: 1 },
+  { key: "neckGap", label: "Neck gap", max: SIZE_MAX.neckGap, step: 0.5 },
+  { key: "cornerRadius", label: "Corner radius", max: SIZE_MAX.cornerRadius, step: 0.5 },
+  { key: "faceScale", label: "Face size", max: SIZE_MAX.faceScale, step: 0.05, unit: "×" },
 ];
 
 export function ShapeStep() {
