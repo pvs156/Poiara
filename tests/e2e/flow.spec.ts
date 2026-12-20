@@ -59,3 +59,15 @@ test("the map route is served by the Worker", async ({ request }) => {
   const body = (await r.json()) as { features: string[] };
   expect(body.features).toContain("clock");
 });
+
+test.describe("a time zone Poiara doesn't know yet", () => {
+  test.use({ timezoneId: "Asia/Kathmandu" });
+  test("the Code step says the clock will skip daylight saving", async ({ page }) => {
+    await page.goto("/make");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.getByLabel("Describe your gadget").fill("a desk robot that shows the time");
+    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+    await expect(page.getByRole("note")).toContainText(/Your time zone \(Asia\/Kath?mandu\) isn't in our list yet/); // browsers may report the older spelling
+  });
+});

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from "react";
-import { settingsFor, settingsSummary } from "@/firmware/settings";
+import { settingsFor, settingsSummary, timeZoneNote } from "@/firmware/settings";
 import { useFirmware } from "@/firmware/useFirmware";
 import { useDerived } from "../derive";
 
@@ -11,7 +11,9 @@ const LABEL = { loading: "Checking the firmware…", ready: "Ready to install", 
 export function CodeStep() {
   const { project } = useDerived();
   const { state } = useFirmware();
-  const settings = useMemo(() => settingsFor(project, { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }), [project]);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const settings = useMemo(() => settingsFor(project, { timeZone }), [project, timeZone]);
+  const tzNote = timeZoneNote(timeZone);
   return (
     <section>
       <h1>Code</h1>
@@ -23,6 +25,11 @@ export function CodeStep() {
       </div>
       <h2>Your bot&apos;s settings</h2>
       <p data-testid="settings-summary">{settingsSummary(settings)}</p>
+      {tzNote && (
+        <p className="issue" role="note">
+          {tzNote}
+        </p>
+      )}
       <pre className="code">{JSON.stringify(settings, null, 2)}</pre>
       <p className="small">
         <a href={FIRMWARE_SOURCE_URL} target="_blank" rel="noreferrer">

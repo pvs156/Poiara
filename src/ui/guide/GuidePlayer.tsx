@@ -6,6 +6,7 @@ import { testsFor } from "@/guide/troubleshoot";
 import JSZip from "jszip";
 import { canFlash, FlashError } from "@/flash/flasher";
 import { installFirmware } from "@/firmware/install";
+import { timeZoneNote } from "@/firmware/settings";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
@@ -60,6 +61,7 @@ function FlashPanel() {
       {support.ok ? (
         <>
           <p className="small">This replaces settings changed on the bot.</p>
+          {timeZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone) && <p className="issue" role="note">{timeZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>}
           <button className="primary big" onClick={install} disabled={state === "flashing" || fwState === "missing"}>
             {state === "flashing" ? `Installing… ${pct}%` : state === "done" ? "Installed ✓ — install again" : "Install to my bot"}
           </button>

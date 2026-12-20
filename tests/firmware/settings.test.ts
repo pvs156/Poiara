@@ -3,7 +3,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
-import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE } from "@/firmware/settings";
+import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE } from "@/firmware/settings";
 
 function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
   const p = newProject(prompt);
@@ -76,5 +76,27 @@ describe("settings image", () => {
 
   it("summarises in plain words", () => {
     expect(settingsSummary(settingsFor(project(["clock", "face", "nod"])))).toMatch(/^Features: clock, face, nod · Display on GPIO\d+\/\d+ · Servo on GPIO\d+$/);
+  });
+});
+
+describe("time zones", () => {
+  it("knows daylight-saving rules for common zones beyond the old table", () => {
+    expect(posixTz("Europe/Rome")).toBe("CET-1CEST,M3.5.0,M10.5.0/3");
+    expect(posixTz("Australia/Melbourne")).toBe("AEST-10AEDT,M10.1.0,M4.1.0/3");
+    expect(posixTz("Asia/Dubai")).toBe("<+04>-4");
+    expect(posixTz("America/Sao_Paulo")).toBe("<-03>3");
+    expect(posixTz("Pacific/Auckland")).toBe("NZST-12NZDT,M9.5.0,M4.1.0/3");
+  });
+  it("falls back to the zone's current offset, not UTC, for a zone it doesn't know", () => {
+    // Asia/Kathmandu is +05:45 with no daylight saving.
+    expect(posixTz("Asia/Kathmandu", new Date("2026-06-01T00:00:00Z"))).toBe("<+0545>-5:45");
+  });
+  it("keeps UTC0 for UTC and for nothing at all", () => {
+    expect(posixTz("UTC")).toBe("UTC0");
+    expect(posixTz(undefined)).toBe("UTC0");
+  });
+  it("warns only when it had to guess", () => {
+    expect(timeZoneNote("Europe/Rome")).toBeNull();
+    expect(timeZoneNote("Asia/Kathmandu")).toMatch(/isn't in our list yet.*without daylight saving.*bot's own page/);
   });
 });
