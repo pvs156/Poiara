@@ -30,6 +30,13 @@ describe("repo hygiene", () => {
     expect(mk).toBeLessThan(sh.indexOf("install.sh"));
   });
 
+  it("the deploy job checks out the whole repo once (a partial checkout leaves npm without its lock file)", () => {
+    const wf = readFileSync(".github/workflows/deploy.yml", "utf8");
+    const deploy = wf.slice(wf.indexOf("\n  deploy:"));
+    expect(deploy).not.toContain("sparse-checkout");
+    expect(deploy.match(/actions\/checkout@/g)?.length).toBe(1);
+  });
+
   it("DEPLOY.md gives the secret command with the Worker's config", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toContain("npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc");
   });

@@ -87,7 +87,6 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
-        with: { sparse-checkout: worker/wrangler.jsonc, sparse-checkout-cone-mode: false }
       - id: secrets
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -99,8 +98,6 @@ jobs:
           else
             echo "skip=false" >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.secrets.outputs.skip == 'false'
-        uses: actions/checkout@v4
       - if: steps.secrets.outputs.skip == 'false'
         uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
