@@ -28,7 +28,7 @@ test("describe → shape → export, with a fit error on a too-small width", asy
   await width.press("Tab");
   await expect(page.getByRole("main").getByRole("alert").first()).toContainText(/width/i);
   await expect(page.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
-  await width.fill("80");
+  await width.fill("84"); // the Rounded cube's default; the 2.4-inch head needs at least 82.8 mm here
   await width.press("Tab");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("model-status")).toHaveText("Building model…");
@@ -70,7 +70,7 @@ test("Code shows the bot's settings, not a compiler", async ({ page }) => {
   for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Code", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your bot's settings" })).toBeVisible();
-  await expect(page.getByTestId("settings-summary")).toHaveText(/^Features: .*clock.* · Display on GPIO\d+\/\d+/);
+  await expect(page.getByTestId("settings-summary")).toHaveText(/^Features: .*clock.* · 2\.4in display on GPIO\d+\/\d+\/\d+\/\d+\/\d+\/\d+/);
   await expect(page.getByRole("link", { name: "See the firmware source" })).toHaveAttribute("href", "https://github.com/pvs156/Poiara/tree/main/firmware/poiara");
   await expect(page.getByRole("button", { name: "Compile" })).toHaveCount(0);
 });
@@ -108,7 +108,7 @@ test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
 
   await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByText('1.69" IPS colour screen (ST7789, 240×280)').first()).toBeVisible();
+  await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)').first()).toBeVisible();
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 
   await page.getByRole("main").getByRole("button", { name: "Back", exact: true }).click();
