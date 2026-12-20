@@ -3,6 +3,7 @@ import { handleAuth, handleMe } from "./auth";
 import { handleDesigns } from "./designs";
 import type { Env } from "./env";
 import { handleMap } from "./map";
+import { handleChat } from "./chat";
 import { handleWaitlist } from "./waitlist";
 import { handleBots } from "./bots";
 import { handleVoice } from "./voice";
@@ -12,6 +13,7 @@ export default {
   async fetch(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === "/api/map") return handleMap(req, env);
+    if (pathname === "/api/chat") return handleChat(req, env);
     if (pathname === "/api/waitlist") return handleWaitlist(req, env);
     if (pathname.startsWith("/api/auth/")) return handleAuth(req, env);
     if (pathname === "/api/me") return handleMe(req, env);
