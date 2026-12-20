@@ -47,6 +47,11 @@ function layout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
     put(display.partId, "body", box([-s[0] / 2, yf, zc - s[1] / 2], [s[0] / 2, yf + s[2], zc + s[1] / 2]));
   }
   placeVoiceParts(parts, p, floor, put, { speaker: POD.grilleAt, mic: POD.micAt });
+  // Without a speaker, the buzzer sits in the front-left corner on the floor, sound holes in the left wall.
+  if (has(parts, "buzzer-passive-12mm")) {
+    const x0 = -p.width / 2 + W + C, y0 = -hd + POD.lip + 1 + C;
+    put("buzzer-passive-12mm", "body", box([x0, y0, floor + W + C], [x0 + 9.5, y0 + 12, floor + W + C + 12]));
+  }
   // Button in the stub, its body 1 mm below the stub top.
   if (has(parts, "button-tact-12mm")) {
     const top = floor + p.height + POD.stubH - 1;
@@ -86,7 +91,7 @@ export const podStyle: StyleDef = {
 export function podMinimums(parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height", number>> {
   const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
   const screen = parts.some((l) => getPart(l.partId).category === "display");
-  const widthInterior = Math.max(screen ? SCREEN.w : 0, 26, speaker ? 2 * (13 + C + 5) : 0, mic || amp ? 2 * (13 + C + 3) : 0);
+  const widthInterior = Math.max(screen ? SCREEN.w : 0, 26, speaker ? 2 * (13 + C + 5) : 0, mic || amp ? 2 * (13 + C + 3) : 0, has(parts, "buzzer-passive-12mm") ? 2 * (13 + C + 9.5) : 0);
   const depthInterior = Math.max(69 + C, mic || amp ? 2 * (POD.micAt[0] + 9) : 0);
   const boardTop = W + BOARD_LIFT + 13;
   const height = Math.max(

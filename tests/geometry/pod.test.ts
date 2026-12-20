@@ -81,3 +81,12 @@ describe("pod CAD", () => {
     }
   });
 });
+
+describe("pod with a buzzer", () => {
+  it("drills the buzzer's sound holes in the left wall where it sits", async () => {
+    const p = podDesign(["clock", "face", "reminders"]);
+    const b = STYLES.pod.layout(p.parts, p.shell.params).find((x) => x.partId === "buzzer-passive-12mm")!.box;
+    const body = (await buildPieces(p)).solids.body!;
+    expect(probeSolid(body, [-45 + 1, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], 1.5)).toBe(0);
+  }, 120000);
+});

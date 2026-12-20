@@ -1,7 +1,7 @@
 import { newProject, type ProjectDoc, type ShellParams, type PinAssignment } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, allowedFeatures } from "@/geometry/styles";
 import type { FeatureId, StyleId } from "@/model/ids";
 import type { Placement } from "@/geometry/types";
 
@@ -13,21 +13,28 @@ export const HERO_PARAMS: ShellParams = { ...STYLES["rounded-cube"].defaults, co
 
 export function heroProject(styleId: StyleId): ProjectDoc {
   const p = newProject("a little robot that tells the time, reminds me of things and nods at me");
-  p.features = HERO_FEATURES.map((id) => ({ id, enabled: true }));
-  p.parts = selectParts(HERO_FEATURES);
+  const features = allowedFeatures(styleId, HERO_FEATURES);
+  p.features = features.map((id) => ({ id, enabled: true }));
+  p.parts = selectParts(features, styleId);
   p.pins = assignPins(p.parts);
-  p.shell = { styleId, params: { ...HERO_PARAMS } };
+  // The Pod is its own size; the nodding bodies share one so the parts stay still when the body switches.
+  p.shell = { styleId, params: STYLES[styleId].nods ? { ...HERO_PARAMS } : { ...STYLES[styleId].defaults, color: "#e9603f" } };
   return p;
 }
 
 export type HeroPieceName = "body" | "head" | "neck" | "back";
+/** Every piece a hero mesh can have. */
 export const HERO_PIECES: HeroPieceName[] = ["body", "head", "neck", "back"];
+/** The pieces this body's hero mesh has (the hinge pin is too small to show). */
+export function heroPieces(styleId: StyleId): HeroPieceName[] {
+  return HERO_PIECES.filter((n) => STYLES[styleId].pieces.includes(n));
+}
 
 export type LandingMesh = {
   styleId: StyleId;
   params: ShellParams;
   pivotZ: number;
-  pieces: Record<HeroPieceName, { positions: string; normals: string }>;
+  pieces: Partial<Record<HeroPieceName, { positions: string; normals: string }>>;
   placements: Placement[];
   pins: PinAssignment[];
   firmware: string;

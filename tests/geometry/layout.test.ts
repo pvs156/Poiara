@@ -78,6 +78,14 @@ describe("pod", () => {
     const i = checkFit(POD_FULL, "pod", { ...s.defaults, height: 40 }).find((x) => x.param === "height");
     expect(i?.code).toBe("too-small");
   });
+  it("places the buzzer when the pod has an alarm but no speaker", () => {
+    const parts = podParts(withDependencies(["clock", "face", "reminders"]));
+    expect(parts.map((p) => p.partId)).toContain("buzzer-passive-12mm");
+    const pl = s.layout(parts, s.defaults);
+    expect(pl.map((p) => p.partId).sort()).toEqual(parts.map((p) => p.partId).filter((id) => !["wires-dupont-ff-20", "screws-m2x8"].includes(id)).sort());
+    for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) expect(aabbOverlap(pl[i].box, pl[j].box, CLEAR), `${pl[i].partId} vs ${pl[j].partId}`).toBe(false);
+    expect(checkFit(parts, "pod", s.defaults)).toEqual([]);
+  });
   it("gives the pod no head-height minimum", () => {
     expect(Object.keys(minimums("pod", POD_FULL)).sort()).toEqual(["depth", "height", "width"]);
   });

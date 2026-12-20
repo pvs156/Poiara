@@ -364,3 +364,20 @@ test("the bot's face screen is big enough to read as a face, and fits its head",
     expect(w).toBeLessThan(80); // the head is 80 mm wide
   }
 });
+
+test("the Pod smiles instead of nodding", async ({ page }) => {
+  await ready(page, false);
+  const bodies = page.getByRole("group", { name: "Body" });
+  await bodies.getByRole("button", { name: "Pod" }).click();
+  await expect(bodies.getByRole("button", { name: "Pod" })).toHaveAttribute("aria-pressed", "true");
+  await expect(hero(page)).toHaveAttribute("data-style", "pod");
+  await page.waitForTimeout(600);
+  await hero(page).locator("[data-cta]").focus();
+  await expect(hero(page)).toHaveAttribute("data-gesture", "smile");
+  await bodies.getByRole("button", { name: "Rounded cube" }).click();
+  await expect(hero(page)).toHaveAttribute("data-style", "rounded-cube");
+  await page.waitForTimeout(600);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await hero(page).locator("[data-cta]").focus();
+  await expect(hero(page)).toHaveAttribute("data-gesture", "nod");
+});

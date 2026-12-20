@@ -110,6 +110,10 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
 
   // Speaker grille and microphone hole on the right wall.
   if (parts.has("speaker-28mm")) body = body.cut(speakerGrille(hw - W - 2, hw + POD_BULGE + 2, POD.grilleAt[0], f + POD.grilleAt[1]));
+  if (parts.has("buzzer-passive-12mm")) {
+    const yc = -hd + POD_FRONT + C + 6, zc = f + W + C + 6;
+    for (const dy of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) body = body.cut(cylX(1.5, -hw - POD_BULGE - 2, -hw + W + 2, yc + dy, zc + dz));
+  }
   if (parts.has("mic-inmp441")) body = body.cut(cylX(POD.micD / 2, hw - W - 2, hw + POD_BULGE + 2, POD.micAt[0], f + POD.micAt[1]));
 
   // The logo mark, debossed so the front still lies flat on the bed: a 7 mm ring with a dot.

@@ -124,8 +124,22 @@ export function PartModel({ placement, faceTexture }: { placement: Placement; fa
       body = <Board p={placement} />;
       break;
     case "oled-1.3-sh1106":
+    case "ips-1.69-st7789":
       body = <Display p={placement} face={faceTexture} />;
       break;
+    case "speaker-28mm":
+      body = <Buzzer p={placement} />;
+      break;
+    case "amp-max98357a":
+    case "mic-inmp441": {
+      const [w, d, h] = size(placement);
+      body = (
+        <mesh material={M.black} castShadow>
+          <boxGeometry args={[w, d, h]} />
+        </mesh>
+      );
+      break;
+    }
     case "servo-sg90":
       body = <Servo p={placement} />;
       break;

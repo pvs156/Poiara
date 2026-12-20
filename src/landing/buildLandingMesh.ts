@@ -4,7 +4,7 @@ import { buildPieces } from "@/geometry/build";
 import { STYLES } from "@/geometry/styles";
 import { readFileSync } from "node:fs";
 import type { StyleId } from "@/model/ids";
-import { HERO_PIECES, heroProject, encodeF32, type LandingMesh, type HeroPieceName } from "./meshData";
+import { heroPieces, heroProject, encodeF32, type LandingMesh } from "./meshData";
 
 /** A lighter mesh than the app's print-quality one: enough for a hero, small enough to ship. */
 function lightMesh(shape: Shape3D) {
@@ -27,8 +27,8 @@ export async function buildLandingMesh(styleId: StyleId): Promise<LandingMesh> {
   const hash = createHash("sha256");
   hash.update(JSON.stringify(project.shell));
   const pieces = {} as LandingMesh["pieces"];
-  for (const name of HERO_PIECES) {
-    const { positions, normals } = lightMesh(solids[name as HeroPieceName]!);
+  for (const name of heroPieces(styleId)) {
+    const { positions, normals } = lightMesh(solids[name]!);
     hash.update(positions);
     hash.update(normals);
     pieces[name] = { positions: encodeF32(positions), normals: encodeF32(normals) };
