@@ -52,3 +52,10 @@ test("Code shows the bot's settings, not a compiler", async ({ page }) => {
   await expect(page.getByRole("link", { name: "See the firmware source" })).toHaveAttribute("href", "https://github.com/pvs156/Poiara/tree/main/firmware/poiara");
   await expect(page.getByRole("button", { name: "Compile" })).toHaveCount(0);
 });
+
+test("the map route is served by the Worker", async ({ request }) => {
+  const r = await request.post("/api/map", { data: { prompt: "a clock that nods" } });
+  expect(r.status()).toBe(200);
+  const body = (await r.json()) as { features: string[] };
+  expect(body.features).toContain("clock");
+});

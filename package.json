@@ -12,7 +12,7 @@
     "postinstall": "node -e \"require('fs').copyFileSync(require.resolve('replicad-opencascadejs/wasm'),'public/replicad_single.wasm')\"",
     "landing:meshes": "tsx scripts/build-landing-meshes.ts",
     "firmware:build": "tsx scripts/build-firmware.ts",
-    "worker:dev": "mkdir -p out && wrangler dev -c worker/wrangler.jsonc --port 8787",
+    "worker:dev": "mkdir -p out && wrangler dev -c worker/wrangler.jsonc --port 8787 --var ALLOWED_ORIGINS:http://localhost:3123,http://127.0.0.1:3123",
     "worker:migrate:local": "wrangler d1 migrations apply poiara --local -c worker/wrangler.jsonc"
   },
   "dependencies": {

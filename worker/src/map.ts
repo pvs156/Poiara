@@ -8,7 +8,7 @@ import { allow } from "./rate";
 export const MAP_LIMIT = { count: 20, windowSec: 10 * 60 };
 
 export async function handleMap(req: Request, env: Env, deps: { messages?: MessagesLike; now?: number } = {}): Promise<Response> {
-  const g = await guardJson(req, 16 * 1024);
+  const g = await guardJson(req, 16 * 1024, env.ALLOWED_ORIGINS);
   if (!g.ok) return g.response;
   const raw = (g.body as { prompt?: unknown })?.prompt;
   const prompt = typeof raw === "string" ? raw.slice(0, 2000) : "";

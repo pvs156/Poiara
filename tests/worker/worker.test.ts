@@ -25,6 +25,11 @@ describe("request rules", () => {
   it("accepts a request with no Origin (same-site tools, curl)", async () => {
     expect((await worker.fetch(req("/api/map", { prompt: "a clock" }), env(), {} as never)).status).toBe(200);
   });
+  it("accepts an origin listed in ALLOWED_ORIGINS (local dev behind the Next proxy), and only that", async () => {
+    const e = { ...env(), ALLOWED_ORIGINS: "http://localhost:3123,http://127.0.0.1:3123" };
+    expect((await worker.fetch(req("/api/map", { prompt: "a clock" }, { origin: "http://localhost:3123" }), e, {} as never)).status).toBe(200);
+    expect((await worker.fetch(req("/api/map", { prompt: "a clock" }, { origin: "http://localhost:9999" }), e, {} as never)).status).toBe(403);
+  });
   it("accepts its own origin", async () => {
     expect((await worker.fetch(req("/api/map", { prompt: "a clock" }, { origin: ORIGIN }), env(), {} as never)).status).toBe(200);
   });

@@ -7,7 +7,7 @@ import { allow } from "./rate";
 export const WAITLIST_LIMIT = { count: 5, windowSec: 60 * 60 };
 
 export async function handleWaitlist(req: Request, env: Env, now = Date.now()): Promise<Response> {
-  const g = await guardJson(req, 4096);
+  const g = await guardJson(req, 4096, env.ALLOWED_ORIGINS);
   if (!g.ok) return g.response;
   const parsed = WaitlistSchema.safeParse(g.body);
   if (!parsed.success) return json({ error: "invalid", field: String(parsed.error.issues[0]?.path[0] ?? "") }, 400);

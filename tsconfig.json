@@ -41,6 +41,11 @@
     "**/*.mts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "worker",
+    "tests/worker",
+    "out",
+    ".firmware-build",
+    ".wrangler"
   ]
 }

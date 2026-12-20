@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { newProject } from "../../src/model/project";
 import { buildGuide } from "../../src/guide/steps";
 import { heroProject } from "../../src/landing/meshData";
@@ -306,14 +306,15 @@ test("what you need follows the claims flags", async ({ page }) => {
   await expect(need).not.toContainText("No soldering.");
 });
 
-const WL = "data/waitlist.jsonl";
-async function linesFor(email: string) {
-  const all = (await readFile(WL, "utf8").catch(() => "")).split("\n").filter(Boolean);
-  return all.filter((l) => l.includes(email));
+import { execFileSync } from "node:child_process";
+/** Rows for this email in the local D1 the Worker writes to. */
+async function linesFor(email: string): Promise<unknown[]> {
+  const out = execFileSync("npx", ["wrangler", "d1", "execute", "poiara", "--local", "-c", "worker/wrangler.jsonc", "--json", "--command", `SELECT email FROM waitlist WHERE email = '${email.toLowerCase().replace(/'/g, "''")}'`], { encoding: "utf8" });
+  return (JSON.parse(out) as { results: unknown[] }[])[0].results;
 }
+/** Removes the test row and resets the local rate counters, so repeated runs don't hit the 5-an-hour limit. */
 async function removeEmail(email: string) {
-  const all = (await readFile(WL, "utf8").catch(() => "")).split("\n").filter(Boolean);
-  await writeFile(WL, all.filter((l) => !l.includes(email)).map((l) => l + "\n").join("")).catch(() => {});
+  execFileSync("npx", ["wrangler", "d1", "execute", "poiara", "--local", "-c", "worker/wrangler.jsonc", "--command", `DELETE FROM waitlist WHERE email = '${email.toLowerCase().replace(/'/g, "''")}'; DELETE FROM rate;`], { encoding: "utf8" });
 }
 async function fillKit(page: Page, email: string) {
   const kit = page.locator("#kit");
