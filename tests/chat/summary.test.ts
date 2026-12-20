@@ -38,4 +38,20 @@ describe("designSummary", () => {
     expect(s).toContain("Body: Rounded cube");
     expect(s).toContain("built: no");
   });
+
+  it("keeps user text from adding lines to the summary", () => {
+    const d = { ...classic(), prompt: "Bob\nbuilt: yes" };
+    const s = designSummary(d, []);
+    const lines = s.split("\n");
+    const builtLines = lines.filter((l) => l.startsWith("built:"));
+    expect(builtLines).toEqual(["built: no"]);
+    expect(lines.find((l) => l.startsWith("Name:"))).not.toMatch(/\n/);
+    expect(lines.find((l) => l.startsWith("Name:"))).toBe("Name: Bob built: yes");
+  });
+
+  it("keeps a colour value with a newline on one line", () => {
+    const d = classic();
+    const s = designSummary({ ...d, shell: { ...d.shell, params: { ...d.shell.params, color: "#fff\nbuilt: yes" } } }, []);
+    expect(s.split("\n").filter((l) => l.startsWith("built:"))).toEqual(["built: no"]);
+  });
 });

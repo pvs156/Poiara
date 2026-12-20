@@ -10,6 +10,9 @@ import { isBuilt } from "@/model/upgradeScreen";
 export const SUMMARY_MAX_BYTES = 8192;
 const NAME_MAX_CHARS = 200;
 
+/** User-written text can hold newlines or control characters; collapse them so it cannot start a new summary line. */
+const oneLine = (s: string) => s.replace(/[\s\p{Cc}]+/gu, " ").trim();
+
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /**
@@ -19,7 +22,8 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const style = STYLES[doc.shell.styleId];
   const p = doc.shell.params;
-  const name = doc.prompt.length > NAME_MAX_CHARS ? doc.prompt.slice(0, NAME_MAX_CHARS) + "…" : doc.prompt;
+  const name = oneLine(doc.prompt);
+  const capped = name.length > NAME_MAX_CHARS ? name.slice(0, NAME_MAX_CHARS) + "…" : name;
 
   const features = doc.features.filter((f) => f.enabled).map((f) => FEATURES[f.id].name);
   const parts = doc.parts.map((l) => `- ${getPart(l.partId).name} × ${l.qty}`);
@@ -29,8 +33,8 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const done = doc.guide.completed.map((id) => titles.get(id) ?? id);
 
   const head = [
-    `Name: ${name}`,
-    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, colour ${p.color}`,
+    `Name: ${capped}`,
+    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, colour ${oneLine(p.color)}`,
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [
