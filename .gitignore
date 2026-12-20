@@ -49,3 +49,6 @@ next-env.d.ts
 # built firmware (CI builds it)
 /public/firmware/
 /.firmware-build/
+/firmware/poiara/build/
+/.wrangler/
+/.wrangler-dry/

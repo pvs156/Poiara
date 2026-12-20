@@ -1,18 +1,8 @@
-import { z } from "zod";
 import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 
-export const WaitlistSchema = z.object({
-  email: z.string().trim().email().max(254),
-  hasPrinter: z.boolean(),
-  kit: z.enum(["parts", "parts-and-body", "assembled", "not-sure"]),
-  sentence: z.string().trim().max(200).optional(),
-  price: z.enum(["$49", "$79", "$129", "skip"]).optional(),
-  consent: z.literal(true),
-  /** Honeypot: people never see this field, so anything in it means a bot. */
-  website: z.string().optional(),
-});
-export type WaitlistEntry = z.infer<typeof WaitlistSchema>;
+import { WaitlistSchema, type WaitlistEntry } from "./waitlistSchema";
+export { WaitlistSchema, type WaitlistEntry };
 
 export const DEFAULT_WAITLIST_FILE = "data/waitlist.jsonl";
 

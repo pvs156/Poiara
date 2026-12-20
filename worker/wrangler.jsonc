@@ -1,0 +1,24 @@
+{
+  // Poiara on Cloudflare Workers (free plan): static site + firmware from ../out, API routes in src/.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "poiara",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../out",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "poiara",
+      // Replace after `npx wrangler d1 create poiara` (see DEPLOY.md).
+      "database_id": "REPLACE_AFTER_wrangler_d1_create",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
