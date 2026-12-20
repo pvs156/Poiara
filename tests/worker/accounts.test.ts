@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { handleAuth, handleMe } from "../../worker/src/auth";
 import { handleWaitlist } from "../../worker/src/waitlist";
+import { handleBots, BOTS_LIMIT } from "../../worker/src/bots";
 import { fakeD1 } from "./d1fake";
 import { call, env, setCookies, signIn, type DB } from "./http";
 
@@ -94,5 +95,44 @@ describe("waitlist link", () => {
     const db = fakeD1();
     await handleWaitlist(call("/api/waitlist", { body: entry }), env(db), NOW);
     expect(linked(db)).toBeNull();
+  });
+});
+
+describe("bots", () => {
+  const userOf = (db: DB, id: string) => (db.raw.prepare("SELECT user_id FROM bots WHERE id = ?").get(id) as { user_id: string | null }).user_id;
+
+  it("links a new bot to the signed-in account", async () => {
+    const db = fakeD1();
+    const { userId, cookie } = await signIn(db, { now: NOW });
+    const r = await handleBots(call("/api/bots", { body: { name: "desk" }, cookie }), env(db), { now: NOW });
+    expect(r.status).toBe(200);
+    const body = (await r.json()) as { id: string; key: string };
+    expect(Object.keys(body).sort()).toEqual(["id", "key"]);
+    expect(userOf(db, body.id)).toBe(userId);
+    expect(setCookies(r).poiara_session).toBeUndefined();
+  });
+
+  it("re-sends the session cookie when it's due for a refresh", async () => {
+    const db = fakeD1();
+    const { cookie } = await signIn(db, { now: NOW });
+    const r = await handleBots(call("/api/bots", { body: {}, cookie }), env(db), { now: NOW + 2 * 24 * 3600_000 });
+    expect(r.status).toBe(200);
+    expect(setCookies(r).poiara_session.value).toBe(cookie.split("=")[1]);
+  });
+
+  it("leaves a signed-out bot anonymous, under the same per-visitor limit", async () => {
+    const db = fakeD1();
+    const e = env(db);
+    let id = "";
+    for (let i = 0; i < BOTS_LIMIT.perVisitor; i++) id = ((await (await handleBots(call("/api/bots", { body: {} }), e, { now: NOW })).json()) as { id: string }).id;
+    expect(userOf(db, id)).toBeNull();
+    expect((await handleBots(call("/api/bots", { body: {} }), e, { now: NOW })).status).toBe(429);
+  });
+
+  it("a forged session cookie doesn't block install", async () => {
+    const db = fakeD1();
+    const r = await handleBots(call("/api/bots", { body: {}, cookie: "poiara_session=forged" }), env(db), { now: NOW });
+    expect(r.status).toBe(200);
+    expect(userOf(db, ((await r.json()) as { id: string }).id)).toBeNull();
   });
 });

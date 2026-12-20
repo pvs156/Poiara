@@ -2,6 +2,7 @@
  * POST /api/bots: a device key for a newly installed bot. The key goes only into the bot's settings partition;
  * D1 keeps its SHA-256. Bots then sign voice and speech requests with "Authorization: Bot <key>".
  */
+import { sessionUser, withCookies } from "./authSession";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, visitorKey } from "./rate";
@@ -40,8 +41,12 @@ export async function handleBots(
     const key = base64url(bytes);
     const id = crypto.randomUUID();
     const at = new Date(now).toISOString();
-    await env.DB.prepare("INSERT INTO bots (id, key_hash, name, created_at, last_seen) VALUES (?1, ?2, ?3, ?4, ?4)").bind(id, await hashKey(key), name, at).run();
-    return json({ id, key });
+    // Signed in: the new bot is saved to the account. Signed out or a bad cookie: it stays anonymous.
+    const s = await sessionUser(req, env.DB, now);
+    await env.DB.prepare("INSERT INTO bots (id, key_hash, name, created_at, last_seen, user_id) VALUES (?1, ?2, ?3, ?4, ?4, ?5)")
+      .bind(id, await hashKey(key), name, at, s?.userId ?? null)
+      .run();
+    return withCookies(json({ id, key }), s?.setCookie);
   } catch {
     return json({ error: "unavailable" }, 500);
   }
