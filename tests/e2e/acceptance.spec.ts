@@ -19,7 +19,7 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Retro TV/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await next.click();
-  await expect(page.locator(".wiring svg .wire")).toHaveCount(11);
+  await expect(page.locator(".wiring svg .wire")).toHaveCount(15); // screen 8, buzzer 2, button 2, servo 3
   await next.click();
 
   if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Ready to install", { timeout: 30_000 });
@@ -33,12 +33,12 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   for (const n of hasFirmware ? ["firmware/app.bin", "firmware/FLASH.txt", "firmware/poiara-settings.bin", "firmware/source/poiara.ino"] : ["firmware/NOT-AVAILABLE.txt"]) expect(names).toContain(n);
 
   await page.getByRole("button", { name: "Start the build guide" }).click();
-  const titles: string[] = [];
-  for (let i = 0; i < 13; i++) {
+  const titles: string[] = []; // 14 steps: "Tie the wires at the neck" joined the guide with the 2.4-inch screen
+  for (let i = 0; i < 14; i++) {
     titles.push((await page.getByRole("main").getByRole("heading", { level: 1 }).textContent()) ?? "");
-    if (i < 12) await page.getByRole("main").getByRole("button", { name: "Next", exact: true }).click();
+    if (i < 13) await page.getByRole("main").getByRole("button", { name: "Next", exact: true }).click();
   }
   expect(titles[0]).toBe("Check your kit");
   expect(titles.at(-1)).toBe("Test it");
-  await expect(page.getByText("12 of 13 done")).toBeVisible();
+  await expect(page.getByText("13 of 14 done")).toBeVisible();
 });

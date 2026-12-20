@@ -16,12 +16,12 @@ test("guide progress survives a reload", async ({ page }) => {
   await designDeskBot(page);
   await page.getByRole("button", { name: "Build guide" }).click();
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Wire the display/ }).click();
-  await expect(page.getByRole("heading", { name: "Wire the display" })).toBeVisible();
-  await expect(page.getByText("VCC goes to 3V3, not 5V")).toBeVisible();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Wire the screen/ }).click();
+  await expect(page.getByRole("heading", { name: "Wire the screen" })).toBeVisible();
+  await expect(page.getByText("On this screen SCL and SDA are the SPI clock and data, not I²C. VCC goes to 3V3.")).toBeVisible();
   await page.getByLabel("Done").check();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Wire the display" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wire the screen" })).toBeVisible();
   await expect(page.getByLabel("Done")).toBeChecked();
 });
 
@@ -135,7 +135,7 @@ test("test step shows fixes for a No", async ({ page }) => {
   await page.getByRole("button", { name: "Build guide" }).click();
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
-  await expect(page.getByText(/check the display's 4 wires/i)).toBeVisible();
+  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
 });
 
 test("install writes the three firmware images and the settings, never nvs", async ({ page }) => {
