@@ -8,14 +8,16 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, rmSy
 import { join } from "node:path";
 import { makeManifest } from "../src/firmware/manifest";
 
-const FQBN = "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom";
+const FQBN = "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi";
 const SKETCH = "firmware/poiara";
 const BUILD = ".firmware-build";
 
 async function main() {
   rmSync(BUILD, { recursive: true, force: true });
-  execFileSync("arduino-cli", ["compile", "--fqbn", FQBN, "--output-dir", BUILD, SKETCH], { stdio: "inherit" });
   const version = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+  // The version goes into the start-up line the bot prints at boot.
+  const flags = `compiler.cpp.extra_flags=-DPOIARA_VERSION="${version}"`;
+  execFileSync("arduino-cli", ["compile", "--fqbn", FQBN, "--build-property", flags, "--output-dir", BUILD, SKETCH], { stdio: "inherit" });
   const cores = JSON.parse(execFileSync("arduino-cli", ["core", "list", "--format", "json"], { encoding: "utf8" })) as { platforms?: { id: string; installed_version?: string }[] } | { id: string; installed?: string }[];
   const list = Array.isArray(cores) ? cores.map((c) => ({ id: c.id, v: c.installed })) : (cores.platforms ?? []).map((c) => ({ id: c.id, v: c.installed_version }));
   const coreVersion = list.find((c) => c.id === "esp32:esp32")?.v ?? "unknown";

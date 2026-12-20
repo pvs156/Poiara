@@ -1,5 +1,6 @@
 /** Several designs in one browser: a list plus the open one. Pure functions, no React. */
 import { z } from "zod";
+import { isCountry } from "@/catalog/regions";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 
 export const LocalDesignSchema = z.object({
@@ -32,11 +33,18 @@ export function initialState(id: string, now: string, prompt?: string): DesignsS
   return { designs: [fresh(id, now, prompt)], openId: id };
 }
 
+/** A saved doc whose region this build doesn't know loses just the region (the store fills in the browser's). */
+function dropUnknownRegion(doc: unknown): unknown {
+  if (!doc || typeof doc !== "object" || !("region" in doc) || isCountry((doc as { region?: unknown }).region)) return doc;
+  const { region: _drop, ...rest } = doc as Record<string, unknown>;
+  return rest;
+}
+
 /** Reads zustand's old `{ state: { project }, version }` value. Null when absent or not a project. */
 export function fromLegacy(raw: string | null, id: string, now: string): DesignsState | null {
   if (!raw) return null;
   try {
-    const parsed = ProjectDocSchema.safeParse((JSON.parse(raw) as { state?: { project?: unknown } })?.state?.project);
+    const parsed = ProjectDocSchema.safeParse(dropUnknownRegion((JSON.parse(raw) as { state?: { project?: unknown } })?.state?.project));
     if (!parsed.success) return null;
     return { designs: [{ id, name: null, doc: parsed.data, updatedAt: now, baseUpdatedAt: null, dirty: true }], openId: id };
   } catch {
@@ -82,7 +90,10 @@ export function upsertDesigns(s: DesignsState, incoming: LocalDesign[], renamed:
 export function readSaved(designsRaw: string | null, legacyRaw: string | null, id: string, now: string): DesignsState | null {
   if (designsRaw) {
     try {
-      const parsed = DesignsStateSchema.safeParse((JSON.parse(designsRaw) as { state?: unknown })?.state);
+      const state = (JSON.parse(designsRaw) as { state?: { designs?: unknown } })?.state;
+      if (state && Array.isArray(state.designs))
+        state.designs = state.designs.map((d: unknown) => (d && typeof d === "object" ? { ...d, doc: dropUnknownRegion((d as { doc?: unknown }).doc) } : d));
+      const parsed = DesignsStateSchema.safeParse(state);
       if (parsed.success) return parsed.data;
     } catch {
       // corrupt: fall through

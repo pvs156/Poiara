@@ -4,6 +4,9 @@ import { handleDesigns } from "./designs";
 import type { Env } from "./env";
 import { handleMap } from "./map";
 import { handleWaitlist } from "./waitlist";
+import { handleBots } from "./bots";
+import { handleVoice } from "./voice";
+import { handleTts } from "./tts";
 
 export default {
   async fetch(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
@@ -13,6 +16,9 @@ export default {
     if (pathname.startsWith("/api/auth/")) return handleAuth(req, env);
     if (pathname === "/api/me") return handleMe(req, env);
     if (pathname === "/api/designs" || pathname.startsWith("/api/designs/")) return handleDesigns(req, env);
+    if (pathname === "/api/bots") return handleBots(req, env);
+    if (pathname === "/api/voice") return handleVoice(req, env);
+    if (pathname === "/api/tts") return handleTts(req, env);
     if (pathname.startsWith("/api/")) return Response.json({ error: "not found" }, { status: 404 });
     return env.ASSETS.fetch(req);
   },

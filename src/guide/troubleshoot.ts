@@ -1,17 +1,29 @@
 import type { ProjectDoc } from "@/model/project";
 
-export type BotTest = { id: "time" | "beep" | "nod" | "reminder" | "face"; question: string; onNo: string[] };
+export type BotTest = { id: "time" | "beep" | "nod" | "reminder" | "face" | "chime" | "voice"; question: string; onNo: string[] };
 
 export function testsFor(p: ProjectDoc): BotTest[] {
   const on = new Set(p.features.filter((f) => f.enabled).map((f) => f.id));
   const pin = (partId: string, partPin: string) => p.pins.find((x) => x.partId === partId && x.partPin === partPin)?.boardPin ?? "?";
   const out: BotTest[] = [];
+  const tft = p.parts.some((x) => x.partId === "ips-1.69-st7789");
+  if (on.has("speech"))
+    out.push({
+      id: "chime",
+      question: "Did it play a chime when it started?",
+      onNo: [
+        `Check the amplifier's wires: VIN to 5V, GND to GND, BCLK to ${pin("amp-max98357a", "BCLK")}, LRC to ${pin("amp-max98357a", "LRC")}, DIN to ${pin("amp-max98357a", "DIN")}.`,
+        "Check the speaker's two wires are screwed tight into the amplifier's terminals.",
+      ],
+    });
   if (on.has("clock"))
     out.push({
       id: "time",
       question: "Does the screen show the right time?",
       onNo: [
-        "Blank screen: check the display's 4 wires — VCC to 3V3, GND to GND, SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
+        tft
+          ? `Blank screen: check the screen's wires — VCC to 3V3, GND to GND, SCL (yellow) to ${pin("ips-1.69-st7789", "SCL")}, SDA (blue) to ${pin("ips-1.69-st7789", "SDA")}, and the four green wires (CS, DC, RES, BLK).`
+          : "Blank screen: check the display's 4 wires — VCC to 3V3, GND to GND, SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
         "Says “syncing time…”: the bot isn't on Wi-Fi yet — redo step 9.",
         "Wrong hour: open http://poiara.local and set your time zone at the bottom of the page.",
       ],
@@ -23,7 +35,9 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       id: "beep",
       question: "Press the button. Does it beep?",
       onNo: [
-        `No beep: check the buzzer's + wire is on ${pin("buzzer-passive-12mm", "+")} and its − wire on GND.`,
+        p.parts.some((x) => x.partId === "amp-max98357a")
+          ? "No sound: the speaker plays the beep. Check the amplifier's wires and the speaker's two terminal screws."
+          : `No beep: check the buzzer's + wire is on ${pin("buzzer-passive-12mm", "+")} and its − wire on GND.`,
         `Still nothing: check the button wire is on ${pin("button-tact-12mm", "A")} and the other leg on GND. Reseat the button in its hole.`,
       ],
     });
@@ -45,6 +59,17 @@ export function testsFor(p: ProjectDoc): BotTest[] {
         "The page won't open: use the IP address the screen showed after Wi-Fi connected (e.g. http://192.168.1.42).",
         "It fired at the wrong time: set your time zone at the bottom of the page.",
         "Press the button to dismiss a reminder.",
+      ],
+    });
+  if (on.has("voice"))
+    out.push({
+      id: "voice",
+      question: "Hold the button and ask “What time is it?”. Did it answer?",
+      onNo: [
+        "Check the bot is on Wi-Fi.",
+        "Install again while you're online, so the bot gets its voice key.",
+        `Check the microphone's wires: VDD to 3V3, GND and L/R to GND, SCK to ${pin("mic-inmp441", "SCK")}, WS to ${pin("mic-inmp441", "WS")}, SD to ${pin("mic-inmp441", "SD")}.`,
+        "Keep holding the button while you speak, then let go.",
       ],
     });
   return out;

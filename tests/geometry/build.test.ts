@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, NODDING_STYLES } from "@/geometry/styles";
 import { STYLE_IDS } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
@@ -21,7 +21,7 @@ function deskBot(styleId: (typeof STYLE_IDS)[number]) {
   return p;
 }
 
-describe.each(STYLE_IDS)("buildPieces %s", (styleId) => {
+describe.each(NODDING_STYLES)("buildPieces %s", (styleId) => {
   it("returns body, head, neck, back and pin with binary STLs", async () => {
     const res = await buildPieces(deskBot(styleId));
     expect(res.pieces.map((p) => p.name)).toEqual(["body", "head", "neck", "back", "pin"]);
@@ -36,7 +36,7 @@ describe.each(STYLE_IDS)("buildPieces %s", (styleId) => {
   it("cuts the screen window through the head front", async () => {
     const p = deskBot(styleId);
     const res = await buildPieces(p);
-    const head = res.solids.head;
+    const head = res.solids.head!;
     const front = -p.shell.params.depth / 2;
     const zc = p.shell.params.height + p.shell.params.neckGap + p.shell.params.headHeight / 2 + 2;
     expect(probeSolid(head, [0, front + 1, zc], 1)).toBeLessThan(0.01);

@@ -14,13 +14,13 @@ export type Part = {
   pins: { name: string; kind: PinKind }[];
   voltage: 3.3 | 5;
   price: number;
-  buyLinks: string[];
+  /** Store search words for Amazon; links come from `buyLinks(part, country)` in regions.ts. */
+  search: string;
+  /** Search words for AliExpress. */
+  aliSearch: string;
   wireColors: Record<string, string>;
   extra?: Record<string, number>;
 };
-
-const amazon = (q: string) => `https://www.amazon.com/s?k=${encodeURIComponent(q)}`;
-const ali = (q: string) => `https://www.aliexpress.com/wholesale?SearchText=${encodeURIComponent(q)}`;
 
 export const PARTS: Part[] = [
   {
@@ -33,7 +33,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 15,
-    buyLinks: [amazon("ESP32-S3-DevKitC-1 N8R8"), ali("ESP32-S3-DevKitC-1")],
+    search: "ESP32-S3-DevKitC-1 N8R8",
+    aliSearch: "ESP32-S3-DevKitC-1",
     wireColors: {},
   },
   {
@@ -56,7 +57,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 7,
-    buyLinks: [amazon("1.3 inch I2C OLED SH1106 128x64"), ali("1.3 inch OLED I2C SH1106")],
+    search: "1.3 inch I2C OLED SH1106 128x64",
+    aliSearch: "1.3 inch OLED I2C SH1106",
     wireColors: {},
   },
   {
@@ -72,7 +74,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 1,
-    buyLinks: [amazon("passive buzzer 12mm 3.3V"), ali("passive buzzer 12mm")],
+    search: "passive buzzer 12mm 3.3V",
+    aliSearch: "passive buzzer 12mm",
     wireColors: { "+": "orange" },
   },
   {
@@ -88,7 +91,8 @@ export const PARTS: Part[] = [
     ],
     voltage: 3.3,
     price: 0.5,
-    buyLinks: [amazon("12x12 tactile push button cap"), ali("12x12x7.3 tactile switch")],
+    search: "12x12 tactile push button cap",
+    aliSearch: "12x12x7.3 tactile switch",
     wireColors: { A: "green" },
   },
   {
@@ -108,9 +112,91 @@ export const PARTS: Part[] = [
     ],
     voltage: 5,
     price: 3,
-    buyLinks: [amazon("SG90 micro servo"), ali("SG90 servo")],
+    search: "SG90 micro servo",
+    aliSearch: "SG90 servo",
     wireColors: { Signal: "orange" },
     extra: { tabSpan: 32.2, hornAxisFromTabEnd: 5.9, tabHeightFromBottom: 15.9 },
+  },
+  {
+    id: "ips-1.69-st7789",
+    name: '1.69" IPS colour screen (ST7789, 240×280)',
+    category: "display",
+    size: [31.5, 39, 4.5],
+    mountHoles: [],
+    cutouts: [{ face: "front", shape: "rect", w: 27.97, h: 32.63, offset: [0, 0] }],
+    pins: [
+      { name: "VCC", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "SCL", kind: "gpio" },
+      { name: "SDA", kind: "gpio" },
+      { name: "RES", kind: "gpio" },
+      { name: "DC", kind: "gpio" },
+      { name: "CS", kind: "gpio" },
+      { name: "BLK", kind: "gpio" },
+    ],
+    voltage: 3.3,
+    price: 8,
+    search: "1.69 inch IPS LCD ST7789 240x280 SPI",
+    aliSearch: "1.69 inch ST7789 240x280",
+    wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
+    /** Visible area of the panel, in mm. */
+    extra: { viewW: 27.97, viewH: 32.63 },
+  },
+  {
+    id: "amp-max98357a",
+    name: "MAX98357A I²S amplifier board",
+    category: "audio",
+    size: [17.8, 19.4, 3],
+    mountHoles: [],
+    cutouts: [],
+    pins: [
+      { name: "VIN", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "BCLK", kind: "gpio" },
+      { name: "LRC", kind: "gpio" },
+      { name: "DIN", kind: "gpio" },
+    ],
+    voltage: 5,
+    price: 6,
+    search: "MAX98357A I2S amplifier breakout",
+    aliSearch: "MAX98357A I2S",
+    wireColors: { BCLK: "purple", LRC: "purple", DIN: "purple" },
+  },
+  {
+    id: "speaker-28mm",
+    name: "28 mm 8 Ω speaker",
+    category: "audio",
+    size: [28, 28, 5],
+    mountHoles: [],
+    cutouts: [{ face: "right", shape: "circle", w: 24, h: 24, offset: [0, 0] }],
+    // No board pins: its two wires screw into the amplifier's terminals.
+    pins: [],
+    voltage: 5,
+    price: 2,
+    search: "28mm 8 ohm 1W speaker",
+    aliSearch: "28mm 8ohm speaker",
+    wireColors: {},
+  },
+  {
+    id: "mic-inmp441",
+    name: "INMP441 I²S microphone board",
+    category: "input",
+    size: [14, 14, 3],
+    mountHoles: [],
+    cutouts: [{ face: "right", shape: "circle", w: 6, h: 6, offset: [0, 0] }],
+    pins: [
+      { name: "VDD", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "L/R", kind: "gnd" },
+      { name: "SCK", kind: "gpio" },
+      { name: "WS", kind: "gpio" },
+      { name: "SD", kind: "gpio" },
+    ],
+    voltage: 3.3,
+    price: 4,
+    search: "INMP441 I2S microphone module",
+    aliSearch: "INMP441",
+    wireColors: { SCK: "white", WS: "white", SD: "white" },
   },
   {
     id: "wires-dupont-ff-20",
@@ -122,7 +208,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 0.1,
-    buyLinks: [amazon("dupont jumper wires female female 20cm")],
+    search: "dupont jumper wires female female 20cm",
+    aliSearch: "dupont jumper wire female female 20cm",
     wireColors: {},
   },
   {
@@ -135,7 +222,8 @@ export const PARTS: Part[] = [
     pins: [],
     voltage: 3.3,
     price: 0.05,
-    buyLinks: [amazon("M2x8 self tapping screws")],
+    search: "M2x8 self tapping screws",
+    aliSearch: "M2x8 self tapping screw",
     wireColors: {},
   },
 ];

@@ -1,4 +1,5 @@
 import { FEATURES } from "@/catalog/features";
+import { STYLES } from "@/geometry/styles";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 
 export type MapResult = {
@@ -35,8 +36,17 @@ export function withDependencies(ids: FeatureId[]): FeatureId[] {
 
 function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
+  if (w.some((x) => ["pod", "pods"].includes(x))) return "pod";
   if (w.some((x) => ["retro", "tv", "television", "vintage", "crt"].includes(x))) return "retro-tv";
   return "rounded-cube";
+}
+
+/** Features the style can't do move to `unsupported`, with the style's words for why. */
+function fitToStyle(r: MapResult): MapResult {
+  const why = STYLES[r.styleId].unavailable;
+  const dropped = r.features.filter((f) => why[f]);
+  if (!dropped.length) return r;
+  return { ...r, features: r.features.filter((f) => !why[f]), unsupported: [...r.unsupported, ...dropped.map((f) => why[f]!)] };
 }
 
 export function mapPromptRules(prompt: string): MapResult {
@@ -54,18 +64,18 @@ export function mapPromptRules(prompt: string): MapResult {
         found.add(id);
         hit = true;
       }
-    const meaningful = w.filter((x) => !FILLER.has(x) && !["style", "styled", "looks", "look", "retro", "tv", "vintage", "shaped"].includes(x));
+    const meaningful = w.filter((x) => !FILLER.has(x) && !["style", "styled", "looks", "look", "retro", "tv", "vintage", "shaped", "pod"].includes(x));
     if (!hit && meaningful.length > 0) unsupported.push(clause);
   }
-  return { features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" };
+  return fitToStyle({ features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" });
 }
 
 /** Minimal surface of client.messages used here; lets tests pass a fake. */
-export type MessagesLike = { create: (req: Record<string, unknown>) => Promise<unknown> };
+export type MessagesLike = { create: (req: Record<string, unknown>, opts?: { timeout?: number; maxRetries?: number }) => Promise<unknown> };
 
 const SYSTEM = `You map a person's description of a small desk gadget onto a fixed feature catalog.
 Catalog ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name}: ${FEATURES[id].description})`).join("; ")}.
-Style ids: rounded-cube (soft modern cube), retro-tv (little vintage TV).
+Style ids: rounded-cube (soft modern cube), retro-tv (little vintage TV), pod (one soft block with a big colour screen; it cannot nod).
 Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Pick the style that best fits the words; default rounded-cube.`;
 
 const SCHEMA = {
@@ -97,7 +107,7 @@ export async function mapWithClaude(prompt: string, messages: MessagesLike): Pro
     const known = raw.features.filter((f): f is FeatureId => (FEATURE_IDS as readonly string[]).includes(f));
     const unknown = raw.features.filter((f) => !(FEATURE_IDS as readonly string[]).includes(f));
     const styleId = (STYLE_IDS as readonly string[]).includes(raw.styleId) ? (raw.styleId as StyleId) : "rounded-cube";
-    return { features: withDependencies(known), unsupported: [...raw.unsupported, ...unknown], styleId, source: "claude" };
+    return fitToStyle({ features: withDependencies(known), unsupported: [...raw.unsupported, ...unknown], styleId, source: "claude" });
   } catch {
     return mapPromptRules(prompt);
   }

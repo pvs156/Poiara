@@ -1,13 +1,15 @@
+import { buyLinks, type Country } from "@/catalog/regions";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
-import type { FeatureId, PartId } from "@/model/ids";
+import type { FeatureId, PartId, StyleId } from "@/model/ids";
+import { STYLES, allowedFeatures } from "@/geometry/styles";
 import type { ProjectDoc } from "@/model/project";
 
 type PartLine = ProjectDoc["parts"][number];
 
 const ROLE: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "The brain: runs the firmware and connects to Wi-Fi",
-  "wires-dupont-ff-20": "Connects every part to the board, no soldering",
+  "wires-dupont-ff-20": "Connects every part to the board",
   "screws-m2x8": "Holds the back plate and the servo in place",
 };
 
@@ -15,25 +17,33 @@ export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
 }
 
-export function selectParts(features: FeatureId[]): PartLine[] {
+/** The parts for these features in this body. Features the body can't do are dropped; the body picks the screen. */
+export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-cube"): PartLine[] {
+  const style = STYLES[styleId];
   const lines = new Map<PartId, PartLine>();
   const add = (partId: PartId, qty: number, role: string) => {
     if (!lines.has(partId)) lines.set(partId, { partId, qty, role });
   };
   add("esp32s3-devkitc1", 1, ROLE["esp32s3-devkitc1"]!);
-  for (const f of features)
-    for (const partId of FEATURES[f].needs) add(partId, 1, `Needed for: ${FEATURES[f].name}`);
+  for (const f of allowedFeatures(styleId, features))
+    for (const need of FEATURES[f].needs) {
+      const partId = need === "oled-1.3-sh1106" ? style.display : need;
+      add(partId, 1, `Needed for: ${FEATURES[f].name}`);
+    }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  // With the amplifier fitted, chimes and the alarm play through the speaker.
+  if (lines.has("amp-max98357a")) lines.delete("buzzer-passive-12mm");
   return [...lines.values()];
 }
 
-export type BomRow = { name: string; qty: number; unitPrice: number; total: number; link: string; role: string };
+export type BomRow = { name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };
 
-export function bomRows(parts: PartLine[]): BomRow[] {
+/** Roles of fixed parts come from ROLE, not the saved line, so older projects pick up copy fixes. Prices are the catalog's US numbers whatever the country; only the store links change. */
+export function bomRows(parts: PartLine[], country: Country): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
-    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), link: p.buyLinks[0] ?? "", role: l.role };
+    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
   });
 }
 
@@ -42,12 +52,12 @@ const csvCell = (v: string | number) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export function bomCsv(parts: PartLine[]): string {
-  const rows = bomRows(parts);
+export function bomCsv(parts: PartLine[], country: Country): string {
+  const rows = bomRows(parts, country);
   const total = rows.reduce((a, r) => a + r.total, 0);
   return [
-    "Part,Qty,Unit price,Total,Buy link",
-    ...rows.map((r) => [r.name, r.qty, r.unitPrice.toFixed(2), r.total.toFixed(2), r.link].map(csvCell).join(",")),
-    `Total,,,${total.toFixed(2)},`,
+    "Part,Qty,Unit price (US),Total (US),Amazon,AliExpress,Role",
+    ...rows.map((r) => [r.name, r.qty, r.unitPrice.toFixed(2), r.total.toFixed(2), r.links[0].url, r.links[1].url, r.role].map(csvCell).join(",")),
+    `Total,,,${total.toFixed(2)},,,`,
   ].join("\n");
 }

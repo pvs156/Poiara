@@ -3,9 +3,9 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions } from "@/geometry/styles";
+import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES } from "@/geometry/styles";
 import { checkNodSweep, WALL as W } from "@/geometry/checks";
-import { STYLE_IDS, type StyleId } from "@/model/ids";
+import type { StyleId } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
 beforeAll(async () => {
@@ -21,7 +21,7 @@ function deskBot(styleId: StyleId): ProjectDoc {
   return p;
 }
 
-describe.each(STYLE_IDS)("printable, assemblable pieces — %s", (styleId) => {
+describe.each(NODDING_STYLES)("printable, assemblable pieces — %s", (styleId) => {
   const p = deskBot(styleId);
   const s = STYLES[styleId];
   const d = p.shell.params;
@@ -37,30 +37,30 @@ describe.each(STYLE_IDS)("printable, assemblable pieces — %s", (styleId) => {
 
   it("splits the neck into its own piece so the head prints upright", () => {
     expect(names).toEqual(["body", "head", "neck", "back", "pin"]);
-    expect(probeSolid(solids.head, [0, 0, z0 - 3], 4)).toBe(0);
+    expect(probeSolid(solids.head!, [0, 0, z0 - 3], 4)).toBe(0);
   });
   it("body sits flat on the bed (no feet below z = 0)", () => {
-    expect(probeSolid(solids.body, [hw - 12, hd - 12, -2], 3)).toBe(0);
-    expect(probeSolid(solids.body, [-hw + 12, -hd + 12, -2], 3)).toBe(0);
+    expect(probeSolid(solids.body!, [hw - 12, hd - 12, -2], 3)).toBe(0);
+    expect(probeSolid(solids.body!, [-hw + 12, -hd + 12, -2], 3)).toBe(0);
   });
   it("back-plate bosses are joined to the side walls", () => {
     for (const [x, z] of bossPositions(d)) {
       const mid = (x + Math.sign(x) * hw) / 2;
-      expect(probeSolid(solids.body, [mid, hd - W - 4, z], 1), `boss at x=${x}, z=${z}`).toBeGreaterThan(0.5);
+      expect(probeSolid(solids.body!, [mid, hd - W - 4, z], 1), `boss at x=${x}, z=${z}`).toBeGreaterThan(0.5);
     }
   });
   it("the servo cradle and hinge post stand on columns from the floor", () => {
-    expect(probeSolid(solids.body, [-25, -5, W + 10], 1)).toBeGreaterThan(0.5);
-    expect(probeSolid(solids.body, [18, 0, W + 10], 1)).toBeGreaterThan(0.5);
+    expect(probeSolid(solids.body!, [-25, -5, W + 10], 1)).toBeGreaterThan(0.5);
+    expect(probeSolid(solids.body!, [18, 0, W + 10], 1)).toBeGreaterThan(0.5);
   });
   it("the neck has a wire channel from the head down to the pivot", () => {
-    expect(probeSolid(solids.neck, [-1.5, 6, zp], 2)).toBe(0);
-    expect(probeSolid(solids.neck, [-1.5, 6, z0 + 2], 2)).toBe(0);
+    expect(probeSolid(solids.neck!, [-1.5, 6, zp], 2)).toBe(0);
+    expect(probeSolid(solids.neck!, [-1.5, 6, z0 + 2], 2)).toBe(0);
   });
   it("the back plate opening clears both USB-C ports", () => {
     const zUsb = W + BOARD_LIFT + 11.7;
-    expect(probeSolid(solids.back, [-9, hd - 1, zUsb], 1)).toBe(0);
-    expect(probeSolid(solids.back, [9, hd - 1, zUsb], 1)).toBe(0);
+    expect(probeSolid(solids.back!, [-9, hd - 1, zUsb], 1)).toBe(0);
+    expect(probeSolid(solids.back!, [9, hd - 1, zUsb], 1)).toBe(0);
   });
 });
 
@@ -84,4 +84,25 @@ describe("layout matches the real parts", () => {
     expect(h!.min!).toBeGreaterThan(50);
     expect(checkNodSweep("rounded-cube", { ...d, height: h!.min! + 0.1 }).filter((i) => i.param === "height")).toEqual([]);
   });
+});
+
+describe.each(NODDING_STYLES)("speaker and microphone cutouts — %s", (styleId) => {
+  const VOICE = ["clock", "reminders", "face", "dismiss-button", "nod", "speech", "voice"] as const;
+  const p = newProject("talking bot");
+  p.features = VOICE.map((id) => ({ id, enabled: true }));
+  p.parts = selectParts([...VOICE]);
+  p.shell = { styleId, params: { ...STYLES[styleId].defaults } };
+  const hw = p.shell.params.width / 2;
+  const centre = (id: string) => {
+    const b = STYLES[styleId].layout(p.parts, p.shell.params).find((x) => x.partId === id)!.box;
+    return [(b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] as const;
+  };
+  it("cuts the speaker grille and the microphone hole where the parts sit", async () => {
+    const body = (await buildPieces(p)).solids.body!;
+    const [sy, sz] = centre("speaker-28mm");
+    const [my, mz] = centre("mic-inmp441");
+    expect(probeSolid(body, [hw - W / 2, sy, sz], 1.5)).toBe(0);
+    expect(probeSolid(body, [hw - W / 2, sy, sz + 2.5], 1)).toBeGreaterThan(0); // wall between grille holes
+    expect(probeSolid(body, [hw - W / 2, my, mz], 2)).toBe(0);
+  }, 120000);
 });

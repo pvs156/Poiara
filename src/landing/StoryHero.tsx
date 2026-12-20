@@ -12,7 +12,7 @@ import { startFresh } from "@/ui/state";
 import { PartModel, Wire } from "@/ui/parts3d";
 import { wireEnds } from "@/ui/wireEnds";
 import { NO_SOLDER_VERIFIED } from "./claims";
-import { decodeF32, HERO_PIECES, HERO_PARAMS, heroProject, type LandingMesh, type HeroPieceName } from "./meshData";
+import { decodeF32, HERO_PARAMS, heroProject, type LandingMesh, type HeroPieceName } from "./meshData";
 import { makeFaceTexture } from "./faceTexture";
 import { CHAPTERS, storyState, restScroll, factsFor, type FactData } from "./story";
 
@@ -42,9 +42,9 @@ function startNod(L: Live, now: number) {
   L.nods += 1;
 }
 
-const TAGGED: PartId[] = ["esp32s3-devkitc1", "oled-1.3-sh1106", "servo-sg90", "buzzer-passive-12mm", "button-tact-12mm"];
+const TAGGED: PartId[] = ["esp32s3-devkitc1", "oled-1.3-sh1106", "ips-1.69-st7789", "servo-sg90", "buzzer-passive-12mm", "button-tact-12mm"];
 const tagName = (id: PartId) =>
-  ({ "esp32s3-devkitc1": "ESP32-S3 board", "oled-1.3-sh1106": '1.3" display', "servo-sg90": "SG90 servo", "buzzer-passive-12mm": "Buzzer", "button-tact-12mm": "Button" })[id as string] ??
+  ({ "esp32s3-devkitc1": "ESP32-S3 board", "oled-1.3-sh1106": '1.3" display', "ips-1.69-st7789": '1.69" colour screen', "servo-sg90": "SG90 servo", "buzzer-passive-12mm": "Buzzer", "button-tact-12mm": "Button" })[id as string] ??
   getPart(id).name;
 
 /** Where each shell piece flies when the bot comes apart (model mm, Z up, front −Y). */
@@ -57,6 +57,7 @@ const PART_OUT: Partial<Record<PartId, [number, number, number]>> = {
   "buzzer-passive-12mm": [-150, -40, 40],
   "button-tact-12mm": [150, -30, 50],
   "oled-1.3-sh1106": [0, -110, 30],
+  "ips-1.69-st7789": [0, -110, 30],
 };
 const centreOf = (p: { box: { min: number[]; max: number[] } }): [number, number, number] => [
   (p.box.min[0] + p.box.max[0]) / 2,
@@ -121,16 +122,16 @@ function webglAvailable(): boolean {
 function useGeometries(mesh: LandingMesh | null) {
   const geos = useMemo(() => {
     if (!mesh) return null;
-    const out = {} as Record<HeroPieceName, THREE.BufferGeometry>;
-    for (const n of HERO_PIECES) {
+    const out: Partial<Record<HeroPieceName, THREE.BufferGeometry>> = {};
+    for (const [n, piece] of Object.entries(mesh.pieces) as [HeroPieceName, { positions: string; normals: string }][]) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(decodeF32(mesh.pieces[n].positions), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(decodeF32(mesh.pieces[n].normals), 3));
+      g.setAttribute("position", new THREE.BufferAttribute(decodeF32(piece.positions), 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(decodeF32(piece.normals), 3));
       out[n] = g;
     }
     return out;
   }, [mesh]);
-  useEffect(() => () => void (geos && Object.values(geos).forEach((g) => g.dispose())), [geos]);
+  useEffect(() => () => void (geos && Object.values(geos).forEach((g) => g?.dispose())), [geos]);
   return geos;
 }
 
@@ -186,7 +187,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
 
   const fallback = useMemo(() => {
     const proj = heroProject(styleId);
-    return { placements: STYLES[styleId].layout(proj.parts, HERO_PARAMS), pins: proj.pins, pivotZ: STYLES[styleId].pivotZ(HERO_PARAMS) };
+    return { placements: STYLES[styleId].layout(proj.parts, proj.shell.params), pins: proj.pins, pivotZ: STYLES[styleId].pivotZ(proj.shell.params) };
   }, [styleId]);
   const placements = mesh?.placements ?? fallback.placements;
   const pivotZ = mesh?.pivotZ ?? fallback.pivotZ;
@@ -194,10 +195,13 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
   const wires = useMemo(() => wireEnds(mesh?.pins ?? fallback.pins, placements), [mesh, fallback, placements]);
   const firmware = mesh?.firmware ?? "";
   const displayZ = useMemo(() => {
-    const d = placements.find((p) => p.partId === "oled-1.3-sh1106");
+    const d = placements.find((p) => getPart(p.partId).category === "display");
     return d ? (d.box.min[2] + d.box.max[2]) / 2 : undefined;
   }, [placements]);
-  const plate = useMemo(() => (geos ? facePlate(geos.head, mesh?.params ?? HERO_PARAMS, displayZ) : null), [geos, mesh, displayZ]);
+  // Only a head gets the big face plate; the Pod shows its real screen through its window.
+  const plate = useMemo(() => (geos?.head ? facePlate(geos.head, mesh?.params ?? HERO_PARAMS, displayZ) : null), [geos, mesh, displayZ]);
+  const nods = STYLES[mesh?.styleId ?? styleId].nods;
+  const seenNods = useRef(0);
   useEffect(() => () => void (plate && (plate.screen.dispose(), plate.bezel.dispose())), [plate]);
   useEffect(() => {
     live.current.typedShown = -1;
@@ -241,7 +245,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
     if (rig.current) rig.current.rotation.y = yaw;
 
     // Shell pieces and parts.
-    for (const n of HERO_PIECES) {
+    for (const n of Object.keys(PIECE_OUT) as HeroPieceName[]) {
       const m = pieceRefs.current[n];
       if (!m) continue;
       const o = PIECE_OUT[n];
@@ -276,7 +280,12 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
     const len = NOD_MS / 1000;
     const asked = n >= 0 && n < len ? Math.sin(n * 9) * 0.16 * (1 - n / len) : 0;
     const landed = s.nod > 0 && s.nod < 1 ? Math.sin(s.nod * Math.PI * 3) * 0.18 * (1 - s.nod) : 0;
-    if (pivot.current) pivot.current.rotation.x = asked + landed;
+    // A body without a neck keeps still and smiles instead.
+    if (pivot.current) pivot.current.rotation.x = nods ? asked + landed : 0;
+    if (el && L.nods !== seenNods.current) {
+      seenNods.current = L.nods;
+      el.dataset.gesture = nods ? "nod" : "smile";
+    }
     const asleep = !L.reduced && t < WAKE_AT;
     const period = L.reduced ? 8 : 4.2;
     const d = new Date();
@@ -366,8 +375,8 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
       <group ref={rig}>
         {/* model space: millimetres, Z up, front is −Y */}
         <group rotation={[-Math.PI / 2, 0, 0]}>
-          {geos && (["body", "back"] as HeroPieceName[]).map((n) => <mesh key={n} ref={piece(n)} geometry={geos[n]} material={shellMat} castShadow receiveShadow />)}
-          {placements.filter((p) => TAGGED.includes(p.partId) && !headParts.has(p.partId)).map((p) => part(p, false))}
+          {geos && (["body", "back"] as HeroPieceName[]).filter((n) => geos[n]).map((n) => <mesh key={n} ref={piece(n)} geometry={geos[n]} material={shellMat} castShadow receiveShadow />)}
+          {placements.filter((p) => TAGGED.includes(p.partId) && !headParts.has(p.partId)).map((p) => part(p, getPart(p.partId).category === "display"))}
           <group ref={wireGroup}>
             {wires.map((w) => (
               <Wire key={w.key} from={w.from} to={w.to} color={w.color} />
@@ -377,7 +386,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
             <group ref={pivot}>
               <group position={[0, 0, -pivotZ]}>
                 {geos &&
-                  (["neck", "head"] as HeroPieceName[]).map((n) => (
+                  (["neck", "head"] as HeroPieceName[]).filter((n) => geos[n]).map((n) => (
                     <mesh key={n} ref={piece(n)} geometry={geos[n]} material={shellMat} castShadow receiveShadow>
                       {n === "head" && plate && (
                         <group position={plate.at} rotation={[Math.PI / 2, 0, 0]}>
@@ -387,7 +396,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
                       )}
                     </mesh>
                   ))}
-                {placements.filter((p) => TAGGED.includes(p.partId) && headParts.has(p.partId)).map((p) => part(p, true))}
+                {placements.filter((p) => TAGGED.includes(p.partId) && headParts.has(p.partId)).map((p) => part(p, getPart(p.partId).category === "display"))}
               </group>
             </group>
           </group>
@@ -478,15 +487,16 @@ export function StoryHero() {
   const shownStyle = mesh?.styleId ?? styleId;
   const facts: FactData = useMemo(() => {
     const proj = heroProject(shownStyle);
-    const placements = mesh?.placements ?? STYLES[shownStyle].layout(proj.parts, HERO_PARAMS);
-    const params = mesh?.params ?? HERO_PARAMS;
+    const placements = mesh?.placements ?? STYLES[shownStyle].layout(proj.parts, proj.shell.params);
+    const params = mesh?.params ?? proj.shell.params;
     // Size from the real shell when we have it (the Retro TV's antennas add height); else from the style's piece boxes.
     let size: [number, number, number];
     if (mesh) {
       const lo = [Infinity, Infinity, Infinity];
       const hi = [-Infinity, -Infinity, -Infinity];
-      for (const n of HERO_PIECES) {
-        const f = decodeF32(mesh.pieces[n].positions);
+      for (const piece of Object.values(mesh.pieces)) {
+        if (!piece) continue;
+        const f = decodeF32(piece.positions);
         for (let i = 0; i < f.length; i++) {
           const k = i % 3;
           if (f[i] < lo[k]) lo[k] = f[i];
@@ -495,7 +505,7 @@ export function StoryHero() {
       }
       size = [Math.round(hi[0] - lo[0]), Math.round(hi[1] - lo[1]), Math.round(hi[2])];
     } else {
-      const boxes = Object.values(STYLES[shownStyle].pieceBoxes(params));
+      const boxes = Object.values(STYLES[shownStyle].pieceBoxes(params)).filter((b) => b !== undefined);
       size = [
         Math.round(Math.max(...boxes.map((b) => b.max[0])) - Math.min(...boxes.map((b) => b.min[0]))),
         Math.round(Math.max(...boxes.map((b) => b.max[1])) - Math.min(...boxes.map((b) => b.min[1]))),
@@ -505,9 +515,9 @@ export function StoryHero() {
     return {
       styleName: STYLES[shownStyle].name,
       size,
-      // Body, head, neck and back, plus the hinge pin when there's a servo (as the guide and the build pack count them).
-      pieces: proj.parts.some((x) => x.partId === "servo-sg90") ? 5 : 4,
-      parts: TAGGED.length,
+      // The body's print pieces, with the hinge pin only when there's a servo (as the guide and the build pack count them).
+      pieces: STYLES[shownStyle].pieces.filter((n) => n !== "pin" || proj.parts.some((x) => x.partId === "servo-sg90")).length,
+      parts: TAGGED.filter((id) => proj.parts.some((x) => x.partId === id)).length,
       wires: wireEnds(mesh?.pins ?? proj.pins, placements).length,
       solder: NO_SOLDER_VERIFIED ? "None" : "Flagged on your parts list",
       lines: mesh ? mesh.firmware.split("\n").length : 0,

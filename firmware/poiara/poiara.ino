@@ -4,7 +4,11 @@
 #include <Arduino.h>
 #include "settings.h"
 
-struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; } g;
+#ifndef POIARA_VERSION
+#define POIARA_VERSION "dev"
+#endif
+
+struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; bool listening = false; } g;
 void ui_status(const char* s);
 void alert_start(const char* text);
 void alert_stop();
@@ -13,9 +17,14 @@ void alert_stop();
 #include "mod_wifi.h"
 #include "mod_clock.h"
 #include "mod_face.h"
+#include "mod_audio.h"
 #include "mod_buzzer.h"
 #include "mod_nod.h"
+#include "net.h"
+#include "mod_speech.h"
 #include "mod_reminders.h"
+#include "mod_mic.h"
+#include "mod_voice.h"
 #include "mod_button.h"
 #include "mod_web.h"
 
@@ -24,7 +33,8 @@ void alert_start(const char* text) {
   g.alerting = true;
   g.alertSince = millis();
   Serial.printf("Reminder: %s\n", text);
-  nod_once();
+  gesture();
+  if (S.has(F_SPEECH)) speech_play(text);
 }
 
 void alert_stop() {
@@ -35,16 +45,29 @@ void alert_stop() {
 void setup() {
   Serial.begin(115200);
   load_settings();
+  {
+    // The start-up line: what the guide's log shows first.
+    char line[300];
+    startupLine(S.unset ? nullptr : &S, POIARA_VERSION, line, sizeof(line));
+    Serial.println(line);
+  }
   // Offline things first, then Wi-Fi (which may wait for setup), then what needs the network.
-  if (S.pins.sda >= 0 && S.pins.scl >= 0) setup_display();
+  if (S.display != D_NONE) setup_display();
+  if (S.amp.bclk >= 0) {
+    setup_audio();
+    chime();
+  }
+  if (S.has(F_SPEECH) && audioOn) setup_speech();
+  if (S.has(F_VOICE) && S.mic.sck >= 0) setup_mic();
   if (S.unset) ui_status("Not set up yet: install again from Poiara");
   if (S.has(F_FACE)) setup_face();
   if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
   if (S.has(F_NOD) && S.pins.servo >= 0) setup_nod();
-  if (S.has(F_DISMISS_BUTTON) && S.pins.button >= 0) setup_button();
+  if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
   setup_wifi();
-  if (S.has(F_CLOCK)) setup_clock();
-  if (S.has(F_REMINDERS)) setup_reminders();
+  // Voice reads the clock and adds reminders, so it switches both on.
+  if (S.has(F_CLOCK) || S.has(F_VOICE)) setup_clock();
+  if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
   if (wifiUp) setup_web();
 }
 
@@ -54,6 +77,8 @@ void loop() {
   loop_nod();
   loop_reminders();
   loop_button();
+  loop_mic();
+  loop_speech();
   loop_web();
   delay(5);
 }

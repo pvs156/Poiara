@@ -120,3 +120,17 @@ describe("readSaved", () => {
     expect(readSaved(JSON.stringify({ state: { designs: [], openId: "q" } }), "{bad", "z", T)).toBeNull();
   });
 });
+
+describe("regions in saved designs", () => {
+  const withBadRegion = { ...newProject("lamp"), region: "zz" };
+  it("still loads a saved design whose region this build doesn't know", () => {
+    const saved = { designs: [{ id: "a", name: null, doc: withBadRegion, updatedAt: T, baseUpdatedAt: null, dirty: false }], openId: "a" };
+    const s = readSaved(JSON.stringify({ state: saved, version: 0 }), null, "z", T)!;
+    expect(s.designs[0].doc.prompt).toBe("lamp");
+    expect(s.designs[0].doc.region).toBeUndefined();
+  });
+  it("still migrates a legacy project whose region this build doesn't know", () => {
+    const s = fromLegacy(JSON.stringify({ state: { project: withBadRegion }, version: 0 }), "a", T)!;
+    expect(s.designs[0].doc.prompt).toBe("lamp");
+  });
+});

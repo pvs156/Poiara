@@ -46,3 +46,20 @@ describe("Claude mapper", () => {
     expect(r.source).toBe("rules");
   });
 });
+
+describe("the pod in the mapper", () => {
+  const fakeClaude = (obj: unknown) => ({ create: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(obj) }] }) });
+  it("a pod with nod keeps nod out and says why", async () => {
+    const r = await mapWithClaude("x", fakeClaude({ features: ["clock", "nod"], unsupported: [], styleId: "pod" }));
+    expect(r.styleId).toBe("pod");
+    expect(r.features).not.toContain("nod");
+    expect(r.unsupported).toContain("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.");
+  });
+  it("the rules pick the pod for the word pod, and leave nod out there too", () => {
+    const r = mapPromptRules("a pod that shows the time and nods");
+    expect(r.styleId).toBe("pod");
+    expect(r.features).toContain("clock");
+    expect(r.features).not.toContain("nod");
+    expect(r.unsupported).toContain("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.");
+  });
+});

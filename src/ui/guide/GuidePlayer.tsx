@@ -5,13 +5,14 @@ import { buildGuide, type GuideStep } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
 import JSZip from "jszip";
 import { canFlash, FlashError } from "@/flash/flasher";
-import { installFirmware } from "@/firmware/install";
+import { installFirmware, wantsDevice } from "@/firmware/install";
 import { timeZoneNote } from "@/firmware/settings";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
+import { BotLog } from "./BotLog";
 
 function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -48,8 +49,10 @@ function FlashPanel() {
     setPct(0);
     setState("flashing");
     try {
-      await installFirmware(useProject.getState().project, setPct);
+      const project = useProject.getState().project;
+      const res = await installFirmware(project, setPct);
       setState("done");
+      if (res.device === "none" && wantsDevice(project)) setNote("Voice needs one more step: install again while you're online.");
     } catch (e) {
       setErr(e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again."));
       setState("error");
@@ -77,6 +80,8 @@ function FlashPanel() {
               {err.hint} <small>({err.message})</small>
             </p>
           )}
+          {/* Unmounted while installing, so the log lets go of the USB port the installer needs. */}
+          {state !== "flashing" && <BotLog autoOpen={state === "done"} />}
         </>
       ) : (
         <p className="issue" role="alert">
@@ -136,6 +141,7 @@ function TestPanel() {
         </div>
       ))}
       {allYes && <p className="ok celebrate">Your bot works. Enjoy it on your desk!</p>}
+      <BotLog />
     </div>
   );
 }
@@ -150,7 +156,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const [replay, setReplay] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
-  const top = style.headBottomZ(p) + p.headHeight + (style.antennas ? 25 : 0);
+  const top = style.topZ(p);
   const done = new Set(project.guide.completed);
 
   const go = (i: number) => set({ guide: { ...project.guide, current: Math.max(0, Math.min(steps.length - 1, i)) } });
@@ -258,6 +264,23 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <p className="needs">
           <strong>You&apos;ll need:</strong> {step.needs.join(" · ")}
         </p>
+        {step.buy && step.buy.length > 0 && (
+          <ul className="buy-list" aria-label="Where to buy">
+            {step.buy.map((b) => (
+              <li key={b.name}>
+                {b.name}:{" "}
+                {b.links.map((l, i) => (
+                  <span key={l.url}>
+                    {i > 0 && " · "}
+                    <a href={l.url} target="_blank" rel="noreferrer">
+                      {l.label}
+                    </a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
         {step.action === "flash" && <FlashPanel />}
         {step.action === "wifi" && <WifiPanel />}
         {step.action === "test" && <TestPanel />}

@@ -6,6 +6,7 @@ import { STYLES, NECK, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, type 
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
+import { buildPodBody, buildPodBack, speakerGrille } from "./buildPod";
 
 let ready: Promise<void> | null = null;
 
@@ -81,6 +82,15 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
     const x1 = hw - W - C;
     body = body.cut(cylZ(6.25, p.height - W - 1, p.height + 1, x1 - 6, -hd + W + C + 6));
   }
+  // Speaker grille and microphone hole in the right wall, centred on where the parts sit.
+  const centre = (id: string) => {
+    const b = s.layout(project.parts, p).find((x) => x.partId === id)?.box;
+    return b ? ([(b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] as const) : null;
+  };
+  const spk = centre("speaker-28mm");
+  if (spk) body = body.cut(speakerGrille(hw - W - 1, hw + 1, spk[0], spk[1]));
+  const mic = centre("mic-inmp441");
+  if (mic) body = body.cut(cylX(3, hw - W - 1, hw + 1, mic[0], mic[1]));
   return body;
 }
 
@@ -185,19 +195,29 @@ function toMesh(shape: Shape3D): PieceMesh {
   return { positions, normals };
 }
 
-export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltPiece[]; solids: Record<PieceName, Shape3D> }> {
+export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltPiece[]; solids: Partial<Record<PieceName, Shape3D>> }> {
   const s = STYLES[project.shell.styleId];
-  const solids: Record<PieceName, Shape3D> = {
-    body: buildBody(s, project),
-    head: buildHead(s, project),
-    neck: buildNeck(s, project),
-    back: buildBack(s, project),
-    pin: buildPin(s, project),
-  };
+  const servo = project.parts.some((x) => x.partId === "servo-sg90");
+  const make: Record<PieceName, () => Shape3D> = s.pieces.includes("head")
+    ? {
+        body: () => buildBody(s, project),
+        head: () => buildHead(s, project),
+        neck: () => buildNeck(s, project),
+        back: () => buildBack(s, project),
+        pin: () => buildPin(s, project),
+      }
+    : {
+        body: () => buildPodBody(project),
+        back: () => buildPodBack(project),
+        head: () => { throw new Error("no head"); },
+        neck: () => { throw new Error("no neck"); },
+        pin: () => { throw new Error("no pin"); },
+      };
+  const solids: Partial<Record<PieceName, Shape3D>> = {};
   const pieces: BuiltPiece[] = [];
   for (const name of PIECE_NAMES) {
-    if (name === "pin" && !project.parts.some((x) => x.partId === "servo-sg90")) continue;
-    const shape = solids[name];
+    if (!s.pieces.includes(name) || (name === "pin" && !servo)) continue;
+    const shape = (solids[name] = make[name]());
     const blob = shape.blobSTL({ binary: true });
     pieces.push({ name, mesh: toMesh(shape), stl: new Uint8Array(await blob.arrayBuffer()), volume: measureVolume(shape) });
   }

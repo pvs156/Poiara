@@ -69,12 +69,17 @@ textarea { resize: vertical; font-weight: 400; line-height: 1.45; }
 .feature span { display: grid; gap: 2px; }
 .feature small { color: var(--muted); }
 .feature .dep { color: var(--accent); }
+.feature .unavailable { color: var(--muted); }
+.feature input:disabled + span strong { opacity: 0.55; }
 .unsupported { margin-top: 16px; padding: 12px; border-radius: var(--radius); background: #fbf3e6; }
 .unsupported p { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
 
 table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
 th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 td small { display: block; color: var(--muted); }
+td a.alt-link { font-size: 0.75rem; color: var(--muted); }
+.region-pick { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0 0 0.8rem; font-size: 0.9rem; }
+.buy-list { margin: 0 0 1rem; padding-left: 1.2rem; font-size: 0.85rem; }
 tfoot td { font-weight: 700; border: 0; }
 .note { color: var(--muted); font-size: 0.85rem; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid #0002; }
@@ -136,6 +141,12 @@ tfoot td { font-weight: 700; border: 0; }
 .bad-text { color: var(--bad); }
 .linkish { background: none; border: 0; color: var(--accent); text-decoration: underline; padding: 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.bot-log { margin: 1rem 0; }
+.bot-log h2 { font-size: 1rem; margin: 0.8rem 0 0.4rem; }
+.log-lines { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; background: #1f1b16; color: #f4efe6; border-radius: var(--radius); padding: 8px 10px; max-height: 240px; min-height: 80px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+.log-lines .log-note { color: #f6c48b; margin-top: 4px; }
+.log-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 
 /* My bots and the account dialogs */
 .sheet { width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; background: var(--panel); color: var(--ink); }

@@ -1,8 +1,13 @@
 #pragma once
+// One face for both screens. On the colour screen it gets coral cheeks; while happy it smiles.
 
-static uint32_t nextBlink = 0, blinkUntil = 0;
+static uint32_t nextBlink = 0, blinkUntil = 0, happyUntil = 0;
 
-void draw_face(int y0, int h) {
+/** The Pod's gesture: smile for a moment. */
+void face_smile() { happyUntil = millis() + 1400; }
+bool face_happy() { return millis() < happyUntil; }
+
+void draw_face(Screen& s, int y0, int h, bool happy) {
   uint32_t now = millis();
   if (now > nextBlink) {
     blinkUntil = now + 140;
@@ -10,12 +15,22 @@ void draw_face(int y0, int h) {
     nextBlink = now + every - every / 5 + random(every * 2 / 5);
   }
   bool closed = now < blinkUntil;
-  int eyeW = 26, eyeH = h * 6 / 10, gap = 24;
-  int cx = 64, cy = y0 + h / 2;
-  for (int s = -1; s <= 1; s += 2) {
-    int x = cx + s * (gap / 2 + eyeW / 2) - eyeW / 2;
-    if (closed) u8g2.drawBox(x, cy - 1, eyeW, 3);
-    else u8g2.drawRBox(x, cy - eyeH / 2, eyeW, eyeH, 7);
+  const int k = s.w() / 128;  // 1 on the OLED, about 2 on the colour screen
+  int eyeW = 26 * k, eyeH = h * 6 / 10, gap = 24 * k;
+  if (happy) eyeH = eyeH * 2 / 3;  // a happy squint
+  int cx = s.w() / 2, cy = y0 + h / 2 - (happy ? h / 10 : 0);
+  for (int side = -1; side <= 1; side += 2) {
+    int x = cx + side * (gap / 2 + eyeW / 2) - eyeW / 2;
+    if (closed) s.fillRect(x, cy - k, eyeW, 3 * k, C_WHITE);
+    else s.fillRoundRect(x, cy - eyeH / 2, eyeW, eyeH, 7 * k, C_WHITE);
+    if (s.color()) s.fillCircle(x + eyeW / 2 + side * eyeW / 3, cy + eyeH / 2 + 10 * k, 8 * k, C_CORAL);
+  }
+  if (happy) {
+    // A smile: a white disc, its top half and a smaller black disc taken away.
+    int r = 10 * k, my = cy + eyeH / 2 + 4 * k;
+    s.fillCircle(cx, my, r, C_WHITE);
+    s.fillCircle(cx, my - 3 * k, r - 2 * k, C_BLACK);
+    s.fillRect(cx - r - 1, my - r - 1, 2 * r + 2, r + 1 - 3 * k, C_BLACK);
   }
 }
 

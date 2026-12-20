@@ -36,7 +36,7 @@ export function ShapeStep() {
         ))}
       </div>
       <div className="sliders">
-        {SLIDERS.map((s) => {
+        {SLIDERS.filter((s) => STYLES[project.shell.styleId].nods || !["headHeight", "neckGap", "faceScale"].includes(s.key)).map((s) => {
           const issue = issues.find((i) => i.param === s.key);
           const min = s.key === "faceScale" ? 0.6 : s.key === "cornerRadius" ? 0 : s.key === "neckGap" ? 0 : Math.floor((mins[s.key as keyof typeof mins] ?? 10) * 0.5);
           return (

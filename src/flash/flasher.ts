@@ -23,6 +23,7 @@ export function explainFlashError(err: unknown): FlashError {
 
 type LoaderLike = {
   main: () => Promise<string>;
+  readFlash: (addr: number, size: number) => Promise<Uint8Array>;
   writeFlash: (o: Pick<FlashOptions, "fileArray" | "reportProgress"> & Partial<FlashOptions>) => Promise<void>;
   after: () => Promise<void>;
   disconnect: () => Promise<void>;
@@ -43,6 +44,7 @@ async function defaultDeps(): Promise<Deps> {
       const loader = new ESPLoader({ transport, baudrate: 921600, romBaudrate: 115200 } as ConstructorParameters<typeof ESPLoader>[0]);
       return {
         main: () => loader.main(),
+        readFlash: (addr, size) => loader.readFlash(addr, size),
         writeFlash: (o) => loader.writeFlash({ flashSize: "keep", flashMode: "keep", flashFreq: "keep", eraseAll: false, compress: true, ...o } as FlashOptions),
         after: () => loader.after(),
         disconnect: () => transport.disconnect(),
@@ -52,17 +54,24 @@ async function defaultDeps(): Promise<Deps> {
 }
 
 export type FlashImage = { data: Uint8Array; address: number };
+/** What a write plan can do on the open connection before anything is written. */
+export type FlashIO = { readFlash(addr: number, size: number): Promise<Uint8Array> };
 
-/** Writes each image at its address (one connection), then resets the board. Progress is over all bytes. */
-export async function flash(images: FlashImage[], onProgress: (pct: number) => void, deps?: Deps): Promise<void> {
+/**
+ * Writes each image at its address (one connection), then resets the board. Progress is over all bytes.
+ * Given a function instead of images, it's called once connected, before writing, so it can read the bot first.
+ */
+export async function flash(plan: FlashImage[] | ((io: FlashIO) => Promise<FlashImage[]>), onProgress: (pct: number) => void, deps?: Deps): Promise<void> {
   const d = deps ?? (await defaultDeps());
-  const total = images.reduce((a, i) => a + i.data.length, 0) || 1;
-  const before = images.map((_, i) => images.slice(0, i).reduce((a, x) => a + x.data.length, 0));
   let loader: LoaderLike | null = null;
   try {
     const port = await d.requestPort();
     loader = await d.makeLoader(port);
     await loader.main();
+    const l = loader;
+    const images = typeof plan === "function" ? await plan({ readFlash: (addr, size) => l.readFlash(addr, size) }) : plan;
+    const total = images.reduce((a, i) => a + i.data.length, 0) || 1;
+    const before = images.map((_, i) => images.slice(0, i).reduce((a, x) => a + x.data.length, 0));
     await loader.writeFlash({
       fileArray: images.map((i) => ({ data: i.data, address: i.address })),
       reportProgress: (i, written) => onProgress(Math.round(((before[i] + written) / total) * 100)),

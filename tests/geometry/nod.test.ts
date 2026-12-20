@@ -1,12 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { checkNodSweep, requiredNeckGap, NOD_RANGE, checkFit } from "@/geometry/checks";
-import { STYLES } from "@/geometry/styles";
-import { STYLE_IDS } from "@/model/ids";
+import { STYLES, NODDING_STYLES } from "@/geometry/styles";
 import { selectParts } from "@/derive/selectParts";
 
 const desk = selectParts(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"]);
 
-describe.each(STYLE_IDS)("nod sweep %s", (styleId) => {
+describe.each(NODDING_STYLES)("nod sweep %s", (styleId) => {
   const d = STYLES[styleId].defaults;
   it("nods ±20°", () => expect(NOD_RANGE).toEqual({ min: -20, max: 20 }));
   it("defaults pass the sweep", () => expect(checkNodSweep(styleId, d)).toEqual([]));

@@ -1,29 +1,47 @@
 "use client";
 import { bomRows } from "@/derive/selectParts";
+import { COUNTRIES, OTHER_NOTE, isCountry } from "@/catalog/regions";
+import { solderLine } from "@/landing/claims";
+import { useProject } from "@/model/store";
 import { useDerived } from "../derive";
 
 export function PartsStep() {
   const { project } = useDerived();
-  const rows = bomRows(project.parts);
+  const set = useProject((s) => s.set);
+  const region = project.region ?? "US";
+  const rows = bomRows(project.parts, region);
   const total = rows.reduce((a, r) => a + r.total, 0);
   return (
     <section>
       <h1>Parts</h1>
-      <p className="lede">Off-the-shelf parts, no soldering. Everything plugs together with jumper wires.</p>
+      <p className="lede">Off-the-shelf parts that plug together with jumper wires. {solderLine()}</p>
+      <label className="region-pick">
+        Buying in:{" "}
+        <select value={region} onChange={(e) => isCountry(e.target.value) && set({ region: e.target.value })}>
+          {COUNTRIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <table className="bom">
         <thead>
           <tr>
             <th>Part</th>
             <th>Qty</th>
-            <th>Price</th>
+            <th>US price</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.name}>
               <td>
-                <a href={r.link} target="_blank" rel="noreferrer">
+                <a href={r.links[0].url} target="_blank" rel="noreferrer">
                   {r.name}
+                </a>{" "}
+                <a className="alt-link" href={r.links[1].url} target="_blank" rel="noreferrer">
+                  {r.links[1].label}
                 </a>
                 <small>{r.role}</small>
               </td>
@@ -40,6 +58,7 @@ export function PartsStep() {
           </tr>
         </tfoot>
       </table>
+      {region === "other" && <p className="note">{OTHER_NOTE}</p>}
       <p className="note">Sizes come from datasheets. Measure your parts with calipers before printing.</p>
     </section>
   );

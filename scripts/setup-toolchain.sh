@@ -15,5 +15,5 @@ arduino-cli config add board_manager.additional_urls https://espressif.github.io
 arduino-cli core update-index
 # Pinned so every build of the universal firmware is the same.
 arduino-cli core install esp32:esp32@4.0.0
-arduino-cli lib install U8g2@2.36.19 ESP32Servo@6.0.0 WiFiManager@2.0.17 ArduinoJson@7.4.3
+arduino-cli lib install U8g2@2.36.19 ESP32Servo@6.0.0 WiFiManager@2.0.17 ArduinoJson@7.4.3 LovyanGFX@1.3.1
 echo "Toolchain ready: $(arduino-cli version)"

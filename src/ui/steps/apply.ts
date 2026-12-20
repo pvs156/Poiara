@@ -3,29 +3,38 @@ import { FEATURE_IDS } from "@/model/ids";
 import { useProject } from "@/model/store";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, allowedFeatures } from "@/geometry/styles";
 import { withDependencies } from "@/ai/mapPrompt";
 
-/** Recompute everything that derives from the enabled feature set. */
-export function applyFeatures(enabled: FeatureId[]) {
-  const { project, set } = useProject.getState();
-  const on = withDependencies(enabled);
-  const parts = selectParts(on);
+/** Recompute features, parts and pins for this feature set in this body. Features the body can't do are left out. */
+function rederive(enabled: FeatureId[], styleId: StyleId) {
+  const { project } = useProject.getState();
+  const on = allowedFeatures(styleId, withDependencies(enabled));
+  const parts = selectParts(on, styleId);
   let pins = project.pins;
   try {
     pins = assignPins(parts);
   } catch {
     pins = [];
   }
-  set({
+  return {
     features: FEATURE_IDS.filter((id) => on.includes(id)).map((id) => ({ id, enabled: true })),
     parts,
     pins,
-    firmware: { status: "none", files: {} },
-  });
+    firmware: { status: "none" as const, files: {} },
+  };
+}
+
+export function applyFeatures(enabled: FeatureId[]) {
+  const { project, set } = useProject.getState();
+  set(rederive(enabled, project.shell.styleId));
 }
 
 export function applyStyle(styleId: StyleId) {
   const { project, set } = useProject.getState();
-  set({ shell: { styleId, params: { ...STYLES[styleId].defaults, color: project.shell.styleId === styleId ? project.shell.params.color : STYLES[styleId].defaults.color } } });
+  const enabled = project.features.filter((f) => f.enabled).map((f) => f.id);
+  set({
+    shell: { styleId, params: { ...STYLES[styleId].defaults, color: project.shell.styleId === styleId ? project.shell.params.color : STYLES[styleId].defaults.color } },
+    ...(project.parts.length || enabled.length ? rederive(enabled, styleId) : {}),
+  });
 }

@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
+import { defaultCountry, isCountry } from "@/catalog/regions";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
 export const STORAGE_KEY = "poiara.project.v1";
@@ -23,8 +24,18 @@ export function importProjectJson(s: string): ProjectDoc {
   return parsed.data;
 }
 
+/** The browser's country, for projects that don't have one yet (new, imported, or saved before regions). */
+function withRegion(p: ProjectDoc): ProjectDoc {
+  if (isCountry(p.region)) return p; // persisted storage isn't schema-checked: replace codes this build doesn't know
+  const language = typeof navigator === "undefined" ? "" : (navigator.language ?? "");
+  return { ...p, region: defaultCountry(language) };
+}
+
 const newId = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
+/** Every design gets a region (new, imported, synced or saved before regions). */
+const withRegions = (s: DesignsState): DesignsState =>
+  s.designs.every((d) => isCountry(d.doc.region)) ? s : { ...s, designs: s.designs.map((d) => (isCountry(d.doc.region) ? d : { ...d, doc: withRegion(d.doc) })) };
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
 type Store = DesignsState & {
@@ -67,9 +78,12 @@ const designsStorage: PersistStorage<DesignsState> = {
 export const useProject = create<Store>()(
   persist(
     (setState, get) => {
-      const go = (next: DesignsState) => setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
+      const go = (raw: DesignsState) => {
+        const next = withRegions(raw);
+        setState({ designs: next.designs, openId: next.openId, project: openDoc(next) });
+      };
       const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
-      const start = initialState(newId(), nowIso());
+      const start = withRegions(initialState(newId(), nowIso()));
       return {
         ...start,
         project: openDoc(start),
@@ -92,7 +106,7 @@ export const useProject = create<Store>()(
       storage: designsStorage,
       partialize: (s) => ({ designs: s.designs, openId: s.openId }),
       merge: (persisted, current) => {
-        const p = persisted as DesignsState | undefined;
+        const p = persisted ? withRegions(persisted as DesignsState) : undefined;
         return p ? { ...current, designs: p.designs, openId: p.openId, project: openDoc(p) } : current;
       },
     },
@@ -101,8 +115,11 @@ export const useProject = create<Store>()(
 
 // Another tab saved its list: take it, keeping this tab's open design when it still exists, so neither tab's
 // next save wipes designs the other one made.
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (e) => {
+// (Typed without the DOM lib: the Worker's type check compiles this file too.)
+type StorageEventLike = { key: string | null; newValue: string | null };
+const win = (globalThis as { window?: { addEventListener(type: "storage", fn: (e: StorageEventLike) => void): void } }).window;
+if (win) {
+  win.addEventListener("storage", (e) => {
     if (e.key !== DESIGNS_KEY || !e.newValue) return;
     const theirs = readSaved(e.newValue, null, newId(), nowIso());
     if (!theirs) return;
