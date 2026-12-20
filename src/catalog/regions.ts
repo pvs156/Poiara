@@ -31,6 +31,8 @@ export const COUNTRIES: { code: Country; name: string }[] = [
   { code: "other", name: "Somewhere else" },
 ];
 
+export const COUNTRY_CODES = COUNTRIES.map((c) => c.code) as [Country, ...Country[]];
+
 export const OTHER_NOTE = "No Amazon store for your country yet; these links ship internationally.";
 
 export function isCountry(v: unknown): v is Country {

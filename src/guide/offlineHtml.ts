@@ -20,10 +20,13 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
               .map((t) => `<li><b>${esc(t.question)}</b> ☐ Yes ☐ No<ul>${t.onNo.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></li>`)
               .join("")}</ol>`
           : "";
+      const buy = s.buy?.length
+        ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
+        : "";
       const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”, or flash firmware/poiara.bin at address 0x0 with esptool.</p>` : "";
       return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}<ol>${s.instructions.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
-      }<p class="needs"><b>You'll need:</b> ${s.needs.map(esc).join(" · ")}</p>${action}${tests}</section>`;
+      }<p class="needs"><b>You'll need:</b> ${s.needs.map(esc).join(" · ")}</p>${buy}${action}${tests}</section>`;
     })
     .join("\n");
   return `<!doctype html>

@@ -3,6 +3,7 @@ import type { PartId, PieceName } from "@/model/ids";
 import type { AnimSpec, CameraView } from "@/ui/Viewer";
 import { getPart } from "@/catalog/parts";
 import { STYLES } from "@/geometry/styles";
+import { buyLinks } from "@/catalog/regions";
 
 export type GuideStep = {
   id: string;
@@ -24,6 +25,8 @@ export type GuideStep = {
     camera: CameraView;
   };
   action?: "flash" | "wifi" | "test";
+  /** The kit step: where to buy each part, in the project's country. */
+  buy?: { name: string; links: { label: string; url: string }[] }[];
 };
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
@@ -61,6 +64,10 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     ],
     needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge"],
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
+    buy: p.parts.map((x) => {
+      const part = getPart(x.partId);
+      return { name: part.name, links: buyLinks(part, p.region ?? "US") };
+    }),
   });
 
   steps.push({

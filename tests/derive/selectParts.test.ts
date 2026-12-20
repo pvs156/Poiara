@@ -46,11 +46,27 @@ describe("validateFeatures", () => {
 
 describe("BOM", () => {
   it("csv has the exact header and a total row", () => {
-    const csv = bomCsv(selectParts(["clock"]));
-    expect(csv.split("\n")[0]).toBe("Part,Qty,Unit price,Total,Buy link");
+    const csv = bomCsv(selectParts(["clock"]), "US");
+    expect(csv.split("\n")[0]).toBe("Part,Qty,Unit price (US),Total (US),Amazon,AliExpress,Role");
     expect(csv).toMatch(/Total,,,\d+\.\d\d,/);
   });
   it("rows multiply qty by price", () => {
-    for (const r of bomRows(selectParts([...DESK]))) expect(r.total).toBeCloseTo(r.qty * r.unitPrice);
+    for (const r of bomRows(selectParts([...DESK]), "US")) expect(r.total).toBeCloseTo(r.qty * r.unitPrice);
+  });
+  it("rows link to the chosen country's Amazon store", () => {
+    const rows = bomRows(selectParts(["clock"]), "IN");
+    expect(rows[0].links[0].url).toMatch(/^https:\/\/www\.amazon\.in\//);
+    expect(rows[0].links[1].label).toBe("AliExpress");
+  });
+  it("csv links follow the country", () => {
+    const csv = bomCsv(selectParts(["clock"]), "DE");
+    expect(csv.split("\n")[0]).toBe("Part,Qty,Unit price (US),Total (US),Amazon,AliExpress,Role");
+    expect(csv).toContain("amazon.de");
+    expect(csv).toContain("aliexpress.com");
+  });
+  it("a project saved before the claims change doesn't say no soldering", () => {
+    const old = selectParts(["clock"]).map((l) => (l.partId === "wires-dupont-ff-20" ? { ...l, role: "Connects every part to the board, no soldering" } : l));
+    for (const r of bomRows(old, "US")) expect(r.role).not.toMatch(/no soldering/i);
+    expect(bomCsv(old, "US")).not.toMatch(/no soldering/i);
   });
 });

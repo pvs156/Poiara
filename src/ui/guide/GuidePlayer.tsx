@@ -12,6 +12,7 @@ import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
+import { BotLog } from "./BotLog";
 
 function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -79,6 +80,8 @@ function FlashPanel() {
               {err.hint} <small>({err.message})</small>
             </p>
           )}
+          {/* Unmounted while installing, so the log lets go of the USB port the installer needs. */}
+          {state !== "flashing" && <BotLog autoOpen={state === "done"} />}
         </>
       ) : (
         <p className="issue" role="alert">
@@ -138,6 +141,7 @@ function TestPanel() {
         </div>
       ))}
       {allYes && <p className="ok celebrate">Your bot works. Enjoy it on your desk!</p>}
+      <BotLog />
     </div>
   );
 }
@@ -260,6 +264,23 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <p className="needs">
           <strong>You&apos;ll need:</strong> {step.needs.join(" · ")}
         </p>
+        {step.buy && step.buy.length > 0 && (
+          <ul className="buy-list" aria-label="Where to buy">
+            {step.buy.map((b) => (
+              <li key={b.name}>
+                {b.name}:{" "}
+                {b.links.map((l, i) => (
+                  <span key={l.url}>
+                    {i > 0 && " · "}
+                    <a href={l.url} target="_blank" rel="noreferrer">
+                      {l.label}
+                    </a>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
         {step.action === "flash" && <FlashPanel />}
         {step.action === "wifi" && <WifiPanel />}
         {step.action === "test" && <TestPanel />}

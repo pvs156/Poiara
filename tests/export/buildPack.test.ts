@@ -66,6 +66,11 @@ describe("buildPack", () => {
     expect(names).not.toContain("firmware/app.bin");
     expect(await zip.file("firmware/NOT-AVAILABLE.txt")!.async("string")).toContain("The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.");
   });
+  it("links the parts list to the project's country", async () => {
+    const p = { ...project("ok"), region: "GB" as const };
+    const { zip } = await paths(await buildPack(p, pieces, FIRMWARE, {}));
+    expect(await zip.file("parts/bom.csv")!.async("string")).toContain("amazon.co.uk");
+  });
   it("names the pack after the style", () => {
     expect(packName(project("ok"))).toBe("poiara-rounded-cube-build-pack.zip");
   });
