@@ -1,0 +1,62 @@
+/** A compact plain-text summary of a design, sent with each chat message so the AI can answer questions about it. */
+import { FEATURES } from "@/catalog/features";
+import { getPart } from "@/catalog/parts";
+import { buildGuide } from "@/guide/steps";
+import { STYLES } from "@/geometry/styles";
+import type { FitIssue } from "@/geometry/types";
+import type { ProjectDoc } from "@/model/project";
+import { isBuilt } from "@/model/upgradeScreen";
+
+export const SUMMARY_MAX_BYTES = 8192;
+const NAME_MAX_CHARS = 200;
+
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+/**
+ * The design as plain text: name, body and sizes, enabled features, parts, pin map, fit issues, guide steps done
+ * and whether it is built. Over 8 KB, the pin map is cut first (from the end), then the parts.
+ */
+export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
+  const style = STYLES[doc.shell.styleId];
+  const p = doc.shell.params;
+  const name = doc.prompt.length > NAME_MAX_CHARS ? doc.prompt.slice(0, NAME_MAX_CHARS) + "…" : doc.prompt;
+
+  const features = doc.features.filter((f) => f.enabled).map((f) => FEATURES[f.id].name);
+  const parts = doc.parts.map((l) => `- ${getPart(l.partId).name} × ${l.qty}`);
+  const pins = doc.pins.map((pin) => `- ${getPart(pin.partId).name}.${pin.partPin} → ${pin.boardPin}`);
+  const fit = issues.map((i) => `- ${i.message}`);
+  const titles = new Map(buildGuide(doc).map((s) => [s.id, s.title]));
+  const done = doc.guide.completed.map((id) => titles.get(id) ?? id);
+
+  const head = [
+    `Name: ${name}`,
+    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, colour ${p.color}`,
+    `Features: ${features.length ? features.join(", ") : "none"}`,
+  ];
+  const tail = [
+    ...(fit.length ? ["Fit issues:", ...fit] : ["Fit issues: none"]),
+    `Guide steps done: ${done.length ? done.join(", ") : "none"}`,
+    `built: ${isBuilt(doc) ? "yes" : "no"}`,
+  ];
+
+  const render = (pinLines: string[], partLines: string[], cut: boolean) => {
+    const pinBlock = pinLines.length || !cut ? ["Pin map:", ...pinLines] : ["Pin map: cut to fit the size limit"];
+    const partBlock = partLines.length ? ["Parts:", ...partLines] : ["Parts: none"];
+    return [...head, ...partBlock, ...pinBlock, ...tail].join("\n");
+  };
+
+  let pinLines = pins;
+  let partLines = parts;
+  let cut = false;
+  let text = render(pinLines, partLines, cut);
+  while (bytes(text) > SUMMARY_MAX_BYTES && pinLines.length) {
+    pinLines = pinLines.slice(0, -1);
+    cut = true;
+    text = render(pinLines, partLines, cut);
+  }
+  while (bytes(text) > SUMMARY_MAX_BYTES && partLines.length) {
+    partLines = partLines.slice(0, -1);
+    text = render(pinLines, partLines, cut);
+  }
+  return text;
+}
