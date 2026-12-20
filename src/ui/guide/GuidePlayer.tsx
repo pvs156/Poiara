@@ -12,6 +12,7 @@ import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
+import { BotLog } from "./BotLog";
 
 function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -77,6 +78,8 @@ function FlashPanel() {
               {err.hint} <small>({err.message})</small>
             </p>
           )}
+          {/* Unmounted while installing, so the log lets go of the USB port the installer needs. */}
+          {state !== "flashing" && <BotLog autoOpen={state === "done"} />}
         </>
       ) : (
         <p className="issue" role="alert">
@@ -136,6 +139,7 @@ function TestPanel() {
         </div>
       ))}
       {allYes && <p className="ok celebrate">Your bot works. Enjoy it on your desk!</p>}
+      <BotLog />
     </div>
   );
 }

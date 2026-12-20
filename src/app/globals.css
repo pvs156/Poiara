@@ -139,3 +139,9 @@ tfoot td { font-weight: 700; border: 0; }
 .bad-text { color: var(--bad); }
 .linkish { background: none; border: 0; color: var(--accent); text-decoration: underline; padding: 0; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.bot-log { margin: 1rem 0; }
+.bot-log h2 { font-size: 1rem; margin: 0.8rem 0 0.4rem; }
+.log-lines { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; background: #1f1b16; color: #f4efe6; border-radius: var(--radius); padding: 8px 10px; max-height: 240px; min-height: 80px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+.log-lines .log-note { color: #f6c48b; margin-top: 4px; }
+.log-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }

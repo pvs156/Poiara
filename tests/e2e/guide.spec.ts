@@ -34,6 +34,80 @@ test("without Web Serial, the install step explains and offers a download", asyn
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Chrome or Edge");
   await expect(page.getByRole("link", { name: "Download firmware" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See what my bot is saying" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
+  await expect(page.getByRole("button", { name: "See what my bot is saying" })).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("Chrome or Edge");
+});
+
+/** A fake bot on USB: each open() streams `lines`; `stayOpen` keeps it plugged in; `busy` makes open() fail like a held port. */
+async function fakeBot(page: Page, opts: { lines: string[]; stayOpen?: boolean; busy?: boolean }) {
+  await page.addInitScript((o) => {
+    Object.defineProperty(Navigator.prototype, "serial", { get: () => ({}), configurable: true });
+    const w = window as unknown as { __poiaraTestSerial: unknown; __poiaraOpens: number };
+    w.__poiaraOpens = 0;
+    const port = {
+      readable: null as ReadableStream<Uint8Array> | null,
+      async open() {
+        if (o.busy) throw new DOMException("The port is already open.", "InvalidStateError");
+        w.__poiaraOpens++;
+        port.readable = new ReadableStream<Uint8Array>({
+          start(c) {
+            for (const l of o.lines) c.enqueue(new TextEncoder().encode(l));
+            if (!o.stayOpen) setTimeout(() => c.close(), 50);
+          },
+        });
+      },
+      async close() {},
+    };
+    w.__poiaraTestSerial = port;
+  }, opts);
+}
+
+async function openStep(page: Page, name: RegExp) {
+  await designDeskBot(page);
+  await page.getByRole("button", { name: "Build guide" }).click();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name }).click();
+}
+
+test("the bot's log shows what it prints", async ({ page }) => {
+  await fakeBot(page, { lines: ["Poiara abc · features: clock\n"], stayOpen: true });
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  const log = page.getByRole("log", { name: "Your bot says" });
+  await expect(log).toContainText("Poiara abc · features: clock");
+  await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();
+  await page.getByRole("button", { name: "Clear" }).click();
+  await expect(log).not.toContainText("Poiara abc");
+});
+
+test("the bot's log is on the Test it step too", async ({ page }) => {
+  await fakeBot(page, { lines: ["hello from the bot\r\n"], stayOpen: true });
+  await openStep(page, /Test it/);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("hello from the bot");
+});
+
+test("unplugging shows how to reconnect", async ({ page }) => {
+  await fakeBot(page, { lines: ["one line\n"] });
+  await openStep(page, /Install the software/);
+  const button = page.getByRole("button", { name: "See what my bot is saying" });
+  await button.click();
+  const log = page.getByRole("log", { name: "Your bot says" });
+  await expect(log).toContainText("one line");
+  await expect(log).toContainText("The bot disconnected. Plug it back in and press See what my bot is saying.");
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(log.getByText("one line")).toHaveCount(2);
+  expect(await page.evaluate(() => (window as unknown as { __poiaraOpens: number }).__poiaraOpens)).toBe(2);
+});
+
+test("a busy port says so", async ({ page }) => {
+  await fakeBot(page, { lines: [], busy: true });
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Close other apps or tabs using the bot's USB port, then try again." })).toBeVisible();
+  await expect(page.getByRole("button", { name: "See what my bot is saying" })).toBeEnabled();
 });
 
 test("test step shows fixes for a No", async ({ page }) => {
@@ -64,4 +138,21 @@ test("install writes the three firmware images and the settings, never nvs", asy
   await page.getByRole("button", { name: "Install to my bot" }).click();
   await expect(page.getByText(/Done\. The bot is restarting/)).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __poiaraWrites: number[] }).__poiaraWrites)).toEqual([0x0, 0x8000, 0x10000, 0x310000]);
+});
+
+test("after Install, the bot's log opens by itself", async ({ page }) => {
+  test.skip(!hasFirmware, "run npm run firmware:build first");
+  await fakeBot(page, { lines: ["Poiara abc · body rounded-cube\n"], stayOpen: true });
+  await page.addInitScript(() => {
+    (window as unknown as { __poiaraTestLoader: unknown }).__poiaraTestLoader = () => ({
+      main: async () => "ESP32-S3",
+      writeFlash: async () => {},
+      after: async () => {},
+      disconnect: async () => {},
+    });
+  });
+  await openStep(page, /Install the software/);
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  await expect(page.getByText(/Done\. The bot is restarting/)).toBeVisible();
+  await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("Poiara abc · body rounded-cube");
 });
