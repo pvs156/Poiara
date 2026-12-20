@@ -5,16 +5,54 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import type { FeatureId } from "@/model/ids";
+import type { FeatureId, StyleId } from "@/model/ids";
+import { withDependencies } from "@/ai/mapPrompt";
 
-function project(features: FeatureId[]): ProjectDoc {
+function project(features: FeatureId[], styleId: StyleId = "rounded-cube"): ProjectDoc {
   const p = newProject("desk bot");
-  p.features = features.map((id) => ({ id, enabled: true }));
-  p.parts = selectParts(features);
+  const all = withDependencies(features);
+  p.features = all.map((id) => ({ id, enabled: true }));
+  p.shell = { ...p.shell, styleId };
+  p.parts = selectParts(all, styleId);
   p.pins = assignPins(p.parts);
   return p;
 }
+const podProject = (features: FeatureId[]) => project(features, "pod");
 const ALL: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
+
+describe("the Pod and the voice parts", () => {
+  it("the pod has its own steps: no neck or servo, screen before the back plate", () => {
+    const steps = buildGuide(podProject(["clock", "reminders", "face", "speech", "voice"]));
+    expect(steps.map((s) => s.title)).toEqual([
+      "Check your kit", "Prepare the printed pieces", "Mount the ESP32 board", "Mount the screen", "Wire the screen",
+      "Wire the speaker", "Wire the microphone", "Wire the button", "Install the software", "Connect to Wi-Fi", "Close the shell", "Test it",
+    ]);
+    expect(steps.some((s) => /neck|servo|hinge/i.test(s.instructions.join(" ")))).toBe(false);
+    for (const s of steps) for (const piece of s.scene.pieces) expect(["body", "back"]).toContain(piece);
+    expect(steps.find((s) => s.id === "wire-ips-1.69-st7789")!.warning).toMatch(/SPI clock and data, not I²C/);
+    expect(steps.find((s) => s.id === "prep")!.instructions).toContain("Check the back plate sits flush in the back opening.");
+  });
+  it("the speaker and microphone steps say where they go", () => {
+    const steps = buildGuide(podProject(["speech", "voice"]));
+    const spk = steps.find((s) => s.id === "wire-amp-max98357a")!;
+    expect(spk.instructions).toContain("Screw the speaker's two wires into the amplifier's + and − terminals.");
+    expect(spk.instructions).toContain("Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.");
+    expect(spk.warning).toBe("VIN goes to 5V; the speaker sounds weak on 3V3.");
+    expect(steps.find((s) => s.id === "wire-mic-inmp441")!.instructions).toContain("Fit the microphone behind the small hole on the right side, its sound hole facing the hole. L/R goes to GND.");
+  });
+  it("a cube with voice wires the speaker and microphone and has no buzzer step", () => {
+    const titles = buildGuide(project(["clock", "face", "nod", "voice"])).map((s) => s.title);
+    expect(titles).toEqual(expect.arrayContaining(["Wire the speaker", "Wire the microphone"]));
+    expect(titles).not.toContain("Wire the buzzer");
+  });
+  it("voice adds the ask-the-time check, speech the start-up chime", () => {
+    const tests = testsFor(project(["voice"]));
+    expect(tests.map((t) => t.question)).toContain("Hold the button and ask “What time is it?”. Did it answer?");
+    expect(tests.map((t) => t.question)).toContain("Did it play a chime when it started?");
+    const voice = tests.find((t) => t.question.startsWith("Hold the button"))!;
+    expect(voice.onNo).toEqual(expect.arrayContaining(["Check the bot is on Wi-Fi.", "Install again while you're online, so the bot gets its voice key."]));
+  });
+});
 
 describe("buildGuide", () => {
   it("has the 12 spec sections in order for the desk bot", () => {

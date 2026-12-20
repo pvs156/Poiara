@@ -2,6 +2,7 @@ import type { ProjectDoc, PinAssignment } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import type { AnimSpec, CameraView } from "@/ui/Viewer";
 import { getPart } from "@/catalog/parts";
+import { STYLES } from "@/geometry/styles";
 
 export type GuideStep = {
   id: string;
@@ -41,8 +42,14 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const buzzer = has(p, "buzzer-passive-12mm");
   const button = has(p, "button-tact-12mm");
   const servo = has(p, "servo-sg90");
+  const tft = has(p, "ips-1.69-st7789");
+  const amp = has(p, "amp-max98357a");
+  const mic = has(p, "mic-inmp441");
+  const style = STYLES[p.shell.styleId];
   const buttonOnHead = p.shell.styleId === "rounded-cube";
-  const allPieces: PieceName[] = servo ? ["body", "head", "neck", "back", "pin"] : ["body", "head", "neck", "back"];
+  const allPieces: PieceName[] = style.pieces.filter((x) => x !== "pin" || servo);
+  // The pieces on screen while wiring: the body and, on a nodding body, the head and neck.
+  const wirePieces: PieceName[] = style.pieces.filter((x) => x !== "back" && x !== "pin");
 
   steps.push({
     id: "kit",
@@ -63,10 +70,10 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     instructions: [
       "Remove any support material and brim, especially around the screen window and the holes.",
       servo ? "Test-fit the printed pin: it should slide through the hinge post with a little friction. Sand it lightly if it sticks." : "Check the back plate sits flush in the back opening.",
-      "Screw the neck piece into the head: its two tabs sit inside the head's side walls, one small screw through each side.",
+      ...(style.nods ? ["Screw the neck piece into the head: its two tabs sit inside the head's side walls, one small screw through each side."] : []),
       "Test-fit each part in its pocket before wiring anything.",
     ],
-    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", "2 small screws"],
+    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", ...(style.nods ? ["2 small screws"] : [])],
     scene: { pieces: allPieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
   });
 
@@ -96,6 +103,20 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       scene: { pieces: ["head"], parts: ["oled-1.3-sh1106"], highlight: ["oled-1.3-sh1106"], ghost: true, anim: [{ target: "oled-1.3-sh1106", kind: "slide", from: [0, 0, -45], ms: 1600 }], camera: "front" },
     });
 
+  if (tft)
+    steps.push({
+      id: "display",
+      section: 4,
+      title: "Mount the screen",
+      instructions: [
+        "Lay the body face-down.",
+        "Slide the screen into the rails behind the window, glass facing the window, pins at the top.",
+        "It should rest on the small ledge at the bottom of the window.",
+      ],
+      needs: ['1.69" colour screen'],
+      scene: { pieces: ["body"], parts: ["ips-1.69-st7789"], highlight: ["ips-1.69-st7789"], ghost: true, anim: [{ target: "ips-1.69-st7789", kind: "slide", from: [0, 45, 0], ms: 1600 }], camera: "front" },
+    });
+
   const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({
     id: `wire-${partId}`,
     section,
@@ -107,7 +128,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     ],
     needs: [`${p.pins.filter((x) => x.partId === partId).length} jumper wires`],
     scene: {
-      pieces: ["body", "head", "neck"],
+      pieces: wirePieces,
       parts: ["esp32s3-devkitc1", partId],
       highlight: [partId],
       highlightPins: p.pins.filter((x) => x.partId === partId),
@@ -124,13 +145,36 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         warning: "VCC goes to 3V3, not 5V — 5V can damage the display.",
       }),
     );
+  if (tft) steps.push(wireStep("ips-1.69-st7789", 5, "Wire the screen", { warning: "On this screen SCL and SDA are the SPI clock and data, not I²C. VCC goes to 3V3." }));
+  if (amp)
+    steps.push(
+      wireStep("amp-max98357a", 6, "Wire the speaker", {
+        instructions: [
+          ...wireLines(p, "amp-max98357a"),
+          "Screw the speaker's two wires into the amplifier's + and − terminals.",
+          "Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.",
+          "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+        ],
+        warning: "VIN goes to 5V; the speaker sounds weak on 3V3.",
+      }),
+    );
+  if (mic)
+    steps.push(
+      wireStep("mic-inmp441", 6, "Wire the microphone", {
+        instructions: [
+          ...wireLines(p, "mic-inmp441"),
+          "Fit the microphone behind the small hole on the right side, its sound hole facing the hole. L/R goes to GND.",
+          "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+        ],
+      }),
+    );
   if (buzzer) steps.push(wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }));
   if (button)
     steps.push(
       wireStep("button-tact-12mm", 6, "Wire the button", {
         instructions: [
           ...wireLines(p, "button-tact-12mm"),
-          `Press the button into the hole on top of the ${buttonOnHead ? "head" : "body"} from the inside.`,
+          style.nods ? `Press the button into the hole on top of the ${buttonOnHead ? "head" : "body"} from the inside.` : "Press the button up into the stub on top from the inside; its cap pokes out of the hole.",
           ...(buttonOnHead ? ["Thread these wires down through the round channel in the neck."] : []),
           "Push each wire on firmly until it stops.",
         ],
@@ -179,14 +223,14 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     section: 9,
     title: "Connect to Wi-Fi",
     instructions: [
-      oled ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
+      oled || tft ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
       "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
       "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.",
       "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
     ],
     needs: ["Your phone", "Your Wi-Fi name and password"],
     action: "wifi",
-    scene: { pieces: ["body", "head", "neck"], parts: oled ? ["oled-1.3-sh1106"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : [], anim: [], camera: "front" },
+    scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tft ? ["ips-1.69-st7789"] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tft ? ["ips-1.69-st7789"] : [], anim: [], camera: "front" },
   });
 
   if (servo)
