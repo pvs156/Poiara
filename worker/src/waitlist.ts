@@ -1,5 +1,6 @@
 /** POST /api/waitlist: the kit waitlist, one row per lowercased email. Never logs the email. */
 import { WaitlistSchema } from "../../src/landing/waitlistSchema";
+import { sessionUser } from "./authSession";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, visitorKey } from "./rate";
@@ -16,11 +17,12 @@ export async function handleWaitlist(req: Request, env: Env, now = Date.now()): 
     if (!(await allow(env.DB, `waitlist:${visitorKey(clientIp(req))}`, WAITLIST_LIMIT.count, WAITLIST_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
     const at = new Date(now).toISOString();
     const e = parsed.data;
+    const userId = (await sessionUser(req, env.DB, now))?.userId ?? null; // signed in: link the entry to the account
     await env.DB.prepare(
-      `INSERT INTO waitlist (email, has_printer, kit, sentence, price, consent_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-       ON CONFLICT(email) DO UPDATE SET has_printer = ?2, kit = ?3, sentence = ?4, price = ?5, updated_at = ?6`,
+      `INSERT INTO waitlist (email, has_printer, kit, sentence, price, consent_at, updated_at, user_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)
+       ON CONFLICT(email) DO UPDATE SET has_printer = ?2, kit = ?3, sentence = ?4, price = ?5, updated_at = ?6, user_id = COALESCE(?7, user_id)`,
     )
-      .bind(e.email.toLowerCase(), e.hasPrinter ? 1 : 0, e.kit, e.sentence ?? null, e.price ?? null, at)
+      .bind(e.email.toLowerCase(), e.hasPrinter ? 1 : 0, e.kit, e.sentence ?? null, e.price ?? null, at, userId)
       .run();
     return json({ ok: true });
   } catch {

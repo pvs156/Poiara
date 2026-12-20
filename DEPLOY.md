@@ -20,6 +20,13 @@ Copy the `database_id` it prints into `worker/wrangler.jsonc` (replacing `REPLAC
 
 Without the Anthropic key the site still works: `/api/map` uses the built-in keyword rules.
 
+## Sign-in (passkeys)
+
+People can sign in with a passkey to keep their designs on every computer. There is no email and no password, and there are no secrets to set.
+
+- Passkeys are tied to the site's host they were made on (`poiara.<your-subdomain>.workers.dev` today).
+- Moving to a custom domain means everyone creates a new passkey there. Their designs stay in each browser and upload on their next sign-in.
+
 ## Running it locally
 
 ```bash

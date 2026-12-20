@@ -37,6 +37,10 @@ describe("repo hygiene", () => {
     expect(deploy.match(/actions\/checkout@/g)?.length).toBe(1);
   });
 
+  it("DEPLOY.md says passkeys are tied to the site's host", () => {
+    expect(readFileSync("DEPLOY.md", "utf8")).toMatch(/passkeys? .*tied to the (site's )?host/i);
+  });
+
   it("DEPLOY.md gives the secret command with the Worker's config", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toContain("npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc");
   });

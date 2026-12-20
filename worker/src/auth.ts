@@ -160,6 +160,22 @@ export async function handleAuth(req: Request, env: Env, deps: AuthDeps = {}): P
       return withCookies(json({ user: await me(db, pk.user_id) }), clearChallengeCookie(), session);
     }
 
+    case "delete-account": {
+      const s = await sessionUser(req, db, now);
+      if (!s) return json({ error: "sign in" }, 401);
+      for (const sql of [
+        "UPDATE bots SET user_id = NULL WHERE user_id = ?1",
+        "UPDATE waitlist SET user_id = NULL WHERE user_id = ?1",
+        "DELETE FROM designs WHERE user_id = ?1",
+        "DELETE FROM passkeys WHERE user_id = ?1",
+        "DELETE FROM sessions WHERE user_id = ?1",
+        "DELETE FROM auth_challenges WHERE user_id = ?1",
+        "DELETE FROM users WHERE id = ?1",
+      ])
+        await db.prepare(sql).bind(s.userId).run();
+      return withCookies(json({ ok: true }), clearSessionCookie());
+    }
+
     case "logout":
       await endSession(req, db);
       return withCookies(json({ ok: true }), clearSessionCookie());
