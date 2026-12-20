@@ -37,6 +37,10 @@ describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
     expect(committed.hash).toBe(fresh.hash);
     expect(Object.keys(committed.pieces).sort()).toEqual(["back", "body", "head", "neck"]);
+    expect(committed.firmware).toBe(fresh.firmware);
     expect(committed.firmware).toContain("setup_nod");
+    // The universal firmware: features switch on at run time, no compile-time flags.
+    expect(committed.firmware).toContain("S.has(");
+    expect(committed.firmware).not.toContain("#if HAS_");
   }, 120000);
 });

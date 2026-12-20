@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Shape3D } from "replicad";
 import { buildPieces } from "@/geometry/build";
 import { STYLES } from "@/geometry/styles";
-import { generateFirmware } from "@/firmware/generate";
+import { readFileSync } from "node:fs";
 import type { StyleId } from "@/model/ids";
 import { HERO_PIECES, heroProject, encodeF32, type LandingMesh, type HeroPieceName } from "./meshData";
 
@@ -34,7 +34,9 @@ export async function buildLandingMesh(styleId: StyleId): Promise<LandingMesh> {
     pieces[name] = { positions: encodeF32(positions), normals: encodeF32(normals) };
   }
   const style = STYLES[styleId];
-  const files = generateFirmware(project, { timeZone: "UTC" });
+  // The real universal sketch every bot runs: the main file, then the nod module.
+  const firmware = `${readFileSync("firmware/poiara/poiara.ino", "utf8")}\n${readFileSync("firmware/poiara/mod_nod.h", "utf8")}`;
+  hash.update(firmware);
   return {
     styleId,
     params: project.shell.params,
@@ -42,7 +44,7 @@ export async function buildLandingMesh(styleId: StyleId): Promise<LandingMesh> {
     pieces,
     placements: style.layout(project.parts, project.shell.params),
     pins: project.pins,
-    firmware: `${files["poiara/poiara.ino"]}\n${files["poiara/mod_nod.h"] ?? ""}`,
+    firmware,
     hash: hash.digest("hex"),
   };
 }
