@@ -11,6 +11,7 @@ import { AccountButton, SyncStatus } from "@/account/AccountButton";
 import { useAccountSync } from "@/account/useAccountSync";
 import { ChatPanel } from "./workspace/ChatPanel";
 import { BotTabs } from "./workspace/BotTabs";
+import { ReadinessBadge } from "./Readiness";
 import { EmptyState } from "./workspace/EmptyState";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
@@ -99,6 +100,7 @@ function Workspace() {
               ▾
             </span>
           </button>
+          {d.project.parts.length > 0 && <ReadinessBadge />}
         </div>
         <div className="topbar-right">
           <SyncStatus />

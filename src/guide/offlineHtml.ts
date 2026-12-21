@@ -1,12 +1,13 @@
 import type { ProjectDoc } from "@/model/project";
 import type { GuideStep } from "./steps";
 import { testsFor } from "./troubleshoot";
+import { READINESS_COPY, type Readiness } from "@/model/readiness";
 import { wiringSvg } from "@/derive/assignPins";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 /** A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. */
-export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>): string {
+export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness): string {
   const body = steps
     .map((s) => {
       const pic = stills[s.id]
@@ -38,9 +39,10 @@ h1{margin:0}section{page-break-inside:avoid;border-top:1px solid #e4ddd0;padding
 h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#c2502b;color:#fff;margin-right:10px;font-size:.9rem}
 img{max-width:100%;border-radius:10px;border:1px solid #e4ddd0}.svg svg{max-width:100%;height:auto}
 .warn{background:#fdecec;color:#9b2c2c;padding:8px 12px;border-radius:8px}.needs{color:#6b645a}.note{background:#f3e7df;padding:8px 12px;border-radius:8px}
+.ready{background:#f3e7df;padding:8px 12px;border-radius:8px;font-weight:600}.ready-invalid{background:#fdecec;color:#9b2c2c}.ready-tested{background:#e6f4ec;color:#2f855a}
 @media print{body{margin:0}}
 </style></head><body>
-<h1>Poiara build guide</h1><p>${esc(p.prompt)}</p>
+<h1>Poiara build guide</h1>${readiness ? `<p class="ready ready-${readiness}" role="note">${esc(READINESS_COPY[readiness])}</p>` : ""}<p>${esc(p.prompt)}</p>
 ${body}
 </body></html>`;
 }

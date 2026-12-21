@@ -8,6 +8,7 @@ import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { bomRows } from "@/derive/selectParts";
 import type { Tab } from "../state";
 import type { Blocker } from "../workspace/blockers";
+import { ReadinessNote, useReadiness } from "../Readiness";
 import { ExportBlockers } from "../workspace/ExportBlockers";
 
 function save(blob: Blob, name: string) {
@@ -26,6 +27,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   const [msg, setMsg] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const ready = model.status === "ready" && !!model.pieces && issues.length === 0 && blockers.length === 0;
+  const readiness = useReadiness();
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
 
@@ -34,7 +36,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
     try {
       const p = useProject.getState().project;
       const f = await loadFirmware();
-      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone), packName(p));
+      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness), packName(p));
     } finally {
       setBusy(null);
     }
@@ -44,6 +46,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
     <section>
       <h1>Export</h1>
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
+      <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
       <ul className="pack-list">
         <li>🖨 {model.pieces ? `${model.pieces.length} ` : ""}printable pieces (STL + 3MF) and print settings</li>

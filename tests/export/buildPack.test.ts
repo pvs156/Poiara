@@ -7,6 +7,7 @@ import { assignPins } from "@/derive/assignPins";
 import { decodeSettings, settingsFor } from "@/firmware/settings";
 import type { BuiltPiece } from "@/geometry/build";
 import type { FeatureId, PieceName } from "@/model/ids";
+import { READINESS_COPY } from "@/model/readiness";
 
 const ALL: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
 function project(status: ProjectDoc["firmware"]["status"]): ProjectDoc {
@@ -112,5 +113,13 @@ describe("print pieces match the bot", () => {
     const b = printSettings(p, ["body", "head", "neck", "back", "pin"]);
     expect(a).not.toBe(b);
     expect(strip(a)).toBe(strip(b));
+  });
+
+  it("writes READINESS.txt and shows the same copy at the top of guide.html", async () => {
+    const { zip } = await paths(await buildPack(project("ok"), pieces, FIRMWARE, {}, undefined, "experimental"));
+    expect(await zip.file("READINESS.txt")!.async("string")).toContain(READINESS_COPY.experimental);
+    const html = await zip.file("guide.html")!.async("string");
+    expect(html).toContain("Experimental — this combination hasn&#39;t been built".replace("&#39;", "'"));
+    expect(html.indexOf("Experimental")).toBeLessThan(html.indexOf("<section>"));
   });
 });

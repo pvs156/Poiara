@@ -324,3 +324,10 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
   .ws *, .ws *::before, .ws *::after { animation: none !important; transition: none !important; }
   .chat-log { scroll-behavior: auto; }
 }
+
+/* Readiness: badge in headers, note on Export and the guide */
+.readiness { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--line); background: #f3e7df; color: var(--ink); white-space: nowrap; }
+.readiness-invalid { background: #fdecec; color: var(--bad); border-color: var(--bad); }
+.readiness-tested { background: #e6f4ec; color: var(--ok); border-color: var(--ok); }
+.readiness-draft { background: #f4f0e8; color: var(--muted); }
+.readiness-note { padding: 8px 12px; border-radius: 8px; margin: 0 0 1rem; font-size: 0.9rem; border: 1px solid var(--line); }

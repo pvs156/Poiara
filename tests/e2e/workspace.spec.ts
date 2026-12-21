@@ -289,3 +289,14 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   });
 });
+
+test("the header badge and the Export tab say the design is Experimental", async ({ page }) => {
+  await fresh(page);
+  await page.getByRole("button", { name: /^A cute desk robot/ }).click();
+  await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
+  const badge = page.getByLabel("Readiness: Experimental").first();
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("Experimental");
+  await page.getByRole("tab", { name: "Export" }).click();
+  await expect(page.getByTestId("readiness-note")).toContainText("this combination hasn't been built and tested yet");
+});

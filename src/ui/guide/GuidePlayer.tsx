@@ -13,6 +13,7 @@ import { addFirmware } from "@/export/buildPack";
 import { Viewer } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
+import { ReadinessNote } from "../Readiness";
 import { BotLog } from "./BotLog";
 
 function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
@@ -255,6 +256,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <p className="eyebrow">
           Step {idx + 1} of {steps.length}
         </p>
+        <ReadinessNote />
         <h1>{step.title}</h1>
         {/* A half-built design moved to the new screen: say so wherever the guide is picked up again. */}
         {project.screenUpgradedAt && (

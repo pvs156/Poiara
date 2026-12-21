@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import type { ProjectDoc } from "@/model/project";
 import type { BuiltPiece } from "@/geometry/build";
-import type { Readiness } from "@/model/readiness";
+import { READINESS_COPY, type Readiness } from "@/model/readiness";
 import { bomCsv } from "@/derive/selectParts";
 import { wiringSvg, pinTable } from "@/derive/assignPins";
 import { buildGuide } from "@/guide/steps";
@@ -109,7 +109,6 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
 }
 
 export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: PackFirmware | null, stills: Record<string, string>, timeZone?: string, readiness?: Readiness): Promise<Blob> {
-  void readiness; // written to READINESS.txt in a later task
   const zip = new JSZip();
   for (const piece of pieces) zip.file(`print/${piece.name}.stl`, piece.stl);
   zip.file("print/poiara.3mf", await threeMf(pieces));
@@ -119,7 +118,8 @@ export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: P
   zip.file("wiring/pins.csv", csv(pinTable(p.pins)));
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
-  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills));
+  if (readiness) zip.file("READINESS.txt", `${READINESS_COPY[readiness]}\n`);
+  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness));
   zip.file("project.poiara.json", exportProjectJson(p));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }
