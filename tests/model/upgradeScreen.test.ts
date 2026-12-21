@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { newProject, ProjectDocSchema, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import { checkFit } from "@/geometry/checks";
+import { checkFit, requiredNeckGap } from "@/geometry/checks";
 import { STYLES, minimums } from "@/geometry/styles";
 import type { FeatureId, PartId, StyleId } from "@/model/ids";
 import { isBuilt, upgradeScreen } from "@/model/upgradeScreen";
@@ -82,6 +82,10 @@ describe("upgradeScreen", () => {
     expect(ids(u)).toContain("ips-2.4-st7789");
     expect(ids(u)).not.toContain("oled-1.3-sh1106");
     expect(checkFit(u.parts, "rounded-cube", u.shell.params)).toEqual([]);
+    // The body grows evenly: one factor on every size.
+    const s = u.shell.params.width / 80;
+    expect(s).toBeGreaterThan(1);
+    for (const k of ["depth", "height", "headHeight"] as const) expect(u.shell.params[k] / old[k], k).toBeCloseTo(s, 3);
     expect(u.shell.params.cornerRadius).toBe(STYLES["rounded-cube"].defaults.cornerRadius);
     expect(u.shell.params.color).toBe(old.color);
     expect(u.pins).toEqual(assignPins(u.parts));
@@ -95,7 +99,11 @@ describe("upgradeScreen", () => {
   it("keeps a smaller corner radius and a body already bigger than the minimums", () => {
     const big = { ...old, width: 120, depth: 110, height: 80, headHeight: 90, cornerRadius: 3 };
     const u = upgradeScreen({ ...oledClassic, shell: { styleId: "rounded-cube", params: big } }, NOW);
-    expect(u.shell.params).toEqual(big);
+    // Its sizes stay; only the neck gap rises (to the next 0.5 mm), as the 110 mm-deep head would clip the body
+    // at the end of a nod (the old rules missed it).
+    expect(u.shell.params).toEqual({ ...big, neckGap: 18 });
+    expect(requiredNeckGap("rounded-cube", big)).toBeGreaterThan(big.neckGap);
+    expect(checkFit(u.parts, "rounded-cube", u.shell.params)).toEqual([]);
   });
 
   it("moves an unbuilt OLED Retro TV too", () => {

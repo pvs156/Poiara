@@ -91,7 +91,7 @@ describe.each(STYLE_IDS)("placer on %s defaults", (styleId) => {
   });
 
   it("places the board, screen, servo and button on today's hand-written spots", () => {
-    const today = style.layout(all, d);
+    const today = style.legacyLayout(all, d);
     for (const p of placeParts(styleId, all, d).placements.filter((x) => PLACED_BY_RULE.includes(x.partId))) {
       const was = today.find((x) => x.partId === p.partId)!;
       expect(p.box, p.partId).toEqual(was.box);

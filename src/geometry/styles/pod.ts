@@ -55,7 +55,8 @@ export function podScreenWindow(p: ShellParams, part: Part): ScreenWindow {
   };
 }
 
-function layout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
+/** The hand-written layout Pods built before the placer have ("legacy" designs only). */
+function legacyLayout(parts: ProjectDoc["parts"], p: ShellParams): Placement[] {
   const out: Placement[] = [];
   const hd = p.depth / 2;
   const put = (partId: PartId, piece: PieceName, b: Placement["box"]) => out.push({ partId, piece, box: b, faceCutouts: getPart(partId).cutouts });
@@ -91,7 +92,7 @@ export const podStyle: StyleDef = {
   nods: false,
   display: "ips-2.4-st7789",
   unavailable: { nod: "The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod." },
-  layout,
+  legacyLayout,
   zones(p): Zone[] {
     const hd = p.depth / 2, f = POD.foot;
     const xi = p.width / 2 - W - C, yf = -hd + POD.lip + 1 + C, yb = hd - W - C;
@@ -140,8 +141,8 @@ export const podStyle: StyleDef = {
   bezel: POD.lip,
 };
 
-/** Smallest width, depth and body height (mm, feet not included) for these parts in the Pod. */
-export function podMinimums(parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height", number>> {
+/** Smallest width, depth and body height (mm, feet not included) for these parts in a "legacy" Pod. */
+export function podLegacyMinimums(parts: ProjectDoc["parts"]): Partial<Record<"width" | "depth" | "height", number>> {
   const speaker = has(parts, "speaker-28mm"), mic = has(parts, "mic-inmp441"), amp = has(parts, "amp-max98357a");
   const screen = displayOf(parts);
   const [sw, sh, st] = screen ? screen.size : [0, 0, 0];

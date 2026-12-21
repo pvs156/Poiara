@@ -6,7 +6,8 @@ import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, di
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
-import { buildPodBody, buildPodBack, speakerGrille } from "./buildPod";
+import { buildPodBody, buildPodBack, partOpenings } from "./buildPod";
+import { placementsFor } from "./fit";
 
 let ready: Promise<void> | null = null;
 
@@ -75,23 +76,13 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
       .fuse(block([HINGE.columnX, -HINGE.halfY, W], [HINGE.outerX, HINGE.halfY, zp - 5 + 0.01]))
       .cut(cylX(HINGE.holeD / 2, hx0 - 0.1, HINGE.outerX + 0.1, 0, zp));
   }
-  if (parts.has("buzzer-passive-12mm")) {
-    const yc = -hd + W + C + 6, zc = W + C + 6;
-    for (const dy of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) body = body.cut(cylX(1.5, -hw - 1, -hw + W + 1, yc + dy, zc + dz));
-  }
   if (s.buttonOn === "body" && parts.has("button-tact-12mm")) {
     const x1 = hw - W - C;
     body = body.cut(cylZ(6.25, p.height - W - 1, p.height + 1, x1 - 6, -hd + W + C + 6));
   }
-  // Speaker grille and microphone hole in the right wall, centred on where the parts sit.
-  const centre = (id: string) => {
-    const b = s.layout(project.parts, p).find((x) => x.partId === id)?.box;
-    return b ? ([(b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] as const) : null;
-  };
-  const spk = centre("speaker-28mm");
-  if (spk) body = body.cut(speakerGrille(hw - W - 1, hw + 1, spk[0], spk[1]));
-  const mic = centre("mic-inmp441");
-  if (mic) body = body.cut(cylX(3, hw - W - 1, hw + 1, mic[0], mic[1]));
+  // Speaker grille, microphone hole and buzzer holes in the side walls, centred on where the parts sit.
+  const span = (face: string): [number, number] | null => (face === "right" ? [hw - W - 1, hw + 1] : face === "left" ? [-hw - 1, -hw + W + 1] : null);
+  for (const hole of partOpenings(placementsFor(project).filter((x) => x.piece === "body"), span)) body = body.cut(hole);
   return body;
 }
 
@@ -103,6 +94,9 @@ function buildBack(s: StyleDef, project: ProjectDoc): Shape3D {
   // One wide opening over both USB-C ports on the board's end.
   const zUsb = W + BOARD_LIFT + PIN_DEPTH + 3.2;
   back = back.cut(block([-12, hd - W - 1, zUsb - 3.5], [12, hd + 1, zUsb + 3.5]));
+  // The USB-C power input's opening (and a buzzer's holes, if it sits on the back wall).
+  const body = placementsFor(project).filter((x) => x.piece === "body");
+  for (const hole of partOpenings(body, (face) => (face === "back" ? [hd - W - 1, hd + 1] : null))) back = back.cut(hole);
   return back;
 }
 

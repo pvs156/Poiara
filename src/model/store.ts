@@ -3,6 +3,7 @@ import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 import { upgradeScreen } from "./upgradeScreen";
+import { withLayout } from "./built";
 import { defaultCountry, isCountry } from "@/catalog/regions";
 import { useChat } from "@/chat/store";
 
@@ -47,9 +48,14 @@ const withScreens = (s: DesignsState): DesignsState => {
   });
   return designs.every((d, i) => d === s.designs[i]) ? s : { ...s, designs };
 };
-/** What every list goes through on its way in from outside (saved, synced, another tab). Edits only fill in regions:
- * upgrading on every edit would move a design to the new screen mid-guide (unticking a step, say). */
-const prepare = (s: DesignsState): DesignsState => withScreens(withRegions(s));
+/** Every design records its layout once: "legacy" if it is built when first seen, "zones" otherwise. A recorded
+ * layout is never changed, so ticking or unticking guide steps can't move parts. */
+const withLayouts = (s: DesignsState): DesignsState =>
+  s.designs.every((d) => d.doc.layout) ? s : { ...s, designs: s.designs.map((d) => (d.doc.layout ? d : { ...d, doc: withLayout(d.doc) })) };
+/** What every list goes through on its way in from outside (saved, synced, another tab). Edits only fill in regions
+ * and missing layouts: upgrading on every edit would move a design to the new screen mid-guide (unticking a step, say).
+ * The screen upgrade runs before the layout is recorded, so an upgraded design is placed by zones. */
+const prepare = (s: DesignsState): DesignsState => withLayouts(withScreens(withRegions(s)));
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
 type Store = DesignsState & {
@@ -103,7 +109,7 @@ export const useProject = create<Store>()(
     (setState, get) => {
       const show = (next: DesignsState, bump = false) =>
         setState({ designs: next.designs, openId: next.openId, project: openDoc(next), rev: get().rev + (bump ? 1 : 0) });
-      const go = (raw: DesignsState, bump = false) => show(withRegions(raw), bump);
+      const go = (raw: DesignsState, bump = false) => show(withLayouts(withRegions(raw)), bump);
       const cur = (): DesignsState => ({ designs: get().designs, openId: get().openId });
       const start = prepare(initialState(newId(), nowIso()));
       return {

@@ -5,6 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState, type MutableRefObject } fro
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { STYLES, screenWindow } from "@/geometry/styles";
+import { placementsFor } from "@/geometry/fit";
 import { STYLE_IDS, type StyleId, type PartId } from "@/model/ids";
 import { getPart } from "@/catalog/parts";
 import { buildGuide } from "@/guide/steps";
@@ -185,7 +186,7 @@ const Scene = memo(function Scene({ mesh, styleId, failed, live, root, tags, cod
 
   const fallback = useMemo(() => {
     const proj = heroProject(styleId);
-    return { placements: STYLES[styleId].layout(proj.parts, proj.shell.params), pins: proj.pins, pivotZ: STYLES[styleId].pivotZ(proj.shell.params) };
+    return { placements: placementsFor(proj), pins: proj.pins, pivotZ: STYLES[styleId].pivotZ(proj.shell.params) };
   }, [styleId]);
   const placements = mesh?.placements ?? fallback.placements;
   const pivotZ = mesh?.pivotZ ?? fallback.pivotZ;
@@ -485,7 +486,7 @@ export function StoryHero() {
   const shownStyle = mesh?.styleId ?? styleId;
   const facts: FactData = useMemo(() => {
     const proj = heroProject(shownStyle);
-    const placements = mesh?.placements ?? STYLES[shownStyle].layout(proj.parts, proj.shell.params);
+    const placements = mesh?.placements ?? placementsFor(proj);
     const params = mesh?.params ?? proj.shell.params;
     // Size from the real shell when we have it (the Retro TV's antennas add height); else from the style's piece boxes.
     let size: [number, number, number];

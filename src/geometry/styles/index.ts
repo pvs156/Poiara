@@ -3,7 +3,7 @@ import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
 import { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
-import { podStyle, podMinimums, podScreenWindow } from "./pod";
+import { podStyle, podLegacyMinimums, podScreenWindow } from "./pod";
 export { podCornerIssue } from "./pod";
 
 export { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef, type Zone, type KeepOut } from "./common";
@@ -87,7 +87,7 @@ function bossKeepOuts(p: ShellParams, servo: boolean): KeepOut[] {
   }));
 }
 
-function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | "zones" | "keepOut" | keyof typeof NODDER>): StyleDef {
+function makeStyle(cfg: Omit<StyleDef, "legacyLayout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | "zones" | "keepOut" | keyof typeof NODDER>): StyleDef {
   const pivotZ = (p: ShellParams) => p.height - W - C - 6.1 - 1;
   const headBottomZ = (p: ShellParams) => p.height + p.neckGap;
   return {
@@ -96,7 +96,7 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
     pivotZ,
     headBottomZ,
     topZ: (p) => headBottomZ(p) + p.headHeight + (cfg.antennas ? 25 : 0),
-    layout(parts, p) {
+    legacyLayout(parts, p) {
       const out: Placement[] = [];
       const hw = p.width / 2, hd = p.depth / 2;
       const put = (partId: PartId, piece: PieceName, b: AABB) =>
@@ -229,16 +229,18 @@ export function allowedFeatures(styleId: StyleId, ids: FeatureId[]): FeatureId[]
 }
 
 /**
- * Smallest value each slider can take for these parts in this style (mm). The head's width depends on the corner
- * radius (the screen board must sit on the flat of the front); without one, the style's default radius is used.
+ * Smallest value each slider can take for these parts in this style (mm), by the hand-written rules "legacy"
+ * designs were built with. The head's width depends on the corner radius (the screen board must sit on the flat
+ * of the front); without one, the style's default radius is used. "zones" designs use `sliderMin` (geometry/fit);
+ * `minimumsFor` there picks by layout.
  */
-export function minimums(
+export function legacyMinimums(
   styleId: StyleId,
   parts: ProjectDoc["parts"],
   cornerRadius = STYLES[styleId].defaults.cornerRadius,
 ): Partial<Record<"width" | "depth" | "height" | "headHeight", number>> {
   const s = STYLES[styleId];
-  if (!s.nods) return podMinimums(parts);
+  if (!s.nods) return podLegacyMinimums(parts);
   const display = displayOf(parts);
   // Old designs with the OLED keep the minimums they were built with.
   const oled = display?.id === "oled-1.3-sh1106";
@@ -282,3 +284,6 @@ export function minimums(
     headHeight: oled ? 33.5 + 2 * C + W + 2 : screen ? screen.size[1] + 2 * W + 2 * C + 6 : 2 * W + 10,
   };
 }
+
+/** @deprecated The legacy minimums, for callers not yet routed by layout: use `minimumsFor` (geometry/fit). */
+export const minimums = legacyMinimums;

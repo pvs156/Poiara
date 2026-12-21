@@ -7,7 +7,8 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import { getPart } from "@/catalog/parts";
 import { POD, BOARD_LIFT, PIN_DEPTH, bossPositions, screenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
-import type { Vec3 } from "./types";
+import type { Placement, Vec3 } from "./types";
+import { placementsFor } from "./fit";
 
 /** The Pod's front wall: the 2 mm bezel recess plus a 1 mm lip that holds the screen. */
 export const POD_FRONT = POD.lip + 1;
@@ -33,6 +34,48 @@ export function speakerGrille(x0: number, x1: number, y: number, z: number): Sha
   return holes!;
 }
 
+type Face = "left" | "right" | "back";
+
+/**
+ * The holes a part sounds, listens or plugs in through, at its placement: the speaker's grille, the microphone's
+ * hole, the buzzer's nine holes, the USB-C input's opening. `span(face)` is how far a hole through that wall runs,
+ * along x for the side walls and along y for the back plate; null skips that wall (it belongs to another piece).
+ */
+export function partOpenings(placements: Placement[], span: (face: Face) => [number, number] | null): Shape3D[] {
+  const out: Shape3D[] = [];
+  for (const pl of placements) {
+    const cut = pl.faceCutouts[0];
+    if (!cut || !["left", "right", "back"].includes(cut.face)) continue;
+    const face = cut.face as Face;
+    const s = span(face);
+    if (!s) continue;
+    const [a, b] = s;
+    const cx = (pl.box.min[0] + pl.box.max[0]) / 2, cy = (pl.box.min[1] + pl.box.max[1]) / 2, cz = (pl.box.min[2] + pl.box.max[2]) / 2;
+    const side = face !== "back";
+    // Along the wall: y on a side wall, x on the back plate.
+    const u = side ? cy : cx;
+    const hole = (r: number, du: number, dz: number) => (side ? cylX(r, a, b, u + du, cz + dz) : cylY(r, a, b, u + du, cz + dz));
+    switch (pl.partId) {
+      case "speaker-28mm":
+        if (side) out.push(speakerGrille(a, b, cy, cz));
+        break;
+      case "mic-inmp441":
+        out.push(hole(cut.w / 2, 0, 0));
+        break;
+      case "buzzer-passive-12mm":
+        for (const du of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) out.push(hole(1.5, du, dz));
+        break;
+      case "usbc-power-in": {
+        // Room round the receptacle for the plug's moulding to pass through the plate.
+        const w = cut.w + 3, h = cut.h + 3;
+        if (!side) out.push(block([cx - w / 2, a, cz - h / 2], [cx + w / 2, b, cz + h / 2]));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /** The soft block, `inset` mm in from the outer skin: flat front and back, panels bulging between them. */
 function skin(p: ShellParams, inset: number): Shape3D {
   const hd = p.depth / 2;
@@ -55,7 +98,6 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   const p = project.shell.params;
   const hw = p.width / 2, hd = p.depth / 2;
   const f = POD.foot, top = f + p.height;
-  const parts = new Set(project.parts.map((x) => x.partId));
   const outer = skin(p, 0);
   let body = outer
     .cut(skin(p, W).intersect(block([-p.width, -hd + POD_FRONT, -10], [p.width, hd + 1, 300])) as Shape3D)
@@ -106,13 +148,11 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
     body = body.fuse(rib).fuse(cylY(2.5, hd - W - 8, hd - W, x, z)).cut(cylY(0.9, hd - W - 8.5, hd - W + 0.1, x, z));
   }
 
-  // Speaker grille and microphone hole on the right wall.
-  if (parts.has("speaker-28mm")) body = body.cut(speakerGrille(hw - W - 2, hw + POD_BULGE + 2, POD.grilleAt[0], f + POD.grilleAt[1]));
-  if (parts.has("buzzer-passive-12mm")) {
-    const yc = -hd + POD_FRONT + C + 6, zc = f + W + C + 6;
-    for (const dy of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) body = body.cut(cylX(1.5, -hw - POD_BULGE - 2, -hw + W + 2, yc + dy, zc + dz));
-  }
-  if (parts.has("mic-inmp441")) body = body.cut(cylX(POD.micD / 2, hw - W - 2, hw + POD_BULGE + 2, POD.micAt[0], f + POD.micAt[1]));
+  // Speaker grille, microphone hole and buzzer holes in the side walls, where the parts sit.
+  for (const hole of partOpenings(placementsFor(project), (face) =>
+    face === "right" ? [hw - W - 2, hw + POD_BULGE + 2] : face === "left" ? [-hw - POD_BULGE - 2, -hw + W + 2] : null,
+  ))
+    body = body.cut(hole);
 
   // The logo mark, debossed so the front still lies flat on the bed: a 7 mm ring with a dot.
   const lx = -hw + 14, lz = f + 12;
@@ -128,6 +168,9 @@ export function buildPodBack(project: ProjectDoc): Shape3D {
   for (const [x, z] of bossPositions(p, false)) back = back.cut(cylY(1.2, hd - W - 1, hd + 1, x, z + POD.foot));
   // One wide opening over both USB-C ports on the board's end.
   const zUsb = POD.foot + W + BOARD_LIFT + PIN_DEPTH + 3.2;
-  return back.cut(block([-12, hd - W - 1, zUsb - 3.5], [12, hd + 1, zUsb + 3.5])) as Shape3D;
+  back = back.cut(block([-12, hd - W - 1, zUsb - 3.5], [12, hd + 1, zUsb + 3.5])) as Shape3D;
+  // The USB-C power input's opening (and a buzzer's holes, if it sits on the back wall).
+  for (const hole of partOpenings(placementsFor(project), (face) => (face === "back" ? [hd - W - 1, hd + 1] : null))) back = back.cut(hole) as Shape3D;
+  return back;
 }
 

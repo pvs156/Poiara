@@ -1,8 +1,11 @@
-import type { AABB, FitIssue } from "./types";
+import type { AABB, FitIssue, Placement } from "./types";
 const W = 2.0;
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { StyleId } from "@/model/ids";
-import { STYLES, minimums, NECK, BOARD_LIFT, podCornerIssue } from "./styles";
+import type { Layout } from "@/model/built";
+import { getPart } from "@/catalog/parts";
+import { STYLES, legacyMinimums, NECK, BOARD_LIFT, podCornerIssue, displayOf } from "./styles";
+import { placeParts } from "./placer";
 
 export const WALL = W;
 export const CLEAR = 0.4;
@@ -23,10 +26,96 @@ const LABEL: Record<string, string> = {
   cornerRadius: "Corner radius",
 };
 
-export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): FitIssue[] {
+/**
+ * What's wrong with this body for these parts, in plain words; [] when everything fits. "zones" designs (the
+ * default) are placed by the placer: a part it can't place is an issue. "legacy" designs keep the hand-written
+ * layout and minimums they were built with.
+ */
+export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams, layout: Layout = "zones"): FitIssue[] {
+  return layout === "legacy" ? legacyIssues(parts, styleId, params) : zonesIssues(parts, styleId, params, false);
+}
+
+/** Whether a "zones" design fits: `checkFit(...) === []`, without working out the words (fast, for the growth search). */
+export function fitsZones(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): boolean {
+  return zonesIssues(parts, styleId, params, true).length === 0;
+}
+
+function wallIssue(params: ShellParams): FitIssue | null {
+  const maxR = Math.min(params.width, params.depth) / 2 - WALL - 1;
+  if (params.cornerRadius <= maxR) return null;
+  return {
+    code: "wall",
+    param: "cornerRadius",
+    max: +maxR.toFixed(1),
+    message: `Corner radius is too large for the walls — keep it at or below ${maxR.toFixed(1)} mm.`,
+  };
+}
+
+/** Parts in one piece overlapping, and pieces bigger than the print bed. */
+function overlapAndBedIssues(styleId: StyleId, pl: Placement[], params: ShellParams): FitIssue[] {
+  const issues: FitIssue[] = [];
+  for (let i = 0; i < pl.length; i++)
+    for (let j = i + 1; j < pl.length; j++)
+      if (pl[i].piece === pl[j].piece && aabbOverlap(pl[i].box, pl[j].box, CLEAR))
+        issues.push({ code: "collision", message: `${pl[i].partId} and ${pl[j].partId} would overlap — make the shell bigger.` });
+  for (const [name, b] of Object.entries(STYLES[styleId].pieceBoxes(params)))
+    for (let k = 0; b && k < 3; k++)
+      if (b.max[k] - b.min[k] > BED)
+        issues.push({ code: "bed", message: `The ${name} is larger than a ${BED} mm print bed — make the shell smaller.` });
+  return issues;
+}
+
+/**
+ * A width issue when the head's screen (its board and side rails) would run into the head's rounded front corners:
+ * the screen must sit on the flat of the front.
+ */
+function headScreenIssue(parts: ProjectDoc["parts"], params: ShellParams): FitIssue | null {
+  const screen = displayOf(parts);
+  if (!screen) return null;
+  const min = screen.size[0] + 2 * CLEAR + 2 * Math.max(params.cornerRadius, WALL);
+  if (params.width + 1e-9 >= min) return null;
+  return {
+    code: "too-small",
+    param: "width",
+    min: +min.toFixed(1),
+    message: `Width is too small for the screen on the head's flat front — set width to at least ${min.toFixed(1)} mm, or lower the corner radius.`,
+  };
+}
+
+const listOf = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+/** The checks for a "zones" design. `quick` stops at the first issue and skips working out the words. */
+function zonesIssues(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams, quick: boolean): FitIssue[] {
   const style = STYLES[styleId];
   const issues: FitIssue[] = [];
-  const mins = minimums(styleId, parts, params.cornerRadius);
+  const stop = () => quick && issues.length > 0;
+  const wall = wallIssue(params);
+  if (wall) issues.push(wall);
+  if (stop()) return issues;
+  const corner = styleId === "pod" ? podCornerIssue(parts, params) : headScreenIssue(parts, params);
+  if (corner) issues.push(corner);
+  if (stop()) return issues;
+  if (style.nods && parts.some((x) => x.partId === "servo-sg90")) {
+    if (quick) {
+      if (nodSweepFails(styleId, params)) return [{ code: "collision", message: "nod" }];
+    } else issues.push(...checkNodSweep(styleId, params));
+  }
+  const placed = placeParts(styleId, parts, params);
+  if (placed.unplaced.length) {
+    if (quick) return [{ code: "too-small", message: "unplaced" }];
+    const names = [...new Set(placed.unplaced)].map((id) => getPart(id).name);
+    const sizes = style.nods ? "width, depth, height or head height" : "width, depth or height";
+    issues.push({ code: "too-small", message: `There's no room for the ${listOf(names)} at this size — make the body bigger (${sizes}).` });
+  }
+  if (issues.length) return issues;
+  return overlapAndBedIssues(styleId, placed.placements, params);
+}
+
+/** The checks "legacy" designs were built with: hand-written minimums and layout. */
+function legacyIssues(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): FitIssue[] {
+  const style = STYLES[styleId];
+  const issues: FitIssue[] = [];
+  const mins = legacyMinimums(styleId, parts, params.cornerRadius);
   for (const [k, min] of Object.entries(mins) as [keyof typeof mins, number][]) {
     if (params[k] + 1e-9 < min)
       issues.push({
@@ -40,26 +129,11 @@ export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: S
     const corner = podCornerIssue(parts, params);
     if (corner) issues.push(corner);
   }
-  const maxR = Math.min(params.width, params.depth) / 2 - WALL - 1;
-  if (params.cornerRadius > maxR)
-    issues.push({
-      code: "wall",
-      param: "cornerRadius",
-      max: +maxR.toFixed(1),
-      message: `Corner radius is too large for the walls — keep it at or below ${maxR.toFixed(1)} mm.`,
-    });
+  const wall = wallIssue(params);
+  if (wall) issues.push(wall);
   if (style.nods && parts.some((x) => x.partId === "servo-sg90")) issues.push(...checkNodSweep(styleId, params));
   if (issues.length) return issues;
-  const pl = style.layout(parts, params);
-  for (let i = 0; i < pl.length; i++)
-    for (let j = i + 1; j < pl.length; j++)
-      if (pl[i].piece === pl[j].piece && aabbOverlap(pl[i].box, pl[j].box, CLEAR))
-        issues.push({ code: "collision", message: `${pl[i].partId} and ${pl[j].partId} would overlap — make the shell bigger.` });
-  for (const [name, b] of Object.entries(style.pieceBoxes(params)))
-    for (let k = 0; b && k < 3; k++)
-      if (b.max[k] - b.min[k] > BED)
-        issues.push({ code: "bed", message: `The ${name} is larger than a ${BED} mm print bed — make the shell smaller.` });
-  return issues;
+  return overlapAndBedIssues(styleId, style.legacyLayout(parts, params), params);
 }
 
 export const NOD_RANGE = { min: -20, max: 20 } as const;
@@ -122,6 +196,16 @@ export function requiredNeckGap(styleId: StyleId, p: ShellParams): number {
 /** Smallest body height (mm) that keeps the swinging neck clear of the board. */
 export function requiredHeight(styleId: StyleId, p: ShellParams): number {
   return bisect((h) => sweepFailure(styleId, { ...p, height: h }, 1)?.kind !== "board", 0, 400);
+}
+
+/** Whether the head or neck hits anything over the nod range (one sweep, no bisection). */
+export function nodSweepFails(styleId: StyleId, p: ShellParams): boolean {
+  return sweepFailure(styleId, p, 1) !== null;
+}
+
+/** Whether the head's bottom clips the body over the nod range (a bigger neck gap fixes it). */
+export function headClipsBody(styleId: StyleId, p: ShellParams): boolean {
+  return sweepFailure(styleId, p, 1)?.kind === "head";
 }
 
 export function checkNodSweep(styleId: StyleId, p: ShellParams, stepDeg = 5): FitIssue[] {

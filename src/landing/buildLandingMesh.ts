@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Shape3D } from "replicad";
 import { buildPieces } from "@/geometry/build";
+import { placementsFor } from "@/geometry/fit";
 import { STYLES } from "@/geometry/styles";
 import { readFileSync } from "node:fs";
 import type { StyleId } from "@/model/ids";
@@ -42,7 +43,7 @@ export async function buildLandingMesh(styleId: StyleId): Promise<LandingMesh> {
     params: project.shell.params,
     pivotZ: style.pivotZ(project.shell.params),
     pieces,
-    placements: style.layout(project.parts, project.shell.params),
+    placements: placementsFor(project),
     pins: project.pins,
     firmware,
     hash: hash.digest("hex"),

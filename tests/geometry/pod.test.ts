@@ -19,8 +19,11 @@ function podDesign(features: FeatureId[]): ProjectDoc {
   const all = withDependencies(features);
   p.features = all.map((id) => ({ id, enabled: true }));
   p.parts = podParts(all);
-  // Pinned to the 90 × 80 × 92 Pod these probes were measured on; the defaults grew in the auto-placement work.
+  // Pinned to the 90 × 80 × 92 Pod these probes were measured on, with the hand-written layout Pods were built with
+  // (a built Pod is reprinted from it). The defaults grew in the auto-placement work, and at this size the placer
+  // has no room for the power parts; tests/geometry/cadOpenings.test.ts covers the CAD of placed ("zones") Pods.
   p.shell = { styleId: "pod", params: { ...STYLES.pod.defaults, width: 90, depth: 80, height: 92 } };
+  p.layout = "legacy";
   return p;
 }
 
@@ -92,7 +95,7 @@ describe("pod CAD", () => {
 describe("pod with a buzzer", () => {
   it("drills the buzzer's sound holes in the left wall where it sits", async () => {
     const p = podDesign(["clock", "face", "reminders"]);
-    const b = STYLES.pod.layout(p.parts, p.shell.params).find((x) => x.partId === "buzzer-passive-12mm")!.box;
+    const b = STYLES.pod.legacyLayout(p.parts, p.shell.params).find((x) => x.partId === "buzzer-passive-12mm")!.box;
     const body = (await buildPieces(p)).solids.body!;
     expect(probeSolid(body, [-45 + 1, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2], 1.5)).toBe(0);
   }, 120000);

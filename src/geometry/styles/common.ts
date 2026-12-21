@@ -73,7 +73,11 @@ export type StyleDef = {
   display: PartId;
   /** Features this body can't do, with the words that say why. */
   unavailable: Partial<Record<FeatureId, string>>;
-  layout: (parts: ProjectDoc["parts"], p: ShellParams) => Placement[];
+  /**
+   * The hand-written layout bots built before the placer have. Only "legacy" designs use it (a reprinted piece
+   * must still mate); every other design is placed by `placeParts` (geometry/placer).
+   */
+  legacyLayout: (parts: ProjectDoc["parts"], p: ShellParams) => Placement[];
   pieceBoxes: (p: ShellParams) => Partial<Record<PieceName, AABB>>;
   /** Where parts may sit, as boxes that scale with the size parameters. */
   zones: (p: ShellParams) => Zone[];

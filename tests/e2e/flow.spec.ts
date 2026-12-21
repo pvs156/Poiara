@@ -38,7 +38,7 @@ test("chat → adjust → export, with a fit error on a too-small width", async 
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeDisabled();
   await expect(page.getByRole("list", { name: "Before you export" })).toContainText(/width/i);
   await tab(page, "Bot").click();
-  await width.fill("84"); // the Rounded cube's default; the 2.4-inch head needs at least 82.8 mm here
+  await width.fill("109"); // the Rounded cube's default: at 84 the placer has no room for the power hub
   await width.press("Tab");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("model-status")).toHaveText("Building model…");

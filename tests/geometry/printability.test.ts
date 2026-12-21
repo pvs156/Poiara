@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
+import { placementsFor } from "@/geometry/fit";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES, screenWindow } from "@/geometry/styles";
@@ -76,7 +77,7 @@ describe.each(NODDING_STYLES)("printable, assemblable pieces — %s", (styleId) 
 
 describe("layout matches the real parts", () => {
   const p = deskBot("rounded-cube");
-  const pl = STYLES["rounded-cube"].layout(p.parts, p.shell.params);
+  const pl = placementsFor(p);
   it("the servo shaft sits on the nod axis (y = 0) with room for the horn", () => {
     const servo = pl.find((x) => x.partId === "servo-sg90")!.box;
     expect(servo.max[1] - SERVO.tab - SERVO.shaftFromEnd).toBeCloseTo(0, 5);
@@ -104,7 +105,7 @@ describe.each(NODDING_STYLES)("speaker and microphone cutouts — %s", (styleId)
   p.shell = { styleId, params: { ...STYLES[styleId].defaults } };
   const hw = p.shell.params.width / 2;
   const centre = (id: string) => {
-    const b = STYLES[styleId].layout(p.parts, p.shell.params).find((x) => x.partId === id)!.box;
+    const b = placementsFor(p).find((x) => x.partId === id)!.box;
     return [(b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2] as const;
   };
   it("cuts the speaker grille and the microphone hole where the parts sit", async () => {

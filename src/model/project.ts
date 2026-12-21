@@ -42,6 +42,11 @@ export const ProjectDocSchema = z.object({
   installedAt: z.string().optional(),
   /** When the design was moved from an older screen to the 2.4-inch one (the Parts step says so). */
   screenUpgradedAt: z.string().optional(),
+  /**
+   * How the parts are placed: "legacy" (the hand-written layout built bots have) or "zones" (the placer). Set once,
+   * when the design is created or first loaded, and never changed. Older saved designs have none (see layoutOf).
+   */
+  layout: z.enum(["legacy", "zones"]).optional(),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
 
@@ -68,5 +73,6 @@ export function newProject(prompt: string): ProjectDoc {
     pins: [],
     firmware: { status: "none", files: {} },
     guide: { completed: [], current: 0 },
+    layout: "zones",
   };
 }

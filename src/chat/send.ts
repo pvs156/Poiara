@@ -1,7 +1,7 @@
 /** The chat orchestrator (browser only): sends a message, applies the reply's edits to the open design, confirm and undo. */
 import { useProject } from "@/model/store";
 import { isBuilt } from "@/model/upgradeScreen";
-import { checkFit } from "@/geometry/checks";
+import { fitIssuesFor } from "@/geometry/fit";
 import type { ChatTurn } from "@/ai/chatPrompt";
 import { applyEdits, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
 import { chatRules } from "./rules";
@@ -96,7 +96,7 @@ function noteOffline(designId: string): void {
 /** `rules`: the server answered with its own rules (no Claude key, or past the daily limit). */
 async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edit[]; rules: boolean } | null> {
   const { project: doc } = project();
-  const summary = designSummary(doc, checkFit(doc.parts, doc.shell.styleId, doc.shell.params));
+  const summary = designSummary(doc, fitIssuesFor(doc));
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turns, summary, built: isBuilt(doc), doc }) });
     if (r.status !== 200) return null;

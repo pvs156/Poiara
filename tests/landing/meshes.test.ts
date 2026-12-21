@@ -5,6 +5,7 @@ import { HERO_PARAMS, heroProject, heroPieces, encodeF32, decodeF32, type Landin
 import { buildLandingMesh } from "@/landing/buildLandingMesh";
 import { initCad } from "@/geometry/build";
 import { checkFit } from "@/geometry/checks";
+import { placementsIn } from "@/geometry/fit";
 import { STYLES, NODDING_STYLES } from "@/geometry/styles";
 import { STYLE_IDS } from "@/model/ids";
 
@@ -27,11 +28,11 @@ describe("hero params", () => {
     expect(heroPieces("rounded-cube")).toEqual(["body", "head", "neck", "back"]);
   });
   it("keep the board, display and servo in the same place for every style", () => {
-    const at = (s: (typeof STYLE_IDS)[number], id: string) => STYLES[s].layout(heroProject(s).parts, HERO_PARAMS).find((p) => p.partId === id)!.box;
+    const at = (s: (typeof STYLE_IDS)[number], id: string) => placementsIn(s, heroProject(s).parts, HERO_PARAMS, "zones").find((p) => p.partId === id)!.box;
     for (const id of ["esp32s3-devkitc1", "servo-sg90"]) expect(at("retro-tv", id)).toEqual(at("rounded-cube", id));
   });
   it("keeps the screen in the same place for every nodding style", () => {
-    const at = (s: (typeof NODDING_STYLES)[number]) => STYLES[s].layout(heroProject(s).parts, HERO_PARAMS).find((p) => p.partId === "ips-2.4-st7789")!.box;
+    const at = (s: (typeof NODDING_STYLES)[number]) => placementsIn(s, heroProject(s).parts, HERO_PARAMS, "zones").find((p) => p.partId === "ips-2.4-st7789")!.box;
     for (const s of NODDING_STYLES) expect(at(s)).toEqual(at("rounded-cube"));
   });
 });
