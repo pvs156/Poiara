@@ -56,7 +56,8 @@ describe("minimums", () => {
     const parts = selectParts(["clock"]);
     expect(minimums("rounded-cube", parts, 12).width).toBeCloseTo(BW + 2 * CLEAR + 24, 5);
     const d = STYLES["rounded-cube"].defaults;
-    const w = checkFit(parts, "rounded-cube", { ...d, cornerRadius: 12 }).find((i) => i.param === "width");
+    // At the old 84 mm width: the grown default (109) is already wide enough for a 12 mm corner.
+    const w = checkFit(parts, "rounded-cube", { ...d, width: 84, cornerRadius: 12 }).find((i) => i.param === "width");
     expect(w?.code).toBe("too-small");
   });
   it("the wider neck still keeps the servo cradle inside the body at the minimum width", () => {
@@ -111,8 +112,9 @@ describe("the 2.4-inch screen", () => {
     const parts = selectParts(["face", "clock", "nod"], id); // nod is dropped for the pod
     expect(checkFit(parts, id, STYLES[id].defaults)).toEqual([]);
   });
-  it("Classic stays at or under 90 mm wide, with a 6 mm corner", () => {
-    expect(STYLES["rounded-cube"].defaults.width).toBeLessThanOrEqual(90);
+  it("Classic stays at or under 110 mm wide, with a 6 mm corner", () => {
+    // 84 mm grown by 1.30 to fit the power hub and the USB-C input.
+    expect(STYLES["rounded-cube"].defaults.width).toBeLessThanOrEqual(110);
     expect(STYLES["rounded-cube"].defaults.cornerRadius).toBe(6);
   });
   it.each(STYLE_IDS)("%s head window matches the screen's visible area and follows its offset", (id) => {
@@ -172,23 +174,23 @@ const POD_FULL = podParts(withDependencies(["clock", "face", "reminders", "speec
 describe("pod", () => {
   const s = STYLES.pod;
   it("defaults fit a fully loaded pod with no issues", () => expect(checkFit(POD_FULL, "pod", s.defaults)).toEqual([]));
-  it("is 90 × 80 × 92 on 6 mm feet, with only body and back", () => {
+  it("is 124 × 110.5 × 127 on 6 mm feet, with only body and back", () => {
     expect(s.pieces).toEqual(["body", "back"]);
     expect(s.nods).toBe(false);
     expect(s.display).toBe("ips-2.4-st7789");
     const b = s.pieceBoxes(s.defaults).body!;
-    expect([b.max[0] - b.min[0], b.max[1] - b.min[1]]).toEqual([90, 80]);
+    expect([b.max[0] - b.min[0], b.max[1] - b.min[1]]).toEqual([124, 110.5]);
     expect(b.min[2]).toBe(0);
-    expect(s.topZ(s.defaults)).toBeCloseTo(6 + 92 + 8, 5);
+    expect(s.topZ(s.defaults)).toBeCloseTo(6 + 127 + 8, 5);
   });
   it("puts the screen's centre at 58% of the body height", () => {
     const scr = s.layout(POD_FULL, s.defaults).find((p) => p.partId === "ips-2.4-st7789")!.box;
-    expect((scr.min[2] + scr.max[2]) / 2).toBeCloseTo(6 + 0.58 * 92, 1);
+    expect((scr.min[2] + scr.max[2]) / 2).toBeCloseTo(6 + 0.58 * s.defaults.height, 1);
     expect((scr.min[0] + scr.max[0]) / 2).toBeCloseTo(0, 5);
   });
   it("speaker and microphone sit against the right wall, with no overlaps", () => {
     const pl = s.layout(POD_FULL, s.defaults);
-    for (const id of ["speaker-28mm", "mic-inmp441", "amp-max98357a"]) expect(pl.find((p) => p.partId === id)!.box.max[0]).toBeCloseTo(45 - WALL - CLEAR, 5);
+    for (const id of ["speaker-28mm", "mic-inmp441", "amp-max98357a"]) expect(pl.find((p) => p.partId === id)!.box.max[0]).toBeCloseTo(s.defaults.width / 2 - WALL - CLEAR, 5);
     for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) expect(aabbOverlap(pl[i].box, pl[j].box, CLEAR), `${pl[i].partId} vs ${pl[j].partId}`).toBe(false);
   });
   it("every piece fits a 220 mm bed", () => {

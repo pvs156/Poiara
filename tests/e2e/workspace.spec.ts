@@ -87,7 +87,7 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("make it wider");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("width 84 → 89");
+  await expect(chatLog(page)).toContainText("width 109 → 114");
   await box.fill("make it blue");
   await box.press("Enter");
   await expect(chatLog(page)).toContainText("color #3b82f6");

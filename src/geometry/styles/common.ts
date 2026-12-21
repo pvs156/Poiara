@@ -1,7 +1,7 @@
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
-import { getPart, type Part } from "@/catalog/parts";
+import { getPart, type Part, type ZoneName } from "@/catalog/parts";
 
 export const W = 2.0;
 export const C = 0.4;
@@ -37,6 +37,22 @@ export function displayOf(parts: ProjectDoc["parts"]): Part | null {
  */
 export type ScreenWindow = { board: AABB; cx: number; cz: number; w: number; h: number; recessW: number; recessH: number };
 
+/**
+ * A named region of a print piece where parts may sit. `box` is the free space inside the walls (already W + C in
+ * from each wall), `outward` the wall it opens through (null: the floor, nothing to open), `fill` the direction
+ * parts are packed along, corner first.
+ */
+export type Zone = {
+  name: ZoneName;
+  piece: PieceName;
+  box: AABB;
+  outward: "front" | "back" | "left" | "right" | "up" | "down" | null;
+  fill: "x+" | "x-" | "y+" | "y-" | "z+";
+};
+
+/** A fixed piece of the body's mechanism (rails, cradle, hinge, bosses, neck sweep) that no part may sit in. */
+export type KeepOut = { piece: PieceName; box: AABB; what: string };
+
 export type StyleDef = {
   id: StyleId;
   name: string;
@@ -53,6 +69,10 @@ export type StyleDef = {
   unavailable: Partial<Record<FeatureId, string>>;
   layout: (parts: ProjectDoc["parts"], p: ShellParams) => Placement[];
   pieceBoxes: (p: ShellParams) => Partial<Record<PieceName, AABB>>;
+  /** Where parts may sit, as boxes that scale with the size parameters. */
+  zones: (p: ShellParams) => Zone[];
+  /** The fixed mechanism the placer must keep parts out of. */
+  keepOut?: (parts: ProjectDoc["parts"], p: ShellParams) => KeepOut[];
   /** z of the nod axis (axis runs along X through y = 0). */
   pivotZ: (p: ShellParams) => number;
   headBottomZ: (p: ShellParams) => number;

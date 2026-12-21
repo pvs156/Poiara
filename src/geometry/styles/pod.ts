@@ -2,7 +2,7 @@ import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import type { FitIssue, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
+import { W, C, BOARD_LIFT, PIN_DEPTH, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
 
 /**
  * The Pod: one soft block on two feet, a big colour screen, the button in a stub on top.
@@ -27,6 +27,12 @@ export const POD = {
 };
 
 const SWITCH = { side: 12, h: 7.3 };
+
+/** The Pod's back-plate bosses, (x, z above the feet): the same rule as the other bodies, with no servo. */
+function podBosses(p: ShellParams): [number, number][] {
+  const x = p.width / 2 - Math.max(p.cornerRadius, W) - 3;
+  return [[-x, W + 2.5], [x, W + 2.5], [-x, p.height - W - 2.5], [x, p.height - W - 2.5]];
+}
 
 /**
  * The Pod's screen: the window (visible area) centred at windowAt of the body height, the board behind it
@@ -78,13 +84,46 @@ export const podStyle: StyleDef = {
   id: "pod",
   name: "Pod",
   blurb: "One soft block with a big colour screen. No neck, no nod.",
-  defaults: { width: 90, depth: 80, height: 92, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1, color: "#e9603f" },
+  // Today's 90 × 80 × 92 grown evenly by 1.38 so the power hub fits on the floor in front of the board (0.5 mm steps).
+  defaults: { width: 124, depth: 110.5, height: 127, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1, color: "#e9603f" },
   buttonOn: "body",
   pieces: ["body", "back"],
   nods: false,
   display: "ips-2.4-st7789",
   unavailable: { nod: "The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod." },
   layout,
+  zones(p): Zone[] {
+    const hd = p.depth / 2, f = POD.foot;
+    const xi = p.width / 2 - W - C, yf = -hd + POD.lip + 1 + C, yb = hd - W - C;
+    const zf = f + W + C, zr = f + p.height - W - C;
+    return [
+      { name: "front-window", piece: "body", box: box([-xi, yf, zf], [xi, yf + 10, zr]), outward: "front", fill: "x+" },
+      // Up to the top of the button stub: the button sits in it.
+      { name: "floor", piece: "body", box: box([-xi, yf, zf], [xi, yb, f + p.height + POD.stubH]), outward: null, fill: "y+" },
+      { name: "left-wall", piece: "body", box: box([-xi, yf, zf], [-xi + 15, yb, zr]), outward: "left", fill: "y+" },
+      { name: "right-wall", piece: "body", box: box([xi - 15, yf, zf], [xi, yb, zr]), outward: "right", fill: "y+" },
+      { name: "back-wall", piece: "body", box: box([-xi, yb - 25, zf], [xi, yb, zr]), outward: "back", fill: "x+" },
+    ];
+  },
+  keepOut(parts, p): KeepOut[] {
+    const hd = p.depth / 2, f = POD.foot, top = f + p.height;
+    const out: KeepOut[] = [];
+    // Board rails and end posts, and the Dupont plugs under the board.
+    out.push({ piece: "body", what: "board rails", box: box([-(13 + C + 2), hd - W - C - 69, f], [13 + C + 2, hd - W - C, Math.max(f + W + BOARD_LIFT + 13, f + W + BOARD_LIFT + PIN_DEPTH + 6)]) });
+    // Back-plate screw bosses: the lower pair on ribs from the floor, the upper pair on ribs from the roof.
+    for (const [x, z0] of podBosses(p)) {
+      const z = z0 + f;
+      const low = z < f + p.height / 2;
+      out.push({ piece: "body", what: "screw boss", box: box([x - 2.5, hd - W - 8, low ? f : z - 2.5], [x + 2.5, hd - W, low ? z + 2.5 : top]) });
+    }
+    const display = displayOf(parts);
+    if (display) {
+      // The screen's rails and ledge, and the Dupont plugs on its header behind it.
+      const b = podScreenWindow(p, display).board;
+      out.push({ piece: "body", what: "screen mount", box: box([b.min[0] - C - 2, -hd + POD.lip + 1 - 0.5, b.min[2] - C - 2], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
+    }
+    return out;
+  },
   pieceBoxes(p) {
     const hw = p.width / 2, hd = p.depth / 2;
     return {

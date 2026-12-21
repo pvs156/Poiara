@@ -19,7 +19,8 @@ function podDesign(features: FeatureId[]): ProjectDoc {
   const all = withDependencies(features);
   p.features = all.map((id) => ({ id, enabled: true }));
   p.parts = podParts(all);
-  p.shell = { styleId: "pod", params: { ...STYLES.pod.defaults } };
+  // Pinned to the 90 × 80 × 92 Pod these probes were measured on; the defaults grew in the auto-placement work.
+  p.shell = { styleId: "pod", params: { ...STYLES.pod.defaults, width: 90, depth: 80, height: 92 } };
   return p;
 }
 

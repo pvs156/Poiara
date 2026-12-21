@@ -2,11 +2,11 @@ import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
+import { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
 import { podStyle, podMinimums, podScreenWindow } from "./pod";
 export { podCornerIssue } from "./pod";
 
-export { BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef } from "./common";
+export { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef, type Zone, type KeepOut } from "./common";
 export { POD } from "./pod";
 
 /**
@@ -66,7 +66,28 @@ export function screenWindow(styleId: StyleId, p: ShellParams, part: Part): Scre
 
 const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
 
-function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | keyof typeof NODDER>): StyleDef {
+/** Depth of a wall zone, from the wall inward (mm). */
+export const WALL_ZONE = 15;
+/** Depth of the back-wall zone, from the back plate forward (mm). */
+export const BACK_ZONE = 25;
+/** The space under the board: its rails and end posts, and the Dupont plugs on its header pins. */
+export function boardKeepOut(p: ShellParams, floor: number): KeepOut {
+  const hd = p.depth / 2;
+  const top = Math.max(floor + W + BOARD_LIFT + 13, floor + W + BOARD_LIFT + PIN_DEPTH + 6);
+  return { piece: "body", what: "board rails", box: box([-(13 + C + 2), hd - W - C - 69, floor], [13 + C + 2, hd - W - C, top]) };
+}
+
+/** Back-plate screw bosses with their ribs, (x, z) from `bossPositions`. Ribs run out to the side wall. */
+function bossKeepOuts(p: ShellParams, servo: boolean): KeepOut[] {
+  const hw = p.width / 2, hd = p.depth / 2;
+  return bossPositions(p, servo).map(([x, z]) => ({
+    piece: "body" as PieceName,
+    what: "screw boss",
+    box: box([x < 0 ? -hw : x - 2.5, hd - W - 8, z - 2.5], [x < 0 ? x + 2.5 : hw, hd - W, z + 2.5]),
+  }));
+}
+
+function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "headBottomZ" | "topZ" | "zones" | "keepOut" | keyof typeof NODDER>): StyleDef {
   const pivotZ = (p: ShellParams) => p.height - W - C - 6.1 - 1;
   const headBottomZ = (p: ShellParams) => p.height + p.neckGap;
   return {
@@ -112,6 +133,51 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
       placeVoiceParts(parts, p, 0, put);
       return out;
     },
+    zones(p): Zone[] {
+      const hd = p.depth / 2;
+      const xi = p.width / 2 - W - C, yf = -hd + W + C, yb = hd - W - C;
+      const z0 = headBottomZ(p), roof = z0 + p.headHeight - W;
+      const zf = W + C, zr = p.height - W - C;
+      return [
+        { name: "head-front", piece: "head", box: box([-xi, yf, z0], [xi, yf + 10, roof - C]), outward: "front", fill: "x+" },
+        // Above the neck beam and its screw tabs (12 mm), up to the underside of the head's top.
+        { name: "head-inside", piece: "head", box: box([-xi, yf, z0 + 12], [xi, yb, roof]), outward: "up", fill: "y+" },
+        // Up to the underside of the body top: the body button sits there.
+        { name: "floor", piece: "body", box: box([-xi, yf, zf], [xi, yb, p.height - W]), outward: null, fill: "y+" },
+        { name: "left-wall", piece: "body", box: box([-xi, yf, zf], [-xi + WALL_ZONE, yb, zr]), outward: "left", fill: "y+" },
+        { name: "right-wall", piece: "body", box: box([xi - WALL_ZONE, yf, zf], [xi, yb, zr]), outward: "right", fill: "y+" },
+        { name: "back-wall", piece: "body", box: box([-xi, yb - BACK_ZONE, zf], [xi, yb, zr]), outward: "back", fill: "x+" },
+      ];
+    },
+    keepOut(parts, p): KeepOut[] {
+      const hd = p.depth / 2;
+      const zp = pivotZ(p), z0 = headBottomZ(p);
+      const nk = neckFor(parts);
+      const servo = has(parts, "servo-sg90");
+      const out: KeepOut[] = [boardKeepOut(p, 0), ...bossKeepOuts(p, servo)];
+      // The neck block and the room it swings through (±20°), down to the board.
+      out.push({ piece: "body", what: "neck", box: box([-nk.halfX - 0.5, -16, zp - nk.belowPivot - 4], [nk.halfX + 0.5, 16, p.height]) });
+      if (servo) {
+        const x1 = -(nk.halfX + SERVO.hornGap), x0 = x1 - SERVO.H;
+        const y0 = SERVO.shaftFromEnd - SERVO.L - SERVO.tab, y1 = SERVO.shaftFromEnd + SERVO.tab;
+        const sz0 = zp - SERVO.W / 2, sz1 = zp + SERVO.W / 2;
+        out.push(
+          { piece: "body", what: "servo cradle", box: box([x0 - C - 2, y0 - C - 2, sz0 - C - 2], [x1, y1 + C + 2, p.height - W]) },
+          { piece: "body", what: "servo column", box: box([x0 - C - 2, y0 - C - 2, W], [-16, y1 + C + 2, sz0 - C - 2]) },
+          // The servo slides in from the back plate.
+          { piece: "body", what: "servo slot", box: box([x0 - C, y0 - C, sz0 - C], [x1 + 0.1, hd, sz1 + C]) },
+          { piece: "body", what: "hinge post", box: box([nk.halfX + HINGE.gap, -HINGE.halfY, zp - 5], [HINGE.outerX, HINGE.halfY, p.height - W]) },
+          { piece: "body", what: "hinge column", box: box([HINGE.columnX, -HINGE.halfY, W], [HINGE.outerX, HINGE.halfY, zp - 5]) },
+        );
+      }
+      const display = displayOf(parts);
+      if (display) {
+        // The screen's rails, ledge and brace, and the Dupont plugs on its header behind it.
+        const b = headScreenWindow(cfg.bezel, p, display).board;
+        out.push({ piece: "head", what: "screen mount", box: box([b.min[0] - C - 2, -hd + W, z0], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
+      }
+      return out;
+    },
     pieceBoxes(p) {
       const hw = p.width / 2, hd = p.depth / 2;
       const z0 = headBottomZ(p);
@@ -132,7 +198,9 @@ export const STYLES: Record<StyleId, StyleDef> = {
     id: "rounded-cube",
     name: "Rounded cube",
     blurb: "Soft, modern block with a big friendly face.",
-    defaults: { width: 84, depth: 80, height: 58, cornerRadius: 6, headHeight: 54, neckGap: 17, faceScale: 1, color: "#f4efe6" },
+    // Today's 84 × 80 × 58 / 54 grown evenly by 1.30 so the power hub and USB-C input fit (0.5 mm steps); the
+    // deeper head sweeps lower when it nods, so the neck gap goes from 17 to 17.5.
+    defaults: { width: 109, depth: 104, height: 75.5, cornerRadius: 6, headHeight: 70, neckGap: 17.5, faceScale: 1, color: "#f4efe6" },
     buttonOn: "head",
     antennas: false,
     feet: false,
@@ -142,7 +210,8 @@ export const STYLES: Record<StyleId, StyleDef> = {
     id: "retro-tv",
     name: "Retro TV",
     blurb: "A little vintage television with antennas and stubby feet.",
-    defaults: { width: 84, depth: 78, height: 57, cornerRadius: 6, headHeight: 58, neckGap: 18, faceScale: 1.3, color: "#d9534f" },
+    // Today's 84 × 78 × 57 / 58 grown evenly by 1.32 so the power hub and USB-C input fit (0.5 mm steps).
+    defaults: { width: 111, depth: 103, height: 75, cornerRadius: 6, headHeight: 76.5, neckGap: 18, faceScale: 1.3, color: "#d9534f" },
     buttonOn: "body",
     antennas: true,
     feet: false,

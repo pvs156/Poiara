@@ -9,7 +9,8 @@ import { deriveFor, restyle } from "@/derive/design";
 /** The numeric shell sizes, and the most each can be (the Shape sliders' maxima). */
 export const SIZE_PARAMS = ["width", "depth", "height", "headHeight", "neckGap", "cornerRadius", "faceScale"] as const;
 export type SizeParam = (typeof SIZE_PARAMS)[number];
-export const SIZE_MAX: Record<SizeParam, number> = { width: 160, depth: 160, height: 120, headHeight: 120, neckGap: 40, cornerRadius: 40, faceScale: 1.8 };
+// Height reaches 160 like width and depth: the grown Pod default is 127 mm tall.
+export const SIZE_MAX: Record<SizeParam, number> = { width: 160, depth: 160, height: 160, headHeight: 120, neckGap: 40, cornerRadius: 40, faceScale: 1.8 };
 
 const SIZE_LABEL: Record<SizeParam, string> = { width: "width", depth: "depth", height: "height", headHeight: "head height", neckGap: "neck gap", cornerRadius: "corner radius", faceScale: "face size" };
 
