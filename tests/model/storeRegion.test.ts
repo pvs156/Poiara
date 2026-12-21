@@ -150,3 +150,40 @@ describe("saved designs move to the 2.4-inch screen", () => {
     expect(useProject.getState().designs.map((d) => d.id)).toEqual([first, second]);
   });
 });
+
+describe("designs saved before the power hub", () => {
+  async function oldPowerDoc(extra: Record<string, unknown> = {}) {
+    const { newProject } = await import("@/model/project");
+    const { selectParts } = await import("@/derive/selectParts");
+    const { assignPins } = await import("@/derive/assignPins");
+    const p = newProject("old bot");
+    p.features = (["clock", "face", "nod"] as const).map((id) => ({ id, enabled: true }));
+    p.parts = selectParts(["clock", "face", "nod"], "rounded-cube", { power: false });
+    p.pins = assignPins(p.parts);
+    return { ...p, region: "US" as const, ...extra };
+  }
+  const saved = (docs: unknown[]) =>
+    JSON.stringify({
+      state: { designs: docs.map((doc, i) => ({ id: `d${i}`, name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false })), openId: "d0" },
+      version: 0,
+    });
+
+  it("upgrades an unbuilt one on load, keeps its size, and leaves a built one as it was", async () => {
+    const unbuilt = await oldPowerDoc();
+    const built = await oldPowerDoc({ installedAt: "2026-12-01T00:00:00.000Z" });
+    const { useProject } = await loadStore({ "poiara.designs.v1": saved([unbuilt, built]) }, "en-US");
+    const [a, b] = useProject.getState().designs;
+    expect(a.doc.parts.map((l) => l.partId)).toEqual(expect.arrayContaining(["usbc-power-in", "power-hub", "adapter-usbc-5v3a"]));
+    expect(a.doc.pins.some((p) => p.boardPin.startsWith("HUB-"))).toBe(true);
+    expect(a.doc.shell).toEqual(unbuilt.shell);
+    expect(useProject.getState().project.powerUpgradedAt).toBeTruthy();
+    expect(b.doc).toEqual(built);
+  });
+
+  it("upgrades an unbuilt imported one", async () => {
+    const { importProjectJson } = await loadStore({}, "en-US");
+    const up = importProjectJson(JSON.stringify(await oldPowerDoc()));
+    expect(up.parts.map((l) => l.partId)).toContain("power-hub");
+    expect(up.powerUpgradedAt).toBeTruthy();
+  });
+});

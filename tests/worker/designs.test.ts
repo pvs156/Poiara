@@ -200,10 +200,10 @@ describe("/api/designs", () => {
     expect(r.headers.getSetCookie().some((c) => c.startsWith("poiara_session="))).toBe(true);
   });
 
-  it("keeps a design's installedAt and screenUpgradedAt", async () => {
+  it("keeps a design's installedAt, screenUpgradedAt and powerUpgradedAt", async () => {
     const db = fakeD1();
     const { cookie } = await signIn(db, { now: NOW });
-    const marked = { ...doc, installedAt: "2026-12-01T00:00:00.000Z", screenUpgradedAt: "2026-12-20T12:00:00.000Z" };
+    const marked = { ...doc, installedAt: "2026-12-01T00:00:00.000Z", screenUpgradedAt: "2026-12-20T12:00:00.000Z", powerUpgradedAt: "2026-12-21T12:00:00.000Z" };
     expect((await put(db, cookie, "d1", { name: "Lamp", doc: marked, baseUpdatedAt: null })).status).toBe(200);
     const back = (await (await get(db, cookie, "/api/designs/d1")).json()) as { doc: typeof marked };
     expect(back.doc).toEqual(marked);

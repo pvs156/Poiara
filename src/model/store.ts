@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
-import { upgradeScreen } from "./upgradeScreen";
+import { upgradeSaved } from "./upgradePower";
 import { withLayout } from "./built";
 import { defaultCountry, isCountry } from "@/catalog/regions";
 import { useChat } from "@/chat/store";
@@ -24,7 +24,7 @@ export function importProjectJson(s: string): ProjectDoc {
   }
   const parsed = ProjectDocSchema.safeParse(raw);
   if (!parsed.success) throw new Error("This file is not a Poiara project (fields are missing or wrong).");
-  return upgradeScreen(parsed.data, new Date().toISOString());
+  return upgradeSaved(parsed.data, new Date().toISOString());
 }
 
 /** The browser's country, for projects that don't have one yet (new, imported, or saved before regions). */
@@ -39,11 +39,12 @@ const nowIso = () => new Date().toISOString();
 /** Every design gets a region (new, imported, synced or saved before regions). */
 const withRegions = (s: DesignsState): DesignsState =>
   s.designs.every((d) => isCountry(d.doc.region)) ? s : { ...s, designs: s.designs.map((d) => (isCountry(d.doc.region) ? d : { ...d, doc: withRegion(d.doc) })) };
-/** Unbuilt designs with an older screen move to the 2.4-inch one (saved, synced, or from another tab). */
+/** Unbuilt designs with an older screen move to the 2.4-inch one, and ones from before the power hub move to it
+ * (saved, synced, or from another tab). */
 const withScreens = (s: DesignsState): DesignsState => {
   const now = nowIso();
   const designs = s.designs.map((d) => {
-    const doc = upgradeScreen(d.doc, now);
+    const doc = upgradeSaved(d.doc, now);
     return doc === d.doc ? d : { ...d, doc };
   });
   return designs.every((d, i) => d === s.designs[i]) ? s : { ...s, designs };

@@ -133,6 +133,24 @@ test("a saved design with the old OLED moves to the bigger screen", async ({ pag
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 });
 
+test("an unbuilt design saved before the power hub moves to it and says so", async ({ page }) => {
+  const doc = newProject("an old nodding bot");
+  doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }, { id: "nod", enabled: true }];
+  doc.parts = selectParts(["clock", "face", "nod"], "rounded-cube", { power: false });
+  doc.pins = assignPins(doc.parts);
+  const designs = { state: { designs: [{ id: "old", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "old" }, version: 0 };
+  await page.goto("/make");
+  await page.evaluate((d) => {
+    localStorage.clear();
+    localStorage.setItem("poiara.designs.v1", JSON.stringify(d));
+    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { tab: "parts", mode: "design" }, version: 0 }));
+  }, designs);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
+  await expect(page.getByText("Updated to power through the hub from a 5V 3A adapter.")).toBeVisible();
+  await expect(page.getByText("USB-C power adapter, 5V 3A — you may already have one")).toBeVisible();
+});
+
 test("a half-built design moved to the bigger screen says so in the guide", async ({ page }) => {
   const doc = newProject("a half-built clock bot");
   doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }];
