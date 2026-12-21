@@ -7,6 +7,7 @@ import type { BuiltPiece } from "@/geometry/build";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
+import { wireEnds as wireEndsOf } from "./wireEnds";
 
 export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
 
@@ -207,17 +208,11 @@ function Scene(props: ViewerProps) {
         </group>
       ));
 
-  const board = placements.find((p) => p.partId === "esp32s3-devkitc1");
-  const wireEnds = useMemo(() => {
-    if (!board) return [];
-    return wires.map((w, i) => {
-      const part = placements.find((p) => p.partId === w.partId);
-      const pb = part?.box ?? board.box;
-      const from = new THREE.Vector3((pb.min[0] + pb.max[0]) / 2, (pb.min[1] + pb.max[1]) / 2, pb.min[2]);
-      const to = new THREE.Vector3(board.box.max[0] - 2 - (i % 2) * 22, board.box.min[1] + 6 + i * 4, board.box.max[2]);
-      return { from, to, color: w.color, key: `${w.partId}-${w.partPin}` };
-    });
-  }, [wires, placements, board]);
+  const wireEnds = useMemo(
+    () =>
+      wireEndsOf(wires, placements).map((w) => ({ from: new THREE.Vector3(...w.from), to: new THREE.Vector3(...w.to), color: w.color, key: w.key })),
+    [wires, placements],
+  );
 
   return (
     <>
