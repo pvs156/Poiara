@@ -14,6 +14,7 @@ export const PART_IDS = [
   "mic-inmp441",
   "wires-dupont-ff-20",
   "screws-m2x8",
+  "usbc-power-in",
   "power-hub",
   "adapter-usbc-5v3a",
 ] as const;

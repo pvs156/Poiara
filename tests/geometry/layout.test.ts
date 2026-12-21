@@ -207,7 +207,7 @@ describe("pod", () => {
     const parts = podParts(withDependencies(["clock", "face", "reminders"]));
     expect(parts.map((p) => p.partId)).toContain("buzzer-passive-12mm");
     const pl = s.layout(parts, s.defaults);
-    expect(pl.map((p) => p.partId).sort()).toEqual(parts.map((p) => p.partId).filter((id) => !["wires-dupont-ff-20", "screws-m2x8", "power-hub", "adapter-usbc-5v3a"].includes(id)).sort()); // the hand-written layout doesn't place the hub; the placer does
+    expect(pl.map((p) => p.partId).sort()).toEqual(parts.map((p) => p.partId).filter((id) => !["wires-dupont-ff-20", "screws-m2x8", "power-hub", "usbc-power-in", "adapter-usbc-5v3a"].includes(id)).sort()); // the hand-written layout doesn't place the power parts; the placer does
     for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) expect(aabbOverlap(pl[i].box, pl[j].box, CLEAR), `${pl[i].partId} vs ${pl[j].partId}`).toBe(false);
     expect(checkFit(parts, "pod", s.defaults)).toEqual([]);
   });

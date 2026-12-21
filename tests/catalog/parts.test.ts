@@ -66,7 +66,9 @@ describe("parts library", () => {
       for (const p of physical) {
         expect(p.approved, p.id).toBe(true);
         expect(p.placement?.zones.length, p.id).toBeGreaterThan(0);
-        expect(p.power?.typicalMa, p.id).toBeGreaterThan(0);
+        // Passive power parts (the USB-C input and the hub) carry current but draw none themselves.
+        if (p.category === "power") expect(p.power?.typicalMa, p.id).toBe(0);
+        else expect(p.power?.typicalMa, p.id).toBeGreaterThan(0);
         expect(p.power!.peakMa, p.id).toBeGreaterThanOrEqual(p.power!.typicalMa);
       }
     });
@@ -85,6 +87,20 @@ describe("parts library", () => {
     it("the speaker's draw is counted on its amp", () => {
       expect(getPart("speaker-28mm").power!.typicalMa).toBeLessThanOrEqual(0.1);
       expect(getPart("amp-max98357a").power!.peakMa).toBeGreaterThanOrEqual(250);
+    });
+    it("the power parts: a USB-C input out the back and a hub the kit's jumpers push onto", () => {
+      const usb = getPart("usbc-power-in");
+      expect(usb.category).toBe("power");
+      expect(usb.approved).toBe(true);
+      expect(usb.placement).toMatchObject({ zones: ["back-wall"], opening: true, priority: 25 });
+      expect(usb.power).toMatchObject({ typicalMa: 0, peakMa: 0 });
+      expect(usb.pins.map((x) => x.name)).toEqual(["VBUS_OUT", "GND_OUT"]);
+      const hub = getPart("power-hub");
+      expect(hub.category).toBe("power");
+      expect(hub.placement).toMatchObject({ zones: ["floor"], priority: 30 });
+      expect(hub.placement!.headroom).toBeGreaterThanOrEqual(15);
+      expect(hub.ports).toBeDefined();
+      for (const rail of ["5V", "3V3", "GND"] as const) expect(hub.ports![rail], rail).toBeGreaterThan(0);
     });
     it("priorities follow the placement order", () => {
       const pr = (id: string) => getPart(id as never).placement!.priority;

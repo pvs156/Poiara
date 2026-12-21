@@ -11,8 +11,9 @@ const ROLE: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "The brain: runs the firmware and connects to Wi-Fi",
   "wires-dupont-ff-20": "Connects every part to the board",
   "screws-m2x8": "Holds the back plate and the servo in place",
+  "usbc-power-in": "Where the adapter plugs in: brings 5V to the power hub",
   "power-hub": "Shares 5V, 3V3 and ground with every part, so no two parts share a board pin",
-  "adapter-usbc-5v3a": "Powers the bot. A laptop port can't give enough current",
+  "adapter-usbc-5v3a": "Powers the bot through the USB-C power input. A laptop port can't give enough current",
 };
 
 /** The parts-list line for the adapter, verbatim. */
@@ -37,6 +38,7 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
     }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  add("usbc-power-in", 1, ROLE["usbc-power-in"]!);
   add("power-hub", 1, ROLE["power-hub"]!);
   add("adapter-usbc-5v3a", 1, ROLE["adapter-usbc-5v3a"]!);
   // With the amplifier fitted, chimes and the alarm play through the speaker.

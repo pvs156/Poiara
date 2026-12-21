@@ -38,8 +38,23 @@ export const SIGNAL_POOL = [
   "GPIO12", "GPIO13", "GPIO14", "GPIO21", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO47",
 ];
 
-/** The power hub's own inputs: the only wires on the board's 5V, 3V3 and GND pins. */
-const HUB_INPUT: Record<string, string> = { "5V_IN": "5V", "3V3_IN": "3V3", GND_IN: "GND" };
+/**
+ * The fixed power wires. The hub's three are the only wires on the board's 5V, 3V3 and GND pins: the hub powers the board
+ * (5V, GND) and the board's regulator feeds the hub's 3V3 row. The USB-C power input feeds the hub's screw-terminal inputs.
+ */
+const POWER_WIRES: Record<string, string> = {
+  "power-hub:5V_OUT": "5V",
+  "power-hub:3V3_IN": "3V3",
+  "power-hub:GND_OUT": "GND",
+  "usbc-power-in:VBUS_OUT": "HUB-5V_IN",
+  "usbc-power-in:GND_OUT": "HUB-GND_IN",
+};
+/** Where a power or ground pin goes: a fixed power wire, or the hub row for the part's voltage. */
+export function powerWire(partId: PartId, pinName: string, kind: "power" | "gnd"): string {
+  const fixed = POWER_WIRES[`${partId}:${pinName}`];
+  if (fixed) return fixed;
+  return kind === "gnd" ? "HUB-GND" : getPart(partId).voltage === 5 ? "HUB-5V" : "HUB-3V3";
+}
 const isSignal = (kind: string) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(kind);
 
 /** Board pins free for signals: the pool less forbidden and I²C pins. */
@@ -94,10 +109,8 @@ export function assignPins(
       let boardPin: string;
       switch (pin.kind) {
         case "power":
-          boardPin = line.partId === "power-hub" ? HUB_INPUT[pin.name] : part.voltage === 5 ? "HUB-5V" : "HUB-3V3";
-          break;
         case "gnd":
-          boardPin = line.partId === "power-hub" ? HUB_INPUT[pin.name] : "HUB-GND";
+          boardPin = powerWire(line.partId, pin.name, pin.kind);
           break;
         case "i2c-sda":
           boardPin = I2C.sda;

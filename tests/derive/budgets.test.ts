@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { pinBudget, powerBudget, budgetIssues } from "@/derive/budgets";
+import { pinBudget, powerBudget, budgetIssues, hubPorts } from "@/derive/budgets";
+import { getPart } from "@/catalog/parts";
 import { selectParts } from "@/derive/selectParts";
 import { SIGNAL_POOL } from "@/derive/assignPins";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
@@ -23,7 +24,8 @@ describe("power budget", () => {
   it("three extra servos still fit, because their peaks don't coincide", () => {
     const extra = Array.from({ length: 3 }, () => ({ partId: "servo-sg90" as const, qty: 1, role: "x" }));
     expect(powerBudget(CLASSIC_ALL.concat(extra)).ok).toBe(true);
-    expect(budgetIssues(CLASSIC_ALL.concat(extra))).toEqual([]);
+    // Power is fine; three more GND wires do overrun the hub's GND row, which is a separate refusal.
+    expect(budgetIssues(CLASSIC_ALL.concat(extra))).not.toContain("This draws more than a 3A adapter can give.");
   });
   it("enough extra servos break it, with the exact refusal", () => {
     // Each servo adds 100 mA typical; the full Classic sits at 861.6 mA, so 16 more cross 2400.
@@ -55,5 +57,30 @@ describe("pin budget", () => {
     expect(b.short).toBe(4);
     expect(b.free).toBe(SIGNAL_POOL.length);
     expect(budgetIssues(parts)).toContain("This needs 4 more pins than the board has free.");
+  });
+});
+
+describe("hub ports", () => {
+  it("the full Classic fits the hub's header ports on every rail", () => {
+    // 5V: servo, amp, board. 3V3: screen, mic, board (feeding the rail). GND: screen, servo, amp, mic GND, mic L/R, button, board.
+    const p = hubPorts(CLASSIC_ALL);
+    expect(p.needed).toEqual({ "5V": 3, "3V3": 3, GND: 7 });
+    expect(p.has).toEqual(getPart("power-hub").ports);
+    expect(p.short).toEqual([]);
+  });
+  it("one GND over the hub is refused with the exact message", () => {
+    const has = getPart("power-hub").ports!.GND;
+    // Each extra button adds one GND wire (and one signal pin, well within the pool).
+    const extra = Array.from({ length: has - 7 + 1 }, () => ({ partId: "button-tact-12mm" as const, qty: 1, role: "x" }));
+    const parts = CLASSIC_ALL.concat(extra);
+    expect(hubPorts(parts).needed.GND).toBe(has + 1);
+    expect(hubPorts(parts).short).toEqual(["GND"]);
+    expect(pinBudget(parts).short).toBe(0);
+    expect(budgetIssues(parts)).toEqual(["This needs more power connections than the power hub has."]);
+  });
+  it("exactly at capacity is fine", () => {
+    const has = getPart("power-hub").ports!.GND;
+    const extra = Array.from({ length: has - 7 }, () => ({ partId: "button-tact-12mm" as const, qty: 1, role: "x" }));
+    expect(budgetIssues(CLASSIC_ALL.concat(extra))).toEqual([]);
   });
 });

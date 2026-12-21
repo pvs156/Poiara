@@ -15,6 +15,8 @@ export type PlacementRule = {
   opening: boolean;
   /** Lower is placed first. */
   priority: number;
+  /** Extra free space on the facing side, in mm, for plug-on wire housings (Dupont jumpers on the hub's headers). */
+  headroom?: number;
 };
 /** Supply rail the part draws from, with typical and worst-case current in mA. */
 export type PowerSpec = { rail: "5V" | "3V3"; typicalMa: number; peakMa: number };
@@ -22,7 +24,8 @@ export type PowerSpec = { rail: "5V" | "3V3"; typicalMa: number; peakMa: number 
 export type Part = {
   id: PartId;
   name: string;
-  category: "board" | "display" | "audio" | "input" | "motion" | "consumable";
+  /** "power": passive parts that carry the supply current but draw none themselves (USB-C input, power hub). */
+  category: "board" | "display" | "audio" | "input" | "motion" | "power" | "consumable";
   /** x = width, y = depth, z = height in mm. Datasheet values: verify with calipers before printing. */
   size: [number, number, number];
   mountHoles: { x: number; y: number; d: number }[];
@@ -40,11 +43,19 @@ export type Part = {
   approved: boolean;
   placement?: PlacementRule;
   power?: PowerSpec;
+  /** Header pins per rail that wires can push onto (the power hub). */
+  ports?: { "5V": number; "3V3": number; GND: number };
 };
 
 export const PARTS: Part[] = [
   {
-    /** Power: 5V in over USB-C; typical 100 mA and peak 340 mA with Wi-Fi on. Source: Espressif ESP32-S3 datasheet (Wi-Fi TX current, 802.11b ~20 dBm) and the DevKitC-1 user guide. The 3V3 peripherals draw from this board's regulator. */
+    /**
+     * Power: typical 100 mA and peak 340 mA with Wi-Fi on. Source: Espressif ESP32-S3 datasheet (Wi-Fi TX current, 802.11b ~20 dBm)
+     * and the DevKitC-1 user guide. The board is powered from the power hub through its 5V pin (HUB-5V → board 5V), not from its
+     * own USB-C port: each port reaches the 5V pin through a 1N5819HW diode rated 1 A, under the bot's 2.4 A budget. Its own USB-C
+     * port is for Install only; the same diodes stop the hub's 5V flowing back into a computer plugged in there. The 3V3 pin
+     * (SGM2212-3.3 regulator, 800 mA) feeds the hub's 3V3 rail, the only 3V3 supply in the bot.
+     */
     id: "esp32s3-devkitc1",
     name: "ESP32-S3 DevKitC-1 board",
     category: "board",
@@ -285,42 +296,72 @@ export const PARTS: Part[] = [
   },
   {
     /**
-     * Power hub: a set of 4 WAGO 221-415 lever connectors (5 ports each), one for 5V, one for 3V3 and two for GND joined by
-     * a short wire, so no two parts share a board pin. Off the shelf and solder-free: wires are clamped under the levers.
-     * Rating: 32 A / 450 V (IEC 60664), 20 A / 600 V (UL 486C), conductors 0.2-4 mm² solid or stranded, 0.14-4 mm²
-     * fine-stranded, 11 mm strip length. Source: WAGO 221-415 data sheet (wago.com/221-415). Size: nominal 29.9 × 18.6 ×
-     * 8.3 mm per connector from that data sheet, laid 2 wide and 2 high, levers up, wires entering from one long side;
-     * verify with calipers. Store words: "WAGO 221-415 lever connector".
-     *
-     * 5V source: NOT the board's 5V pin. The ESP32-S3-DevKitC-1 joins each USB port's VBUS to its 5V pin through a
-     * 1N5819HW Schottky diode (D1, D7; Espressif DevKitC-1 v1.1 schematic), rated 1 A average forward current (Diodes Inc.
-     * 1N5819HW data sheet), well under the 2.4 A budget. So the adapter feeds the hub's 5V_IN and GND_IN straight from its
-     * USB-C input, and the hub-to-board 5V and GND wires power the board from the hub (current flows hub → board; the board's
-     * diodes stop it reaching a computer on the USB port). The board's 3V3 pin feeds only the 3V3 rail, from its SGM2212-3.3
-     * regulator (800 mA), far above that rail's draw. Power: the hub itself draws nothing.
+     * The bot's power input: a USB-C receptacle breakout with 5.1 kOhm pull-downs on CC1 and CC2, so a USB-C charger (C-to-C
+     * cable as well as A-to-C) turns on 5 V, and a 2-way screw terminal for VBUS and GND. Off the shelf and solder-free.
+     * Circuit and rating: the 5.1 kOhm CC pull-downs mark it as a power sink (USB Type-C spec; the same circuit as the Pololu
+     * #2585 and SparkFun BOB-15100 breakouts, which state 5.1 kOhm pull-downs and up to 3 A from a 3 A source). The current is
+     * set by the charger: a 5V 3A adapter gives 3 A. Store listings vary: buy one that names the 5.1k resistors (or says it works
+     * with C-to-C cables) and a 3 A rating. Size is nominal, not read from a datasheet; verify with calipers.
+     * Wiring: VBUS_OUT → hub 5V_IN, GND_OUT → hub GND_IN, both screw terminals (strip the two wires' ends). The adapter plugs in
+     * here, through the back wall. Power: it draws nothing itself; the 2400 mA budget is the current through this part.
      */
-    id: "power-hub",
-    name: "Power hub: 4 WAGO 221-415 lever connectors",
-    category: "consumable",
-    size: [60, 19, 17],
+    id: "usbc-power-in",
+    name: "USB-C power input (screw terminals, 5.1k CC resistors)",
+    category: "power",
+    size: [20, 22, 12],
     mountHoles: [],
-    cutouts: [],
+    cutouts: [{ face: "back", shape: "rect", w: 10, h: 4.5, offset: [0, 0] }],
     pins: [
-      { name: "5V_IN", kind: "power" },
-      { name: "3V3_IN", kind: "power" },
-      { name: "GND_IN", kind: "gnd" },
+      { name: "VBUS_OUT", kind: "power" },
+      { name: "GND_OUT", kind: "gnd" },
     ],
     voltage: 5,
-    price: 4,
-    search: "WAGO 221-415 lever connector",
-    aliSearch: "WAGO 221-415",
+    price: 3,
+    search: "USB-C female breakout screw terminal 5.1k",
+    aliSearch: "type-c female screw terminal 5.1K",
     wireColors: {},
     approved: true,
-    placement: { zones: ["floor"], facing: "up", clearance: 2, opening: false, priority: 30 },
+    placement: { zones: ["back-wall"], facing: "out", clearance: 2, opening: true, priority: 25 },
     power: { rail: "5V", typicalMa: 0, peakMa: 0 },
   },
   {
-    /** The bot's only supply: any USB-C wall adapter rated 5V 3A (15 W). Not a laptop port: those give 0.5-1.5 A. */
+    /**
+     * Power hub: a passive power distribution board, no regulator. A screw-terminal input for 5V and GND, fed by the USB-C
+     * power input, and three rows of 2.54 mm male header pins, one row per rail (5V, 3V3, GND), so the kit's female Dupont
+     * jumpers push straight on. Off the shelf and solder-free (headers fitted).
+     * Circuit: USB-C input VBUS → 5V_IN screw terminal → 5V row; GND likewise. One 5V pin feeds the board's 5V pin (the board
+     * is powered from here), one GND pin goes to the board's GND, and one 3V3 pin takes the board's 3V3 output: the 3V3 row
+     * is fed by the board's regulator, never by the 5V input. Every other part's VCC and GND push onto these rows, so no two
+     * parts share a board pin.
+     * Rating: 2.54 mm square-post headers carry 3 A per pin (e.g. Samtec TSW / Amphenol FCI BergStik data sheets) and 5.08 mm
+     * screw terminals 10 A or more; buy a board whose listing states at least 3 A on the 5V rail. Ports (8 per rail) and size
+     * are nominal for a 3 × 8 header board, not read from one data sheet; verify before printing. Clearance: Dupont housings
+     * stand about 14 mm above the header, so the placer keeps 15 mm free above it (headroom).
+     * Store words: "power distribution board 2.54 pin header 5V 3.3V GND screw terminal".
+     */
+    id: "power-hub",
+    name: "Power distribution board (5V, 3V3, GND pin headers)",
+    category: "power",
+    size: [40, 30, 12],
+    mountHoles: [],
+    cutouts: [],
+    pins: [
+      { name: "5V_OUT", kind: "power" },
+      { name: "3V3_IN", kind: "power" },
+      { name: "GND_OUT", kind: "gnd" },
+    ],
+    voltage: 5,
+    price: 4,
+    search: "power distribution board 2.54 pin header 5V 3.3V GND screw terminal",
+    aliSearch: "power distribution board pin header 5V 3.3V GND terminal",
+    wireColors: {},
+    approved: true,
+    placement: { zones: ["floor"], facing: "up", clearance: 2, opening: false, priority: 30, headroom: 15 },
+    power: { rail: "5V", typicalMa: 0, peakMa: 0 },
+    ports: { "5V": 8, "3V3": 8, GND: 8 },
+  },
+  {
+    /** The bot's only supply: any USB-C wall adapter rated 5V 3A (15 W), plugged into the USB-C power input at the back. Not a laptop port: those give 0.5-1.5 A. */
     id: "adapter-usbc-5v3a",
     name: "USB-C power adapter, 5V 3A",
     category: "consumable",

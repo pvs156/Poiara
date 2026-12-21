@@ -98,21 +98,25 @@ describe("wiring diagram", () => {
 describe("power through the hub", () => {
   const CLASSIC_ALL = selectParts(withDependencies([...FEATURE_IDS]), "rounded-cube");
   const a = assignPins(CLASSIC_ALL);
-  it("uses each of the board's 5V, 3V3 and GND pins exactly once: the hub's inputs", () => {
+  const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
+  it("uses each of the board's 5V, 3V3 and GND pins exactly once, all to the hub", () => {
     for (const bp of ["5V", "3V3", "GND"]) {
       const on = a.filter((x) => x.boardPin === bp);
       expect(on, bp).toHaveLength(1);
       expect(on[0].partId).toBe("power-hub");
     }
-    const hub = (pin: string) => a.find((x) => x.partId === "power-hub" && x.partPin === pin)?.boardPin;
-    expect([hub("5V_IN"), hub("3V3_IN"), hub("GND_IN")]).toEqual(["5V", "3V3", "GND"]);
+    // The board is powered from the hub; the hub's 3V3 rail comes from the board.
+    expect([at("power-hub", "5V_OUT"), at("power-hub", "3V3_IN"), at("power-hub", "GND_OUT")]).toEqual(["5V", "3V3", "GND"]);
+  });
+  it("feeds the hub's screw-terminal inputs from the USB-C power input", () => {
+    expect(at("usbc-power-in", "VBUS_OUT")).toBe("HUB-5V_IN");
+    expect(at("usbc-power-in", "GND_OUT")).toBe("HUB-GND_IN");
   });
   it("sends every other part's power and ground to the hub", () => {
     const kind = (partId: PartId, pin: string) => getPart(partId).pins.find((p) => p.name === pin)!.kind;
-    const power = a.filter((x) => x.partId !== "power-hub" && ["power", "gnd"].includes(kind(x.partId, x.partPin)));
+    const power = a.filter((x) => !["power-hub", "usbc-power-in"].includes(x.partId) && ["power", "gnd"].includes(kind(x.partId, x.partPin)));
     expect(power.length).toBeGreaterThan(5);
     for (const x of power) expect(x.boardPin, `${x.partId}:${x.partPin}`).toMatch(/^HUB-(5V|3V3|GND)$/);
-    const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
     expect(at("servo-sg90", "V+")).toBe("HUB-5V");
     expect(at("amp-max98357a", "VIN")).toBe("HUB-5V");
     expect(at("ips-2.4-st7789", "VCC")).toBe("HUB-3V3");
