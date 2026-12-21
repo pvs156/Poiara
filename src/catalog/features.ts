@@ -55,17 +55,26 @@ export const FEATURES: Record<FeatureId, Feature> = {
   },
   speech: {
     name: "Speaks out loud",
-    description: "Says your reminders and answers out loud through a small speaker.",
+    description:
+      "Says your reminders and answers out loud through a small speaker. Reminder text is sent to Poiara's server and the AI services it uses (Cloudflare) to be turned into speech. Poiara doesn't keep it.",
     needs: ["amp-max98357a", "speaker-28mm"],
     module: "speech",
     keywords: ["speak", "speaks", "speaking", "talk", "talks", "loud", "speaker", "say", "says"],
   },
   voice: {
     name: "Voice commands",
-    description: "Hold the button and ask for a reminder, the time or your next reminder.",
+    description:
+      "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare and Anthropic) to be understood. Poiara doesn't keep it.",
     needs: ["mic-inmp441", "button-tact-12mm"],
     module: "voice",
     keywords: ["voice", "listen", "listens", "ask", "command", "commands", "hear", "microphone", "mic"],
     dependsOn: ["speech", "reminders"],
   },
 };
+
+/** Shown in the install step and on Parts for designs with speech or voice. */
+export const SPEECH_SERVER_LINE = "This bot uses Poiara's server for speech. Without Wi-Fi it still shows reminders and chimes.";
+
+export function usesSpeechServer(features: FeatureId[]): boolean {
+  return features.includes("speech") || features.includes("voice");
+}

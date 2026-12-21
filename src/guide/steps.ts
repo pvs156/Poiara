@@ -4,6 +4,7 @@ import type { AnimSpec, CameraView } from "@/ui/Viewer";
 import { getPart } from "@/catalog/parts";
 import { STYLES } from "@/geometry/styles";
 import { buyLinks } from "@/catalog/regions";
+import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 
 export type GuideStep = {
   id: string;
@@ -306,6 +307,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       "Plug the board into your computer with the USB-C cable.",
       "Press “Install to my bot” and pick the port that appears.",
       "Wait for the bar to reach 100% — about a minute. The bot restarts on its own.",
+      ...(usesSpeechServer(p.features.filter((f) => f.enabled).map((f) => f.id)) ? [SPEECH_SERVER_LINE] : []),
     ],
     needs: ["USB-C data cable", "Chrome or Edge"],
     action: "flash",

@@ -284,3 +284,13 @@ describe("power", () => {
     expect((svg.match(/class="wire"/g) ?? []).length).toBe(p.pins.length);
   });
 });
+
+describe("the install step says what leaves the bot", () => {
+  const LINE = "This bot uses Poiara's server for speech. Without Wi-Fi it still shows reminders and chimes.";
+  const flash = (f: FeatureId[]) => buildGuide(project(f)).find((s) => s.id === "flash")!;
+  it("has the line with speech or voice, and not otherwise", () => {
+    expect(flash(["clock", "reminders", "speech"]).instructions).toContain(LINE);
+    expect(flash(["voice"]).instructions).toContain(LINE);
+    expect(flash(["clock", "face"]).instructions).not.toContain(LINE);
+  });
+});

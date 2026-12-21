@@ -1,5 +1,6 @@
 "use client";
 import { bomRows, drawLine } from "@/derive/selectParts";
+import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 import { COUNTRIES, OTHER_NOTE, isCountry } from "@/catalog/regions";
 import { solderLine } from "@/landing/claims";
 import { useProject } from "@/model/store";
@@ -71,6 +72,11 @@ export function PartsStep() {
       <p className="note" data-testid="draw-line">
         {drawLine(project.parts)}
       </p>
+      {usesSpeechServer(project.features.filter((f) => f.enabled).map((f) => f.id)) && (
+        <p className="note" data-testid="speech-line">
+          {SPEECH_SERVER_LINE}
+        </p>
+      )}
       {region === "other" && <p className="note">{OTHER_NOTE}</p>}
       <p className="note">Sizes come from datasheets. Measure your parts with calipers before printing.</p>
     </section>
