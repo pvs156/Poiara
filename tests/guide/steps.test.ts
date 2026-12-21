@@ -232,6 +232,13 @@ describe("power", () => {
     expect(text).toMatch(/cut one end off a jumper wire.*strip about 6 mm/i);
     expect(step.scene.parts).toEqual(expect.arrayContaining(["power-hub", "usbc-power-in"]));
   });
+  it("the power step says how to hold the hub and the USB-C power input in place", () => {
+    const step = buildGuide(p).find((s) => s.id === "power")!;
+    const text = step.instructions.join("\n");
+    expect(text).toContain("Hold the power hub to the floor with a dab of hot glue or a square of double-sided tape.");
+    expect(text).toContain("Hold the USB-C power input against its back-wall opening with a dab of hot glue or a square of double-sided tape.");
+    expect(step.needs).toContain("Hot glue or double-sided tape");
+  });
   it("every wire step sends power and ground to the hub, never to a board pin", () => {
     for (const s of buildGuide(p).filter((s) => s.id.startsWith("wire-"))) {
       const lines = s.instructions.filter((x) => x.includes("→"));

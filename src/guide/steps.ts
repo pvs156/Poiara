@@ -157,7 +157,13 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       title: "Mount the power hub",
       instructions: [
         "Press the power hub (the Power distribution board in your kit) into its spot on the floor of the body, header pins facing up, with room above the pins for the jumper wires.",
-        ...(usbc ? ["Fit the USB-C power input at the back wall with its socket in the back opening, so the adapter plugs in from outside."] : []),
+        "Hold the power hub to the floor with a dab of hot glue or a square of double-sided tape.",
+        ...(usbc
+          ? [
+              "Fit the USB-C power input at the back wall with its socket in the back opening, so the adapter plugs in from outside.",
+              "Hold the USB-C power input against its back-wall opening with a dab of hot glue or a square of double-sided tape.",
+            ]
+          : []),
         "The hub joins every part's power and ground, so no two parts share a pin on the board. First join the hub to the board:",
         ...wireLines(p, "power-hub"),
         ...(usbc
@@ -169,7 +175,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
           : []),
         "Leave the board's own USB-C port for installing the software; the bot runs from the adapter.",
       ],
-      needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : [])],
+      needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : []), "Hot glue or double-sided tape"],
       warning: "Only a 5V 3A wall adapter goes in the USB-C power input — not a laptop port. Use the adapter or the board's own USB cable, one at a time, never both.",
       scene: {
         pieces: ["body"],
