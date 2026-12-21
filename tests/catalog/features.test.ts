@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { FEATURES, SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 
 describe("speech and voice features", () => {
@@ -10,8 +11,6 @@ describe("speech and voice features", () => {
     expect(mapPromptRules("a clock I can ask with my voice").features).toContain("voice");
   });
 });
-
-import { FEATURES, SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 
 describe("what leaves the bot", () => {
   it("speech says its reminder text goes to Cloudflare, and isn't kept", () => {

@@ -59,7 +59,7 @@ describe("ticks follow the design", () => {
   });
 
   it("Review Focus 1: a real design change makes a ticked step stale, but isBuilt and layout are unchanged", () => {
-    // The flash step's text never depends on the design; the Wi-Fi step's does (it mentions the screen).
+    // The flash step's text depends only on whether the design uses Poiara's speech server; the Wi-Fi step's depends on the screen.
     const p1 = project(["clock", "nod"]);
     p1.layout = undefined;
     const steps1 = buildGuide(p1);
@@ -79,10 +79,22 @@ describe("ticks follow the design", () => {
     expect(layoutOf(p2)).toBe("legacy");
   });
 
-  it("the flash step's text does not depend on the design, so its tick never goes stale", () => {
-    const p1 = project(["clock", "nod"]);
-    const flash = buildGuide(p1).find((s) => s.id === "flash")!;
-    expect(stepFingerprint(buildGuide(project(["nod"])).find((s) => s.id === "flash")!)).toBe(stepFingerprint(flash));
+  it("the flash step's text depends only on whether the design uses the speech server", () => {
+    const fp = (f: FeatureId[]) => stepFingerprint(buildGuide(project(f)).find((s) => s.id === "flash")!);
+    expect(fp(["nod"])).toBe(fp(["clock", "nod"]));
+  });
+
+  it("adding speech makes a ticked install step stale, and isBuilt stays true", () => {
+    const p1 = project(["nod"]);
+    const flash1 = buildGuide(p1).find((s) => s.id === "flash")!;
+    const p1t = apply(p1, tick(p1, flash1, true));
+    const p2 = { ...project(["nod", "speech"]), guide: p1t.guide, layout: p1t.layout };
+    const steps2 = buildGuide(p2);
+    expect(stepFingerprint(steps2.find((s) => s.id === "flash")!)).not.toBe(stepFingerprint(flash1));
+    expect(shownDone(p2, steps2).has("flash")).toBe(false);
+    expect(staleSteps(p2, steps2).has("flash")).toBe(true);
+    expect(p2.guide.completed).toContain("flash");
+    expect(isBuilt(p2)).toBe(true);
   });
 
   it("a ticked Test step with a No answer is not shown done, but stays in completed", () => {
