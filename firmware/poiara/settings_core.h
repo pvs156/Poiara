@@ -23,6 +23,18 @@ struct AmpPins { int bclk, lrc, din; };
 struct MicPins { int sck, ws, sd; };
 struct NodCfg { int min, max, every; };
 
+// The servo angles the nod geometry was checked for: 90 +/- 20. Keep in step with SERVO_SAFE in src/firmware/settings.ts.
+#define SERVO_SAFE_MIN 70
+#define SERVO_SAFE_MAX 110
+
+/** Clamps each end into SERVO_SAFE_MIN..MAX, then swaps if min ended up above max. `every` is left alone. */
+static void clamp_nod(NodCfg& n) {
+  int a = n.min < SERVO_SAFE_MIN ? SERVO_SAFE_MIN : (n.min > SERVO_SAFE_MAX ? SERVO_SAFE_MAX : n.min);
+  int b = n.max < SERVO_SAFE_MIN ? SERVO_SAFE_MIN : (n.max > SERVO_SAFE_MAX ? SERVO_SAFE_MAX : n.max);
+  n.min = a < b ? a : b;
+  n.max = a < b ? b : a;
+}
+
 struct Settings {
   bool features[F_COUNT];
   Pins pins;
@@ -113,6 +125,7 @@ static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   s.nod.min = doc["nod"]["min"] | 70;
   s.nod.max = doc["nod"]["max"] | 110;
   s.nod.every = doc["nod"]["every"] | 0;
+  clamp_nod(s.nod);
   s.blink = doc["blink"] | 5;
   copyStr(s.body, doc["body"] | "", sizeof(s.body));
   const char* d = doc["display"] | "";

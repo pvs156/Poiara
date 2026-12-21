@@ -3,7 +3,8 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
-import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, startupLine, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE } from "@/firmware/settings";
+import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, startupLine, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE, SERVO_SAFE, clampNod } from "@/firmware/settings";
+import { NOD_RANGE } from "@/geometry/checks";
 
 function project(features: FeatureId[], prompt = "desk bot"): ProjectDoc {
   const p = newProject(prompt);
@@ -220,5 +221,31 @@ describe("time zones", () => {
   it("warns only when it had to guess", () => {
     expect(timeZoneNote("Europe/Rome")).toBeNull();
     expect(timeZoneNote("Asia/Kathmandu")).toMatch(/isn't in our list yet.*without daylight saving.*bot's own page/);
+  });
+
+  describe("servo safe range", () => {
+    const nodImage = (min: number, max: number) =>
+      rawImage({ features: ["nod"], pins: { sda: 8, scl: 9, buzzer: -1, button: -1, servo: 6 }, tz: "UTC0", name: "x", nod: { min, max, every: 0 }, blink: 5 });
+    it("is 90 plus or minus the checked nod range", () => {
+      expect(SERVO_SAFE).toEqual({ min: 90 + NOD_RANGE.min, max: 90 + NOD_RANGE.max });
+      expect(SERVO_SAFE).toEqual({ min: 70, max: 110 });
+    });
+    it("settingsFor never emits a nod outside 70 to 110", () => {
+      const s = settingsFor(project(["clock", "face", "nod"]));
+      expect(s.nod.min).toBeGreaterThanOrEqual(70);
+      expect(s.nod.max).toBeLessThanOrEqual(110);
+    });
+    it("clampNod clamps each end, then swaps, and leaves every alone", () => {
+      expect(clampNod({ min: 0, max: 180, every: 7 })).toEqual({ min: 70, max: 110, every: 7 });
+      expect(clampNod({ min: 120, max: 60, every: 0 })).toEqual({ min: 70, max: 110, every: 0 });
+      expect(clampNod({ min: 100, max: 80, every: 0 })).toEqual({ min: 80, max: 100, every: 0 });
+      expect(clampNod({ min: 90, max: 90, every: 0 })).toEqual({ min: 90, max: 90, every: 0 });
+    });
+    it("decode clamps an image written with 0 and 180", () => {
+      expect(decodeSettings(nodImage(0, 180))!.nod).toEqual({ min: 70, max: 110, every: 0 });
+    });
+    it("decode clamps then swaps 120 and 60", () => {
+      expect(decodeSettings(nodImage(120, 60))!.nod).toEqual({ min: 70, max: 110, every: 0 });
+    });
   });
 });

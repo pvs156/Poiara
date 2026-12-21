@@ -18,8 +18,8 @@ static void web_page() {
   h += "<label>Name<input name=name maxlength=24 value=\"" + esc(S.name) + "\"></label>";
   h += "<label>Time zone (POSIX, e.g. EST5EDT,M3.2.0,M11.1.0)<input name=tz maxlength=63 value=\"" + esc(S.tz) + "\"></label>";
   h += "<label>Blink every (seconds)<input name=blink type=number min=1 max=60 value=" + String(S.blink) + "></label>";
-  h += "<label>Nod from (degrees)<input name=nodmin type=number min=0 max=180 value=" + String(S.nod.min) + "></label>";
-  h += "<label>Nod to (degrees)<input name=nodmax type=number min=0 max=180 value=" + String(S.nod.max) + "></label>";
+  h += "<label>Nod from (degrees)<input name=nodmin type=number min=70 max=110 value=" + String(S.nod.min) + "></label>";
+  h += "<label>Nod to (degrees)<input name=nodmax type=number min=70 max=110 value=" + String(S.nod.max) + "></label>";
   h += "<label>Nod on its own every (seconds, 0 = only on events)<input name=nodevery type=number min=0 max=3600 value=" + String(S.nod.every) + "></label>";
   h += F("<button>Save settings</button><small>Installing again from Poiara replaces these.</small></form>");
   server.send(200, "text/html", h);
@@ -32,9 +32,10 @@ void setup_web() {
     if (name.length() && name.length() <= 24) strlcpy(S.name, name.c_str(), sizeof(S.name));
     if (tz.length() > 2 && tz.length() < sizeof(S.tz)) strlcpy(S.tz, tz.c_str(), sizeof(S.tz));
     S.blink = constrain(server.arg("blink").toInt(), 1, 60);
-    S.nod.min = constrain(server.arg("nodmin").toInt(), 0, 180);
-    S.nod.max = constrain(server.arg("nodmax").toInt(), 0, 180);
+    S.nod.min = server.arg("nodmin").toInt();
+    S.nod.max = server.arg("nodmax").toInt();
     S.nod.every = constrain(server.arg("nodevery").toInt(), 0, 3600);
+    clamp_nod(S.nod);
     S.unset = false;
     save_settings();
     if (S.has(F_CLOCK)) apply_time_zone();

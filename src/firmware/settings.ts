@@ -5,12 +5,24 @@
  */
 import type { ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
+import { NOD_RANGE } from "@/geometry/checks";
 
 export const SETTINGS_SIZE = 4096;
 /** The `poiara` data partition in firmware/poiara/partitions.csv. */
 export const SETTINGS_OFFSET = 0x310000;
 /** nvs (Wi-Fi, reminders) and otadata: an install never writes here. End is exclusive. */
 export const NVS_RANGE = { start: 0x9000, end: 0x10000 } as const;
+
+/** The servo angles the nod geometry was checked for (90 ± NOD_RANGE). firmware/poiara/settings_core.h holds the same two numbers. */
+export const SERVO_SAFE = { min: 90 + NOD_RANGE.min, max: 90 + NOD_RANGE.max } as const;
+
+/** Clamps each end into SERVO_SAFE, then swaps if min ended up above max. `every` passes through. */
+export function clampNod(n: { min: number; max: number; every: number }): { min: number; max: number; every: number } {
+  const c = (v: number) => Math.min(SERVO_SAFE.max, Math.max(SERVO_SAFE.min, v));
+  const a = c(n.min);
+  const b = c(n.max);
+  return { min: Math.min(a, b), max: Math.max(a, b), every: n.every };
+}
 
 const MAGIC = [0x50, 0x53, 0x45, 0x54]; // "PSET"
 const VERSION = 1;
@@ -174,7 +186,7 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; serv
     },
     tz: posixTz(opts.timeZone),
     name: project.prompt.trim().slice(0, 24).trim() || "Poiara",
-    nod: { min: 70, max: 110, every: 0 },
+    nod: clampNod({ min: 70, max: 110, every: 0 }),
     blink: 5,
     body: project.shell.styleId,
   };
@@ -245,7 +257,9 @@ export function decodeSettings(bytes: Uint8Array): BotSettings | null {
   const json = bytes.slice(HEADER, HEADER + len);
   if (crc32(json) !== v.getUint32(7, true)) return null;
   try {
-    return JSON.parse(new TextDecoder().decode(json)) as BotSettings;
+    const s = JSON.parse(new TextDecoder().decode(json)) as BotSettings;
+    if (s && typeof s === "object" && s.nod && typeof s.nod === "object") s.nod = clampNod(s.nod);
+    return s;
   } catch {
     return null;
   }

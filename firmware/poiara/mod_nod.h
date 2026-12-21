@@ -21,8 +21,9 @@ void gesture() {
 }
 
 void setup_nod() {
-  nodSeq[1] = constrain(S.nod.min, 0, 180);
-  nodSeq[2] = constrain(S.nod.max, 0, 180);
+  clamp_nod(S.nod);  // never past the range the body was checked for, whatever the stored settings say
+  nodSeq[1] = S.nod.min;
+  nodSeq[2] = S.nod.max;
   neck.setPeriodHertz(50);
   neck.attach(S.pins.servo, 500, 2400);
   neck.write(90);  // centred: attach the head and horn in this position

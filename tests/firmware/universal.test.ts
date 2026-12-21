@@ -7,7 +7,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
-import { encodeSettings, decodeSettings, settingsFor, startupLine, crc32, SETTINGS_OFFSET } from "@/firmware/settings";
+import { encodeSettings, decodeSettings, settingsFor, SERVO_SAFE, startupLine, crc32, SETTINGS_OFFSET } from "@/firmware/settings";
 import type { StyleId } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";
 
@@ -261,4 +261,34 @@ describe("universal sketch", () => {
     const r = spawnSync("arduino-cli", ["compile", "--fqbn", "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi", DIR], { encoding: "utf8", timeout: 600_000 });
     expect(r.status, (r.stdout + r.stderr).slice(-3000)).toBe(0);
   }, 620_000);
+
+  describe.skipIf(!hasHost)("servo clamp on the bot", () => {
+    let exe = "";
+    const nodHost = (...args: string[]) => {
+      if (!exe) {
+        exe = join(mkdtempSync(join(tmpdir(), "poiara-nod-")), "nod_host");
+        const built = spawnSync("g++", ["-std=c++17", "tests/firmware/host/nod_host.cpp", "-I", DIR, "-I", ARDUINOJSON, "-o", exe], { encoding: "utf8" });
+        if (built.status !== 0) throw new Error(built.stderr);
+      }
+      return spawnSync(exe, args, { encoding: "utf8" }).stdout.trim();
+    };
+    it("the C++ constants equal the TS ones", () => {
+      expect(nodHost("consts")).toBe(`${SERVO_SAFE.min} ${SERVO_SAFE.max}`);
+    });
+    it("parsing clamps 0..180 to 70..110 and swaps 100/80", () => {
+      expect(nodHost("parse", '{"nod":{"min":0,"max":180,"every":0}}')).toBe("70 110 0");
+      expect(nodHost("parse", '{"nod":{"min":100,"max":80}}')).toBe("80 100 0");
+    });
+    it("the web handler's clamp maps 0..180 into 70..110 and keeps every", () => {
+      expect(nodHost("clamp", "0", "180", "30")).toBe("70 110 30");
+      expect(nodHost("clamp", "120", "60", "0")).toBe("70 110 0");
+    });
+    it("nod module and web page use the shared clamp and the safe limits", () => {
+      expect(readFileSync(join(DIR, "mod_nod.h"), "utf8")).toMatch(/clamp_nod\(/);
+      const web = readFileSync(join(DIR, "mod_web.h"), "utf8");
+      expect(web).toMatch(/clamp_nod\(/);
+      expect(web).not.toMatch(/min=0 max=180/);
+      expect(web.match(/min=70 max=110/g)).toHaveLength(2);
+    });
+  });
 });
