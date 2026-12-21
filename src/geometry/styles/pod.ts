@@ -109,7 +109,7 @@ export const podStyle: StyleDef = {
     const hd = p.depth / 2, f = POD.foot, top = f + p.height;
     const out: KeepOut[] = [];
     // Board rails and end posts, and the Dupont plugs under the board.
-    out.push({ piece: "body", what: "board rails", box: box([-(13 + C + 2), hd - W - C - 69, f], [13 + C + 2, hd - W - C, Math.max(f + W + BOARD_LIFT + 13, f + W + BOARD_LIFT + PIN_DEPTH + 6)]) });
+    out.push({ piece: "body", what: "board rails", owner: "esp32s3-devkitc1", box: box([-(13 + C + 2), hd - W - C - 69, f], [13 + C + 2, hd - W - C, Math.max(f + W + BOARD_LIFT + 13, f + W + BOARD_LIFT + PIN_DEPTH + 6)]) });
     // Back-plate screw bosses: the lower pair on ribs from the floor, the upper pair on ribs from the roof.
     for (const [x, z0] of podBosses(p)) {
       const z = z0 + f;
@@ -120,7 +120,7 @@ export const podStyle: StyleDef = {
     if (display) {
       // The screen's rails and ledge, and the Dupont plugs on its header behind it.
       const b = podScreenWindow(p, display).board;
-      out.push({ piece: "body", what: "screen mount", box: box([b.min[0] - C - 2, -hd + POD.lip + 1 - 0.5, b.min[2] - C - 2], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
+      out.push({ piece: "body", what: "screen mount", owner: display.id, box: box([b.min[0] - C - 2, -hd + POD.lip + 1 - 0.5, b.min[2] - C - 2], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
     }
     return out;
   },

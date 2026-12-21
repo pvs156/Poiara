@@ -247,7 +247,8 @@ export const PARTS: Part[] = [
     aliSearch: "MAX98357A I2S",
     wireColors: { BCLK: "purple", LRC: "purple", DIN: "purple" },
     approved: true,
-    placement: { zones: ["floor", "back-wall"], facing: "inside", clearance: 2, opening: false, priority: 40 },
+    // Beside its speaker first: the speaker leads screw into the amp's terminals.
+    placement: { zones: ["right-wall", "floor", "back-wall"], facing: "inside", clearance: 2, opening: false, priority: 40 },
     power: { rail: "5V", typicalMa: 50, peakMa: 250 },
   },
   {

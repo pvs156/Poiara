@@ -74,7 +74,7 @@ export const BACK_ZONE = 25;
 export function boardKeepOut(p: ShellParams, floor: number): KeepOut {
   const hd = p.depth / 2;
   const top = Math.max(floor + W + BOARD_LIFT + 13, floor + W + BOARD_LIFT + PIN_DEPTH + 6);
-  return { piece: "body", what: "board rails", box: box([-(13 + C + 2), hd - W - C - 69, floor], [13 + C + 2, hd - W - C, top]) };
+  return { piece: "body", what: "board rails", owner: "esp32s3-devkitc1", box: box([-(13 + C + 2), hd - W - C - 69, floor], [13 + C + 2, hd - W - C, top]) };
 }
 
 /** Back-plate screw bosses with their ribs, (x, z) from `bossPositions`. Ribs run out to the side wall. */
@@ -162,19 +162,19 @@ function makeStyle(cfg: Omit<StyleDef, "layout" | "pieceBoxes" | "pivotZ" | "hea
         const y0 = SERVO.shaftFromEnd - SERVO.L - SERVO.tab, y1 = SERVO.shaftFromEnd + SERVO.tab;
         const sz0 = zp - SERVO.W / 2, sz1 = zp + SERVO.W / 2;
         out.push(
-          { piece: "body", what: "servo cradle", box: box([x0 - C - 2, y0 - C - 2, sz0 - C - 2], [x1, y1 + C + 2, p.height - W]) },
-          { piece: "body", what: "servo column", box: box([x0 - C - 2, y0 - C - 2, W], [-16, y1 + C + 2, sz0 - C - 2]) },
+          { piece: "body", what: "servo cradle", owner: "servo-sg90", box: box([x0 - C - 2, y0 - C - 2, sz0 - C - 2], [x1, y1 + C + 2, p.height - W]) },
+          { piece: "body", what: "servo column", owner: "servo-sg90", box: box([x0 - C - 2, y0 - C - 2, W], [-16, y1 + C + 2, sz0 - C - 2]) },
           // The servo slides in from the back plate.
-          { piece: "body", what: "servo slot", box: box([x0 - C, y0 - C, sz0 - C], [x1 + 0.1, hd, sz1 + C]) },
-          { piece: "body", what: "hinge post", box: box([nk.halfX + HINGE.gap, -HINGE.halfY, zp - 5], [HINGE.outerX, HINGE.halfY, p.height - W]) },
-          { piece: "body", what: "hinge column", box: box([HINGE.columnX, -HINGE.halfY, W], [HINGE.outerX, HINGE.halfY, zp - 5]) },
+          { piece: "body", what: "servo slot", owner: "servo-sg90", box: box([x0 - C, y0 - C, sz0 - C], [x1 + 0.1, hd, sz1 + C]) },
+          { piece: "body", what: "hinge post", owner: "servo-sg90", box: box([nk.halfX + HINGE.gap, -HINGE.halfY, zp - 5], [HINGE.outerX, HINGE.halfY, p.height - W]) },
+          { piece: "body", what: "hinge column", owner: "servo-sg90", box: box([HINGE.columnX, -HINGE.halfY, W], [HINGE.outerX, HINGE.halfY, zp - 5]) },
         );
       }
       const display = displayOf(parts);
       if (display) {
         // The screen's rails, ledge and brace, and the Dupont plugs on its header behind it.
         const b = headScreenWindow(cfg.bezel, p, display).board;
-        out.push({ piece: "head", what: "screen mount", box: box([b.min[0] - C - 2, -hd + W, z0], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
+        out.push({ piece: "head", what: "screen mount", owner: display.id, box: box([b.min[0] - C - 2, -hd + W, z0], [b.max[0] + C + 2, b.max[1] + C + 1.5 + DUPONT, b.max[2]]) });
       }
       return out;
     },

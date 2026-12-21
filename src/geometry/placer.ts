@@ -192,19 +192,28 @@ export function placeParts(styleId: StyleId, parts: ProjectDoc["parts"], params:
   const unplaced: PartId[] = [];
   const zoneOf: PlaceResult["zoneOf"] = {};
   const held: Held[] = [];
-  for (const { part } of todo) {
-    const rule = part.placement!;
-    const mine = rule.zones.map((n) => zones.find((z) => z.name === n)).filter((z): z is Zone => !!z);
-    const fixed = ruleBox(styleId, part, parts, params);
-    if (fixed) {
-      // The rule's own zones first, then any zone of that piece, so a fixed spot still names the zone it sits in.
-      const zone = [...mine, ...zones].find((z) => z.piece === fixed.piece && within(fixed.box, z.box));
-      placements.push({ partId: part.id, piece: fixed.piece, box: fixed.box, faceCutouts: part.cutouts });
-      held.push({ box: fixed.box, reserved: fixed.box, clearance: rule.clearance, piece: fixed.piece });
-      if (zone) zoneOf[part.id] = zone.name;
-      else unplaced.push(part.id);
+  const zonesOf = (part: Part) => part.placement!.zones.map((n) => zones.find((z) => z.name === n)).filter((z): z is Zone => !!z);
+  // Parts fixed by the mechanism go first, whatever their priority: nothing else may take their spot. Each must lie in
+  // a zone and clear the parts fixed before it and every mechanism box but its own; if not, it's unplaced.
+  const fixedSpots = todo.map(({ part }) => ({ part, fixed: ruleBox(styleId, part, parts, params) }));
+  for (const { part, fixed } of fixedSpots) {
+    if (!fixed) continue;
+    const zone = [...zonesOf(part), ...zones].find((z) => z.piece === fixed.piece && within(fixed.box, z.box));
+    const hit =
+      held.some((h) => h.piece === fixed.piece && overlap(fixed.box, h.box, C - 1e-6)) ||
+      keep.some((k) => k.piece === fixed.piece && k.owner !== part.id && overlap(fixed.box, k.box, 0));
+    if (!zone || hit) {
+      unplaced.push(part.id);
       continue;
     }
+    placements.push({ partId: part.id, piece: fixed.piece, box: fixed.box, faceCutouts: part.cutouts });
+    held.push({ box: fixed.box, reserved: fixed.box, clearance: part.placement!.clearance, piece: fixed.piece });
+    zoneOf[part.id] = zone.name;
+  }
+  for (const { part, fixed } of fixedSpots) {
+    if (fixed) continue;
+    const rule = part.placement!;
+    const mine = zonesOf(part);
     let done = false;
     for (const zone of mine) {
       const b = fill(styleId, params, part, zone, held, keep);

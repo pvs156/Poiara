@@ -51,7 +51,13 @@ export type Zone = {
 };
 
 /** A fixed piece of the body's mechanism (rails, cradle, hinge, bosses, neck sweep) that no part may sit in. */
-export type KeepOut = { piece: PieceName; box: AABB; what: string };
+export type KeepOut = {
+  piece: PieceName;
+  box: AABB;
+  what: string;
+  /** The part this mechanism holds (the board's rails, the servo's cradle): that part may sit in it, nothing else may. */
+  owner?: PartId;
+};
 
 export type StyleDef = {
   id: StyleId;

@@ -95,7 +95,7 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
   await expect(page.locator("#p-color")).toHaveValue(/^#(?!3b82f6)/);
-  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("89");
+  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("114");
 });
 
 test("collapsing the chat is remembered after a reload", async ({ page }) => {

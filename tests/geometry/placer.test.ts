@@ -117,6 +117,54 @@ describe.each(STYLE_IDS)("placer on %s defaults", (styleId) => {
   });
 });
 
+/** Whether a fixed mechanism box belongs to this part (the board's rails, the servo's cradle, the screen's mount). */
+const owns = (partId: string, k: { owner?: string }) => k.owner === partId;
+
+describe.each(STYLE_IDS)("placer off the defaults on %s", (styleId) => {
+  const style = STYLES[styleId];
+  const d = style.defaults;
+  const parts = selectParts(allowedFeatures(styleId, [...FEATURE_IDS]), styleId);
+  const grid: [number, number, number][] = [];
+  for (const w of [0.55, 0.7, 0.85, 1, 1.2]) for (const dp of [0.55, 0.7, 0.85, 1, 1.2]) for (const h of [0.55, 0.7, 0.85, 1, 1.2]) grid.push([d.width * w, d.depth * dp, d.height * h]);
+  // Sizes a review found reported as fitting with parts overlapping.
+  const seen: Record<StyleId, [number, number, number]> = { "retro-tv": [77.7, 109.2, 54], "rounded-cube": [89.4, 110.2, 45.3], pod: [133.9, 79.6, 76.2] };
+  grid.push(seen[styleId]);
+  it("when everything is placed, nothing overlaps another part or the mechanism", () => {
+    let fitted = 0;
+    for (const [width, depth, height] of grid) {
+      const p = { ...d, width, depth, height };
+      const res = placeParts(styleId, parts, p);
+      if (res.unplaced.length) continue;
+      fitted++;
+      const pl = res.placements;
+      const at = `${width.toFixed(1)}×${depth.toFixed(1)}×${height.toFixed(1)}`;
+      for (let i = 0; i < pl.length; i++)
+        for (let j = i + 1; j < pl.length; j++) {
+          if (pl[i].piece !== pl[j].piece) continue;
+          const fixed = PLACED_BY_RULE.includes(pl[i].partId) && PLACED_BY_RULE.includes(pl[j].partId);
+          const m = fixed ? CLEAR : Math.max(clearanceOf(pl[i].partId), clearanceOf(pl[j].partId));
+          expect(aabbOverlap(pl[i].box, pl[j].box, m - 1e-6), `${at}: ${pl[i].partId} vs ${pl[j].partId}`).toBe(false);
+        }
+      for (const q of pl)
+        for (const k of (style.keepOut?.(parts, p) ?? []).filter((x) => x.piece === q.piece && !owns(q.partId, x)))
+          expect(aabbOverlap(q.box, k.box, PLACED_BY_RULE.includes(q.partId) ? 0 : clearanceOf(q.partId) - 1e-6), `${at}: ${q.partId} vs ${k.what}`).toBe(false);
+    }
+    expect(fitted).toBeGreaterThan(0);
+  });
+});
+
+describe("the amp sits by its speaker", () => {
+  it.each(STYLE_IDS)("%s: on the speaker's wall, close to it", (styleId) => {
+    const d = STYLES[styleId].defaults;
+    const res = placeParts(styleId, selectParts(allowedFeatures(styleId, [...FEATURE_IDS]), styleId), d);
+    expect(getPart("amp-max98357a").placement!.zones).toEqual(["right-wall", "floor", "back-wall"]);
+    expect(res.zoneOf["amp-max98357a"]).toBe(res.zoneOf["speaker-28mm"]);
+    const c = (id: string) => centre(res.placements.find((p) => p.partId === id)!.box);
+    const [a, s] = [c("amp-max98357a"), c("speaker-28mm")];
+    expect(Math.hypot(a[0] - s[0], a[1] - s[1], a[2] - s[2])).toBeLessThan(50);
+  });
+});
+
 describe("placer limits", () => {
   it("a Classic only 40 mm wide has no room for the voice parts", () => {
     // At the old Classic size (84 × 80 × 58 / 54): the grown default depth leaves room in front of the board.
