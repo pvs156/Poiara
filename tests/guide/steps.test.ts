@@ -4,7 +4,9 @@ import { testsFor } from "@/guide/troubleshoot";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
-import { assignPins } from "@/derive/assignPins";
+import { assignPins, wiringSvg } from "@/derive/assignPins";
+import { drawLine, ADAPTER_LINE, bomRows } from "@/derive/selectParts";
+import { powerBudget } from "@/derive/budgets";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";
 
@@ -199,5 +201,69 @@ describe("final review fixes", () => {
   it("the kit lists the cable ties on a nodding body, not on the Pod", () => {
     expect(buildGuide(project(ALL)).find((s) => s.id === "kit")!.needs).toContain("2 small cable ties");
     expect(buildGuide(podProject(["clock", "face"])).find((s) => s.id === "kit")!.needs.join(" ")).not.toContain("cable tie");
+  });
+});
+
+describe("power", () => {
+  const p = project(ALL);
+  it("the parts list says what the bot draws and names the adapter", () => {
+    const b = powerBudget(p.parts);
+    expect(drawLine(p.parts)).toBe(`Draws about ${b.typicalMa} mA, up to ${b.peakMa} mA`);
+    expect(bomRows(p.parts, "US").map((r) => r.name)).toContain("USB-C power adapter, 5V 3A — you may already have one");
+    expect(ADAPTER_LINE).toBe("USB-C power adapter, 5V 3A — you may already have one");
+  });
+  it("has a power step after the display and before the first wire step", () => {
+    const ids = buildGuide(p).map((s) => s.id);
+    const power = ids.indexOf("power");
+    expect(power).toBeGreaterThan(ids.indexOf("board"));
+    expect(power).toBeLessThan(ids.findIndex((i) => i.startsWith("wire-")));
+    expect(power).toBeLessThan(ids.indexOf("flash"));
+  });
+  it("the power step mounts the hub, joins it to the board and strips the USB-C wires", () => {
+    const step = buildGuide(p).find((s) => s.id === "power")!;
+    const text = step.instructions.join("\n");
+    expect(text).toContain("5V_OUT → board 5V");
+    expect(text).toContain("3V3_IN → board 3V3");
+    expect(text).toContain("GND_OUT → board GND");
+    expect(text).toContain("VBUS_OUT → power hub 5V screw terminal");
+    expect(text).toContain("GND_OUT → power hub GND screw terminal");
+    expect(text).toMatch(/cut one end off a jumper wire.*strip about 6 mm/i);
+    expect(step.scene.parts).toEqual(expect.arrayContaining(["power-hub", "usbc-power-in"]));
+  });
+  it("every wire step sends power and ground to the hub, never to a board pin", () => {
+    for (const s of buildGuide(p).filter((s) => s.id.startsWith("wire-"))) {
+      const lines = s.instructions.filter((x) => x.includes("→"));
+      const partId = s.id.slice(5);
+      if (p.pins.some((x) => x.partId === partId && /^HUB-(5V|3V3)$/.test(x.boardPin))) expect(lines.some((x) => /→ power hub (3V3|5V) pins/.test(x))).toBe(true);
+      expect(lines.some((x) => x.includes("→ power hub GND pins"))).toBe(true);
+      expect(lines.join(" ")).not.toMatch(/HUB-|board (5V|3V3|GND)\b/);
+    }
+  });
+  it("a design without the hub keeps its old wiring text and has no power step", () => {
+    const legacy = project(ALL);
+    legacy.parts = legacy.parts.filter((l) => !["power-hub", "usbc-power-in", "adapter-usbc-5v3a"].includes(l.partId));
+    legacy.pins = legacy.pins.filter((x) => !["power-hub", "usbc-power-in"].includes(x.partId)).map((x) => ({ ...x, boardPin: x.boardPin === "HUB-5V" ? "5V" : x.boardPin === "HUB-3V3" ? "3V3" : x.boardPin === "HUB-GND" ? "GND" : x.boardPin }));
+    const steps = buildGuide(legacy);
+    expect(steps.some((s) => s.id === "power")).toBe(false);
+    expect(steps.find((s) => s.id === "wire-ips-2.4-st7789")!.instructions.join(" ")).toContain("→ board 3V3");
+    const legacySpeech = project(["speech"]);
+    legacySpeech.parts = legacySpeech.parts.filter((l) => !["power-hub", "usbc-power-in"].includes(l.partId));
+    legacySpeech.pins = legacySpeech.pins.filter((x) => !["power-hub", "usbc-power-in"].includes(x.partId));
+    expect(testsFor(legacySpeech).find((t) => t.id === "chime")!.onNo[0]).toContain("VIN to 5V, GND to GND");
+  });
+  it("troubleshooting covers restarts and says where the amplifier's power goes", () => {
+    const tests = testsFor(project([...ALL, "speech"]));
+    const all = tests.flatMap((t) => t.onNo);
+    expect(all).toContain("The bot restarts when it nods or speaks: use the 5V 3A adapter, not a laptop port.");
+    expect(all.join(" ")).not.toContain("VIN to 5V");
+    expect(tests.find((t) => t.id === "chime")!.onNo[0]).toContain("VIN to the power hub's 5V pins");
+  });
+  it("the wiring diagram draws the hub and puts one wire on each board power pin", () => {
+    const svg = wiringSvg(p.parts, p.pins);
+    expect(svg).toContain('class="hub"');
+    expect(svg).toContain("Power hub");
+    expect(svg).not.toContain(">HUB-");
+    for (const pin of ["5V", "3V3", "GND"]) expect((svg.match(new RegExp(`data-board="${pin}"`, "g")) ?? []).length).toBe(1);
+    expect((svg.match(/class="wire"/g) ?? []).length).toBe(p.pins.length);
   });
 });

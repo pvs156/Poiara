@@ -36,10 +36,17 @@ const PIN_ORDER_WARNING =
 
 const WIRE_NAME: Record<string, string> = { red: "red", black: "black", blue: "blue", yellow: "yellow", orange: "orange", green: "green" };
 
+/** Where a wire ends, in words: the hub's screw terminal, one of its header rows, or a board pin. */
+function destination(boardPin: string): string {
+  if (!boardPin.startsWith("HUB-")) return `board ${boardPin}`;
+  const rail = boardPin.slice(4);
+  return rail.endsWith("_IN") ? `power hub ${rail.replace("_IN", "")} screw terminal` : `power hub ${rail} pins`;
+}
+
 function wireLines(p: ProjectDoc, partId: PartId): string[] {
   return p.pins
     .filter((x) => x.partId === partId)
-    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${getPart(partId).name.split(" (")[0]} ${x.partPin} → board ${x.boardPin}`);
+    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${getPart(partId).name.split(" (")[0]} ${x.partPin} → ${destination(x.boardPin)}`);
 }
 
 export function buildGuide(p: ProjectDoc): GuideStep[] {
@@ -132,6 +139,42 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       scene: { pieces: [style.nods ? "head" : "body"], parts: [tftPart], highlight: [tftPart], ghost: true, anim: [{ target: tftPart, kind: "slide", from: style.nods ? [0, 0, -45] : [0, 45, 0], ms: 1600 }], camera: "front" },
     });
 
+  const hub = has(p, "power-hub");
+  if (hub) {
+    const usbc = has(p, "usbc-power-in");
+    const hubPins = p.pins.filter((x) => x.partId === "power-hub");
+    steps.push({
+      id: "power",
+      section: 4,
+      title: "Mount the power hub",
+      instructions: [
+        "Press the power hub into its spot on the floor of the body, header pins facing up, with room above the pins for the jumper wires.",
+        ...(usbc ? ["Fit the USB-C power input at the back wall with its socket in the back opening, so the adapter plugs in from outside."] : []),
+        "The hub joins every part's power and ground, so no two parts share a pin on the board. First join the hub to the board:",
+        ...wireLines(p, "power-hub"),
+        ...(usbc
+          ? [
+              "The next two wires go into screw terminals, so they need bare ends: cut one end off a jumper wire and strip about 6 mm of insulation, once for each wire.",
+              ...wireLines(p, "usbc-power-in"),
+              "Put each bare end into its terminal and tighten the screw until a gentle tug does not pull it out. The plug end goes on the USB-C power input.",
+            ]
+          : []),
+        "Leave the board's own USB-C port for installing the software; the bot runs from the adapter.",
+      ],
+      needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : [])],
+      warning: "Only a 5V 3A adapter goes in the USB-C power input. Use the adapter or the board's own USB cable, one at a time, never both.",
+      scene: {
+        pieces: ["body"],
+        parts: ["esp32s3-devkitc1", "power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
+        highlight: ["power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
+        highlightPins: hubPins,
+        ghost: true,
+        anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }],
+        camera: "iso",
+      },
+    });
+  }
+
   const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({
     id: `wire-${partId}`,
     section,
@@ -144,7 +187,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     needs: [`${p.pins.filter((x) => x.partId === partId).length} jumper wires`],
     scene: {
       pieces: wirePieces,
-      parts: ["esp32s3-devkitc1", partId],
+      parts: ["esp32s3-devkitc1", ...(hub ? (["power-hub"] as PartId[]) : []), partId],
       highlight: [partId],
       highlightPins: p.pins.filter((x) => x.partId === partId),
       ghost: true,
@@ -226,12 +269,12 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         "Slide the servo into its cradle under the top of the body from the open back, shaft pointing toward the middle.",
         "Fix it with two small screws through its mounting tabs.",
         ...wireLines(p, "servo-sg90"),
-        "The servo's red wire goes to 5V (the servo needs more power than the 3V3 pin gives). Don't attach the horn yet.",
+        "The servo's red wire goes to 5V (the servo needs more power than the 3V3 pins give). Don't attach the horn yet.",
       ],
       needs: ["SG90 micro servo", "2 small screws", "3 jumper wires"],
       scene: {
         pieces: ["body"],
-        parts: ["esp32s3-devkitc1", "servo-sg90"],
+        parts: ["esp32s3-devkitc1", ...(hub ? (["power-hub"] as PartId[]) : []), "servo-sg90"],
         highlight: ["servo-sg90"],
         highlightPins: p.pins.filter((x) => x.partId === "servo-sg90"),
         ghost: true,
@@ -297,7 +340,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     id: "close",
     section: 11,
     title: "Close the shell",
-    instructions: ["Tuck the wires in so nothing presses on the board.", "Fit the back plate — the USB-C opening lines up with the board's port.", "Screw it on with 4 small screws. Don't overtighten."],
+    instructions: ["Tuck the wires in so nothing presses on the board.", hub ? "Fit the back plate — its openings line up with the board's USB-C port and the USB-C power input." : "Fit the back plate — the USB-C opening lines up with the board's port.", "Screw it on with 4 small screws. Don't overtighten."],
     needs: ["Back plate", "4 small screws", "Screwdriver"],
     scene: { pieces: allPieces, parts: "none", anim: [{ target: "back", kind: "slide", from: [0, 60, 0], ms: 1600 }], camera: "back" },
   });
@@ -306,8 +349,8 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     id: "test",
     section: 12,
     title: "Test it",
-    instructions: ["Plug the bot into USB power.", "Answer each check below. Any “No” opens a short fix list for that part."],
-    needs: ["USB power"],
+    instructions: [hub ? "Plug the 5V 3A adapter into the USB-C power input at the back." : "Plug the bot into USB power.", "Answer each check below. Any “No” opens a short fix list for that part."],
+    needs: [hub ? "5V 3A USB-C power adapter" : "USB power"],
     action: "test",
     scene: { pieces: allPieces, parts: "none", nodDeg: 0, anim: servo ? [{ target: "head", kind: "rotate", from: 20, ms: 1200 }] : [], camera: "iso" },
   });

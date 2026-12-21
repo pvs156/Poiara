@@ -7,10 +7,11 @@ export function WireStep() {
   const { project } = useDerived();
   const svg = useMemo(() => wiringSvg(project.parts, project.pins), [project.parts, project.pins]);
   const rows = pinTable(project.pins);
+  const hub = project.parts.some((l) => l.partId === "power-hub");
   return (
     <section>
       <h1>Wiring</h1>
-      <p className="lede">Every wire, colour-coded. The build guide walks through these one part at a time.</p>
+      <p className="lede">Every wire, colour-coded. The build guide walks through these one part at a time.{hub && " Power and ground go through the power hub, so no two parts share a pin on the board."}</p>
       <div className="wiring" dangerouslySetInnerHTML={{ __html: svg }} />
       <table className="pins">
         <thead>

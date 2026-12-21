@@ -6,14 +6,19 @@ export function testsFor(p: ProjectDoc): BotTest[] {
   const on = new Set(p.features.filter((f) => f.enabled).map((f) => f.id));
   const pin = (partId: string, partPin: string) => p.pins.find((x) => x.partId === partId && x.partPin === partPin)?.boardPin ?? "?";
   const out: BotTest[] = [];
+  // With the power hub, power and ground go to its pin rows, not the board.
+  const hub = p.parts.some((x) => x.partId === "power-hub");
+  const rail = (r: string) => (hub ? `the power hub's ${r} pins` : r);
+  const restarts = "The bot restarts when it nods or speaks: use the 5V 3A adapter, not a laptop port.";
   const tftPart = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => p.parts.some((x) => x.partId === id));
   if (on.has("speech"))
     out.push({
       id: "chime",
       question: "Did it play a chime when it started?",
       onNo: [
-        `Check the amplifier's wires: VIN to 5V, GND to GND, BCLK to ${pin("amp-max98357a", "BCLK")}, LRC to ${pin("amp-max98357a", "LRC")}, DIN to ${pin("amp-max98357a", "DIN")}.`,
+        `Check the amplifier's wires: VIN to ${rail("5V")}, GND to ${rail("GND")}, BCLK to ${pin("amp-max98357a", "BCLK")}, LRC to ${pin("amp-max98357a", "LRC")}, DIN to ${pin("amp-max98357a", "DIN")}.`,
         "Check the speaker's two wires are screwed tight into the amplifier's terminals.",
+        ...(hub ? [restarts] : []),
       ],
     });
   if (on.has("clock"))
@@ -22,8 +27,8 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       question: "Does the screen show the right time?",
       onNo: [
         tftPart
-          ? `Blank screen: check the screen's wires — VCC to 3V3, GND to GND, SCL (yellow) to ${pin(tftPart, "SCL")}, SDA (blue) to ${pin(tftPart, "SDA")}, and the four green wires (CS, DC, RES, BLK).`
-          : "Blank screen: check the display's 4 wires — VCC to 3V3, GND to GND, SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
+          ? `Blank screen: check the screen's wires — VCC to ${rail("3V3")}, GND to ${rail("GND")}, SCL (yellow) to ${pin(tftPart, "SCL")}, SDA (blue) to ${pin(tftPart, "SDA")}, and the four green wires (CS, DC, RES, BLK).`
+          : "Blank screen: check the display's 4 wires — VCC to " + rail("3V3") + ", GND to " + rail("GND") + ", SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
         ...(tftPart ? ["Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3."] : []),
         "Says “syncing time…”: the bot isn't on Wi-Fi yet — redo step 9.",
         "Wrong hour: open http://poiara.local and set your time zone at the bottom of the page.",
@@ -47,9 +52,10 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       id: "nod",
       question: "Does the head nod when the bot starts or when you press the button?",
       onNo: [
-        `Check the servo's signal wire is on ${pin("servo-sg90", "Signal")}, red on 5V and brown/black on GND.`,
+        `Check the servo's signal wire is on ${pin("servo-sg90", "Signal")}, red on ${rail("5V")} and brown/black on ${rail("GND")}.`,
         "Head moves but hits the body: the horn is off-centre — unplug, remove the pin, re-seat the horn straight, refit.",
         "It buzzes but doesn't move: the pin is too tight. Sand it lightly.",
+        ...(hub ? [restarts] : []),
       ],
     });
   if (on.has("reminders"))
@@ -69,7 +75,7 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       onNo: [
         "Check the bot is on Wi-Fi.",
         "Install again while you're online, so the bot gets its voice key.",
-        `Check the microphone's wires: VDD to 3V3, GND and L/R to GND, SCK to ${pin("mic-inmp441", "SCK")}, WS to ${pin("mic-inmp441", "WS")}, SD to ${pin("mic-inmp441", "SD")}.`,
+        `Check the microphone's wires: VDD to ${rail("3V3")}, GND and L/R to ${rail("GND")}, SCK to ${pin("mic-inmp441", "SCK")}, WS to ${pin("mic-inmp441", "WS")}, SD to ${pin("mic-inmp441", "SD")}.`,
         "Keep holding the button while you speak, then let go.",
       ],
     });

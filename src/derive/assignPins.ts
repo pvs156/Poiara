@@ -134,10 +134,18 @@ export function pinTable(pins: PinAssignment[]): string[][] {
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
+/** The hub's screw-terminal inputs and header rails, top to bottom. The three rails also have a wire to the board on the hub's left. */
+const HUB_PORTS = ["5V", "3V3", "GND", "5V_IN", "GND_IN"] as const;
+
 export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): string {
-  const boardPins = [...new Set(pins.map((p) => p.boardPin))];
-  const wired = parts.filter((l) => pins.some((p) => p.partId === l.partId));
+  const isHubPin = (bp: string) => bp.startsWith("HUB-");
+  const hub = parts.some((l) => l.partId === "power-hub") || pins.some((p) => isHubPin(p.boardPin));
+  // The hub is drawn in the middle, not as a part block: its own wires run to the board.
+  const hubWire = (p: PinAssignment) => hub && p.partId === "power-hub";
+  const boardPins = [...new Set(pins.filter((p) => !isHubPin(p.boardPin)).map((p) => p.boardPin))];
+  const wired = parts.filter((l) => !(hub && l.partId === "power-hub") && pins.some((p) => p.partId === l.partId));
   const rowH = 22;
+  const hubH = HUB_PORTS.length * rowH + 40;
   const boardH = Math.max(boardPins.length * rowH + 40, 120);
   const partBlocks: { partId: PartId; y: number; h: number }[] = [];
   let y = 20;
@@ -147,9 +155,10 @@ export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): st
     partBlocks.push({ partId: l.partId, y, h });
     y += h + 16;
   }
-  const H = Math.max(boardH + 40, y + 10);
-  const boardX = 20, boardW = 150, partX = 520, partW = 220;
+  const H = Math.max(boardH + 40, hub ? hubH + 40 : 0, y + 10);
+  const boardX = 20, boardW = 150, partX = 520, partW = 220, hubX = 290, hubW = 120;
   const pinY = (bp: string) => 50 + boardPins.indexOf(bp) * rowH;
+  const hubY = (port: string) => 20 + 44 + HUB_PORTS.indexOf(port as (typeof HUB_PORTS)[number]) * rowH - 4;
   const parts_ = partBlocks
     .map((b) => {
       const ps = pins.filter((p) => p.partId === b.partId);
@@ -161,16 +170,32 @@ export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): st
     .join("");
   const wires = pins
     .map((p) => {
+      const stroke = p.color === "black" ? "black" : p.color;
+      const attrs = `class="wire" fill="none" stroke="${stroke}" stroke-width="3" data-part="${p.partId}" data-pin="${esc(p.partPin)}"`;
+      if (hubWire(p)) {
+        // hub rail (left side) to the board pin
+        const port = p.partPin.replace(/_(IN|OUT)$/, "");
+        const x1 = boardX + boardW, y1 = pinY(p.boardPin) - 4, x2 = hubX, y2 = hubY(port);
+        return `<path ${attrs} d="M${x1} ${y1} C ${x1 + 60} ${y1}, ${x2 - 60} ${y2}, ${x2} ${y2}" data-board="${esc(p.boardPin)}"/>`;
+      }
       const b = partBlocks.find((x) => x.partId === p.partId)!;
       const i = pins.filter((q) => q.partId === p.partId).indexOf(p);
-      const x1 = boardX + boardW, y1 = pinY(p.boardPin) - 4;
       const x2 = partX, y2 = b.y + 40 + i * rowH;
-      const stroke = p.color === "black" ? "#222" : p.color;
-      return `<path class="wire" d="M${x1} ${y1} C ${x1 + 150} ${y1}, ${x2 - 150} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke === "#222" ? "black" : stroke}" stroke-width="3" data-part="${p.partId}" data-pin="${esc(p.partPin)}"/>`;
+      if (isHubPin(p.boardPin)) {
+        const x1 = hubX + hubW, y1 = hubY(p.boardPin.slice(4));
+        return `<path ${attrs} d="M${x1} ${y1} C ${x1 + 50} ${y1}, ${x2 - 80} ${y2}, ${x2} ${y2}" data-hub="${esc(p.boardPin.slice(4))}"/>`;
+      }
+      const x1 = boardX + boardW, y1 = pinY(p.boardPin) - 4;
+      return `<path ${attrs} d="M${x1} ${y1} C ${x1 + 150} ${y1}, ${x2 - 150} ${y2}, ${x2} ${y2}" data-board="${esc(p.boardPin)}"/>`;
     })
     .join("");
   const board = `<g><rect x="${boardX}" y="20" width="${boardW}" height="${boardH}" rx="8" fill="#1d4f91" stroke="#0b2d5c"/><text x="${boardX + 10}" y="38" font-size="13" fill="#fff" font-weight="bold">ESP32-S3</text>${boardPins
     .map((bp) => `<text x="${boardX + boardW - 10}" y="${pinY(bp)}" font-size="12" fill="#fff" text-anchor="end">${esc(bp)}</text>`)
     .join("")}</g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 ${H}" width="760" height="${H}" font-family="system-ui, sans-serif">${board}${parts_}${wires}</svg>`;
+  const hubBox = hub
+    ? `<g class="hub"><rect x="${hubX}" y="20" width="${hubW}" height="${hubH}" rx="8" fill="#e8f1e4" stroke="#3b6b2e"/><text x="${hubX + 10}" y="38" font-size="13" font-weight="bold">Power hub</text>${HUB_PORTS.map(
+        (port) => `<text x="${hubX + hubW / 2}" y="${hubY(port) + 4}" font-size="12" text-anchor="middle">${port.endsWith("_IN") ? `${port.replace("_IN", "")} in (screw)` : `${port} pins`}</text>`,
+      ).join("")}</g>`
+    : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 ${H}" width="760" height="${H}" font-family="system-ui, sans-serif">${board}${hubBox}${parts_}${wires}</svg>`;
 }

@@ -1,5 +1,5 @@
 "use client";
-import { bomRows } from "@/derive/selectParts";
+import { bomRows, drawLine } from "@/derive/selectParts";
 import { COUNTRIES, OTHER_NOTE, isCountry } from "@/catalog/regions";
 import { solderLine } from "@/landing/claims";
 import { useProject } from "@/model/store";
@@ -63,6 +63,9 @@ export function PartsStep() {
           </tr>
         </tfoot>
       </table>
+      <p className="note" data-testid="draw-line">
+        {drawLine(project.parts)}
+      </p>
       {region === "other" && <p className="note">{OTHER_NOTE}</p>}
       <p className="note">Sizes come from datasheets. Measure your parts with calipers before printing.</p>
     </section>

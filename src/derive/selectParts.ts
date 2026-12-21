@@ -4,6 +4,7 @@ import { getPart } from "@/catalog/parts";
 import type { FeatureId, PartId, StyleId } from "@/model/ids";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
 import type { ProjectDoc } from "@/model/project";
+import { powerBudget } from "./budgets";
 
 type PartLine = ProjectDoc["parts"][number];
 
@@ -18,6 +19,12 @@ const ROLE: Partial<Record<PartId, string>> = {
 
 /** The parts-list line for the adapter, verbatim. */
 export const ADAPTER_LINE = "USB-C power adapter, 5V 3A — you may already have one";
+
+/** What the bot draws, from the parts' own figures. */
+export function drawLine(parts: PartLine[]): string {
+  const b = powerBudget(parts);
+  return `Draws about ${b.typicalMa} mA, up to ${b.peakMa} mA`;
+}
 
 export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
