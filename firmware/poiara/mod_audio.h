@@ -3,10 +3,10 @@
 // 16 kHz, 16-bit, mono over I²S.
 #include <ESP_I2S.h>
 #include <SPIFFS.h>
+#include "wav_core.h"
 
 I2SClass i2sOut;
 static bool audioOn = false;
-static const uint32_t AUDIO_RATE = 16000;
 
 void setup_audio() {
   i2sOut.setPins(S.amp.bclk, S.amp.lrc, S.amp.din);
@@ -17,30 +17,9 @@ void setup_audio() {
   audioOn = true;
 }
 
-/** Where the PCM samples start in a WAV, or 0 if it isn't 16 kHz mono 16-bit PCM. */
-static size_t wav_data(const uint8_t* d, size_t n, size_t* len) {
-  if (n < 44 || memcmp(d, "RIFF", 4) != 0 || memcmp(d + 8, "WAVE", 4) != 0) return 0;
-  size_t i = 12;
-  bool fmtOk = false;
-  while (i + 8 <= n) {
-    uint32_t sz = d[i + 4] | (d[i + 5] << 8) | (d[i + 6] << 16) | ((uint32_t)d[i + 7] << 24);
-    if (memcmp(d + i, "fmt ", 4) == 0 && i + 24 <= n) {
-      uint16_t fmt = d[i + 8] | (d[i + 9] << 8), ch = d[i + 10] | (d[i + 11] << 8), bits = d[i + 22] | (d[i + 23] << 8);
-      uint32_t rate = d[i + 12] | (d[i + 13] << 8) | (d[i + 14] << 16) | ((uint32_t)d[i + 15] << 24);
-      fmtOk = fmt == 1 && ch == 1 && bits == 16 && rate == AUDIO_RATE;
-    } else if (memcmp(d + i, "data", 4) == 0) {
-      if (!fmtOk) return 0;
-      *len = min((size_t)sz, n - (i + 8));
-      return i + 8;
-    }
-    i += 8 + sz + (sz & 1);
-  }
-  return 0;
-}
-
 void play_wav(const uint8_t* d, size_t n) {
   if (!audioOn) return;
-  size_t len = 0, at = wav_data(d, n, &len);
+  size_t len = 0, at = wav_data(d, n, &len, true);
   if (at) i2sOut.write(d + at, len);
 }
 
@@ -49,10 +28,10 @@ void play_file(const char* path) {
   if (!audioOn) return;
   File f = SPIFFS.open(path, "r");
   if (!f) return;
-  uint8_t head[256];
-  size_t got = f.read(head, sizeof(head)), len = 0;
-  size_t at = wav_data(head, got, &len);
-  if (at) {
+  uint8_t head[WAV_HEAD_BYTES];
+  size_t got = f.read(head, sizeof(head)), at = 0;
+  size_t len = wav_file_play_length(head, got, f.size(), &at);
+  if (len) {
     f.seek(at);
     uint8_t buf[1024];
     while (len > 0) {

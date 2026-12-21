@@ -144,6 +144,36 @@ describe("universal sketch", () => {
     expect(decodeSettings(runHostRoundTrip(rawImage(old)))?.display).toBe("oled-1.3");
   });
 
+  it.skipIf(!hasGpp)("a stored spoken reminder plays to the end of its data, whatever the header or extra chunks say", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "poiara-wav-"));
+    const exe = join(tmp, "wav");
+    const built = spawnSync("g++", ["-std=c++17", "tests/firmware/host/wav_host.cpp", "-I", DIR, "-o", exe], { encoding: "utf8" });
+    if (built.status !== 0) throw new Error(built.stderr);
+    const wav = (o: { rate?: number; ch?: number; claim?: number; data?: number; list?: number } = {}) => {
+      const data = o.data ?? 32000, list = o.list ?? 0;
+      const out = new Uint8Array(12 + 24 + (list ? 8 + list : 0) + 8 + data);
+      const v = new DataView(out.buffer);
+      const tag = (at: number, t: string) => [...t].forEach((c, i) => (out[at + i] = c.charCodeAt(0)));
+      tag(0, "RIFF"); v.setUint32(4, out.length - 8, true); tag(8, "WAVE");
+      tag(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, o.ch ?? 1, true);
+      v.setUint32(24, o.rate ?? 16000, true); v.setUint32(28, (o.rate ?? 16000) * 2 * (o.ch ?? 1), true); v.setUint16(32, 2 * (o.ch ?? 1), true); v.setUint16(34, 16, true);
+      let at = 36;
+      if (list) { tag(at, "LIST"); v.setUint32(at + 4, list, true); at += 8 + list; }
+      tag(at, "data"); v.setUint32(at + 4, o.claim ?? data, true);
+      return out;
+    };
+    const play = (bytes: Uint8Array) => {
+      const file = join(tmp, "in.wav");
+      writeFileSync(file, bytes);
+      return spawnSync(exe, [file], { encoding: "utf8" }).stdout.trim();
+    };
+    expect(play(wav()), "1 s mono 16 kHz").toBe("32000");
+    expect(play(wav({ claim: 64000 })), "header claims more than the file holds").toBe("32000");
+    expect(play(wav({ list: 300 })), "300-byte LIST chunk before data").toBe("32000");
+    expect(play(wav({ ch: 2 })), "stereo").toBe("0");
+    expect(play(wav({ rate: 8000 })), "8 kHz").toBe("0");
+  });
+
   it.skipIf(!hasGpp)("colour faces glance aside for 600 ms every 7 s, alternating sides; the OLED never does", () => {
     const tmp = mkdtempSync(join(tmpdir(), "poiara-face-"));
     const exe = join(tmp, "face");
