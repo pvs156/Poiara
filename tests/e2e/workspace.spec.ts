@@ -1,4 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
+import { newProject, type ProjectDoc } from "../../src/model/project";
+import { selectParts } from "../../src/derive/selectParts";
+import { assignPins } from "../../src/derive/assignPins";
+import { STYLES } from "../../src/geometry/styles";
+import type { FeatureId } from "../../src/model/ids";
 
 const EMPTY = "Describe your bot on the left to start";
 const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
@@ -167,5 +172,83 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeHidden();
     await views.getByRole("button", { name: "Chat" }).click();
     await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+  });
+});
+
+/** An unbuilt ("zones") Classic with these features, at these sizes (the defaults otherwise). */
+function classicDesign(features: FeatureId[], sizes: Partial<ProjectDoc["shell"]["params"]> = {}) {
+  const doc = newProject("a test classic");
+  doc.features = features.map((id) => ({ id, enabled: true }));
+  doc.shell = { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults, ...sizes } };
+  doc.parts = selectParts(features, "rounded-cube");
+  doc.pins = assignPins(doc.parts);
+  return { state: { designs: [{ id: "seeded", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "seeded" }, version: 0 };
+}
+
+async function openDesign(page: Page, design: ReturnType<typeof classicDesign>) {
+  await page.goto("/make");
+  await page.evaluate((d) => {
+    localStorage.clear();
+    localStorage.setItem("poiara.designs.v1", JSON.stringify(d));
+  }, design);
+  await page.reload();
+  await expect(page.getByRole("tablist", { name: "Your bot" })).toBeVisible();
+}
+
+/** The smallest Classic the clock and face fit: voice's button has no room until the body grows. */
+const SMALL = { width: 104, depth: 74, height: 54.5, headHeight: 48 };
+const VOICE: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "speech", "voice"];
+
+test.describe("bodies grow to fit; impossible combinations are refused", () => {
+  test("a feature one pin short is refused next to its box, which stays unticked", async ({ page }) => {
+    // The board's free signal pins cut to 8: the clock and face use 6, the speaker's amp needs 3 more.
+    const POOL = '["GPIO4","GPIO5","GPIO6","GPIO7","GPIO15","GPIO16","GPIO17","GPIO18","GPIO1","GPIO2","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21","GPIO39","GPIO40","GPIO41","GPIO42","GPIO47"]';
+    const EIGHT = '["GPIO4","GPIO5","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21"]';
+    let cut = false;
+    await page.route("**/_next/static/chunks/*.js", async (route) => {
+      const res = await route.fetch();
+      const body = await res.text();
+      if (body.includes(POOL)) cut = true;
+      await route.fulfill({ response: res, body: body.replace(POOL, EIGHT) });
+    });
+    await openDesign(page, classicDesign(["clock", "face"]));
+    expect(cut).toBe(true);
+    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    const speech = page.getByRole("checkbox", { name: "Speaks out loud" });
+    await speech.click();
+    await expect(page.getByText("This needs 1 more pins than the board has free.")).toBeVisible();
+    await expect(speech).not.toBeChecked();
+  });
+
+  test("chat: adding voice to a small Classic grows it and says so; Undo puts the old size back", async ({ page }) => {
+    await openDesign(page, classicDesign(["clock", "face"], SMALL));
+    const box = page.getByRole("textbox", { name: "Message Poiara" });
+    await box.fill("add voice commands");
+    await box.press("Enter");
+    await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText(/Body grew \d+% to fit /);
+    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    await expect(page.getByLabel("Width", { exact: true })).not.toHaveValue("104");
+    await expect(page.getByLabel("Width", { exact: true })).toHaveValue(/^\d+(\.\d)?$/);
+    await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
+    await expect(page.getByLabel("Width", { exact: true })).toHaveValue("104");
+  });
+
+  test("Adjust: ticking a feature that needs room grows the body and shows the note under the body picker", async ({ page }) => {
+    await openDesign(page, classicDesign(["clock", "face"], SMALL));
+    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Dismiss button" }).click();
+    await expect(page.getByRole("checkbox", { name: "Dismiss button" })).toBeChecked();
+    await expect(page.locator(".grow-note")).toHaveText(/^Body grew \d+% to fit /);
+    await expect(page.getByLabel("Width", { exact: true })).not.toHaveValue("104");
+    await expect(page.locator(".grow-note")).toHaveCount(0, { timeout: 8_000 });
+  });
+
+  test("a fit warning on an unbuilt design offers Grow to fit, which clears it", async ({ page }) => {
+    await openDesign(page, classicDesign(VOICE, SMALL));
+    const warn = page.locator(".fit-warn");
+    await expect(warn).toBeVisible();
+    await warn.getByRole("button", { name: "Grow to fit" }).click();
+    await expect(warn).toHaveCount(0);
+    await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   });
 });

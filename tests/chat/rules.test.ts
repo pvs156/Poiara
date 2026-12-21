@@ -7,7 +7,8 @@ import { EditSchema } from "@/chat/edits";
 
 const classic = (): ProjectDoc => {
   const d = newProject("desk bot");
-  return { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face", "nod"], "rounded-cube") };
+  const s: ProjectDoc = { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face", "nod"], "rounded-cube").patch };
 };
 const P = () => classic().shell.params;
 

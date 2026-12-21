@@ -18,7 +18,7 @@ function useModelBuilder() {
   const { project, issues } = useDerived();
   const set = useModel((s) => s.set);
   const latest = useRef(0);
-  const key = JSON.stringify([project.parts, project.shell]);
+  const key = JSON.stringify([project.parts, project.shell, project.layout]);
   useEffect(() => {
     if (!project.parts.length || issues.length) return;
     const id = ++latest.current;

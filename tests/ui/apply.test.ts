@@ -25,3 +25,34 @@ describe("the body choice drives features, parts and pins", () => {
     expect(useProject.getState().project.features.map((f) => f.id)).toEqual(["clock"]);
   });
 });
+
+describe("ticking a feature grows the body or refuses", () => {
+  const small = () => {
+    applyFeatures(["clock", "face"]);
+    const { project, set } = useProject.getState();
+    set({ shell: { ...project.shell, params: { ...project.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } } });
+  };
+  it("adding voice to a small Classic grows it and returns the note", () => {
+    small();
+    const before = useProject.getState().project.shell.params;
+    const r = applyFeatures(["clock", "face", "voice"]);
+    const after = useProject.getState().project.shell.params;
+    expect(after.width).toBeGreaterThan(before.width);
+    expect(r.refusals).toEqual([]);
+    expect(r.note).toMatch(/^Body grew \d+% to fit /);
+  });
+  it("a built (legacy) design keeps its size", () => {
+    small();
+    useProject.getState().set({ layout: "legacy" });
+    const before = useProject.getState().project.shell.params;
+    const r = applyFeatures(["clock", "face", "voice"]);
+    expect(useProject.getState().project.shell.params).toEqual(before);
+    expect(r.note).toBeNull();
+  });
+  it("one undoable change: the store's rev moves once", () => {
+    small();
+    const rev = useProject.getState().rev;
+    applyFeatures(["clock", "face", "voice"]);
+    expect(useProject.getState().rev).toBe(rev + 1);
+  });
+});

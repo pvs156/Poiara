@@ -53,7 +53,7 @@ export function undo(undoId: string): void {
 }
 
 /** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. When the edits
- * change nothing, just the reply: no `set`, no Undo. */
+ * change nothing, just the reply and any notes (a refusal's reason): no `set`, no Undo. */
 function applyAndReply(designId: string, text: string, edits: Edit[]): void {
   const replyOnly = () => useChat.getState().push(designId, { id: newId(), role: "assistant", text });
   if (!edits.length) return replyOnly();
@@ -61,7 +61,12 @@ function applyAndReply(designId: string, text: string, edits: Edit[]): void {
   const snapshot = snapshotOf(s.project, nameOf(designId));
   const { doc, notes, name } = applyEdits(s.project, edits);
   const renamed = name !== undefined && name !== snapshot.name;
-  if (!renamed && JSON.stringify(snapshotOf(doc, snapshot.name)) === JSON.stringify(snapshot)) return replyOnly();
+  if (!renamed && JSON.stringify(snapshotOf(doc, snapshot.name)) === JSON.stringify(snapshot)) {
+    // nothing changed: a refusal still says why, but there is nothing to undo
+    if (!notes.length) return replyOnly();
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text, notes });
+    return;
+  }
   const { prompt, features, parts, pins, shell, firmware } = doc;
   s.set({ prompt, features, parts, pins, shell, firmware });
   if (renamed) s.rename(designId, name);

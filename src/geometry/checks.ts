@@ -132,8 +132,14 @@ function legacyIssues(parts: ProjectDoc["parts"], styleId: StyleId, params: Shel
   const wall = wallIssue(params);
   if (wall) issues.push(wall);
   if (style.nods && parts.some((x) => x.partId === "servo-sg90")) issues.push(...checkNodSweep(styleId, params));
+  // Parts the hand-written layout has no spot for (the power hub and USB-C input came later): a re-derived built bot
+  // would otherwise print with them missing.
+  const layout = style.legacyLayout(parts, params);
+  const placed = new Set(layout.map((p) => p.partId));
+  const missing = [...new Set(parts.filter((l) => getPart(l.partId).placement && !placed.has(l.partId)).map((l) => getPart(l.partId).name))];
+  if (missing.length) issues.push({ code: "too-small", message: `This built body has no spot for the ${listOf(missing)}.` });
   if (issues.length) return issues;
-  return overlapAndBedIssues(styleId, style.legacyLayout(parts, params), params);
+  return overlapAndBedIssues(styleId, layout, params);
 }
 
 export const NOD_RANGE = { min: -20, max: 20 } as const;

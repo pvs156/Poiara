@@ -1,10 +1,15 @@
 "use client";
+import { useMemo, useState } from "react";
 import { useProject } from "@/model/store";
-import { STYLES, minimums } from "@/geometry/styles";
+import { STYLES } from "@/geometry/styles";
+import { minimumsFor, roundMm } from "@/geometry/fit";
+import { layoutOf } from "@/model/built";
 import { STYLE_IDS } from "@/model/ids";
 import type { ShellParams } from "@/model/project";
 import { useDerived } from "../derive";
+import { useGrowthNote } from "../state";
 import { applyStyle } from "./apply";
+import { GrowToFit } from "./GrowToFit";
 import { SIZE_MAX } from "@/chat/edits";
 
 type NumKey = Exclude<keyof ShellParams, "color">;
@@ -22,7 +27,17 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
   const { project, issues } = useDerived();
   const set = useProject((s) => s.set);
   const p = project.shell.params;
-  const mins = minimums(project.shell.styleId, project.parts, p.cornerRadius);
+  const layout = layoutOf(project);
+  // What fits, by the design's layout: the same minimums the chat clamps to.
+  const mins = useMemo(() => minimumsFor(project.shell.styleId, project.parts, project.shell.params, layout), [project.shell, project.parts, layout]);
+  const growth = useGrowthNote((s) => s.note);
+  const showGrowth = useGrowthNote((s) => s.show);
+  const [bodyRefused, setBodyRefused] = useState<string[]>([]);
+  const pickBody = (id: (typeof STYLE_IDS)[number]) => {
+    const r = applyStyle(id);
+    setBodyRefused(r.refusals);
+    if (r.note) showGrowth(r.note);
+  };
   const setParam = (k: keyof ShellParams, v: number | string) => set({ shell: { ...project.shell, params: { ...p, [k]: v } } });
   return (
     <section>
@@ -36,17 +51,29 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
       )}
       <div className="styles">
         {STYLE_IDS.map((id) => (
-          <button key={id} className={project.shell.styleId === id ? "style-card on" : "style-card"} onClick={() => applyStyle(id)} aria-pressed={project.shell.styleId === id}>
+          <button key={id} className={project.shell.styleId === id ? "style-card on" : "style-card"} onClick={() => pickBody(id)} aria-pressed={project.shell.styleId === id}>
             <strong>{STYLES[id].name}</strong>
             <small>{STYLES[id].blurb}</small>
           </button>
         ))}
       </div>
+      {bodyRefused.map((m) => (
+        <p key={m} role="alert" className="issue">
+          {m}
+        </p>
+      ))}
+      {growth && (
+        <p role="status" className="grow-note">
+          {growth}
+        </p>
+      )}
       {embedded && <h3 className="drawer-h">Size and colour</h3>}
       <div className="sliders">
         {SLIDERS.filter((s) => STYLES[project.shell.styleId].nods || !["headHeight", "neckGap", "faceScale"].includes(s.key)).map((s) => {
           const issue = issues.find((i) => i.param === s.key);
-          const min = s.key === "faceScale" ? 0.6 : s.key === "cornerRadius" ? 0 : s.key === "neckGap" ? 0 : Math.floor((mins[s.key as keyof typeof mins] ?? 10) * 0.5);
+          const fit = mins[s.key as keyof typeof mins];
+          const min = s.key === "faceScale" ? 0.6 : s.key === "cornerRadius" || s.key === "neckGap" || fit === undefined ? 0 : layout === "zones" ? fit : Math.ceil(fit);
+          const shown = s.key === "faceScale" ? p[s.key] : roundMm(p[s.key]);
           return (
             <div key={s.key} className={issue ? "slider bad" : "slider"}>
               <label htmlFor={`p-${s.key}`}>{s.label}</label>
@@ -59,7 +86,7 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
                   min={min}
                   max={s.max}
                   step={s.step}
-                  defaultValue={p[s.key]}
+                  defaultValue={shown}
                   key={`${s.key}-${p[s.key]}`}
                   onBlur={(e) => setParam(s.key, +e.target.value || p[s.key])}
                   onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
@@ -86,6 +113,7 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
             {i.message}
           </p>
         ))}
+      {issues.length > 0 && <GrowToFit />}
     </section>
   );
 }

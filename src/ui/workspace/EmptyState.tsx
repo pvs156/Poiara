@@ -18,7 +18,7 @@ function preview(styleId: StyleId): Promise<BuiltPiece[]> {
   if (!p) {
     const start = newProject("");
     const doc = { ...start, shell: { styleId, params: { ...STYLES[styleId].defaults } } };
-    p = buildInWorker({ ...doc, ...deriveFor(doc, ["clock", "face"], styleId) });
+    p = buildInWorker({ ...doc, ...deriveFor(doc, ["clock", "face"], styleId).patch });
     p.catch(() => previews.delete(styleId));
     previews.set(styleId, p);
   }

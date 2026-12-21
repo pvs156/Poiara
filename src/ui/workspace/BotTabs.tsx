@@ -2,7 +2,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import { Viewer, type CameraView } from "../Viewer";
 import { useDerived } from "../derive";
-import { TABS, TAB_LABEL, useModel, useUi, type Tab } from "../state";
+import { TABS, TAB_LABEL, useGrowthNote, useModel, useUi, type Tab } from "../state";
+import { GrowToFit } from "../steps/GrowToFit";
 import { PartsStep } from "../steps/Parts";
 import { WireStep } from "../steps/Wire";
 import { CodeStep } from "../steps/Code";
@@ -23,6 +24,7 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
   const p = d.project.shell.params;
   const hasParts = d.project.parts.length > 0;
   const fitIssues = [...(d.pinError ? [d.pinError] : []), ...d.issues.map((i) => i.message)];
+  const growth = useGrowthNote((s) => s.note);
 
   return (
     <div className={adjust ? "bot-panel with-adjust" : "bot-panel"}>
@@ -73,6 +75,12 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
             <button className="linkish" onClick={() => setAdjust(true)}>
               Adjust it
             </button>
+            {d.issues.length > 0 && <GrowToFit />}
+          </div>
+        )}
+        {!adjust && !fitIssues.length && growth && (
+          <div className="fit-note" role="status">
+            {growth}
           </div>
         )}
         {hasParts && (

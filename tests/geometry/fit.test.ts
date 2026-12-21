@@ -186,9 +186,17 @@ describe("layouts", () => {
     expect(checkFit(parts, "rounded-cube", shallow, "zones").some((i) => i.message.includes(getPart("esp32s3-devkitc1").name))).toBe(true);
   });
   it("legacy checkFit keeps the old minimums", () => {
-    const parts = selectParts(["clock", "face"] as FeatureId[], "rounded-cube");
+    // A built bot's parts from before the power hub: the hand-written layout has a spot for each.
+    const parts = selectParts(["clock", "face"] as FeatureId[], "rounded-cube").filter((l) => l.partId !== "power-hub" && l.partId !== "usbc-power-in");
     const min = legacyMinimums("rounded-cube", parts).width!;
     expect(checkFit(parts, "rounded-cube", { ...d, width: min - 1 }, "legacy").some((i) => i.param === "width")).toBe(true);
     expect(checkFit(parts, "rounded-cube", { ...d, width: min + 0.5 }, "legacy")).toEqual([]);
+  });
+  it("a legacy design with parts its hand-written layout has no spot for gets a fit issue naming them", () => {
+    const parts = selectParts(["clock", "face"] as FeatureId[], "rounded-cube");
+    const issues = checkFit(parts, "rounded-cube", d, "legacy");
+    expect(issues.some((i) => i.message.includes(getPart("power-hub").name) && i.message.includes(getPart("usbc-power-in").name))).toBe(true);
+    const old = parts.filter((l) => l.partId !== "power-hub" && l.partId !== "usbc-power-in");
+    expect(checkFit(old, "rounded-cube", d, "legacy")).toEqual([]);
   });
 });

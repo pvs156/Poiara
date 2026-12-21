@@ -73,3 +73,18 @@ type ModelState = {
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
 export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
+
+/** How long the growth note stays up. */
+export const GROWTH_NOTE_MS = 5000;
+
+type GrowthNoteState = { note: string | null; show: (note: string) => void };
+let growthTimer: ReturnType<typeof setTimeout> | undefined;
+/** "Body grew …" after a manual feature, body or Grow-to-fit change: shown under the body picker for 5 s. Not saved. */
+export const useGrowthNote = create<GrowthNoteState>()((set) => ({
+  note: null,
+  show: (note) => {
+    clearTimeout(growthTimer);
+    set({ note });
+    growthTimer = setTimeout(() => set({ note: null }), GROWTH_NOTE_MS);
+  },
+}));

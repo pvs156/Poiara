@@ -2,13 +2,31 @@
 import type { FeatureId, StyleId } from "@/model/ids";
 import { FEATURE_IDS } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
+import { layoutOf } from "@/model/built";
+import { getPart } from "@/catalog/parts";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
+import { budgetIssues } from "@/derive/budgets";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
+import { fitScale } from "@/geometry/fit";
 import { withDependencies } from "@/ai/mapPrompt";
 
-/** Recompute features, parts and pins for this feature set in this body. Features the body can't do are left out. */
-export function deriveFor(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
+/**
+ * What a feature or body change does to a design. `patch` is {} when it is refused: `refusals` then says why, word for
+ * word. `note` is the growth note when the body grew to fit.
+ */
+export type DesignChange = { patch: Partial<ProjectDoc>; refusals: string[]; note: string | null };
+
+const REFUSED = (refusals: string[]): DesignChange => ({ patch: {}, refusals, note: null });
+
+/** "Body grew {pct}% to fit {part name}". */
+export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0] | null): string {
+  const pct = Math.max(1, Math.round((scale - 1) * 100));
+  return `Body grew ${pct}% to fit ${grownFor ? getPart(grownFor).name : "its parts"}`;
+}
+
+/** Features, parts, pins and cleared firmware for this feature set in this body. Features the body can't do are left out. */
+function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
   const on = allowedFeatures(styleId, withDependencies(enabled));
   const parts = selectParts(on, styleId);
   let pins = doc.pins;
@@ -25,11 +43,36 @@ export function deriveFor(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleI
   };
 }
 
+/**
+ * Checks the derived design: refused (nothing changes) when its parts are over a budget, or when a "zones" body can't
+ * grow enough to fit them. Otherwise a "zones" body grows evenly to fit, if it must. Built ("legacy") bodies never grow.
+ */
+function settle(doc: ProjectDoc, next: Partial<ProjectDoc> & Pick<ProjectDoc, "parts" | "shell">): DesignChange {
+  const over = budgetIssues(next.parts);
+  if (over.length) return REFUSED(over);
+  if (layoutOf(doc) === "legacy" || !next.parts.length) return { patch: next, refusals: [], note: null };
+  const { styleId, params } = next.shell;
+  const fit = fitScale(styleId, next.parts, params);
+  if (fit.issues.length) return REFUSED(fit.issues.map((i) => i.message));
+  if (fit.params === params) return { patch: next, refusals: [], note: null };
+  // At scale 1 only the neck gap was raised (so the head clears the body when it nods): no growth to note.
+  return { patch: { ...next, shell: { styleId, params: fit.params } }, refusals: [], note: fit.scale > 1 ? growthNote(fit.scale, fit.grownFor) : null };
+}
+
+/** Recompute features, parts and pins for this feature set in this body; refused or grown as `settle` says. */
+export function deriveFor(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): DesignChange {
+  const next = derived(doc, enabled, styleId);
+  const shell = styleId === doc.shell.styleId ? doc.shell : { styleId, params: { ...STYLES[styleId].defaults } };
+  const change = settle(doc, { ...next, shell });
+  // Unchanged: the body is the caller's to set (deriveFor changes it only to make the parts fit).
+  if (change.patch.shell === shell) delete change.patch.shell;
+  return change;
+}
+
 /** The body changed: its defaults (the colour is kept only when the body is the same), and parts re-derived if there are any. */
-export function restyle(doc: ProjectDoc, styleId: StyleId): Partial<ProjectDoc> {
+export function restyle(doc: ProjectDoc, styleId: StyleId): DesignChange {
   const enabled = doc.features.filter((f) => f.enabled).map((f) => f.id);
-  return {
-    shell: { styleId, params: { ...STYLES[styleId].defaults, color: doc.shell.styleId === styleId ? doc.shell.params.color : STYLES[styleId].defaults.color } },
-    ...(doc.parts.length || enabled.length ? deriveFor(doc, enabled, styleId) : {}),
-  };
+  const shell = { styleId, params: { ...STYLES[styleId].defaults, color: doc.shell.styleId === styleId ? doc.shell.params.color : STYLES[styleId].defaults.color } };
+  if (!doc.parts.length && !enabled.length) return { patch: { shell }, refusals: [], note: null };
+  return settle(doc, { shell, ...derived(doc, enabled, styleId) });
 }

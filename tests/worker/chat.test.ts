@@ -3,7 +3,7 @@ import worker from "../../worker/src/index";
 import { handleChat, CHAT_LIMIT, CHAT_DAILY_CAP, CHAT_SUMMARY_MAX_BYTES } from "../../worker/src/chat";
 import { SUMMARY_MAX_BYTES } from "@/chat/summary";
 import { chatRules } from "@/chat/rules";
-import { newProject } from "@/model/project";
+import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
 import { deriveFor } from "@/derive/design";
 import { call, env, ORIGIN } from "./http";
@@ -16,7 +16,8 @@ const sent = (m: ReturnType<typeof fake>) => (m.create.mock.calls[0] as unknown 
 
 const classic = () => {
   const d = newProject("desk bot");
-  return { ...d, shell: { styleId: "rounded-cube" as const, params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face", "nod"], "rounded-cube") };
+  const s: ProjectDoc = { ...d, shell: { styleId: "rounded-cube" as const, params: { ...STYLES["rounded-cube"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face", "nod"], "rounded-cube").patch };
 };
 const body = (text = "make it a pod", extra: Record<string, unknown> = {}) => ({ turns: [{ role: "user", text }], summary: "Name: desk bot", built: false, doc: classic(), ...extra });
 

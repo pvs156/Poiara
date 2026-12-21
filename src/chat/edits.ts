@@ -2,8 +2,9 @@ import { z } from "zod";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import { FEATURES } from "@/catalog/features";
-import { STYLES, minimums } from "@/geometry/styles";
-import { isBuilt } from "@/model/upgradeScreen";
+import { STYLES } from "@/geometry/styles";
+import { minimumsFor, roundMm } from "@/geometry/fit";
+import { isBuilt, layoutOf } from "@/model/built";
 import { deriveFor, restyle } from "@/derive/design";
 
 /** The numeric shell sizes, and the most each can be (the Shape sliders' maxima). */
@@ -44,8 +45,11 @@ const enabledIds = (d: ProjectDoc): FeatureId[] => d.features.filter((f) => f.en
 function sizeMin(doc: ProjectDoc, param: SizeParam): number {
   if (param === "faceScale") return 0.6;
   if (param === "cornerRadius" || param === "neckGap") return 0;
-  const m = minimums(doc.shell.styleId, doc.parts, doc.shell.params.cornerRadius)[param];
-  return m === undefined ? 0 : Math.ceil(m);
+  const layout = layoutOf(doc);
+  const m = minimumsFor(doc.shell.styleId, doc.parts, doc.shell.params, layout)[param];
+  if (m === undefined) return 0;
+  // "zones" minimums are already on the sliders' half-millimetre grid; the hand-written ones round up.
+  return layout === "zones" ? m : Math.ceil(m);
 }
 
 /** Applies the edits in order, without touching `doc`. `name` is set when a rename was applied (the name lives outside the doc). */
@@ -59,15 +63,28 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       const want = FEATURE_IDS.filter((id) => (before.includes(id) || e.add.includes(id)) && !e.remove.includes(id));
       // asking for what is already on changes nothing (re-deriving could swap a built bot's parts)
       if (want.length === before.length && want.every((id) => before.includes(id))) continue;
-      d = { ...d, ...deriveFor(d, want, d.shell.styleId) };
+      const change = deriveFor(d, want, d.shell.styleId);
+      if (change.refusals.length) {
+        // refused: nothing changes, and the note says why
+        notes.push(...change.refusals);
+        continue;
+      }
+      d = { ...d, ...change.patch };
       const after = enabledIds(d);
       for (const id of after) if (!before.includes(id)) notes.push(`added ${FEATURES[id].name}`);
       for (const id of before) if (!after.includes(id)) notes.push(`removed ${FEATURES[id].name}`);
       for (const id of e.add) if (!after.includes(id) && !before.includes(id)) notes.push(`${FEATURES[id].name} isn't possible on a ${STYLES[d.shell.styleId].name}`);
+      if (change.note) notes.push(change.note);
     } else if (e.kind === "set_body") {
       if (e.styleId === d.shell.styleId) continue;
-      d = { ...d, ...restyle(d, e.styleId) };
+      const change = restyle(d, e.styleId);
+      if (change.refusals.length) {
+        notes.push(...change.refusals);
+        continue;
+      }
+      d = { ...d, ...change.patch };
       notes.push(`Body → ${STYLES[e.styleId].name}`);
+      if (change.note) notes.push(change.note);
     } else if (e.kind === "set_size") {
       const max = SIZE_MAX[e.param];
       const min = sizeMin(d, e.param);
@@ -76,7 +93,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       if (value === old) continue;
       const label = SIZE_LABEL[e.param];
       if (value !== e.value) notes.push(`${label} ${e.value} → ${value} (${value === max ? "the most" : "the least"} it can be)`);
-      else if (value !== old) notes.push(`${label} ${old} → ${value}`);
+      else if (value !== old) notes.push(`${label} ${e.param === "faceScale" ? old : roundMm(old)} → ${value}`);
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, [e.param]: value } as ShellParams } };
     } else if (e.kind === "set_color") {
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, color: e.hex } } };

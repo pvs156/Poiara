@@ -1,12 +1,36 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { STYLES, minimums } from "@/geometry/styles";
+import { STYLES, legacyMinimums } from "@/geometry/styles";
+import { sliderMin } from "@/geometry/fit";
 import { deriveFor } from "@/derive/design";
 import { parseEdits, applyEdits, needsConfirm, snapshotOf, restore, SIZE_MAX, type Edit } from "@/chat/edits";
 
+// A synthetic over-budget parts list: when `extra.on` names a feature that is asked for, selectParts adds `extra.parts`.
+const extra = vi.hoisted(() => ({ on: null as string | null, parts: [] as { partId: string; qty: number }[] }));
+vi.mock("@/derive/selectParts", async (orig) => {
+  const actual = await orig<typeof import("@/derive/selectParts")>();
+  return {
+    ...actual,
+    selectParts: (features: string[], ...rest: unknown[]) => {
+      const parts = (actual.selectParts as (...a: unknown[]) => ProjectDoc["parts"])(features, ...rest);
+      return extra.on && features.includes(extra.on) ? [...parts, ...(extra.parts as ProjectDoc["parts"])] : parts;
+    },
+  };
+});
+afterEach(() => {
+  extra.on = null;
+  extra.parts = [];
+});
+
 const classic = (): ProjectDoc => {
   const d = newProject("desk bot");
-  return { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face"], "rounded-cube") };
+  const s: ProjectDoc = { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face"], "rounded-cube").patch };
+};
+/** A Classic at the smallest the clock and face fit: voice's button has no room until it grows. */
+const smallClassic = (): ProjectDoc => {
+  const d = classic();
+  return { ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } } };
 };
 const built = (d: ProjectDoc): ProjectDoc => ({ ...d, guide: { completed: ["flash"], current: 5 } });
 
@@ -51,14 +75,14 @@ describe("applyEdits", () => {
   });
   it("clamps a size below the least it can be", () => {
     const d = classic();
-    const min = Math.ceil(minimums("rounded-cube", d.parts, d.shell.params.cornerRadius).width!);
+    const min = sliderMin("rounded-cube", d.parts, d.shell.params, "width");
     const { doc, notes } = applyEdits(d, [{ kind: "set_size", param: "width", value: 10 }]);
     expect(doc.shell.params.width).toBe(min);
     expect(notes).toEqual([`width 10 → ${min} (the least it can be)`]);
   });
   it("notes a plain size change", () => {
-    const { notes } = applyEdits(classic(), [{ kind: "set_size", param: "width", value: 92 }]);
-    expect(notes).toEqual([`width ${classic().shell.params.width} → 92`]);
+    const { notes } = applyEdits(classic(), [{ kind: "set_size", param: "width", value: 120 }]);
+    expect(notes).toEqual([`width ${classic().shell.params.width} → 120`]);
   });
   it("adds and removes features by catalog name", () => {
     const { doc, notes } = applyEdits(classic(), [{ kind: "set_features", add: ["alarm-sound"], remove: ["clock"] }]);
@@ -122,6 +146,56 @@ describe("needsConfirm", () => {
   it("is false for color and rename, and on an unbuilt design", () => {
     expect(needsConfirm(built(classic()), [{ kind: "set_color", hex: "#ffffff" }, { kind: "rename", name: "a" }])).toBe(false);
     expect(needsConfirm(classic(), [size])).toBe(false);
+  });
+});
+
+describe("applyEdits grows bodies and refuses what can't work", () => {
+  it("a set_features over the power budget leaves the doc as it was and says why", () => {
+    extra.on = "speech";
+    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    const d = classic();
+    const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
+    expect(r.doc).toEqual(d);
+    expect(r.notes).toContain("This draws more than a 3A adapter can give.");
+    expect(r.notes.some((n) => n.startsWith("added"))).toBe(false);
+  });
+  it("a refused set_features needs no confirm on a built design", () => {
+    extra.on = "speech";
+    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    expect(needsConfirm(built(classic()), [{ kind: "set_features", add: ["speech"], remove: [] }])).toBe(false);
+  });
+  it("adding voice to a small Classic grows it evenly and says so", () => {
+    const d = smallClassic();
+    const { doc, notes } = applyEdits(d, [{ kind: "set_features", add: ["voice"], remove: [] }]);
+    const p = d.shell.params, q = doc.shell.params;
+    const s = q.width / p.width;
+    expect(s).toBeGreaterThan(1);
+    for (const k of ["depth", "height", "headHeight"] as const) expect(q[k] / p[k]).toBeCloseTo(s, 3);
+    expect(q.cornerRadius).toBe(p.cornerRadius);
+    const grew = notes.filter((n) => /^Body grew \d+% to fit /.test(n));
+    expect(grew).toHaveLength(1);
+    expect(grew[0]).toBe(`Body grew ${Math.round((s - 1) * 100)}% to fit Tactile push button 12×12 mm`);
+    expect(notes).toContain("added Voice commands");
+  });
+  it("a built (legacy) design never grows", () => {
+    const d = { ...smallClassic(), layout: "legacy" as const };
+    const { doc, notes } = applyEdits(d, [{ kind: "set_features", add: ["voice"], remove: [] }]);
+    expect(doc.shell.params).toEqual(d.shell.params);
+    expect(notes.some((n) => n.startsWith("Body grew"))).toBe(false);
+  });
+  it("a size is clamped to what fits for a zones design, and to the legacy minimum for a built one", () => {
+    const d = classic();
+    const zonesMin = sliderMin("rounded-cube", d.parts, d.shell.params, "height");
+    expect(applyEdits(d, [{ kind: "set_size", param: "height", value: 1 }]).doc.shell.params.height).toBe(zonesMin);
+    const old = { ...d, layout: "legacy" as const };
+    const legacyMin = Math.ceil(legacyMinimums("rounded-cube", old.parts, old.shell.params.cornerRadius).height!);
+    expect(applyEdits(old, [{ kind: "set_size", param: "height", value: 1 }]).doc.shell.params.height).toBe(legacyMin);
+  });
+  it("size notes show grown sizes to 0.1 mm", () => {
+    const d = smallClassic();
+    const grown = applyEdits(d, [{ kind: "set_features", add: ["voice"], remove: [] }]).doc;
+    const g = { ...grown, shell: { ...grown.shell, params: { ...grown.shell.params, width: 135.24 } } };
+    expect(applyEdits(g, [{ kind: "set_size", param: "width", value: 150 }]).notes).toEqual(["width 135.2 → 150"]);
   });
 });
 

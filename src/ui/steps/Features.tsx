@@ -1,15 +1,22 @@
 "use client";
+import { useState } from "react";
 import { FEATURES } from "@/catalog/features";
 import { FEATURE_IDS } from "@/model/ids";
 import { STYLES } from "@/geometry/styles";
 import { useDerived } from "../derive";
+import { useGrowthNote } from "../state";
 import { applyFeatures } from "./apply";
 
 export function FeaturesStep({ embedded = false }: { embedded?: boolean }) {
   const { project, enabled, pinError } = useDerived();
+  const showGrowth = useGrowthNote((s) => s.show);
+  // A refused tick: the box stays as it was, and the reason shows under it.
+  const [refused, setRefused] = useState<{ id: (typeof FEATURE_IDS)[number]; reasons: string[] } | null>(null);
   const toggle = (id: (typeof FEATURE_IDS)[number], on: boolean) => {
     const next = on ? [...enabled, id] : enabled.filter((x) => x !== id && !(FEATURES[x].dependsOn ?? []).includes(id));
-    applyFeatures(next);
+    const r = applyFeatures(next);
+    setRefused(r.refusals.length ? { id, reasons: r.refusals } : null);
+    if (r.note) showGrowth(r.note);
   };
   return (
     <section>
@@ -35,6 +42,12 @@ export function FeaturesStep({ embedded = false }: { embedded?: boolean }) {
                   <small id={`fd-${id}`}>{f.description}</small>
                   {unavailable && <small className="unavailable">{unavailable}</small>}
                   {needed.length > 0 && <small className="dep">Needed by {needed.map((n) => FEATURES[n].name).join(", ")}</small>}
+                  {refused?.id === id &&
+                    refused.reasons.map((m) => (
+                      <small key={m} role="alert" className="refusal">
+                        {m}
+                      </small>
+                    ))}
                 </span>
               </label>
             </li>

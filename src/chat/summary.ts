@@ -3,6 +3,7 @@ import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import { buildGuide } from "@/guide/steps";
 import { STYLES } from "@/geometry/styles";
+import { roundMm } from "@/geometry/fit";
 import type { FitIssue } from "@/geometry/types";
 import type { ProjectDoc } from "@/model/project";
 import { isBuilt } from "@/model/upgradeScreen";
@@ -34,7 +35,7 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
 
   const head = [
     `Name: ${capped}`,
-    `Body: ${style.name}, ${p.width} × ${p.depth} × ${p.height} mm, corner radius ${p.cornerRadius} mm, head height ${p.headHeight} mm, neck gap ${p.neckGap} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
+    `Body: ${style.name}, ${roundMm(p.width)} × ${roundMm(p.depth)} × ${roundMm(p.height)} mm, corner radius ${roundMm(p.cornerRadius)} mm, head height ${roundMm(p.headHeight)} mm, neck gap ${roundMm(p.neckGap)} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [

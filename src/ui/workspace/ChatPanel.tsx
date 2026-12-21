@@ -30,7 +30,7 @@ export async function send(text: string): Promise<void> {
   if (!message) return;
   const s = useProject.getState();
   const first = !s.project.parts.length && !(useChat.getState().byDesign[s.openId]?.length ?? 0);
-  if (first) s.set({ ...(s.project.prompt.trim() ? {} : { prompt: message }), ...restyle(s.project, s.project.shell.styleId) });
+  if (first) s.set({ ...(s.project.prompt.trim() ? {} : { prompt: message }), ...restyle(s.project, s.project.shell.styleId).patch });
   await sendChat(message);
 }
 

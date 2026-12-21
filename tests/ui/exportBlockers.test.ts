@@ -7,8 +7,8 @@ import { exportBlockers } from "@/ui/workspace/blockers";
 const classic = () => {
   // as the chat's first message does: pick the body (its defaults), then the features
   const start = newProject("a desk clock");
-  const doc = { ...start, ...restyle(start, "rounded-cube") };
-  return { ...doc, ...deriveFor(doc, ["clock", "face"], "rounded-cube") };
+  const doc = { ...start, ...restyle(start, "rounded-cube").patch };
+  return { ...doc, ...deriveFor(doc, ["clock", "face"], "rounded-cube").patch };
 };
 
 describe("exportBlockers", () => {

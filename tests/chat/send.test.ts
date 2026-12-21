@@ -14,7 +14,8 @@ function fakeStorage() {
 
 const classic = (): ProjectDoc => {
   const d = newProject("desk bot");
-  return { ...d, region: "US", shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face"], "rounded-cube") };
+  const s: ProjectDoc = { ...d, region: "US", shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face"], "rounded-cube").patch };
 };
 
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -42,21 +43,21 @@ afterEach(() => vi.unstubAllGlobals());
 describe("sendChat", () => {
   it("Claude path: posts the turns, applies the edits once, shows notes and allows undo", async () => {
     const t = await load();
-    const edits: Edit[] = [{ kind: "set_size", param: "width", value: 100 }, { kind: "rename", name: "Desk Buddy" }];
+    const edits: Edit[] = [{ kind: "set_size", param: "width", value: 120 }, { kind: "rename", name: "Desk Buddy" }];
     fetchMock.mockImplementation(() => reply({ reply: "Wider, and named.", edits, source: "claude" }));
     const rev0 = t.s().rev;
-    await t.sendChat("make it 100 wide and call it Desk Buddy");
+    await t.sendChat("make it 120 wide and call it Desk Buddy");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/chat");
     const body = JSON.parse(init.body);
-    expect(body.turns).toEqual([{ role: "user", text: "make it 100 wide and call it Desk Buddy" }]);
+    expect(body.turns).toEqual([{ role: "user", text: "make it 120 wide and call it Desk Buddy" }]);
     expect(typeof body.summary).toBe("string");
     expect(body.built).toBe(false);
     expect(body.doc.shell.styleId).toBe("rounded-cube");
 
-    expect(t.s().project.shell.params.width).toBe(100);
+    expect(t.s().project.shell.params.width).toBe(120);
     expect(t.s().designs.find((d) => d.id === t.id)!.name).toBe("Desk Buddy");
     expect(t.s().rev).toBe(rev0 + 1);
     expect(t.history().map((m) => m.role)).toEqual(["user", "assistant"]);
@@ -167,6 +168,19 @@ describe("replies that change nothing", () => {
     expect(a.undoId).toBeUndefined();
     expect(a.notes).toBeUndefined();
     expect(t.canUndo(earlier)).toBe(true);
+  });
+
+  it("a reply that changes nothing but has a reason keeps the reason as a note, with no Undo", async () => {
+    const t = await load();
+    t.s().replace({ ...t.s().project, ...(await import("@/derive/design")).restyle(t.s().project, "pod").patch });
+    const before = structuredClone(t.s().project);
+    const rev0 = t.s().rev;
+    fetchMock.mockImplementationOnce(() => reply({ reply: "Sorry.", edits: [{ kind: "set_features", add: ["nod"], remove: [] }], source: "claude" }));
+    await t.sendChat("make it nod");
+    expect(t.s().project).toEqual(before);
+    expect(t.s().rev).toBe(rev0);
+    expect(t.last().notes).toEqual(["Nodding head isn't possible on a Pod"]);
+    expect(t.last().undoId).toBeUndefined();
   });
 
   it("on a built design: no confirm and nothing changes", async () => {

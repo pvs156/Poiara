@@ -7,7 +7,8 @@ import { designSummary } from "@/chat/summary";
 
 const classic = (): ProjectDoc => {
   const d = newProject("desk bot");
-  return { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } }, ...deriveFor(d, ["clock", "face"], "rounded-cube") };
+  const s: ProjectDoc = { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face"], "rounded-cube").patch };
 };
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 

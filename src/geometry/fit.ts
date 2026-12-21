@@ -131,3 +131,6 @@ export function minimumsFor(styleId: StyleId, parts: ProjectDoc["parts"], params
   const keys = STYLES[styleId].nods ? SCALED : SCALED.filter((k) => k !== "headHeight");
   return Object.fromEntries(keys.map((k) => [k, sliderMin(styleId, parts, params, k)]));
 }
+
+/** A size for display: to 0.1 mm (grown sizes are kept to 0.01 mm). */
+export const roundMm = (v: number) => Math.round(v * 10) / 10;
