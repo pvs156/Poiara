@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { useModel, pieceCountPrefix } from "../state";
+import { useModel, pieceCountPrefix, modelIsCurrent, modelKey } from "../state";
 import { useDerived } from "../derive";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
 import { buildPack, packName } from "@/export/buildPack";
@@ -26,7 +26,8 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const ready = model.status === "ready" && !!model.pieces && issues.length === 0 && blockers.length === 0;
+  const current = modelIsCurrent(model, modelKey(project), issues.length);
+  const ready = current && blockers.length === 0;
   const readiness = useReadiness();
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
@@ -49,7 +50,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
       <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
       <ul className="pack-list">
-        <li>🖨 {pieceCountPrefix(model)}printable pieces (STL + 3MF) and print settings</li>
+        <li>🖨 {pieceCountPrefix(model, modelKey(project), issues.length)}printable pieces (STL + 3MF) and print settings</li>
         <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>

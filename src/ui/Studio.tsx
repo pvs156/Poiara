@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { useChat } from "@/chat/store";
 import { useDerived } from "./derive";
-import { useUi, useModel } from "./state";
+import { useUi, useModel, modelKey } from "./state";
 import { buildInWorker } from "@/geometry/client";
 import { GuidePlayer } from "./guide/GuidePlayer";
 import { MyBots } from "./MyBots";
@@ -19,7 +19,7 @@ function useModelBuilder() {
   const { project, issues } = useDerived();
   const set = useModel((s) => s.set);
   const latest = useRef(0);
-  const key = JSON.stringify([project.parts, project.shell, project.layout]);
+  const key = modelKey(project);
   useEffect(() => {
     if (!project.parts.length || issues.length) return;
     const id = ++latest.current;
@@ -27,7 +27,7 @@ function useModelBuilder() {
       set({ status: "building" });
       buildInWorker(project)
         .then((pieces) => {
-          if (id === latest.current) set({ pieces, status: "ready", error: undefined });
+          if (id === latest.current) set({ pieces, builtKey: key, status: "ready", error: undefined });
         })
         .catch((e: Error) => {
           if (id === latest.current) set({ status: "error", error: e.message });

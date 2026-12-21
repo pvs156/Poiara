@@ -68,6 +68,8 @@ export const useUi = create<UiState>()(
 
 type ModelState = {
   pieces: BuiltPiece[] | null;
+  /** The `modelKey` of the design `pieces` was built from. */
+  builtKey?: string;
   status: "idle" | "building" | "ready" | "error";
   error?: string;
   /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. */
@@ -76,10 +78,20 @@ type ModelState = {
 };
 export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
 
-/** "5 " for the Export line, only while the model is current: `pieces` keeps the last good build, so while a new one
- * builds (or after it fails) the number would be for the old design. */
-export function pieceCountPrefix(m: Pick<ModelState, "status" | "pieces">): string {
-  return m.status === "ready" && m.pieces ? `${m.pieces.length} ` : "";
+/** What the printable model is built from: the same inputs the builder watches. */
+export function modelKey(project: Pick<ProjectDoc, "parts" | "shell" | "layout">): string {
+  return JSON.stringify([project.parts, project.shell, project.layout]);
+}
+
+/** Are the kept pieces the model of this design? `pieces` keeps the last good build, so after an edit it can belong to
+ * an older design (while a rebuild is pending or running, after a failed build, or when fit issues stop rebuilds). */
+export function modelIsCurrent(m: Pick<ModelState, "status" | "pieces" | "builtKey">, currentKey: string, issueCount: number): boolean {
+  return m.status === "ready" && !!m.pieces && m.builtKey === currentKey && issueCount === 0;
+}
+
+/** "5 " for the Export line, only while the model is current. */
+export function pieceCountPrefix(m: Pick<ModelState, "status" | "pieces" | "builtKey">, currentKey: string, issueCount: number): string {
+  return modelIsCurrent(m, currentKey, issueCount) && m.pieces ? `${m.pieces.length} ` : "";
 }
 
 /** How long the growth note stays up. */
