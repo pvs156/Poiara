@@ -214,3 +214,40 @@ test("after Install, a board still restarting is retried quietly", async ({ page
   await expect(page.getByRole("log", { name: "Your bot says" })).toContainText("Poiara abc · body rounded-cube");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 });
+
+test("test answers persist, and Done is closed while any answer is No", async ({ page }) => {
+  await designDeskBot(page);
+  await page.getByRole("button", { name: "Build guide" }).click();
+  const rail = page.getByRole("navigation", { name: "Guide steps" });
+  await rail.getByRole("button", { name: /Test it/ }).click();
+  await page.getByRole("button", { name: "No" }).first().click();
+  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
+  await expect(page.getByLabel("Done")).toBeDisabled();
+  await rail.getByRole("button", { name: /Check your kit/ }).click();
+  await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
+  await rail.getByRole("button", { name: /Test it/ }).click();
+  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
+  await expect(page.getByLabel("Done")).toBeDisabled();
+  await page.getByRole("button", { name: "Yes" }).first().click();
+  await expect(page.getByLabel("Done")).toBeEnabled();
+});
+
+test("a ticked step whose text changed shows as not done, with a notice", async ({ page }) => {
+  await designDeskBot(page);
+  await page.getByRole("button", { name: "Build guide" }).click();
+  const rail = page.getByRole("navigation", { name: "Guide steps" });
+  await rail.getByRole("button", { name: /Wire the screen/ }).click();
+  await page.getByLabel("Done").check();
+  await expect(page.getByText("This step changed since you ticked it.")).toHaveCount(0);
+  // Corrupt the saved stamp, as a design change would, and reload.
+  await page.evaluate(() => {
+    for (const k of Object.keys(localStorage)) {
+      const v = localStorage.getItem(k);
+      if (!v || !v.includes('"stamps"')) continue;
+      localStorage.setItem(k, v.replace(/("stamps":\{[^}]*\})/, (m) => m.replace(/:"[0-9a-f]{8}"/g, ':"00000000"')));
+    }
+  });
+  await page.reload();
+  await expect(page.getByText("This step changed since you ticked it.")).toBeVisible();
+  await expect(page.getByLabel("Done")).not.toBeChecked();
+});

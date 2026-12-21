@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
+import { shownDone, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
 import JSZip from "jszip";
 import { canFlash, FlashError } from "@/flash/flasher";
 import { installFirmware, wantsDevice } from "@/firmware/install";
@@ -119,7 +120,8 @@ function WifiPanel() {
 function TestPanel({ steps }: { steps: GuideStep[] }) {
   const project = useProject((s) => s.project);
   const tests = useMemo(() => testsFor(project, steps), [project, steps]);
-  const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
+  const set = useProject((s) => s.set);
+  const answers = testAnswers(project, tests);
   const allYes = tests.length > 0 && tests.every((t) => answers[t.id] === "yes");
   return (
     <div className="tests">
@@ -127,10 +129,10 @@ function TestPanel({ steps }: { steps: GuideStep[] }) {
         <div key={t.id} className="test">
           <p>{t.question}</p>
           <div className="yn">
-            <button className={answers[t.id] === "yes" ? "chip on" : "chip"} onClick={() => setAnswers({ ...answers, [t.id]: "yes" })}>
+            <button className={answers[t.id] === "yes" ? "chip on" : "chip"} onClick={() => set(setAnswer(project, t, "yes"))}>
               Yes
             </button>
-            <button className={answers[t.id] === "no" ? "chip bad" : "chip"} onClick={() => setAnswers({ ...answers, [t.id]: "no" })}>
+            <button className={answers[t.id] === "no" ? "chip bad" : "chip"} onClick={() => set(setAnswer(project, t, "no"))}>
               No
             </button>
           </div>
@@ -160,13 +162,12 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
   const top = style.topZ(p);
-  const done = new Set(project.guide.completed);
+  const done = useMemo(() => shownDone(project, steps), [project, steps]);
+  const stale = useMemo(() => staleSteps(project, steps), [project, steps]);
+  const testBlocked = step.action === "test" && doneBlocked(project, testsFor(project, steps));
 
   const go = (i: number) => set({ guide: { ...project.guide, current: Math.max(0, Math.min(steps.length - 1, i)) } });
-  const toggleDone = (on: boolean) => {
-    const completed = on ? [...new Set([...project.guide.completed, step.id])] : project.guide.completed.filter((x) => x !== step.id);
-    set({ guide: { ...project.guide, completed } });
-  };
+  const toggleDone = (on: boolean) => set(tick(project, step, on));
 
   // Keep a still of each step for the printable guide, once its animation has settled.
   useEffect(() => {
@@ -260,6 +261,11 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
             Updated to the bigger 2.4-inch screen.
           </p>
         )}
+        {stale.has(step.id) && (
+          <p className="note" role="status">
+            This step changed since you ticked it.
+          </p>
+        )}
         <ol className="instructions">
           {step.instructions.map((x) => (
             <li key={x}>{x}</li>
@@ -294,7 +300,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         {step.action === "wifi" && <WifiPanel />}
         {step.action === "test" && <TestPanel steps={steps} />}
         <label className="done-box">
-          <input type="checkbox" checked={done.has(step.id)} onChange={(e) => toggleDone(e.target.checked)} /> Done
+          <input type="checkbox" checked={done.has(step.id)} disabled={testBlocked} onChange={(e) => toggleDone(e.target.checked)} /> Done
         </label>
         <div className="panel-nav">
           <button className="secondary" onClick={() => go(idx - 1)} disabled={idx === 0}>
@@ -302,14 +308,10 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           </button>
           <button
             className="primary"
-            onClick={() =>
-              set({
-                guide: {
-                  completed: [...new Set([...project.guide.completed, step.id])],
-                  current: Math.min(steps.length - 1, idx + 1),
-                },
-              })
-            }
+            onClick={() => {
+              const t = testBlocked ? {} : tick(project, step, true);
+              set({ guide: { ...(t.guide ?? project.guide), current: Math.min(steps.length - 1, idx + 1) } });
+            }}
             disabled={idx === steps.length - 1}
           >
             Next

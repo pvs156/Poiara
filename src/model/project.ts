@@ -35,7 +35,14 @@ export const ProjectDocSchema = z.object({
     files: z.record(z.string(), z.string()).default({}),
     log: z.string().optional(),
   }),
-  guide: z.object({ completed: z.array(z.string()), current: z.number().int().nonnegative() }),
+  guide: z.object({
+    completed: z.array(z.string()),
+    current: z.number().int().nonnegative(),
+    /** Each ticked step's fingerprint when it was ticked (src/guide/progress.ts). Only changes what the guide shows. */
+    stamps: z.record(z.string(), z.string()).optional(),
+    /** Test-step answers, with a fingerprint of the test's wording when answered. */
+    tests: z.record(z.string(), z.object({ answer: z.enum(["yes", "no"]), fp: z.string() })).optional(),
+  }),
   /** Where the buyer shops (ISO country code, or "other"). Older saved projects have none; the store fills it in. */
   region: z.enum(COUNTRY_CODES).optional(),
   /** When an install from the app last succeeded. A design with it counts as built and is never upgraded. */
