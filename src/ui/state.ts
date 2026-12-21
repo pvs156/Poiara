@@ -76,6 +76,12 @@ type ModelState = {
 };
 export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
 
+/** "5 " for the Export line, only while the model is current: `pieces` keeps the last good build, so while a new one
+ * builds (or after it fails) the number would be for the old design. */
+export function pieceCountPrefix(m: Pick<ModelState, "status" | "pieces">): string {
+  return m.status === "ready" && m.pieces ? `${m.pieces.length} ` : "";
+}
+
 /** How long the growth note stays up. */
 export const GROWTH_NOTE_MS = 5000;
 

@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { useModel } from "../state";
+import { useModel, pieceCountPrefix } from "../state";
 import { useDerived } from "../derive";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
 import { buildPack, packName } from "@/export/buildPack";
@@ -49,7 +49,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
       <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
       <ul className="pack-list">
-        <li>🖨 {model.pieces ? `${model.pieces.length} ` : ""}printable pieces (STL + 3MF) and print settings</li>
+        <li>🖨 {pieceCountPrefix(model)}printable pieces (STL + 3MF) and print settings</li>
         <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>
