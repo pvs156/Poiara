@@ -28,10 +28,10 @@ Power was flagged in the electronics review and then deferred. It belongs here t
 3. **Even growth.** If the parts don't fit, the whole body grows by one uniform scale: the smallest one that fits everything. It keeps the body's proportions and look.
 4. **Budgets checked up front.** A combination is refused, with a plain reason, when it is:
    - **short of pins:** "This needs 3 more pins than the board has free.";
-   - **over the power budget:** "This draws more than a 2A adapter can give.";
+   - **over the power budget:** "This draws more than a 3A adapter can give.";
    - **too big:** it can't fit even at the largest size.
 5. **USB-C power, done properly.**
-   - The parts list and guide name a 5V, at least 2A USB-C adapter.
+   - The parts list and guide name a 5V 3A USB-C adapter.
    - A small power-sharing part feeds 5V and GND to every part that needs them, so no two parts share one board pin.
    - The guide wires it.
 6. **Hand edits still work.** Sliders stay. After a hand edit, the fit checks run as today. Sliders don't shrink the body below what fits.
@@ -90,7 +90,7 @@ Each zone records which way out it faces, for parts that need an opening.
 
 1. **Budgets.**
    - Pins: from `assignPins`.
-   - Power: the sum of peaks must stay within 2000 mA, minus a 20% margin.
+   - Power: see call 7 below (typical sum plus the largest peak, within 2400 mA).
    - If either fails, return issues before placing anything.
 2. **Place.** Parts are placed in priority order: board first, then screen, servo, power-sharing part, speaker and amp, microphone, button, buzzer. Each goes in the first preferred zone with room, respecting clearance and facing. Placement inside a zone is deterministic: corner-first along the zone's fill direction.
 3. **Grow.** If any part can't be placed, find the smallest uniform scale ≥ 1.0 (step 0.02, up to a cap of 1.6) at which all parts fit. The scale applies to width, depth, height and head height together. Corner radius and wall thickness stay fixed.
@@ -109,7 +109,7 @@ The result feeds the existing `checkFit`. A design built by the placer must give
 ### Power
 
 - **Adapter:**
-  - The parts list gains a "USB-C power adapter, 5V at least 2A" line. It's marked "you may already have one", with a search link like the other parts.
+  - The parts list gains a "USB-C power adapter, 5V 3A" line. It's marked "you may already have one", with a search link like the other parts.
   - The guide's first power step tells people not to use a laptop port.
 - **Power-sharing part:**
   - An off-the-shelf, solder-free 5V and GND distribution part. Every 5V part (servo, amp) and every GND wire connects to it.
