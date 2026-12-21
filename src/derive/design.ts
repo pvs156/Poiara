@@ -43,9 +43,20 @@ function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<
   };
 }
 
+/** Whether `after` has any part, or more of one, than `before`. */
+function addsParts(before: ProjectDoc["parts"], after: ProjectDoc["parts"]): boolean {
+  const count = (parts: ProjectDoc["parts"]) => {
+    const m = new Map<string, number>();
+    for (const l of parts) m.set(l.partId, (m.get(l.partId) ?? 0) + l.qty);
+    return m;
+  };
+  const had = count(before);
+  return [...count(after)].some(([id, n]) => n > (had.get(id) ?? 0));
+}
+
 /**
  * Checks the derived design: refused (nothing changes) when its parts are over a budget, or when a "zones" body can't
- * grow enough to fit them. Otherwise a "zones" body grows evenly to fit, if it must. Built ("legacy") bodies never grow.
+ * grow enough to fit the parts it adds. Otherwise a "zones" body grows evenly to fit, if it must. Built ("legacy") bodies never grow.
  */
 function settle(doc: ProjectDoc, next: Partial<ProjectDoc> & Pick<ProjectDoc, "parts" | "shell">): DesignChange {
   const over = budgetIssues(next.parts);
@@ -53,7 +64,12 @@ function settle(doc: ProjectDoc, next: Partial<ProjectDoc> & Pick<ProjectDoc, "p
   if (layoutOf(doc) === "legacy" || !next.parts.length) return { patch: next, refusals: [], note: null };
   const { styleId, params } = next.shell;
   const fit = fitScale(styleId, next.parts, params);
-  if (fit.issues.length) return REFUSED(fit.issues.map((i) => i.message));
+  if (fit.issues.length) {
+    // Too big even at the cap: refuse only what adds parts. A change that only removes always goes through, as it is,
+    // and the fit warning stays up.
+    if (addsParts(doc.parts, next.parts)) return REFUSED(fit.issues.map((i) => i.message));
+    return { patch: next, refusals: [], note: null };
+  }
   if (fit.params === params) return { patch: next, refusals: [], note: null };
   // At scale 1 only the neck gap was raised (so the head clears the body when it nods): no growth to note.
   return { patch: { ...next, shell: { styleId, params: fit.params } }, refusals: [], note: fit.scale > 1 ? growthNote(fit.scale, fit.grownFor) : null };

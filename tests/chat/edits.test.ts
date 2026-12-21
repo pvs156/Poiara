@@ -156,8 +156,28 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     const d = classic();
     const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
     expect(r.doc).toEqual(d);
-    expect(r.notes).toContain("This draws more than a 3A adapter can give.");
-    expect(r.notes.some((n) => n.startsWith("added"))).toBe(false);
+    expect(r.refused).toContain("This draws more than a 3A adapter can give.");
+    expect(r.notes).toEqual([]);
+  });
+  it("removing a feature from a design already too big even at the largest size still works, with no growth", () => {
+    // 40 speakers: nothing fits up to the cap, so the fit warning stands; removing the face must still go through.
+    const c = classic();
+    extra.on = "clock";
+    extra.parts = Array.from({ length: 40 }, () => ({ partId: "speaker-28mm", qty: 1 }));
+    const d = { ...c, parts: [...c.parts, ...(extra.parts as ProjectDoc["parts"])] };
+    const r = applyEdits(d, [{ kind: "set_features", add: [], remove: ["face"] }]);
+    expect(r.refused).toEqual([]);
+    expect(r.doc.features.map((f) => f.id)).not.toContain("face");
+    expect(r.doc.shell.params).toEqual(d.shell.params);
+    expect(r.notes).toContain("removed Animated face");
+  });
+  it("adding to a design that can't fit even at the largest size is refused with the too-big copy", () => {
+    const d = classic();
+    extra.on = "speech";
+    extra.parts = Array.from({ length: 40 }, () => ({ partId: "speaker-28mm", qty: 1 }));
+    const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
+    expect(r.doc).toEqual(d);
+    expect(r.refused.some((m) => m.endsWith("doesn't fit, even at the largest size."))).toBe(true);
   });
   it("a refused set_features needs no confirm on a built design", () => {
     extra.on = "speech";

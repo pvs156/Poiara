@@ -12,6 +12,8 @@ export type ChatMessage = {
   text: string;
   /** The change notes under a reply. */
   notes?: string[];
+  /** Why a change in the reply was refused (word for word): shown apart from the change notes. */
+  refused?: string[];
   /** Set when the reply changed the design; see `canUndo` in ./send. */
   undoId?: string;
   /** Edits waiting for the person's yes (a built design). */

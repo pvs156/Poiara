@@ -4,6 +4,20 @@ import { STYLES } from "@/geometry/styles";
 import { deriveFor } from "@/derive/design";
 import type { Edit } from "@/chat/edits";
 
+// A synthetic over-budget parts list: when `extra.on` names a feature that is asked for, selectParts adds `extra.parts`.
+const extra = vi.hoisted(() => ({ on: null as string | null, parts: [] as { partId: string; qty: number }[] }));
+vi.mock("@/derive/selectParts", async (orig) => {
+  const actual = await orig<typeof import("@/derive/selectParts")>();
+  return {
+    ...actual,
+    selectParts: (features: string[], ...rest: unknown[]) => {
+      const parts = (actual.selectParts as (...a: unknown[]) => ProjectDoc["parts"])(features, ...rest);
+      return extra.on && features.includes(extra.on) ? [...parts, ...(extra.parts as ProjectDoc["parts"])] : parts;
+    },
+  };
+});
+const POWER = "This draws more than a 3A adapter can give.";
+
 const OFFLINE_NOTE = "Working offline — I understand simple commands like *add a speaker* or *make it wider*.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
 
@@ -38,7 +52,11 @@ async function load() {
 }
 
 beforeEach(() => vi.unstubAllGlobals());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  extra.on = null;
+  extra.parts = [];
+});
 
 describe("sendChat", () => {
   it("Claude path: posts the turns, applies the edits once, shows notes and allows undo", async () => {
@@ -181,6 +199,36 @@ describe("replies that change nothing", () => {
     expect(t.s().rev).toBe(rev0);
     expect(t.last().notes).toEqual(["Nodding head isn't possible on a Pod"]);
     expect(t.last().undoId).toBeUndefined();
+  });
+
+  it("a reply whose changes were all refused says so instead of its own text, with the reason apart from the changes", async () => {
+    const t = await load();
+    extra.on = "speech";
+    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    const before = structuredClone(t.s().project);
+    const rev0 = t.s().rev;
+    fetchMock.mockImplementationOnce(() => reply({ reply: "Okay, adding speaks out loud.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }], source: "claude" }));
+    await t.sendChat("add a speaker");
+    expect(t.s().project).toEqual(before);
+    expect(t.s().rev).toBe(rev0);
+    const a = t.last();
+    expect(a.text).toBe(`I couldn't do that: ${POWER}`);
+    expect(a.refused).toEqual([POWER]);
+    expect(a.notes).toBeUndefined();
+    expect(a.undoId).toBeUndefined();
+  });
+
+  it("a reply with one change refused and one applied keeps its text, the change and the refusal apart, and Undo", async () => {
+    const t = await load();
+    extra.on = "speech";
+    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    fetchMock.mockImplementationOnce(() => reply({ reply: "Blue, and a speaker.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }, { kind: "set_color", hex: "#3b82f6" }], source: "claude" }));
+    await t.sendChat("blue with a speaker");
+    const a = t.last();
+    expect(a.text).toBe("Blue, and a speaker.");
+    expect(a.notes).toEqual(["color #3b82f6"]);
+    expect(a.refused).toEqual([POWER]);
+    expect(a.undoId).toBeTruthy();
   });
 
   it("on a built design: no confirm and nothing changes", async () => {

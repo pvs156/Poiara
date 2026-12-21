@@ -199,24 +199,51 @@ async function openDesign(page: Page, design: ReturnType<typeof classicDesign>) 
 const SMALL = { width: 104, depth: 74, height: 54.5, headHeight: 48 };
 const VOICE: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "speech", "voice"];
 
+/**
+ * The board's free signal pins cut to 8, by rewriting the pin list in the served JS: the clock and face use 6, and the
+ * speaker's amp needs 3 more, so adding a speaker is one pin short. Returns whether the list was found and cut.
+ */
+async function eightPins(page: Page): Promise<() => boolean> {
+  const POOL = '["GPIO4","GPIO5","GPIO6","GPIO7","GPIO15","GPIO16","GPIO17","GPIO18","GPIO1","GPIO2","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21","GPIO39","GPIO40","GPIO41","GPIO42","GPIO47"]';
+  const EIGHT = '["GPIO4","GPIO5","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21"]';
+  let cut = false;
+  await page.route("**/_next/static/chunks/*.js", async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (body.includes(POOL)) cut = true;
+    await route.fulfill({ response: res, body: body.replace(POOL, EIGHT) });
+  });
+  return () => cut;
+}
+
+const PIN_SHORT = "This needs 1 more pins than the board has free.";
+
 test.describe("bodies grow to fit; impossible combinations are refused", () => {
-  test("a feature one pin short is refused next to its box, which stays unticked", async ({ page }) => {
-    // The board's free signal pins cut to 8: the clock and face use 6, the speaker's amp needs 3 more.
-    const POOL = '["GPIO4","GPIO5","GPIO6","GPIO7","GPIO15","GPIO16","GPIO17","GPIO18","GPIO1","GPIO2","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21","GPIO39","GPIO40","GPIO41","GPIO42","GPIO47"]';
-    const EIGHT = '["GPIO4","GPIO5","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21"]';
-    let cut = false;
-    await page.route("**/_next/static/chunks/*.js", async (route) => {
-      const res = await route.fetch();
-      const body = await res.text();
-      if (body.includes(POOL)) cut = true;
-      await route.fulfill({ response: res, body: body.replace(POOL, EIGHT) });
-    });
+  test("chat: a refused change reads as a refusal, with no tick and no 'adding'", async ({ page }) => {
+    const cut = await eightPins(page);
     await openDesign(page, classicDesign(["clock", "face"]));
-    expect(cut).toBe(true);
+    expect(cut()).toBe(true);
+    const box = page.getByRole("textbox", { name: "Message Poiara" });
+    await box.fill("add a speaker");
+    await box.press("Enter");
+    const log = chatLog(page);
+    await expect(log.getByText(`I couldn't do that: ${PIN_SHORT}`)).toBeVisible();
+    const refusal = log.getByRole("alert").filter({ hasText: PIN_SHORT });
+    await expect(refusal).toBeVisible();
+    await expect(refusal).not.toContainText("✓");
+    await expect(log.getByRole("list", { name: "Changes" })).toHaveCount(0);
+    await expect(log).not.toContainText(/adding|Added/i);
+    await expect(log.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  });
+
+  test("a feature one pin short is refused next to its box, which stays unticked", async ({ page }) => {
+    const cut = await eightPins(page);
+    await openDesign(page, classicDesign(["clock", "face"]));
+    expect(cut()).toBe(true);
     await page.getByRole("button", { name: "Adjust", exact: true }).click();
     const speech = page.getByRole("checkbox", { name: "Speaks out loud" });
     await speech.click();
-    await expect(page.getByText("This needs 1 more pins than the board has free.")).toBeVisible();
+    await expect(page.getByText(PIN_SHORT)).toBeVisible();
     await expect(speech).not.toBeChecked();
   });
 

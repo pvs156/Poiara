@@ -52,10 +52,15 @@ function sizeMin(doc: ProjectDoc, param: SizeParam): number {
   return layout === "zones" ? m : Math.ceil(m);
 }
 
-/** Applies the edits in order, without touching `doc`. `name` is set when a rename was applied (the name lives outside the doc). */
-export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; notes: string[]; name?: string } {
+/**
+ * Applies the edits in order, without touching `doc`. `name` is set when a rename was applied (the name lives outside
+ * the doc). `refused` holds the reasons, word for word, for feature or body changes that were refused (and changed
+ * nothing); `notes` only says what changed.
+ */
+export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; notes: string[]; refused: string[]; name?: string } {
   let d = structuredClone(doc);
   const notes: string[] = [];
+  const refused: string[] = [];
   let name: string | undefined;
   for (const e of edits) {
     if (e.kind === "set_features") {
@@ -66,7 +71,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       const change = deriveFor(d, want, d.shell.styleId);
       if (change.refusals.length) {
         // refused: nothing changes, and the note says why
-        notes.push(...change.refusals);
+        refused.push(...change.refusals);
         continue;
       }
       d = { ...d, ...change.patch };
@@ -79,7 +84,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       if (e.styleId === d.shell.styleId) continue;
       const change = restyle(d, e.styleId);
       if (change.refusals.length) {
-        notes.push(...change.refusals);
+        refused.push(...change.refusals);
         continue;
       }
       d = { ...d, ...change.patch };
@@ -103,7 +108,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       notes.push(`name → ${name}`);
     }
   }
-  return { doc: d, notes, ...(name !== undefined ? { name } : {}) };
+  return { doc: d, notes, refused, ...(name !== undefined ? { name } : {}) };
 }
 
 const STRUCTURAL: Edit["kind"][] = ["set_features", "set_body", "set_size"];

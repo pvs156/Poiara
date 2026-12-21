@@ -38,7 +38,7 @@ function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
   // re-render when the design changes, so Undo goes away
   useProject((s) => s.rev);
   useProject((s) => s.openId);
-  if (!m.notes?.length && !m.undoId) return null;
+  if (!m.notes?.length && !m.refused?.length && !m.undoId) return null;
   const undoable = m.undoId ? canUndo(m.undoId) : false;
   return (
     <div className="msg-notes">
@@ -48,6 +48,18 @@ function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
             <li key={i}>
               <span aria-hidden className="tick">
                 ✓
+              </span>
+              {n}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {m.refused?.length ? (
+        <ul className="refused-notes" aria-label="Couldn't do" role="alert">
+          {m.refused.map((n, i) => (
+            <li key={i}>
+              <span aria-hidden className="cross">
+                ✕
               </span>
               {n}
             </li>
@@ -78,7 +90,7 @@ function Message({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
         {withEmphasis(m.text)}
       </li>
     );
-  const text = m.text.trim() || (m.notes?.length ? "" : "…");
+  const text = m.text.trim() || (m.notes?.length || m.refused?.length ? "" : "…");
   return (
     <li className={`msg ${m.role}`}>
       {text && <p className="msg-text">{text}</p>}

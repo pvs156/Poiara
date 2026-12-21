@@ -13,6 +13,9 @@ export const BUILT_CONFIRM = "This bot is already built. Changing this swaps par
 export const LEFT_AS_IS = "OK, I left it as it is.";
 /** For a reply that only changed things. */
 export const DEFAULT_REPLY = "Done.";
+/** Replaces the reply's own text when every change in it was refused. */
+export const COULDNT = "I couldn't do that:";
+const couldnt = (refused: string[]) => `${COULDNT} ${refused.join(" ")}`;
 const MAX_TURNS = 12;
 
 /** `renamed`: the reply changed the name, so undo puts the old one back (otherwise a later hand rename stays). */
@@ -59,12 +62,13 @@ function applyAndReply(designId: string, text: string, edits: Edit[]): void {
   if (!edits.length) return replyOnly();
   const s = project();
   const snapshot = snapshotOf(s.project, nameOf(designId));
-  const { doc, notes, name } = applyEdits(s.project, edits);
+  const { doc, notes, refused, name } = applyEdits(s.project, edits);
   const renamed = name !== undefined && name !== snapshot.name;
+  const extras = { ...(notes.length ? { notes } : {}), ...(refused.length ? { refused } : {}) };
   if (!renamed && JSON.stringify(snapshotOf(doc, snapshot.name)) === JSON.stringify(snapshot)) {
-    // nothing changed: a refusal still says why, but there is nothing to undo
-    if (!notes.length) return replyOnly();
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text, notes });
+    // nothing changed: nothing to undo. When that's because changes were refused, say so, whatever the reply said.
+    if (!notes.length && !refused.length) return replyOnly();
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text: refused.length ? couldnt(refused) : text, ...extras });
     return;
   }
   const { prompt, features, parts, pins, shell, firmware } = doc;
@@ -72,7 +76,7 @@ function applyAndReply(designId: string, text: string, edits: Edit[]): void {
   if (renamed) s.rename(designId, name);
   const undoId = newId();
   undos.set(undoId, { snapshot, rev: project().rev, designId, renamed });
-  useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...(notes.length ? { notes } : {}), undoId });
+  useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...extras, undoId });
 }
 
 /** Applies the reply, or asks first when the design is built and the edits would change its parts, body or size. */
