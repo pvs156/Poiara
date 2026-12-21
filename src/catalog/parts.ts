@@ -240,7 +240,7 @@ export const PARTS: Part[] = [
     power: { rail: "5V", typicalMa: 50, peakMa: 250 },
   },
   {
-    /** Power: driven by the amplifier, so it carries the amplifier's draw; a power budget must count the pair once. Source: 28 mm 8 Ohm 1 W speaker listings (rated 1 W). */
+    /** Power: driven by the amp; its draw is counted on the amp. Source: 28 mm 8 Ohm 1 W speaker listings (rated 1 W). */
     id: "speaker-28mm",
     name: "28 mm 8 Ω speaker",
     category: "audio",
@@ -256,7 +256,7 @@ export const PARTS: Part[] = [
     wireColors: {},
     approved: true,
     placement: { zones: ["right-wall", "left-wall"], facing: "out", clearance: 2, opening: true, priority: 40 },
-    power: { rail: "5V", typicalMa: 50, peakMa: 250 },
+    power: { rail: "5V", typicalMa: 0.1, peakMa: 0.1 },
   },
   {
     /** Power: typical 1.4 mA, peak 2 mA. Source: TDK InvenSense INMP441 datasheet (supply current 1.4 mA at 1.8-3.3 V). */

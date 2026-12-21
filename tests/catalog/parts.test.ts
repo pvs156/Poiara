@@ -82,6 +82,10 @@ describe("parts library", () => {
     it("the 2.4 inch screen fits the head front or the front window", () => {
       expect(getPart("ips-2.4-st7789").placement!.zones).toEqual(["head-front", "front-window"]);
     });
+    it("the speaker's draw is counted on its amp", () => {
+      expect(getPart("speaker-28mm").power!.typicalMa).toBeLessThanOrEqual(0.1);
+      expect(getPart("amp-max98357a").power!.peakMa).toBeGreaterThanOrEqual(250);
+    });
     it("priorities follow the placement order", () => {
       const pr = (id: string) => getPart(id as never).placement!.priority;
       expect([pr("esp32s3-devkitc1"), pr("ips-2.4-st7789"), pr("servo-sg90"), pr("amp-max98357a"), pr("speaker-28mm"), pr("mic-inmp441"), pr("button-tact-12mm"), pr("buzzer-passive-12mm")]).toEqual([0, 10, 20, 40, 40, 50, 60, 70]);
