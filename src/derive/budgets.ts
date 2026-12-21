@@ -1,6 +1,6 @@
 import { getPart } from "@/catalog/parts";
 import type { ProjectDoc } from "@/model/project";
-import { freeSignalPins, powerWire, signalPinsNeeded } from "./assignPins";
+import { freeSignalPins, hasHub, powerWire, signalPinsNeeded } from "./assignPins";
 
 type Parts = ProjectDoc["parts"];
 
@@ -38,11 +38,12 @@ const RAIL_OF: Record<string, Rail> = { "HUB-5V": "5V", "HUB-3V3": "3V3", "HUB-G
 export function hubPorts(parts: Parts): { needed: Record<Rail, number>; has: Record<Rail, number>; short: Rail[] } {
   const has = getPart("power-hub").ports!;
   const needed: Record<Rail, number> = { "5V": 0, "3V3": 0, GND: 0 };
+  const hub = hasHub(parts);
   // Board pins: only the hub's own wires use them, each taking one header pin on its rail. Screw inputs (HUB-*_IN) don't count.
   for (const line of parts)
     for (const pin of getPart(line.partId).pins) {
       if (pin.kind !== "power" && pin.kind !== "gnd") continue;
-      const rail = RAIL_OF[powerWire(line.partId, pin.name, pin.kind)];
+      const rail = RAIL_OF[powerWire(line.partId, pin.name, pin.kind, hub)];
       if (rail) needed[rail]++;
     }
   return { needed, has: { ...has }, short: RAILS.filter((r) => needed[r] > has[r]) };

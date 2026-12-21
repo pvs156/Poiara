@@ -30,8 +30,11 @@ export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
 }
 
-/** The parts for these features in this body. Features the body can't do are dropped; the body picks the screen. */
-export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-cube"): PartLine[] {
+/**
+ * The parts for these features in this body. Features the body can't do are dropped; the body picks the screen.
+ * `power: false` leaves out the USB-C power input, the power hub and the adapter: for bots built before them.
+ */
+export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-cube", opts: { power?: boolean } = {}): PartLine[] {
   const style = STYLES[styleId];
   const lines = new Map<PartId, PartLine>();
   const add = (partId: PartId, qty: number, role: string) => {
@@ -45,9 +48,11 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
     }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
-  add("usbc-power-in", 1, ROLE["usbc-power-in"]!);
-  add("power-hub", 1, ROLE["power-hub"]!);
-  add("adapter-usbc-5v3a", 1, ROLE["adapter-usbc-5v3a"]!);
+  if (opts.power !== false) {
+    add("usbc-power-in", 1, ROLE["usbc-power-in"]!);
+    add("power-hub", 1, ROLE["power-hub"]!);
+    add("adapter-usbc-5v3a", 1, ROLE["adapter-usbc-5v3a"]!);
+  }
   // With the amplifier fitted, chimes and the alarm play through the speaker.
   if (lines.has("amp-max98357a")) lines.delete("buzzer-passive-12mm");
   return [...lines.values()].filter((l) => getPart(l.partId).approved);

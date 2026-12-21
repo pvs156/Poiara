@@ -49,12 +49,19 @@ const POWER_WIRES: Record<string, string> = {
   "usbc-power-in:VBUS_OUT": "HUB-5V_IN",
   "usbc-power-in:GND_OUT": "HUB-GND_IN",
 };
-/** Where a power or ground pin goes: a fixed power wire, or the hub row for the part's voltage. */
-export function powerWire(partId: PartId, pinName: string, kind: "power" | "gnd"): string {
+/**
+ * Where a power or ground pin goes: a fixed power wire, or the hub row for the part's voltage. Without a hub (a bot
+ * built before it), the board's own 5V, 3V3 or GND pin, as those bots are wired.
+ */
+export function powerWire(partId: PartId, pinName: string, kind: "power" | "gnd", hub = true): string {
+  if (!hub) return kind === "gnd" ? "GND" : getPart(partId).voltage === 5 ? "5V" : "3V3";
   const fixed = POWER_WIRES[`${partId}:${pinName}`];
   if (fixed) return fixed;
   return kind === "gnd" ? "HUB-GND" : getPart(partId).voltage === 5 ? "HUB-5V" : "HUB-3V3";
 }
+
+/** Whether these parts include the power hub: power is wired through it only then. */
+export const hasHub = (parts: ProjectDoc["parts"]): boolean => parts.some((l) => l.partId === "power-hub");
 const isSignal = (kind: string) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(kind);
 
 /** Board pins free for signals: the pool less forbidden and I²C pins. */
@@ -79,6 +86,7 @@ export function assignPins(
   opts: { availableSignalPins?: string[] } = {},
 ): PinAssignment[] {
   const free = freeSignalPins(opts.availableSignalPins);
+  const hub = hasHub(parts);
   const used = new Set<string>();
   const signal = new Map<string, string>(); // "<partId>:<pin>" -> board pin
   const needs = parts.flatMap((line) =>
@@ -110,7 +118,7 @@ export function assignPins(
       switch (pin.kind) {
         case "power":
         case "gnd":
-          boardPin = powerWire(line.partId, pin.name, pin.kind);
+          boardPin = powerWire(line.partId, pin.name, pin.kind, hub);
           break;
         case "i2c-sda":
           boardPin = I2C.sda;

@@ -5,7 +5,7 @@ import type { ProjectDoc } from "@/model/project";
 import { layoutOf } from "@/model/built";
 import { getPart } from "@/catalog/parts";
 import { selectParts } from "@/derive/selectParts";
-import { assignPins } from "@/derive/assignPins";
+import { assignPins, hasHub } from "@/derive/assignPins";
 import { budgetIssues } from "@/derive/budgets";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
 import { fitScale } from "@/geometry/fit";
@@ -25,10 +25,15 @@ export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0
   return `Body grew ${pct}% to fit ${grownFor ? getPart(grownFor).name : "its parts"}`;
 }
 
-/** Features, parts, pins and cleared firmware for this feature set in this body. Features the body can't do are left out. */
+/**
+ * Features, parts, pins and cleared firmware for this feature set in this body. Features the body can't do are left out.
+ * A built ("legacy") bot from before the power hub keeps being powered from the board's own pins: its hand-written
+ * layout has no spot for the hub or the USB-C input.
+ */
 function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
   const on = allowedFeatures(styleId, withDependencies(enabled));
-  const parts = selectParts(on, styleId);
+  const power = !(layoutOf(doc) === "legacy" && !hasHub(doc.parts));
+  const parts = selectParts(on, styleId, { power });
   let pins = doc.pins;
   try {
     pins = assignPins(parts);
