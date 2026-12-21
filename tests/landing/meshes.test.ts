@@ -57,9 +57,7 @@ describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
     expect(committed.placements.map((p) => p.partId)).toContain("ips-2.4-st7789");
   });
-  // Skipped until Task 7 of the auto-placement plan regenerates the landing meshes: Task 3 grew every style's
-  // defaults to fit the power hub and the USB-C input, so the committed meshes are knowingly out of date.
-  it.skip("matches what the CAD pipeline builds today (no drift)", async () => {
+  it("matches what the CAD pipeline builds today (no drift)", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
     const fresh = await buildLandingMesh(s);
     expect(committed.hash).toBe(fresh.hash);
