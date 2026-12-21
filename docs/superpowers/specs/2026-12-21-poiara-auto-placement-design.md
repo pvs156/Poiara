@@ -138,7 +138,7 @@ The result feeds the existing `checkFit`. A design built by the placer must give
    - Each design records `layout: "legacy" | "zones"`. It is set once, on load or creation: "legacy" when the design `isBuilt` at that moment, otherwise "zones".
    - The field never changes afterwards, so ticking or un-ticking guide steps can't move parts.
    - The placer only ever receives approved parts. Legacy parts (OLED, 1.69") only appear in "legacy" designs, because unbuilt old-screen designs are already moved to the 2.4" by the screen upgrade on load.
-5. **The power-sharing part covers 5V, 3V3 and GND.** No two parts share any board pin for power or ground. The board's 3V3 pin feeds only the 3V3 rail. If the chosen part makes the default bodies grow, up to 10% is acceptable; more than that comes back to the owner.
+5. **The power-sharing part covers 5V, 3V3 and GND.** No two parts share any board pin for power or ground. The board's 3V3 pin feeds only the 3V3 rail. Owner decision (2026-12-21): the default bodies may grow, evenly, by whatever it takes to fit the hub (expected around 20–25% on the nodders). The new defaults are the smallest even growth of today's defaults that places every part.
 6. **The pin budget counts signal pins only.** `assignPins` gains a non-throwing check that returns how many more signal pins are needed. Power and ground go through the power-sharing part and don't count.
 7. **The power budget is realistic, not worst-case.**
    - Budget = sum of each part's typical draw + the single largest peak above typical (peaks don't coincide), counting the board and Wi-Fi.
