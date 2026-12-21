@@ -232,6 +232,19 @@ test("test answers persist, and Done is closed while any answer is No", async ({
   await expect(page.getByLabel("Done")).toBeEnabled();
 });
 
+test("a ticked Test step turns unticked and disabled while an answer is No", async ({ page }) => {
+  await designDeskBot(page);
+  await page.getByRole("button", { name: "Build guide" }).click();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
+  await page.getByLabel("Done").check();
+  await expect(page.getByLabel("Done")).toBeChecked();
+  await page.getByRole("button", { name: "No" }).first().click();
+  await expect(page.getByLabel("Done")).not.toBeChecked();
+  await expect(page.getByLabel("Done")).toBeDisabled();
+  await page.getByRole("button", { name: "Yes" }).first().click();
+  await expect(page.getByLabel("Done")).toBeEnabled();
+});
+
 test("a ticked step whose text changed shows as not done, with a notice", async ({ page }) => {
   await designDeskBot(page);
   await page.getByRole("button", { name: "Build guide" }).click();

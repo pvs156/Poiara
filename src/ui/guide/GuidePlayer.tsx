@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
-import { shownDone, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
+import { shownTicks, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
 import JSZip from "jszip";
 import { canFlash, FlashError } from "@/flash/flasher";
 import { installFirmware, wantsDevice } from "@/firmware/install";
@@ -162,9 +162,10 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
   const top = style.topZ(p);
-  const done = useMemo(() => shownDone(project, steps), [project, steps]);
+  const tests = useMemo(() => testsFor(project, steps), [project, steps]);
+  const done = useMemo(() => shownTicks(project, steps, tests), [project, steps, tests]);
   const stale = useMemo(() => staleSteps(project, steps), [project, steps]);
-  const testBlocked = step.action === "test" && doneBlocked(project, testsFor(project, steps));
+  const testBlocked = step.action === "test" && doneBlocked(project, tests);
 
   const go = (i: number) => set({ guide: { ...project.guide, current: Math.max(0, Math.min(steps.length - 1, i)) } });
   const toggleDone = (on: boolean) => set(tick(project, step, on));

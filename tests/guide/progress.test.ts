@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildGuide } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
-import { stepFingerprint, shownDone, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
+import { stepFingerprint, shownDone, shownTicks, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
 import { isBuilt, layoutOf } from "@/model/built";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
@@ -58,18 +58,46 @@ describe("ticks follow the design", () => {
     expect(p.guide.stamps?.[steps[1].id]).toBeUndefined();
   });
 
-  it("Review Focus 1: a stale flash tick hides, but isBuilt and layout are unchanged", () => {
-    let p = project(["clock"]);
-    p.layout = undefined;
+  it("Review Focus 1: a real design change makes a ticked step stale, but isBuilt and layout are unchanged", () => {
+    // The flash step's text never depends on the design; the Wi-Fi step's does (it mentions the screen).
+    const p1 = project(["clock", "nod"]);
+    p1.layout = undefined;
+    const steps1 = buildGuide(p1);
+    const wifi1 = steps1.find((s) => s.id === "wifi")!;
+    const p1t = apply(p1, tick(p1, wifi1, true));
+    expect(isBuilt(p1t)).toBe(true);
+    expect(layoutOf(p1t)).toBe("legacy");
+    // The design changes: the screen goes away. Same guide progress, new features/parts/pins.
+    const p2 = { ...project(["nod"]), guide: p1t.guide, layout: p1t.layout };
+    const steps2 = buildGuide(p2);
+    const wifi2 = steps2.find((s) => s.id === "wifi")!;
+    expect(stepFingerprint(wifi2)).not.toBe(stepFingerprint(wifi1));
+    expect(shownDone(p2, steps2).has("wifi")).toBe(false);
+    expect(staleSteps(p2, steps2).has("wifi")).toBe(true);
+    expect(p2.guide.completed).toContain("wifi");
+    expect(isBuilt(p2)).toBe(true);
+    expect(layoutOf(p2)).toBe("legacy");
+  });
+
+  it("the flash step's text does not depend on the design, so its tick never goes stale", () => {
+    const p1 = project(["clock", "nod"]);
+    const flash = buildGuide(p1).find((s) => s.id === "flash")!;
+    expect(stepFingerprint(buildGuide(project(["nod"])).find((s) => s.id === "flash")!)).toBe(stepFingerprint(flash));
+  });
+
+  it("a ticked Test step with a No answer is not shown done, but stays in completed", () => {
+    let p = project(["clock", "nod"]);
     const steps = buildGuide(p);
-    const flash = steps.find((s) => s.id === "flash")!;
-    p = apply(p, tick(p, flash, true));
-    const layoutBefore = layoutOf(p);
-    const changed = steps.map((s) => (s.id === "flash" ? { ...s, instructions: ["different"] } : s));
-    expect(shownDone(p, changed).has("flash")).toBe(false);
+    const tests = testsFor(p, steps);
+    const testStep = steps.find((s) => s.action === "test")!;
+    p = apply(p, tick(p, testStep, true));
+    expect(shownTicks(p, steps, tests).has(testStep.id)).toBe(true);
+    p = apply(p, setAnswer(p, tests[0], "no"));
+    expect(shownTicks(p, steps, tests).has(testStep.id)).toBe(false);
+    expect(p.guide.completed).toContain(testStep.id);
     expect(isBuilt(p)).toBe(true);
-    expect(layoutOf(p)).toBe(layoutBefore);
-    expect(layoutBefore).toBe("legacy");
+    p = apply(p, setAnswer(p, tests[0], "yes"));
+    expect(shownTicks(p, steps, tests).has(testStep.id)).toBe(true);
   });
 });
 

@@ -72,3 +72,10 @@ export function setAnswer(p: ProjectDoc, test: BotTest, answer: "yes" | "no"): P
 export function doneBlocked(p: ProjectDoc, tests: BotTest[]): boolean {
   return Object.values(testAnswers(p, tests)).includes("no");
 }
+
+/** The ticks the guide shows: shownDone, minus the Test step while any shown answer is "no". `completed` is not touched. */
+export function shownTicks(p: ProjectDoc, steps: GuideStep[], tests: BotTest[]): Set<string> {
+  const done = shownDone(p, steps);
+  if (doneBlocked(p, tests)) for (const s of steps) if (s.action === "test") done.delete(s.id);
+  return done;
+}
