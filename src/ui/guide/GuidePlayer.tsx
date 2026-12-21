@@ -116,9 +116,9 @@ function WifiPanel() {
   );
 }
 
-function TestPanel() {
+function TestPanel({ steps }: { steps: GuideStep[] }) {
   const project = useProject((s) => s.project);
-  const tests = useMemo(() => testsFor(project, buildGuide(project)), [project]);
+  const tests = useMemo(() => testsFor(project, steps), [project, steps]);
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
   const allYes = tests.length > 0 && tests.every((t) => answers[t.id] === "yes");
   return (
@@ -292,7 +292,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         )}
         {step.action === "flash" && <FlashPanel />}
         {step.action === "wifi" && <WifiPanel />}
-        {step.action === "test" && <TestPanel />}
+        {step.action === "test" && <TestPanel steps={steps} />}
         <label className="done-box">
           <input type="checkbox" checked={done.has(step.id)} onChange={(e) => toggleDone(e.target.checked)} /> Done
         </label>

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildGuide } from "@/guide/steps";
+import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { testsFor, stepRef } from "@/guide/troubleshoot";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
@@ -52,4 +53,15 @@ describe("troubleshooting names the step it means", () => {
     expect(lines.some((l) => l.startsWith("Says “syncing time…”"))).toBe(true);
     for (const l of lines) expect(l).not.toMatch(/redo\s*(step)?\s*[.,]|redo step/);
   });
+
+  for (const [name, p] of designs) {
+    it(`${name}: the offline guide's heading number for Connect to Wi-Fi matches the troubleshooting step N`, () => {
+      const html = offlineGuideHtml(p, buildGuide(p), {});
+      const head = html.match(/<h2><span>(\d+)<\/span>Connect to Wi-Fi<\/h2>/);
+      expect(head).toBeTruthy();
+      const ref = html.match(/step (\d+), Connect to Wi-Fi/);
+      expect(ref).toBeTruthy();
+      expect(head![1]).toBe(ref![1]);
+    });
+  }
 });

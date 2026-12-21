@@ -8,7 +8,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. */
 export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>): string {
   const body = steps
-    .map((s, i) => {
+    .map((s) => {
       const pic = stills[s.id]
         ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">`
         : s.scene.highlightPins?.length
@@ -24,7 +24,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
       const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”, or flash firmware/poiara.bin at address 0x0 with esptool.</p>` : "";
-      return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}<ol>${s.instructions.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${
+      return `<section><h2><span>${s.section}</span>${esc(s.title)}</h2>${pic}<ol>${s.instructions.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
       }<p class="needs"><b>You'll need:</b> ${s.needs.map(esc).join(" · ")}</p>${buy}${action}${tests}</section>`;
     })
