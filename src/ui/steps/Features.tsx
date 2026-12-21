@@ -14,9 +14,10 @@ export function FeaturesStep({ embedded = false }: { embedded?: boolean }) {
   const [refused, setRefused] = useState<{ id: (typeof FEATURE_IDS)[number]; reasons: string[] } | null>(null);
   const toggle = (id: (typeof FEATURE_IDS)[number], on: boolean) => {
     const next = on ? [...enabled, id] : enabled.filter((x) => x !== id && !(FEATURES[x].dependsOn ?? []).includes(id));
+    const before = project.shell;
     const r = applyFeatures(next);
     setRefused(r.refusals.length ? { id, reasons: r.refusals } : null);
-    if (r.note) showGrowth(r.note);
+    if (r.note) showGrowth(r.note, before);
   };
   return (
     <section>

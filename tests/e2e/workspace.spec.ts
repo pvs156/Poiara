@@ -270,6 +270,16 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     await expect(page.locator(".grow-note")).toHaveCount(0, { timeout: 8_000 });
   });
 
+  test("Adjust: the growth note's Undo puts the old width back", async ({ page }) => {
+    await openDesign(page, classicDesign(["clock", "face"], SMALL));
+    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Dismiss button" }).click();
+    await expect(page.getByLabel("Width", { exact: true })).not.toHaveValue("104");
+    await page.locator(".grow-note").getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByLabel("Width", { exact: true })).toHaveValue("104");
+    await expect(page.locator(".grow-note")).toHaveCount(0);
+  });
+
   test("a fit warning on an unbuilt design offers Grow to fit, which clears it", async ({ page }) => {
     await openDesign(page, classicDesign(VOICE, SMALL));
     const warn = page.locator(".fit-warn");

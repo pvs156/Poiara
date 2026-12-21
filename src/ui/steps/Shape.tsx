@@ -7,7 +7,7 @@ import { layoutOf } from "@/model/built";
 import { STYLE_IDS } from "@/model/ids";
 import type { ShellParams } from "@/model/project";
 import { useDerived } from "../derive";
-import { useGrowthNote } from "../state";
+import { canUndoGrowth, useGrowthNote } from "../state";
 import { applyStyle } from "./apply";
 import { GrowToFit } from "./GrowToFit";
 import { SIZE_MAX } from "@/chat/edits";
@@ -33,10 +33,16 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
   const growth = useGrowthNote((s) => s.note);
   const showGrowth = useGrowthNote((s) => s.show);
   const [bodyRefused, setBodyRefused] = useState<string[]>([]);
+  // The note's Undo shows only while nothing has changed the design since it grew (re-checked on every change).
+  const growthUndo = useGrowthNote((s) => s.entry);
+  const undoGrowth = useGrowthNote((s) => s.undo);
+  const rev = useProject((s) => s.rev);
+  const openId = useProject((s) => s.openId);
   const pickBody = (id: (typeof STYLE_IDS)[number]) => {
+    const before = project.shell;
     const r = applyStyle(id);
     setBodyRefused(r.refusals);
-    if (r.note) showGrowth(r.note);
+    if (r.note) showGrowth(r.note, before);
   };
   const setParam = (k: keyof ShellParams, v: number | string) => set({ shell: { ...project.shell, params: { ...p, [k]: v } } });
   return (
@@ -65,6 +71,14 @@ export function ShapeStep({ embedded = false }: { embedded?: boolean }) {
       {growth && (
         <p role="status" className="grow-note">
           {growth}
+          {canUndoGrowth(growthUndo, { rev, openId }) && (
+            <>
+              {" "}
+              <button type="button" className="msg-btn" onClick={undoGrowth}>
+                Undo
+              </button>
+            </>
+          )}
         </p>
       )}
       {embedded && <h3 className="drawer-h">Size and colour</h3>}

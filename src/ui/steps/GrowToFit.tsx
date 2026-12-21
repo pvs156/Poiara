@@ -16,9 +16,10 @@ export function GrowToFit() {
       <button
         className="pill grow-fit"
         onClick={() => {
+          const before = useProject.getState().project.shell;
           const r = growToFit();
           setRefused(r.refusals);
-          if (r.note) show(r.note);
+          if (r.note) show(r.note, before);
         }}
       >
         Grow to fit

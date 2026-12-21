@@ -2,6 +2,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { BuiltPiece } from "@/geometry/build";
+import type { ProjectDoc } from "@/model/project";
+import { useProject } from "@/model/store";
 
 /** The workspace tabs on the bot side, in order. */
 export const TABS = ["bot", "parts", "wiring", "code", "export"] as const;
@@ -77,14 +79,41 @@ export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "
 /** How long the growth note stays up. */
 export const GROWTH_NOTE_MS = 5000;
 
-type GrowthNoteState = { note: string | null; show: (note: string) => void };
+/** What the growth note's Undo puts back: the shell from before the growth, on that design, at the rev after it. */
+export type GrowthUndo = { shell: ProjectDoc["shell"]; rev: number; designId: string };
+
+/** The same rule as the chat's Undo: only while that design is open and nothing has changed it since. */
+export function canUndoGrowth(entry: GrowthUndo | null, now: { rev: number; openId: string }): boolean {
+  return Boolean(entry && entry.designId === now.openId && entry.rev === now.rev);
+}
+
+type GrowthNoteState = {
+  note: string | null;
+  entry: GrowthUndo | null;
+  /** Shows the note after the change has been applied; `before` is the shell it replaced. */
+  show: (note: string, before: ProjectDoc["shell"]) => void;
+  canUndo: () => boolean;
+  /** Puts the shell from before the growth back (one change), and hides the note. */
+  undo: () => void;
+};
 let growthTimer: ReturnType<typeof setTimeout> | undefined;
-/** "Body grew …" after a manual feature, body or Grow-to-fit change: shown under the body picker for 5 s. Not saved. */
-export const useGrowthNote = create<GrowthNoteState>()((set) => ({
+/** "Body grew …" after a manual feature, body or Grow-to-fit change: shown under the body picker for 5 s, with an
+ * Undo while the design hasn't changed since. Not saved. */
+export const useGrowthNote = create<GrowthNoteState>()((set, get) => ({
   note: null,
-  show: (note) => {
+  entry: null,
+  show: (note, before) => {
     clearTimeout(growthTimer);
-    set({ note });
-    growthTimer = setTimeout(() => set({ note: null }), GROWTH_NOTE_MS);
+    const { rev, openId } = useProject.getState();
+    set({ note, entry: { shell: before, rev, designId: openId } });
+    growthTimer = setTimeout(() => set({ note: null, entry: null }), GROWTH_NOTE_MS);
+  },
+  canUndo: () => canUndoGrowth(get().entry, useProject.getState()),
+  undo: () => {
+    const { entry } = get();
+    if (!entry || !get().canUndo()) return;
+    clearTimeout(growthTimer);
+    set({ note: null, entry: null });
+    useProject.getState().set({ shell: entry.shell });
   },
 }));
