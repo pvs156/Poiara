@@ -16,7 +16,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
           : "";
       const tests =
         s.action === "test"
-          ? `<ol class="tests">${testsFor(p)
+          ? `<ol class="tests">${testsFor(p, steps)
               .map((t) => `<li><b>${esc(t.question)}</b> ☐ Yes ☐ No<ul>${t.onNo.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></li>`)
               .join("")}</ol>`
           : "";

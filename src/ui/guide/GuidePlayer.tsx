@@ -118,7 +118,7 @@ function WifiPanel() {
 
 function TestPanel() {
   const project = useProject((s) => s.project);
-  const tests = useMemo(() => testsFor(project), [project]);
+  const tests = useMemo(() => testsFor(project, buildGuide(project)), [project]);
   const [answers, setAnswers] = useState<Record<string, "yes" | "no">>({});
   const allYes = tests.length > 0 && tests.every((t) => answers[t.id] === "yes");
   return (

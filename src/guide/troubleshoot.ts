@@ -1,8 +1,16 @@
 import type { ProjectDoc } from "@/model/project";
+import { buildGuide, type GuideStep } from "./steps";
 
 export type BotTest = { id: "time" | "beep" | "nod" | "reminder" | "face" | "chime" | "voice"; question: string; onNo: string[] };
 
-export function testsFor(p: ProjectDoc): BotTest[] {
+/** "step 9, Connect to Wi-Fi": the number the guide rail shows (the step's section), or null if this design's guide has no such step. */
+export function stepRef(steps: GuideStep[], id: string): string | null {
+  const s = steps.find((x) => x.id === id);
+  return s ? `step ${s.section}, ${s.title}` : null;
+}
+
+export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): BotTest[] {
+  const wifiRef = stepRef(steps, "wifi");
   const on = new Set(p.features.filter((f) => f.enabled).map((f) => f.id));
   const pin = (partId: string, partPin: string) => p.pins.find((x) => x.partId === partId && x.partPin === partPin)?.boardPin ?? "?";
   const out: BotTest[] = [];
@@ -30,7 +38,7 @@ export function testsFor(p: ProjectDoc): BotTest[] {
           ? `Blank screen: check the screen's wires — VCC to ${rail("3V3")}, GND to ${rail("GND")}, SCL (yellow) to ${pin(tftPart, "SCL")}, SDA (blue) to ${pin(tftPart, "SDA")}, and the four green wires (CS, DC, RES, BLK).`
           : "Blank screen: check the display's 4 wires — VCC to " + rail("3V3") + ", GND to " + rail("GND") + ", SDA (blue) to " + pin("oled-1.3-sh1106", "SDA") + ", SCL (yellow) to " + pin("oled-1.3-sh1106", "SCL") + ".",
         ...(tftPart ? ["Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3."] : []),
-        "Says “syncing time…”: the bot isn't on Wi-Fi yet — redo step 9.",
+        `Says “syncing time…”: the bot isn't on Wi-Fi yet${wifiRef ? ` — redo ${wifiRef}` : ""}.`,
         "Wrong hour: open http://poiara.local and set your time zone at the bottom of the page.",
       ],
     });
