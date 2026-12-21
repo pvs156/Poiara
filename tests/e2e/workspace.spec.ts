@@ -109,6 +109,50 @@ test("collapsing the chat is remembered after a reload", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
 });
 
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 846, height: 684 },
+  { width: 390, height: 844 },
+]) {
+  test.describe(`My bots at ${viewport.width} px`, () => {
+    test.use({ viewport });
+    test("every row and its buttons fit inside the dialog", async ({ page }) => {
+      await fresh(page);
+      await page.getByRole("textbox", { name: "Message Poiara" }).fill("a retro tv clock that beeps and has a long descriptive name");
+      await page.keyboard.press("Enter");
+      await expect(chatLog(page).getByText("Body → Retro TV")).toBeVisible();
+      await page.getByRole("button", { name: "My bots" }).click();
+      const dialog = page.getByRole("dialog", { name: "My bots" });
+      await expect(dialog).toBeVisible();
+      const list = dialog.getByRole("list");
+      const fits = await list.evaluate((el) => el.scrollWidth <= el.clientWidth);
+      expect(fits).toBe(true);
+      const box = (await dialog.boundingBox())!;
+      for (const name of ["Open", "Rename", "Delete"]) {
+        const b = (await dialog.getByRole("button", { name, exact: true }).first().boundingBox())!;
+        expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+        expect(b.x).toBeGreaterThanOrEqual(box.x);
+      }
+    });
+  });
+}
+
+test.describe("on a small laptop or tablet", () => {
+  test.use({ viewport: { width: 846, height: 684 } });
+  test("chat and bot sit side by side, with no Chat/Bot switch", async ({ page }) => {
+    await fresh(page);
+    await expect(page.getByRole("group", { name: "View", exact: true })).toHaveCount(0);
+    await page.getByRole("button", { name: /^A cute desk robot/ }).click();
+    await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+    await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
+    await expect(page.getByRole("tab", { name: "Export" })).toBeVisible();
+    const chat = await page.getByRole("log", { name: "Chat" }).boundingBox();
+    const bot = await page.getByTestId("model-status").boundingBox();
+    expect(chat && bot && chat.x + chat.width <= bot.x).toBe(true);
+    expect(chat!.width).toBeLessThanOrEqual(340);
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("Chat and Bot switch views, and See it shows the change", async ({ page }) => {

@@ -56,11 +56,11 @@ function useExistingDesignNote(name: string) {
   }, [openId, hasParts, count, name]);
 }
 
-/** Below 900 px the workspace shows one side at a time. */
+/** Below 640 px (phones) the workspace shows one side at a time. */
 function useNarrow(): boolean {
   const [narrow, setNarrow] = useState(false);
   useEffect(() => {
-    const q = window.matchMedia("(max-width: 899px)");
+    const q = window.matchMedia("(max-width: 639px)");
     const on = () => setNarrow(q.matches);
     on();
     q.addEventListener("change", on);

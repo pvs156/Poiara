@@ -153,13 +153,14 @@ tfoot td { font-weight: 700; border: 0; }
 .sheet::backdrop { background: rgb(31 27 22 / 0.35); }
 .sheet-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .sheet-head h2 { margin: 0; flex: 1; font-size: 1.2rem; }
-.bots { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 60vh; overflow-y: auto; }
-.bot { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.bots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 60vh; overflow-y: auto; }
+.bot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .bot.open { border-color: var(--accent); background: #fbf1eb; }
-.bot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
+.bot-name { flex: 1 1 140px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; }
 input.bot-name { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
 .bot-badge { font-size: 0.75rem; color: var(--accent); font-weight: 600; white-space: nowrap; }
-.bot-actions { display: flex; gap: 4px; }
+.bot-actions { display: flex; gap: 4px; margin-left: auto; }
+.bot-actions button { padding: 6px 12px; }
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sheet-warning { color: var(--bad); background: #fdf0ee; border-radius: 8px; padding: 8px 10px; }
 .sheet-error { color: var(--bad); margin: 12px 0 0; }
@@ -274,8 +275,18 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
 @keyframes ws-slide { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes ws-blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 0.9; } }
 
-/* narrow screens: Chat or Bot, one at a time */
-@media (max-width: 899px) {
+/* small laptops and tablets: still side by side, with a narrower chat */
+@media (max-width: 1099px) and (min-width: 640px) {
+  .studio.ws { grid-template-columns: clamp(260px, 34vw, 340px) minmax(0, 1fr); }
+  .ws .design-name { max-width: 28vw; }
+  .ws .brand-word { display: none; }
+  .tab { padding: 7px 11px; }
+  .ws .stage-tools .views { max-width: 100%; overflow-x: auto; }
+  .ws .stage-tools .views .chip { flex: none; }
+}
+
+/* phones: Chat or Bot, one at a time */
+@media (max-width: 639px) {
   .studio.ws, .studio.ws[data-chat="closed"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px auto minmax(0, 1fr); }
   .ws .topbar { padding: 0 10px; gap: 6px; overflow-x: auto; }
   .ws .topbar-right { gap: 2px; }
