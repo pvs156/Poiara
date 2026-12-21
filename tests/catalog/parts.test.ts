@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { getPart, PARTS, validateParts } from "@/catalog/parts";
-import { PART_IDS } from "@/model/ids";
+import { PART_IDS, FEATURE_IDS, STYLE_IDS } from "@/model/ids";
+import { selectParts } from "@/derive/selectParts";
 
 describe("parts library", () => {
   it("has every PartId", () => {
@@ -51,5 +52,39 @@ describe("parts library", () => {
     expect(p.extra!.visW).toBeGreaterThanOrEqual(48);
     expect(p.extra!.visH).toBeGreaterThanOrEqual(36);
     expect(p.size[0]).toBeGreaterThan(p.size[1]); // landscape
+  });
+
+  describe("approved parts: placement and power", () => {
+    const selectable = new Set<string>();
+    for (const style of STYLE_IDS) {
+      for (const f of FEATURE_IDS) for (const l of selectParts([f], style)) selectable.add(l.partId);
+      for (const l of selectParts([...FEATURE_IDS], style)) selectable.add(l.partId);
+    }
+    const physical = [...selectable].map((id) => getPart(id as never)).filter((p) => p.category !== "consumable");
+    it("every selectable part is approved with placement and power", () => {
+      expect(physical.length).toBeGreaterThan(5);
+      for (const p of physical) {
+        expect(p.approved, p.id).toBe(true);
+        expect(p.placement?.zones.length, p.id).toBeGreaterThan(0);
+        expect(p.power?.typicalMa, p.id).toBeGreaterThan(0);
+        expect(p.power!.peakMa, p.id).toBeGreaterThanOrEqual(p.power!.typicalMa);
+      }
+    });
+    it("the legacy screens are not approved", () => {
+      expect(getPart("oled-1.3-sh1106").approved).toBe(false);
+      expect(getPart("ips-1.69-st7789").approved).toBe(false);
+    });
+    it("the board sits on the floor, placed first", () => {
+      const b = getPart("esp32s3-devkitc1").placement!;
+      expect(b.zones).toEqual(["floor"]);
+      expect(b.priority).toBe(0);
+    });
+    it("the 2.4 inch screen fits the head front or the front window", () => {
+      expect(getPart("ips-2.4-st7789").placement!.zones).toEqual(["head-front", "front-window"]);
+    });
+    it("priorities follow the placement order", () => {
+      const pr = (id: string) => getPart(id as never).placement!.priority;
+      expect([pr("esp32s3-devkitc1"), pr("ips-2.4-st7789"), pr("servo-sg90"), pr("amp-max98357a"), pr("speaker-28mm"), pr("mic-inmp441"), pr("button-tact-12mm"), pr("buzzer-passive-12mm")]).toEqual([0, 10, 20, 40, 40, 50, 60, 70]);
+    });
   });
 });

@@ -34,7 +34,7 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
   // With the amplifier fitted, chimes and the alarm play through the speaker.
   if (lines.has("amp-max98357a")) lines.delete("buzzer-passive-12mm");
-  return [...lines.values()];
+  return [...lines.values()].filter((l) => getPart(l.partId).approved);
 }
 
 export type BomRow = { name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };

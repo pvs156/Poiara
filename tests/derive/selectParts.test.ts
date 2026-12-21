@@ -1,10 +1,16 @@
 import { describe, it, expect } from "vitest";
 import { selectParts, bomRows, bomCsv, validateFeatures } from "@/derive/selectParts";
 import { withDependencies } from "@/ai/mapPrompt";
+import { getPart } from "@/catalog/parts";
+import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
 
 const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
 
 describe("selectParts", () => {
+  it("never returns an unapproved part", () => {
+    for (const style of STYLE_IDS)
+      for (const l of selectParts([...FEATURE_IDS], style)) expect(getPart(l.partId).approved, l.partId).toBe(true);
+  });
   it("the pod gets the colour screen and no servo", () => {
     const ids = selectParts(["clock", "face", "nod"], "pod").map((p) => p.partId);
     expect(ids).toContain("ips-2.4-st7789");

@@ -3,6 +3,22 @@ import type { PartId } from "@/model/ids";
 export type Face = "front" | "back" | "top" | "bottom" | "left" | "right";
 export type Cutout = { face: Face; shape: "rect" | "circle"; w: number; h: number; offset: [number, number] };
 export type PinKind = "power" | "gnd" | "i2c-sda" | "i2c-scl" | "gpio" | "pwm";
+/** Where a part may sit inside the printed body. */
+export type ZoneName = "head-front" | "head-inside" | "floor" | "left-wall" | "right-wall" | "back-wall" | "front-window";
+export type PlacementRule = {
+  /** Zones the part may use, in order of preference; the style decides which of them exist. */
+  zones: ZoneName[];
+  facing: "out" | "up" | "inside";
+  /** Free space kept around the part, in mm. */
+  clearance: number;
+  /** True when the part needs a hole through the shell. */
+  opening: boolean;
+  /** Lower is placed first. */
+  priority: number;
+};
+/** Supply rail the part draws from, with typical and worst-case current in mA. */
+export type PowerSpec = { rail: "5V" | "3V3"; typicalMa: number; peakMa: number };
+
 export type Part = {
   id: PartId;
   name: string;
@@ -20,10 +36,15 @@ export type Part = {
   aliSearch: string;
   wireColors: Record<string, string>;
   extra?: Record<string, number>;
+  /** Only approved parts are offered for new designs; unapproved ones stay so built designs still resolve. */
+  approved: boolean;
+  placement?: PlacementRule;
+  power?: PowerSpec;
 };
 
 export const PARTS: Part[] = [
   {
+    /** Power: 5V in over USB-C; typical 100 mA and peak 340 mA with Wi-Fi on. Source: Espressif ESP32-S3 datasheet (Wi-Fi TX current, 802.11b ~20 dBm) and the DevKitC-1 user guide. The 3V3 peripherals draw from this board's regulator. */
     id: "esp32s3-devkitc1",
     name: "ESP32-S3 DevKitC-1 board",
     category: "board",
@@ -36,6 +57,9 @@ export const PARTS: Part[] = [
     search: "ESP32-S3-DevKitC-1 N8R8",
     aliSearch: "ESP32-S3-DevKitC-1",
     wireColors: {},
+    approved: true,
+    placement: { zones: ["floor"], facing: "inside", clearance: 3, opening: true, priority: 0 },
+    power: { rail: "5V", typicalMa: 100, peakMa: 340 },
   },
   {
     id: "oled-1.3-sh1106",
@@ -60,8 +84,10 @@ export const PARTS: Part[] = [
     search: "1.3 inch I2C OLED SH1106 128x64",
     aliSearch: "1.3 inch OLED I2C SH1106",
     wireColors: {},
+    approved: false,
   },
   {
+    /** Power: typical 20 mA, peak 30 mA. Source: generic 12 mm passive buzzer datasheets (rated current 30 mA max at 3.3 V drive). */
     id: "buzzer-passive-12mm",
     name: "Passive buzzer 12 mm",
     category: "audio",
@@ -77,8 +103,12 @@ export const PARTS: Part[] = [
     search: "passive buzzer 12mm 3.3V",
     aliSearch: "passive buzzer 12mm",
     wireColors: { "+": "orange" },
+    approved: true,
+    placement: { zones: ["left-wall", "back-wall"], facing: "out", clearance: 1, opening: true, priority: 70 },
+    power: { rail: "3V3", typicalMa: 20, peakMa: 30 },
   },
   {
+    /** Power: pull-up current only: typical 3.3 V / 45 kOhm (ESP32-S3 internal pull-up, datasheet), peak 3.3 V / 10 kOhm (external pull-up). */
     id: "button-tact-12mm",
     name: "Tactile push button 12×12 mm",
     category: "input",
@@ -94,8 +124,12 @@ export const PARTS: Part[] = [
     search: "12x12 tactile push button cap",
     aliSearch: "12x12x7.3 tactile switch",
     wireColors: { A: "green" },
+    approved: true,
+    placement: { zones: ["head-inside", "back-wall"], facing: "up", clearance: 1, opening: true, priority: 60 },
+    power: { rail: "3V3", typicalMa: 0.1, peakMa: 0.4 },
   },
   {
+    /** Power: typical 100 mA moving unloaded, peak 650 mA at stall. Source: TowerPro SG90 datasheet (stall ~650 mA, idle ~10 mA); peak is the conservative stall figure. */
     id: "servo-sg90",
     name: "SG90 micro servo",
     category: "motion",
@@ -116,6 +150,9 @@ export const PARTS: Part[] = [
     aliSearch: "SG90 servo",
     wireColors: { Signal: "orange" },
     extra: { tabSpan: 32.2, hornAxisFromTabEnd: 5.9, tabHeightFromBottom: 15.9 },
+    approved: true,
+    placement: { zones: ["floor"], facing: "up", clearance: 2, opening: false, priority: 20 },
+    power: { rail: "5V", typicalMa: 100, peakMa: 650 },
   },
   {
     id: "ips-1.69-st7789",
@@ -141,6 +178,7 @@ export const PARTS: Part[] = [
     wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
     /** Visible area of the panel, in mm. */
     extra: { viewW: 27.97, viewH: 32.63 },
+    approved: false,
   },
   {
     /**
@@ -148,6 +186,7 @@ export const PARTS: Part[] = [
      * not read from a datasheet (board 70 x 43 x 4.6 incl. glass, visible 48.96 x 36.72 centred, header on
      * the left, $10); verify with calipers against the module you buy. BLK must be a switched backlight
      * input; if the board has no switchable BLK, wire BLK to 3V3 instead.
+     * Power: typical 60 mA, peak 80 mA, almost all backlight. Source: Sitronix ST7789V datasheet (logic only a few mA) and typical 2.4 inch module listings (white LED backlight, 4 x 15 mA at full brightness).
      */
     id: "ips-2.4-st7789",
     name: '2.4" IPS colour screen (ST7789, 320×240)',
@@ -172,8 +211,12 @@ export const PARTS: Part[] = [
     wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
     /** Visible area and its centre relative to the board centre (landscape, mm); pinSide -1 = header on the left, +1 = right. */
     extra: { visW: 48.96, visH: 36.72, visOffX: 0, visOffY: 0, pinSide: -1 },
+    approved: true,
+    placement: { zones: ["head-front", "front-window"], facing: "out", clearance: 2, opening: true, priority: 10 },
+    power: { rail: "3V3", typicalMa: 60, peakMa: 80 },
   },
   {
+    /** Power: typical 50 mA, peak 250 mA into the 1 W speaker. Source: Analog Devices (Maxim) MAX98357A datasheet (quiescent 2.4 mA at 3.7 V; 3.2 W into 4 Ohm at 5 V), peak scaled to 1 W into 8 Ohm at about 90 percent efficiency. */
     id: "amp-max98357a",
     name: "MAX98357A I²S amplifier board",
     category: "audio",
@@ -192,8 +235,12 @@ export const PARTS: Part[] = [
     search: "MAX98357A I2S amplifier breakout",
     aliSearch: "MAX98357A I2S",
     wireColors: { BCLK: "purple", LRC: "purple", DIN: "purple" },
+    approved: true,
+    placement: { zones: ["floor", "back-wall"], facing: "inside", clearance: 2, opening: false, priority: 40 },
+    power: { rail: "5V", typicalMa: 50, peakMa: 250 },
   },
   {
+    /** Power: driven by the amplifier, so it carries the amplifier's draw; a power budget must count the pair once. Source: 28 mm 8 Ohm 1 W speaker listings (rated 1 W). */
     id: "speaker-28mm",
     name: "28 mm 8 Ω speaker",
     category: "audio",
@@ -207,8 +254,12 @@ export const PARTS: Part[] = [
     search: "28mm 8 ohm 1W speaker",
     aliSearch: "28mm 8ohm speaker",
     wireColors: {},
+    approved: true,
+    placement: { zones: ["right-wall", "left-wall"], facing: "out", clearance: 2, opening: true, priority: 40 },
+    power: { rail: "5V", typicalMa: 50, peakMa: 250 },
   },
   {
+    /** Power: typical 1.4 mA, peak 2 mA. Source: TDK InvenSense INMP441 datasheet (supply current 1.4 mA at 1.8-3.3 V). */
     id: "mic-inmp441",
     name: "INMP441 I²S microphone board",
     category: "input",
@@ -228,6 +279,9 @@ export const PARTS: Part[] = [
     search: "INMP441 I2S microphone module",
     aliSearch: "INMP441",
     wireColors: { SCK: "white", WS: "white", SD: "white" },
+    approved: true,
+    placement: { zones: ["right-wall", "left-wall"], facing: "out", clearance: 1, opening: true, priority: 50 },
+    power: { rail: "3V3", typicalMa: 1.4, peakMa: 2 },
   },
   {
     id: "wires-dupont-ff-20",
@@ -242,6 +296,7 @@ export const PARTS: Part[] = [
     search: "dupont jumper wires female female 20cm",
     aliSearch: "dupont jumper wire female female 20cm",
     wireColors: {},
+    approved: true,
   },
   {
     id: "screws-m2x8",
@@ -256,6 +311,7 @@ export const PARTS: Part[] = [
     search: "M2x8 self tapping screws",
     aliSearch: "M2x8 self tapping screw",
     wireColors: {},
+    approved: true,
   },
 ];
 
