@@ -35,7 +35,7 @@ export function testsFor(p: ProjectDoc): BotTest[] {
       ],
     });
   if (on.has("face") && !on.has("clock"))
-    out.push({ id: "face", question: "Do you see two blinking eyes?", onNo: [tftPart ? "Check the screen's 8 wires (VCC, GND, SCL, SDA, RES, DC, CS, BLK), then unplug and replug the USB cable." : "Check the display's 4 wires, then unplug and replug the USB cable."] });
+    out.push({ id: "face", question: "Do you see two blinking eyes?", onNo: [tftPart ? "Check the screen's 8 wires (VCC, GND, SCL, SDA, RES, DC, CS, BLK), then unplug and replug the board's USB cable." : "Check the display's 4 wires, then unplug and replug the board's USB cable."] });
   if (on.has("dismiss-button") && on.has("alarm-sound"))
     out.push({
       id: "beep",

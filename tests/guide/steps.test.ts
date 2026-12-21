@@ -222,11 +222,13 @@ describe("power", () => {
   it("the power step mounts the hub, joins it to the board and strips the USB-C wires", () => {
     const step = buildGuide(p).find((s) => s.id === "power")!;
     const text = step.instructions.join("\n");
-    expect(text).toContain("5V_OUT → board 5V");
-    expect(text).toContain("3V3_IN → board 3V3");
-    expect(text).toContain("GND_OUT → board GND");
-    expect(text).toContain("VBUS_OUT → power hub 5V screw terminal");
-    expect(text).toContain("GND_OUT → power hub GND screw terminal");
+    expect(text).toContain("the power hub (the Power distribution board in your kit)");
+    expect(text).toContain("a 5V pin on the power hub → board 5V");
+    expect(text).toContain("a 3V3 pin on the power hub → board 3V3");
+    expect(text).toContain("a GND pin on the power hub → board GND");
+    expect(text).toContain("USB-C power input 5V terminal → the power hub's 5V screw terminal");
+    expect(text).toContain("USB-C power input GND terminal → the power hub's GND screw terminal");
+    expect(step.warning).toContain("not a laptop port");
     expect(text).toMatch(/cut one end off a jumper wire.*strip about 6 mm/i);
     expect(step.scene.parts).toEqual(expect.arrayContaining(["power-hub", "usbc-power-in"]));
   });
@@ -234,10 +236,18 @@ describe("power", () => {
     for (const s of buildGuide(p).filter((s) => s.id.startsWith("wire-"))) {
       const lines = s.instructions.filter((x) => x.includes("→"));
       const partId = s.id.slice(5);
-      if (p.pins.some((x) => x.partId === partId && /^HUB-(5V|3V3)$/.test(x.boardPin))) expect(lines.some((x) => /→ power hub (3V3|5V) pins/.test(x))).toBe(true);
-      expect(lines.some((x) => x.includes("→ power hub GND pins"))).toBe(true);
+      if (p.pins.some((x) => x.partId === partId && /^HUB-(5V|3V3)$/.test(x.boardPin))) expect(lines.some((x) => /→ a (3V3|5V) pin on the power hub/.test(x))).toBe(true);
+      expect(lines.some((x) => x.includes("→ a GND pin on the power hub"))).toBe(true);
       expect(lines.join(" ")).not.toMatch(/HUB-|board (5V|3V3|GND)\b/);
     }
+  });
+  it("no builder-facing guide or wire line names an internal pin", () => {
+    for (const s of buildGuide(p)) for (const x of [...s.instructions, s.warning ?? "", ...s.needs]) expect(x).not.toMatch(/_OUT|_IN\b|HUB-/);
+  });
+  it("the install step says to unplug the adapter, and the fix lists say the board's cable", () => {
+    expect(buildGuide(p).find((s) => s.id === "flash")!.instructions).toContain("If the power adapter is plugged in, unplug it first.");
+    const face = testsFor(project(["face"])).find((t) => t.id === "face")!;
+    expect(face.onNo.join(" ")).toContain("unplug and replug the board's USB cable");
   });
   it("a design without the hub keeps its old wiring text and has no power step", () => {
     const legacy = project(ALL);

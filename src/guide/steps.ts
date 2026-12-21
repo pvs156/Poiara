@@ -36,17 +36,25 @@ const PIN_ORDER_WARNING =
 
 const WIRE_NAME: Record<string, string> = { red: "red", black: "black", blue: "blue", yellow: "yellow", orange: "orange", green: "green" };
 
-/** Where a wire ends, in words: the hub's screw terminal, one of its header rows, or a board pin. */
+/** Where a wire ends, in words: the hub's screw terminal, one of its header pins, or a board pin. */
 function destination(boardPin: string): string {
   if (!boardPin.startsWith("HUB-")) return `board ${boardPin}`;
   const rail = boardPin.slice(4);
-  return rail.endsWith("_IN") ? `power hub ${rail.replace("_IN", "")} screw terminal` : `power hub ${rail} pins`;
+  return rail.endsWith("_IN") ? `the power hub's ${rail.replace("_IN", "")} screw terminal` : `a ${rail} pin on the power hub`;
+}
+
+/** The part's end of a wire, as the builder reads it: no internal pin names for the power hub and the USB-C power input. */
+function source(partId: PartId, partPin: string): string {
+  const rail = partPin.replace(/_(IN|OUT)$/, "").replace(/^VBUS$/, "5V");
+  if (partId === "power-hub") return `a ${rail} pin on the power hub`;
+  if (partId === "usbc-power-in") return `USB-C power input ${rail} terminal`;
+  return `${getPart(partId).name.split(" (")[0]} ${partPin}`;
 }
 
 function wireLines(p: ProjectDoc, partId: PartId): string[] {
   return p.pins
     .filter((x) => x.partId === partId)
-    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${getPart(partId).name.split(" (")[0]} ${x.partPin} → ${destination(x.boardPin)}`);
+    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${source(partId, x.partPin)} → ${destination(x.boardPin)}`);
 }
 
 export function buildGuide(p: ProjectDoc): GuideStep[] {
@@ -148,7 +156,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       section: 4,
       title: "Mount the power hub",
       instructions: [
-        "Press the power hub into its spot on the floor of the body, header pins facing up, with room above the pins for the jumper wires.",
+        "Press the power hub (the Power distribution board in your kit) into its spot on the floor of the body, header pins facing up, with room above the pins for the jumper wires.",
         ...(usbc ? ["Fit the USB-C power input at the back wall with its socket in the back opening, so the adapter plugs in from outside."] : []),
         "The hub joins every part's power and ground, so no two parts share a pin on the board. First join the hub to the board:",
         ...wireLines(p, "power-hub"),
@@ -162,7 +170,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         "Leave the board's own USB-C port for installing the software; the bot runs from the adapter.",
       ],
       needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : [])],
-      warning: "Only a 5V 3A adapter goes in the USB-C power input. Use the adapter or the board's own USB cable, one at a time, never both.",
+      warning: "Only a 5V 3A wall adapter goes in the USB-C power input — not a laptop port. Use the adapter or the board's own USB cable, one at a time, never both.",
       scene: {
         pieces: ["body"],
         parts: ["esp32s3-devkitc1", "power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
@@ -288,6 +296,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     section: 8,
     title: "Install the software",
     instructions: [
+      "If the power adapter is plugged in, unplug it first.",
       "Plug the board into your computer with the USB-C cable.",
       "Press “Install to my bot” and pick the port that appears.",
       "Wait for the bar to reach 100% — about a minute. The bot restarts on its own.",
