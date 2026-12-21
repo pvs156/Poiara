@@ -11,7 +11,12 @@ const ROLE: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "The brain: runs the firmware and connects to Wi-Fi",
   "wires-dupont-ff-20": "Connects every part to the board",
   "screws-m2x8": "Holds the back plate and the servo in place",
+  "power-hub": "Shares 5V, 3V3 and ground with every part, so no two parts share a board pin",
+  "adapter-usbc-5v3a": "Powers the bot. A laptop port can't give enough current",
 };
+
+/** The parts-list line for the adapter, verbatim. */
+export const ADAPTER_LINE = "USB-C power adapter, 5V 3A — you may already have one";
 
 export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
@@ -32,6 +37,8 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
     }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
   add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  add("power-hub", 1, ROLE["power-hub"]!);
+  add("adapter-usbc-5v3a", 1, ROLE["adapter-usbc-5v3a"]!);
   // With the amplifier fitted, chimes and the alarm play through the speaker.
   if (lines.has("amp-max98357a")) lines.delete("buzzer-passive-12mm");
   return [...lines.values()].filter((l) => getPart(l.partId).approved);
@@ -43,7 +50,8 @@ export type BomRow = { name: string; qty: number; unitPrice: number; total: numb
 export function bomRows(parts: PartLine[], country: Country): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
-    return { name: p.name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
+    const name = l.partId === "adapter-usbc-5v3a" ? ADAPTER_LINE : p.name;
+    return { name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
   });
 }
 

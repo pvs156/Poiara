@@ -30,13 +30,24 @@ describe("selectParts", () => {
   it("full desk bot gets every part once, wires as a pack", () => {
     const ids = selectParts([...DESK]).map((p) => p.partId).sort();
     expect(ids).toEqual(
-      ["button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "ips-2.4-st7789", "screws-m2x8", "servo-sg90", "wires-dupont-ff-20"].sort(),
+      ["adapter-usbc-5v3a", "button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "ips-2.4-st7789", "power-hub", "screws-m2x8", "servo-sg90", "wires-dupont-ff-20"].sort(),
     );
     const parts = selectParts([...DESK]);
     for (const p of parts) if (p.partId !== "wires-dupont-ff-20" && p.partId !== "screws-m2x8") expect(p.qty).toBe(1);
   });
   it("face + clock without nod has no servo", () => {
     expect(selectParts(["clock", "face"]).map((p) => p.partId)).not.toContain("servo-sg90");
+  });
+  it("always includes the power hub and the adapter", () => {
+    for (const style of STYLE_IDS)
+      for (const f of FEATURE_IDS) {
+        const ids = selectParts([f], style).map((p) => p.partId);
+        expect(ids, `${style} ${f}`).toEqual(expect.arrayContaining(["power-hub", "adapter-usbc-5v3a"]));
+      }
+  });
+  it("the adapter line says you may already have one", () => {
+    const row = bomRows(selectParts(["clock"]), "US").find((r) => r.name.startsWith("USB-C power adapter"));
+    expect(row?.name).toBe("USB-C power adapter, 5V 3A — you may already have one");
   });
   it("always includes the board", () => {
     expect(selectParts(["clock"]).map((p) => p.partId)).toContain("esp32s3-devkitc1");

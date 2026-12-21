@@ -38,20 +38,37 @@ export const SIGNAL_POOL = [
   "GPIO12", "GPIO13", "GPIO14", "GPIO21", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO47",
 ];
 
+/** The power hub's own inputs: the only wires on the board's 5V, 3V3 and GND pins. */
+const HUB_INPUT: Record<string, string> = { "5V_IN": "5V", "3V3_IN": "3V3", GND_IN: "GND" };
+const isSignal = (kind: string) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(kind);
+
+/** Board pins free for signals: the pool less forbidden and I²C pins. */
+export function freeSignalPins(available: string[] = SIGNAL_POOL): string[] {
+  return available.filter((p) => !FORBIDDEN_GPIO.includes(Number(p.replace("GPIO", ""))) && p !== I2C.sda && p !== I2C.scl);
+}
+
+/** Signal pins these parts need, one set per line as `assignPins` wires them. Power and ground go through the hub and don't count. */
+export function signalPinsNeeded(parts: ProjectDoc["parts"]): number {
+  return parts.reduce((n, line) => n + getPart(line.partId).pins.filter((pin) => isSignal(pin.kind)).length, 0);
+}
+
+/** The non-throwing check: how many more signal pins these parts need than the board has free (0 when they fit). */
+export function pinShortfall(parts: ProjectDoc["parts"], opts: { availableSignalPins?: string[] } = {}): number {
+  return Math.max(0, signalPinsNeeded(parts) - freeSignalPins(opts.availableSignalPins).length);
+}
+
 const ROLE_COLOR = { power: "red", gnd: "black", "i2c-sda": "blue", "i2c-scl": "yellow" } as const;
 
 export function assignPins(
   parts: ProjectDoc["parts"],
   opts: { availableSignalPins?: string[] } = {},
 ): PinAssignment[] {
-  const free = (opts.availableSignalPins ?? SIGNAL_POOL).filter(
-    (p) => !FORBIDDEN_GPIO.includes(Number(p.replace("GPIO", ""))) && p !== I2C.sda && p !== I2C.scl,
-  );
+  const free = freeSignalPins(opts.availableSignalPins);
   const used = new Set<string>();
   const signal = new Map<string, string>(); // "<partId>:<pin>" -> board pin
   const needs = parts.flatMap((line) =>
     getPart(line.partId)
-      .pins.filter((pin) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(pin.kind))
+      .pins.filter((pin) => isSignal(pin.kind))
       .map((pin) => ({ partId: line.partId, key: `${line.partId}:${pin.name}` })),
   );
   // Reserve every preferred pin first so no other part can take it as a free pin.
@@ -77,10 +94,10 @@ export function assignPins(
       let boardPin: string;
       switch (pin.kind) {
         case "power":
-          boardPin = part.voltage === 5 ? "5V" : "3V3";
+          boardPin = line.partId === "power-hub" ? HUB_INPUT[pin.name] : part.voltage === 5 ? "HUB-5V" : "HUB-3V3";
           break;
         case "gnd":
-          boardPin = "GND";
+          boardPin = line.partId === "power-hub" ? HUB_INPUT[pin.name] : "HUB-GND";
           break;
         case "i2c-sda":
           boardPin = I2C.sda;

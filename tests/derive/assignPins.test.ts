@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { getPart } from "@/catalog/parts";
 import { assignPins, wiringSvg, pinTable, PinError, FORBIDDEN_GPIO, SIGNAL_POOL } from "@/derive/assignPins";
 import { selectParts } from "@/derive/selectParts";
 import { withDependencies } from "@/ai/mapPrompt";
+import { FEATURE_IDS } from "@/model/ids";
+import type { PartId } from "@/model/ids";
 
 const desk = selectParts(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"]);
 
@@ -11,12 +14,12 @@ describe("assignPins", () => {
     const find = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
     expect(find("ips-2.4-st7789", "SCL")).toBe("GPIO12");
     expect(find("ips-2.4-st7789", "SDA")).toBe("GPIO11");
-    expect(find("ips-2.4-st7789", "VCC")).toBe("3V3");
+    expect(find("ips-2.4-st7789", "VCC")).toBe("HUB-3V3");
     expect(find("buzzer-passive-12mm", "+")).toBe("GPIO4");
     expect(find("button-tact-12mm", "A")).toBe("GPIO5");
     expect(find("servo-sg90", "Signal")).toBe("GPIO6");
-    expect(find("servo-sg90", "V+")).toBe("5V");
-    expect(find("servo-sg90", "GND")).toBe("GND");
+    expect(find("servo-sg90", "V+")).toBe("HUB-5V");
+    expect(find("servo-sg90", "GND")).toBe("HUB-GND");
   });
   it("uses colors by role", () => {
     const a = assignPins(desk);
@@ -51,8 +54,8 @@ describe("SPI and I²S pins", () => {
     expect([at("ips-2.4-st7789", "DC"), at("ips-2.4-st7789", "RES"), at("ips-2.4-st7789", "BLK")]).toEqual(["GPIO13", "GPIO14", "GPIO21"]);
     expect([at("amp-max98357a", "BCLK"), at("amp-max98357a", "LRC"), at("amp-max98357a", "DIN")]).toEqual(["GPIO15", "GPIO16", "GPIO17"]);
     expect([at("mic-inmp441", "SCK"), at("mic-inmp441", "WS"), at("mic-inmp441", "SD")]).toEqual(["GPIO39", "GPIO40", "GPIO41"]);
-    expect(at("mic-inmp441", "L/R")).toBe("GND");
-    expect(at("amp-max98357a", "VIN")).toBe("5V");
+    expect(at("mic-inmp441", "L/R")).toBe("HUB-GND");
+    expect(at("amp-max98357a", "VIN")).toBe("HUB-5V");
   });
   it("never doubles a GPIO and never uses forbidden pins, fully loaded cube with servo and voice", () => {
     const a = assignPins(selectParts(withDependencies(["clock", "face", "nod", "voice"])));
@@ -88,6 +91,31 @@ describe("wiring diagram", () => {
     const pins = assignPins(selectParts(["face"], "rounded-cube"));
     const at = (pin: string) => pins.find((p) => p.partId === "ips-2.4-st7789" && p.partPin === pin)?.boardPin;
     expect([at("SCL"), at("SDA"), at("CS"), at("DC"), at("RES"), at("BLK")]).toEqual(["GPIO12", "GPIO11", "GPIO10", "GPIO13", "GPIO14", "GPIO21"]);
-    expect(at("VCC")).toBe("3V3");
+    expect(at("VCC")).toBe("HUB-3V3");
+  });
+});
+
+describe("power through the hub", () => {
+  const CLASSIC_ALL = selectParts(withDependencies([...FEATURE_IDS]), "rounded-cube");
+  const a = assignPins(CLASSIC_ALL);
+  it("uses each of the board's 5V, 3V3 and GND pins exactly once: the hub's inputs", () => {
+    for (const bp of ["5V", "3V3", "GND"]) {
+      const on = a.filter((x) => x.boardPin === bp);
+      expect(on, bp).toHaveLength(1);
+      expect(on[0].partId).toBe("power-hub");
+    }
+    const hub = (pin: string) => a.find((x) => x.partId === "power-hub" && x.partPin === pin)?.boardPin;
+    expect([hub("5V_IN"), hub("3V3_IN"), hub("GND_IN")]).toEqual(["5V", "3V3", "GND"]);
+  });
+  it("sends every other part's power and ground to the hub", () => {
+    const kind = (partId: PartId, pin: string) => getPart(partId).pins.find((p) => p.name === pin)!.kind;
+    const power = a.filter((x) => x.partId !== "power-hub" && ["power", "gnd"].includes(kind(x.partId, x.partPin)));
+    expect(power.length).toBeGreaterThan(5);
+    for (const x of power) expect(x.boardPin, `${x.partId}:${x.partPin}`).toMatch(/^HUB-(5V|3V3|GND)$/);
+    const at = (part: string, pin: string) => a.find((x) => x.partId === part && x.partPin === pin)?.boardPin;
+    expect(at("servo-sg90", "V+")).toBe("HUB-5V");
+    expect(at("amp-max98357a", "VIN")).toBe("HUB-5V");
+    expect(at("ips-2.4-st7789", "VCC")).toBe("HUB-3V3");
+    expect(at("mic-inmp441", "L/R")).toBe("HUB-GND");
   });
 });

@@ -284,6 +284,58 @@ export const PARTS: Part[] = [
     power: { rail: "3V3", typicalMa: 1.4, peakMa: 2 },
   },
   {
+    /**
+     * Power hub: a set of 4 WAGO 221-415 lever connectors (5 ports each), one for 5V, one for 3V3 and two for GND joined by
+     * a short wire, so no two parts share a board pin. Off the shelf and solder-free: wires are clamped under the levers.
+     * Rating: 32 A / 450 V (IEC 60664), 20 A / 600 V (UL 486C), conductors 0.2-4 mm² solid or stranded, 0.14-4 mm²
+     * fine-stranded, 11 mm strip length. Source: WAGO 221-415 data sheet (wago.com/221-415). Size: nominal 29.9 × 18.6 ×
+     * 8.3 mm per connector from that data sheet, laid 2 wide and 2 high, levers up, wires entering from one long side;
+     * verify with calipers. Store words: "WAGO 221-415 lever connector".
+     *
+     * 5V source: NOT the board's 5V pin. The ESP32-S3-DevKitC-1 joins each USB port's VBUS to its 5V pin through a
+     * 1N5819HW Schottky diode (D1, D7; Espressif DevKitC-1 v1.1 schematic), rated 1 A average forward current (Diodes Inc.
+     * 1N5819HW data sheet), well under the 2.4 A budget. So the adapter feeds the hub's 5V_IN and GND_IN straight from its
+     * USB-C input, and the hub-to-board 5V and GND wires power the board from the hub (current flows hub → board; the board's
+     * diodes stop it reaching a computer on the USB port). The board's 3V3 pin feeds only the 3V3 rail, from its SGM2212-3.3
+     * regulator (800 mA), far above that rail's draw. Power: the hub itself draws nothing.
+     */
+    id: "power-hub",
+    name: "Power hub: 4 WAGO 221-415 lever connectors",
+    category: "consumable",
+    size: [60, 19, 17],
+    mountHoles: [],
+    cutouts: [],
+    pins: [
+      { name: "5V_IN", kind: "power" },
+      { name: "3V3_IN", kind: "power" },
+      { name: "GND_IN", kind: "gnd" },
+    ],
+    voltage: 5,
+    price: 4,
+    search: "WAGO 221-415 lever connector",
+    aliSearch: "WAGO 221-415",
+    wireColors: {},
+    approved: true,
+    placement: { zones: ["floor"], facing: "up", clearance: 2, opening: false, priority: 30 },
+    power: { rail: "5V", typicalMa: 0, peakMa: 0 },
+  },
+  {
+    /** The bot's only supply: any USB-C wall adapter rated 5V 3A (15 W). Not a laptop port: those give 0.5-1.5 A. */
+    id: "adapter-usbc-5v3a",
+    name: "USB-C power adapter, 5V 3A",
+    category: "consumable",
+    size: [0, 0, 0],
+    mountHoles: [],
+    cutouts: [],
+    pins: [],
+    voltage: 5,
+    price: 8,
+    search: "USB-C power adapter 5V 3A",
+    aliSearch: "USB C charger 5V 3A",
+    wireColors: {},
+    approved: true,
+  },
+  {
     id: "wires-dupont-ff-20",
     name: "Dupont jumper wires, female–female, 20 cm",
     category: "consumable",

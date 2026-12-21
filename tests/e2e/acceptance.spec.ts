@@ -19,7 +19,7 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Retro TV/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await tab("Wiring").click();
-  await expect(page.locator(".wiring svg .wire")).toHaveCount(15); // screen 8, buzzer 2, button 2, servo 3
+  await expect(page.locator(".wiring svg .wire")).toHaveCount(18); // screen 8, buzzer 2, button 2, servo 3, power hub inputs 3
   await tab("Code").click();
 
   if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Ready to install", { timeout: 30_000 });
