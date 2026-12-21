@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import JSZip from "jszip";
-import { buildPack, threeMf, packName } from "@/export/buildPack";
+import { buildPack, threeMf, packName, printSettings } from "@/export/buildPack";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
@@ -83,5 +83,34 @@ describe("threeMf", () => {
     const model = await zip.file("3D/3dmodel.model")!.async("string");
     expect((model.match(/<object /g) ?? []).length).toBe(5);
     expect(model).toContain('unit="millimeter"');
+  });
+});
+
+describe("print pieces match the bot", () => {
+  const podPieces = pieces.filter((x) => x.name === "body" || x.name === "back");
+  it("a Pod pack holds only the Pod's STLs, 3MF objects and settings lines", async () => {
+    const p = project("ok");
+    p.shell.styleId = "pod";
+    const { names, zip } = await paths(await buildPack(p, podPieces, FIRMWARE, {}));
+    expect(names.filter((n) => n.startsWith("print/") && n.endsWith(".stl")).sort()).toEqual(["print/back.stl", "print/body.stl"]);
+    const mf = await JSZip.loadAsync(await zip.file("print/poiara.3mf")!.async("uint8array"));
+    expect(((await mf.file("3D/3dmodel.model")!.async("string")).match(/<object /g) ?? []).length).toBe(2);
+    const txt = await zip.file("print/PRINT-SETTINGS.txt")!.async("string");
+    expect(txt).toMatch(/- body:/);
+    expect(txt).toMatch(/- back:/);
+    expect(txt).not.toMatch(/- head:|- neck:|- pin:/);
+  });
+  it("a Classic pack lists body, head, neck, back and pin", async () => {
+    const { zip } = await paths(await buildPack(project("ok"), pieces, FIRMWARE, {}));
+    const txt = await zip.file("print/PRINT-SETTINGS.txt")!.async("string");
+    for (const n of ["body", "head", "neck", "back", "pin"]) expect(txt).toContain(`- ${n}:`);
+  });
+  it("printSettings differs only in the orientation lines", () => {
+    const p = project("ok");
+    const strip = (t: string) => t.split("\n").filter((l) => !/^- (body|head|neck|back|pin):/.test(l)).join("\n");
+    const a = printSettings(p, ["body", "back"]);
+    const b = printSettings(p, ["body", "head", "neck", "back", "pin"]);
+    expect(a).not.toBe(b);
+    expect(strip(a)).toBe(strip(b));
   });
 });

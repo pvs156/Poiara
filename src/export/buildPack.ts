@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import type { ProjectDoc } from "@/model/project";
 import type { BuiltPiece } from "@/geometry/build";
+import type { Readiness } from "@/model/readiness";
 import { bomCsv } from "@/derive/selectParts";
 import { wiringSvg, pinTable } from "@/derive/assignPins";
 import { buildGuide } from "@/guide/steps";
@@ -38,7 +39,17 @@ export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZ
 
 export const packName = (p: ProjectDoc) => `poiara-${p.shell.styleId}-build-pack.zip`;
 
-const PRINT_SETTINGS = (p: ProjectDoc) => `Poiara print settings
+const ORIENTATION: Record<string, string> = {
+  body: "- body: as exported, flat bottom on the bed.",
+  head: "- head: as exported, open bottom on the bed (top face up).",
+  neck: "- neck: lay it on one of its flat sides (front or back face down).",
+  back: "- back: lay it flat, outside face down.",
+  pin: "- pin: stand it on its cap.",
+};
+const ORIENTATION_ORDER = ["body", "head", "neck", "back", "pin"];
+
+/** Print settings, with an orientation line only for the pieces this bot really has. */
+export const printSettings = (p: ProjectDoc, pieceNames: string[]) => `Poiara print settings
 =====================
 
 Material: PLA, one colour per piece (${p.shell.params.color})
@@ -49,11 +60,7 @@ Supports: off. The body and head roofs are bridges of about ${(p.shell.params.wi
 part cooling on. If yours sags, turn on supports for the roof only.
 
 Orientation
-- body: as exported, flat bottom on the bed.
-- head: as exported, open bottom on the bed (top face up).
-- neck: lay it on one of its flat sides (front or back face down).
-- back: lay it flat, outside face down.
-- pin: stand it on its cap.
+${ORIENTATION_ORDER.filter((n) => pieceNames.includes(n)).map((n) => ORIENTATION[n]).join("\n")}
 
 Check before printing: every piece fits a 220 × 220 × 220 mm bed.
 Part sizes come from datasheets — measure your parts with calipers and adjust the shape in Poiara if anything is off.
@@ -101,11 +108,12 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
-export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: PackFirmware | null, stills: Record<string, string>, timeZone?: string): Promise<Blob> {
+export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: PackFirmware | null, stills: Record<string, string>, timeZone?: string, readiness?: Readiness): Promise<Blob> {
+  void readiness; // written to READINESS.txt in a later task
   const zip = new JSZip();
   for (const piece of pieces) zip.file(`print/${piece.name}.stl`, piece.stl);
   zip.file("print/poiara.3mf", await threeMf(pieces));
-  zip.file("print/PRINT-SETTINGS.txt", PRINT_SETTINGS(p));
+  zip.file("print/PRINT-SETTINGS.txt", printSettings(p, pieces.map((x) => x.name)));
   zip.file("parts/bom.csv", bomCsv(p.parts, p.region ?? "US"));
   zip.file("wiring/wiring.svg", wiringSvg(p.parts, p.pins));
   zip.file("wiring/pins.csv", csv(pinTable(p.pins)));

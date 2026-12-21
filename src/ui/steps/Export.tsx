@@ -46,7 +46,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
       <ExportBlockers blockers={blockers} onGo={onGo} />
       <ul className="pack-list">
-        <li>🖨 5 printable pieces (STL + 3MF) and print settings</li>
+        <li>🖨 {model.pieces ? `${model.pieces.length} ` : ""}printable pieces (STL + 3MF) and print settings</li>
         <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>
