@@ -1,0 +1,1 @@
+/* Stream H's styles. Every selector starts with .gd-. Inside @media (max-width: 639px) only, it may also style .guide, .guide .rail, .guide-stage, .guide-panel and .panel-nav. Use the tokens in globals.css: no new colours, no new fonts. */
