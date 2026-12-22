@@ -23,8 +23,13 @@ const TRY: Record<CouponId, string> = {
   "hinge-pin": "push it through the hole in the servo piece's small post. It should turn freely.",
 };
 
-/** One line a piece: the file, and what should happen. */
-export const couponLines = (ids: CouponId[], folder = ""): string => ids.map((id) => `- ${folder}${id}.stl: ${TRY[id]}`).join("\n");
+/** The Pod's slices print face down, so the post for the board's end sticks out sideways, off the bed. */
+const support = (styleId: StyleId, id: CouponId): string =>
+  id === "board-corner" && !STYLES[styleId].nods ? " Turn supports on for this one: the block that carries the end of the board starts in the air." : "";
+
+/** One line a piece: the file, what should happen, and whether it needs supports. */
+export const couponLines = (styleId: StyleId, ids: CouponId[], folder = ""): string =>
+  ids.map((id) => `- ${folder}${id}.stl: ${TRY[id]}${support(styleId, id)}`).join("\n");
 
 /** FIT-TEST.txt, beside the files when they are downloaded on their own. */
 export function couponGuide(styleId: StyleId, ids: CouponId[]): string {
@@ -34,7 +39,7 @@ export function couponGuide(styleId: StyleId, ids: CouponId[]): string {
 These are small slices cut from your own bot (${STYLES[styleId].name}). Print them before the full shell, with the
 same filament and settings, and try your parts in them. The files are already turned the way they print.
 
-${couponLines(ids)}
+${couponLines(styleId, ids)}
 
 If something is too tight or too loose, measure your part with calipers. Parts from different sellers can differ by
 a millimetre. A tight fit all round usually means the printer lays down a little too much plastic: check its flow first.

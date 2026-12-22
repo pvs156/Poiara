@@ -9,6 +9,8 @@ export const SPEED_MM_S = { slow: 40, fast: 110 };
 /** The shell walls are this thick or more, so the outlines asked for add up to about 1.2 mm. */
 const OUTLINE_MM = 1.2;
 export const INFILL_PERCENT = 15;
+/** Slicers slow a small layer down so the one under it can set. Counted at the slow end only (seconds a layer). */
+export const MIN_LAYER_S = 10;
 
 /** What to set in the slicer for this nozzle. */
 export function sliceSettings(p: Pick<PrinterProfile, "nozzleMm">): { layerMm: number; walls: number; infillPercent: number } {
@@ -23,9 +25,11 @@ export function flowMm3s(p: Pick<PrinterProfile, "nozzleMm">, speed: number): nu
 
 export type Estimate = { grams: number; /** [fast, slow] */ minutes: [number, number] };
 
-export function estimate(volumeMm3: number, p: Pick<PrinterProfile, "nozzleMm" | "material">): Estimate {
+/** `heightMm`: how tall it stands on the bed, which sets its number of layers. */
+export function estimate(volumeMm3: number, heightMm: number, p: Pick<PrinterProfile, "nozzleMm" | "material">): Estimate {
   const minutes = (speed: number) => volumeMm3 / flowMm3s(p, speed) / 60;
-  return { grams: (volumeMm3 / 1000) * MATERIAL_DENSITY_G_CM3[p.material], minutes: [minutes(SPEED_MM_S.fast), minutes(SPEED_MM_S.slow)] };
+  const layers = Math.ceil(heightMm / sliceSettings(p).layerMm - 1e-6);
+  return { grams: (volumeMm3 / 1000) * MATERIAL_DENSITY_G_CM3[p.material], minutes: [minutes(SPEED_MM_S.fast), Math.max(minutes(SPEED_MM_S.slow), (layers * MIN_LAYER_S) / 60)] };
 }
 
 export const addEstimates = (all: Estimate[]): Estimate =>

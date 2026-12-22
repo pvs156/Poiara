@@ -27,7 +27,7 @@ export function printPrep(doc: Pick<ProjectDoc, "printer" | "shell">, pieces: Pr
   const { styleId } = doc.shell;
   const reports = pieces.map((p): PieceReport => {
     const size = measured(p.positions, turnFor(styleId, p.name));
-    return { name: p.name, size, lay: layText(styleId, p.name), fits: fitsPlate(size, printer.bed), estimate: estimate(p.volume, printer) };
+    return { name: p.name, size, lay: layText(styleId, p.name), fits: fitsPlate(size, printer.bed), estimate: estimate(p.volume, size[2], printer) };
   });
   return {
     printer,
@@ -41,6 +41,11 @@ export function printPrep(doc: Pick<ProjectDoc, "printer" | "shell">, pieces: Pr
 const mm = (v: number) => String(Math.round(v * 10) / 10);
 export const formatSize = ([w, d, h]: Size): string => `${mm(w)} × ${mm(d)} × ${mm(h)} mm`;
 export const formatBed = (bed: PrinterProfile["bed"]): string => formatSize([bed.x, bed.y, bed.z]);
+/** "Prusa MK4S (250 × 210 × 220 mm)". A name that already holds the size isn't followed by it again. */
+export function namedBed({ name, bed }: PrinterProfile): string {
+  const size = formatBed(bed);
+  return name.endsWith(size.replace(/ mm$/, "")) ? `${name} mm` : `${name} (${size})`;
+}
 export const listOf = (words: string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
 /** "The body (109 × 102 × 75.5 mm) is too big for …", or null when every piece fits. */
@@ -49,5 +54,5 @@ export function tooBigText({ tooBig, printer }: Prep): string | null {
   const names = listOf(tooBig.map((p) => `the ${p.name} (${formatSize(p.size)})`));
   const { x, y, z } = printer.bed;
   const room = `${mm(x - 2 * EDGE_MARGIN)} × ${mm(y - 2 * EDGE_MARGIN)} mm, up to ${mm(z)} mm tall`;
-  return `${names[0].toUpperCase()}${names.slice(1)} ${tooBig.length > 1 ? "are" : "is"} too big for the ${formatBed(printer.bed)} print space of ${printer.name}, which has room for ${room}, with ${EDGE_MARGIN} mm clear at each edge`;
+  return `${names[0].toUpperCase()}${names.slice(1)} ${tooBig.length > 1 ? "are" : "is"} too big for ${namedBed(printer)}, which has room for ${room}, with ${EDGE_MARGIN} mm clear at each edge`;
 }

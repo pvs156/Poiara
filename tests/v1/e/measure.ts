@@ -83,6 +83,40 @@ export function areaOnBed(p: ArrayLike<number>): number {
   return a;
 }
 
+/** Flat undersides that start above the bed, by height (to half a millimetre): how much plastic begins in mid-air there (mm²). */
+export function shelves(p: ArrayLike<number>): { z: number; area: number }[] {
+  const at = new Map<number, number>();
+  for (let i = 0; i < p.length; i += 9) {
+    const [ax, ay, az] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], [bx, by, bz] = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    const twice = Math.hypot(nx, ny, nz);
+    const z = Math.round(p[i + 2] * 2) / 2;
+    if (nz < -0.99 * twice && z > 0) at.set(z, (at.get(z) ?? 0) + twice / 2);
+  }
+  return [...at].map(([z, area]) => ({ z, area })).sort((a, b) => a.z - b.z);
+}
+
+/** Whether a point is inside a closed mesh: a line from it leaves through an odd number of triangles. */
+export function inside(p: ArrayLike<number>, [x, y, z]: readonly number[]): boolean {
+  // A slanted line, so it doesn't run along the flat faces and edges these pieces are made of.
+  const d = [0.5773, 0.2113, 0.7887];
+  let hits = 0;
+  for (let i = 0; i < p.length; i += 9) {
+    const e1 = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], e2 = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+    const h = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+    const a = e1[0] * h[0] + e1[1] * h[1] + e1[2] * h[2];
+    if (Math.abs(a) < 1e-12) continue;
+    const s = [x - p[i], y - p[i + 1], z - p[i + 2]];
+    const u = (s[0] * h[0] + s[1] * h[1] + s[2] * h[2]) / a;
+    if (u < 0 || u > 1) continue;
+    const q = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+    const v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / a;
+    if (v < 0 || u + v > 1) continue;
+    if ((e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / a > 0) hits++;
+  }
+  return hits % 2 === 1;
+}
+
 /** A closed box as triangles, facing outward. */
 export function boxMesh(min: [number, number, number], max: [number, number, number]): Float32Array {
   const c = (i: number) => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]];

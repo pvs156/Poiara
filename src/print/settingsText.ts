@@ -1,19 +1,22 @@
 /** print/PRINT-SETTINGS.txt, written from the design's printer. Pure. */
 import type { CouponId } from "@/geometry/coupons";
-import { STYLES } from "@/geometry/styles";
+import { BOARD_LIFT, PIN_DEPTH, STYLES } from "@/geometry/styles";
 import { PRESET_NOTE, isCustom } from "@/catalog/printers";
 import type { ProjectDoc } from "@/model/project";
 import { couponLines } from "./coupons";
-import { ESTIMATE_LABEL, SPEED_MM_S, formatGrams, formatTime, sliceSettings } from "./estimate";
+import { ESTIMATE_LABEL, MIN_LAYER_S, SPEED_MM_S, formatGrams, formatTime, sliceSettings } from "./estimate";
 import { EDGE_MARGIN } from "./plates";
-import { formatBed, formatSize, tooBigText, type Prep } from "./prep";
+import { formatSize, namedBed, tooBigText, type Prep } from "./prep";
 import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3 } from "./profile";
 
 /** What this body needs from supports, in terms of its own pieces only. */
 export function supportText(doc: Pick<ProjectDoc, "shell">): string {
   if (!STYLES[doc.shell.styleId].nods)
-    return `off to start with. The body prints on its face, so its walls need none. The two round feet and the
-button's ring stick out of the walls and start in the air: if their undersides sag, turn on supports that touch the bed only.`;
+    return `on, and allowed everywhere, not only from the bed. The body prints on its face. Inside it, the two board posts
+(blocks of about 22 × ${BOARD_LIFT + PIN_DEPTH} mm that carry the ends of the board) stick out of the floor wall and start in the air, with the
+front wall below them, so supports that only stand on the bed can't reach them. If your slicer lets you paint supports, paint
+the undersides of these two posts first. The two round feet and the button's ring start in the air too. The supports
+inside come out through the open back. The back plate needs none.`;
   return `off to start with. The body and head roofs are bridges of about ${(doc.shell.params.width - 4).toFixed(0)} mm; most printers bridge
 that with part cooling on. If yours sags, turn on supports for the roof only.`;
 }
@@ -39,12 +42,12 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer">, prep: P
     coupons === "failed"
       ? "The fit-test pieces couldn't be made for this pack. In Poiara, use \"Download fit-test pieces\" on the Export tab.\n"
       : coupons?.length
-        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${couponLines(coupons, "coupons/")}\n`
+        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${couponLines(doc.shell.styleId, coupons, "coupons/")}\n`
         : "Before the full shell, print the small fit-test pieces: \"Download fit-test pieces\" on Poiara's Export tab.\n";
   return `Poiara print settings
 =====================
 
-Printer: ${printer.name}, ${formatBed(printer.bed)}
+Printer: ${namedBed(printer)}
 ${source}
 Slicer: ${printer.slicer === "other" ? "any (none picked)" : printer.slicer}
 Material: ${printer.material}, one colour per piece (${doc.shell.params.color})
@@ -76,6 +79,7 @@ ${pieces.map((p) => `- ${p.name}: ${formatSize(p.size)}, ${formatGrams(p.estimat
 What these numbers assume
 - Weight is each piece's volume as solid plastic at ${MATERIAL_DENSITY_G_CM3[printer.material]} g/cm³ (from datasheet figures). With ${s.infillPercent} % infill the thick parts use less.
 - Time is that plastic laid down at ${SPEED_MM_S.slow} to ${SPEED_MM_S.fast} mm/s on average, in ${s.layerMm} mm layers. Heating up and changing plates come on top.
+- Slicers slow down for small layers so they can cool: the slow end counts at least ${MIN_LAYER_S} seconds a layer.
 - Supports, brims and waste are not counted.
 - The sizes of the parts inside come from datasheets. Measure yours with calipers and adjust the shape in Poiara if anything is off.
 - Nobody at Poiara has printed this design. Watch the first layers.

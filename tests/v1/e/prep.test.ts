@@ -60,15 +60,31 @@ describe("e.bed, the bed check", () => {
     expect(c).toMatchObject({ group: "printer", status: "unknown" });
     expect(c.detail).toMatch(/isn't built yet/);
   });
-  it.each(["rounded-cube", "retro-tv", "pod"] as StyleId[])("%s passes on the generic bed, and says that it assumes one until a printer is picked", (id) => {
+  it.each(["rounded-cube", "retro-tv", "pod"] as StyleId[])("%s fits the generic bed, but is unknown until a printer is picked, and passes on one that is", (id) => {
     const doc = bot(id);
     const c = bedCheck(doc, pieces(doc));
-    expect(c.status).toBe("pass");
+    expect(c.status).toBe("unknown");
     expect(c.detail).toMatch(/220 × 220 × 220 mm/);
-    expect(c.detail).toMatch(/haven't picked a printer/);
-    const picked = bedCheck({ ...doc, printer: printerFrom("prusa-mk4s") }, pieces(doc));
-    expect(picked.detail).toMatch(/Prusa MK4S/);
-    expect(picked.detail).not.toMatch(/haven't picked/);
+    expect(c.detail).toMatch(/pick your printer/i);
+    expect(c.fix).toEqual({ label: "Pick your printer", tab: "export" });
+    expect(exportBlockers(deriveProject(doc), runChecks(ctx(doc, pieces(doc))))).toEqual([]);
+    for (const printer of [printerFrom("prusa-mk4s"), GENERIC_FDM]) {
+      const picked = bedCheck({ ...doc, printer }, pieces(doc));
+      expect(picked.status).toBe("pass");
+      expect(picked.detail).toContain(printer.name);
+      expect(picked.detail).not.toMatch(/pick your printer/i);
+    }
+  });
+  it("a piece too big even for the generic bed fails before a printer is picked", () => {
+    const doc = bot("pod");
+    doc.shell = { ...doc.shell, params: { ...doc.shell.params, width: 230 } };
+    expect(bedCheck(doc, pieces(doc))).toMatchObject({ status: "fail", blocks: true });
+  });
+  it("says a bed size once when the printer's name already holds it", () => {
+    const wide = { ...bot("pod"), printer: GENERIC_FDM };
+    wide.shell = { ...wide.shell, params: { ...wide.shell.params, width: 230 } };
+    for (const words of [bedCheck(wide, pieces(wide)).detail, bedCheck({ ...bot("pod"), printer: GENERIC_FDM }, pieces(bot("pod"))).detail, text({ ...bot("pod"), printer: GENERIC_FDM }).match(/^Printer: .*$/m)![0]])
+      expect(words.match(/220 × 220 × 220/g), words).toHaveLength(1);
   });
   it("a 120 mm bed: names only the pieces that are too big, each with its size, and blocks the export", () => {
     const doc = on(bot("pod"), { x: 120, y: 120, z: 120 });
@@ -119,6 +135,20 @@ describe("PRINT-SETTINGS.txt", () => {
     }
     expect(couponGuide("pod", COUPONS.pod)).not.toMatch(/head|neck|pin/i);
   });
+  it("a Pod's supports: names the two board posts that start in the air, and lets supports stand on the piece itself", () => {
+    const supports = (doc: ProjectDoc) => text(doc).match(/^Supports: [\s\S]*?\n\n/m)![0];
+    const pod = supports(bot("pod"));
+    expect(pod).toMatch(/^Supports: on, and allowed everywhere/);
+    expect(pod).toMatch(/two board posts/);
+    expect(pod).toMatch(/22 × 26\.5 mm/);
+    expect(pod).not.toMatch(/touch the bed only|need none/);
+    expect(supports(bot("rounded-cube"))).toMatch(/^Supports: off to start with/);
+  });
+  it("the Pod's board corner needs supports as well, said beside the file; a nodding bot's doesn't", () => {
+    const line = (t: string) => t.split("\n").find((l) => l.includes("board-corner.stl"))!;
+    for (const t of [couponGuide("pod", COUPONS.pod), text(bot("pod"))]) expect(line(t)).toMatch(/turn supports on for this one/i);
+    for (const t of [couponGuide("rounded-cube", COUPONS.nods), text(bot("rounded-cube"))]) expect(t.split("Fit test first").pop()).not.toMatch(/turn supports on/i);
+  });
   it("a nodding bot's has a line for each piece it has, and none for a pin without a servo", () => {
     const t = text(bot("rounded-cube"));
     for (const n of ["body", "head", "neck", "back", "pin"]) expect(t).toContain(`- ${n}: `);
@@ -156,6 +186,7 @@ describe("PRINT-SETTINGS.txt", () => {
     expect(t).toMatch(/- total: about \d+ g, [\d.]+–[\d.]+ h/);
     expect(t).toMatch(/1\.24 g\/cm³/);
     expect(t).toMatch(/40 to 110 mm\/s/);
+    expect(t).toMatch(/at least 10 seconds/);
     expect(t).toMatch(/solid/);
     expect(t).toMatch(/datasheet/);
     expect(t).not.toMatch(/\b(tested|verified|qualified|validated)\b/i);

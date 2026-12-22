@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { BED_MM, CUSTOM_ID, NOZZLES_MM, PRESET_NOTE, PRINTERS, SLICERS, customPrinter, isCustom, printerFrom } from "@/catalog/printers";
 import { GENERIC_FDM, printerOf } from "@/print/profile";
-import { estimate, formatGrams, formatTime, sliceSettings } from "@/print/estimate";
+import { MIN_LAYER_S, estimate, formatGrams, formatTime, sliceSettings } from "@/print/estimate";
 import { PrinterProfileSchema } from "@/model/v1/printer";
 import { ProjectDocSchema } from "@/model/project";
 import { bot } from "./mesh";
@@ -54,17 +54,24 @@ describe("printerOf", () => {
 
 describe("estimates", () => {
   it("grams are volume times density, within 1 %", () => {
-    expect(estimate(100_000, GENERIC_FDM).grams).toBeCloseTo(124, 6);
-    expect(estimate(100_000, { ...GENERIC_FDM, material: "PETG" }).grams).toBeCloseTo(127, 6);
+    expect(estimate(100_000, 50, GENERIC_FDM).grams).toBeCloseTo(124, 6);
+    expect(estimate(100_000, 50, { ...GENERIC_FDM, material: "PETG" }).grams).toBeCloseTo(127, 6);
   });
   it("time is a range that comes from the assumed flow, longer for a finer nozzle", () => {
-    const e = estimate(100_000, GENERIC_FDM);
+    const e = estimate(100_000, 50, GENERIC_FDM);
     expect(e.minutes[0]).toBeGreaterThan(0);
     expect(e.minutes[1]).toBeGreaterThan(e.minutes[0] * 1.5);
     // 0.45 mm line × 0.2 mm layer × 40 to 110 mm/s
     expect(e.minutes[0]).toBeCloseTo(100_000 / (0.45 * 0.2 * 110) / 60, 3);
     expect(e.minutes[1]).toBeCloseTo(100_000 / (0.45 * 0.2 * 40) / 60, 3);
-    expect(estimate(100_000, { ...GENERIC_FDM, nozzleMm: 0.2 }).minutes[0]).toBeGreaterThan(e.minutes[0] * 2);
+    expect(estimate(100_000, 50, { ...GENERIC_FDM, nozzleMm: 0.2 }).minutes[0]).toBeGreaterThan(e.minutes[0] * 2);
+  });
+  it("a small tall piece is slow however little plastic it takes: every layer gets a minimum time at the slow end", () => {
+    const pin = estimate(180, 19, GENERIC_FDM); // 95 layers of 0.2 mm
+    expect(pin.minutes[1]).toBeCloseTo((95 * MIN_LAYER_S) / 60, 6);
+    expect(formatTime(pin.minutes)).toBe("1–16 min");
+    // A finer nozzle means thinner layers, so more of them.
+    expect(estimate(180, 19, { ...GENERIC_FDM, nozzleMm: 0.2 }).minutes[1]).toBeCloseTo((190 * MIN_LAYER_S) / 60, 6);
   });
   it("reads as plain, rounded words", () => {
     expect(formatGrams(0.2)).toBe("under 1 g");

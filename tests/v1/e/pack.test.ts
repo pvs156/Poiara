@@ -8,13 +8,15 @@ import type { PackContext } from "@/export/contrib/types";
 import { buildPack } from "@/export/buildPack";
 import { customPrinter } from "@/catalog/printers";
 import { printPrep } from "@/print/prep";
+import { GENERIC_FDM } from "@/print/profile";
+import { supportText } from "@/print/settingsText";
 import { readStl } from "@/print/stl";
 import { runChecks } from "@/feasibility/registry";
 import { STYLES } from "@/geometry/styles";
 import { STYLE_IDS, type PieceName } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
-import { areaOnBed, bot, boundsOf, boxMesh, loadCad, meshFaults } from "./mesh";
+import { areaOnBed, bot, boundsOf, boxMesh, enclosed, loadCad, meshFaults, shelves } from "./mesh";
 
 const ctx = (doc: ProjectDoc, pieces: BuiltPiece[]): PackContext => ({ doc, designName: "Bot", pieces, firmware: null, stills: {}, checks: [], inventory: [], createdAt: "2026-12-21T10:00:00.000Z" });
 const files = async (doc: ProjectDoc, pieces: BuiltPiece[]) => new Map((await pack.files(ctx(doc, pieces))).map((f) => [f.path, f.data]));
@@ -77,18 +79,32 @@ describe.each(STYLE_IDS)("the print files of a %s", (styleId) => {
     for (const [i, path] of plateFiles.entries()) expect(names(await model(path))).toEqual(plates[i].items.map((x) => x.name).sort());
   });
 
-  it("grams are the solid volume times the density, within 1 %", () => {
-    for (const r of prepOf(doc, pieces).pieces) {
-      const volume = pieces.find((p) => p.name === r.name)!.volume;
-      expect(Math.abs(r.estimate.grams / ((volume / 1000) * 1.24) - 1), r.name).toBeLessThan(0.01);
+  it("grams are the volume the printed file encloses times the density, within 1 %", () => {
+    for (const r of prepOf(doc, pieces).pieces) expect(Math.abs(r.estimate.grams / ((enclosed(stl(r.name)) / 1000) * 1.24) - 1), r.name).toBeLessThan(0.01);
+  }, 120_000);
+
+  it("the support advice covers the biggest shelves that start in mid-air", () => {
+    const posts = shelves(stl("body")).filter((s) => s.area > 400);
+    const advice = supportText(doc);
+    if (styleId !== "pod") {
+      // Only the roofs, which bridge from wall to wall.
+      const { height } = doc.shell.params;
+      expect(posts.every((s) => s.z > height - 5)).toBe(true);
+      return expect(advice).toMatch(/roofs are bridges/);
     }
-  });
+    // The board's two end posts, high above the front wall that lies on the bed.
+    expect(posts).toHaveLength(2);
+    for (const s of posts) expect(s.z).toBeGreaterThan(30);
+    expect(advice).toMatch(/two board posts/);
+    expect(advice).toMatch(/allowed everywhere/);
+  }, 120_000);
 
   it("a 120 mm bed names what is too big with its size, and fails the bed check", () => {
     const small = { ...doc, printer: { ...customPrinter(), bed: { x: 120, y: 120, z: 120 } } };
     const run = (d: ProjectDoc) =>
       runChecks({ doc: d, designName: "Bot", fitIssues: [], pinError: null, inventory: [], pieces: pieces.map((p) => ({ name: p.name, positions: p.mesh.positions, volume: p.volume })) }).find((c) => c.id === "e.bed")!;
-    expect(run(doc).status).toBe("pass");
+    expect(run(doc).status).toBe("unknown"); // it fits the generic bed, but nobody said that is the printer
+    expect(run({ ...doc, printer: GENERIC_FDM }).status).toBe("pass");
     const c = run(small);
     if (styleId === "rounded-cube") return expect(c.status).toBe("pass"); // 109 × 104 mm still fits inside 110 × 110
     expect(c.status).toBe("fail");

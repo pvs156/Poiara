@@ -74,7 +74,7 @@ test("the build pack's print folder: turned, closed STLs, plates, settings for t
   for (const n of ["screen-mount", "board-corner", "servo-cradle", "hinge-pin"]) expect(readStl(await zip.file(`print/coupons/${n}.stl`)!.async("uint8array")).length, n).toBeGreaterThan(0);
   expect(names.filter((n) => /^print\/plate-\d+\.3mf$/.test(n))).toHaveLength(plates > 1 ? plates : 0);
   const text = await zip.file("print/PRINT-SETTINGS.txt")!.async("string");
-  expect(text).toContain("Bambu Lab A1, 256 × 256 × 256 mm");
+  expect(text).toContain("Bambu Lab A1 (256 × 256 × 256 mm)");
   expect(text).toContain("estimate, not sliced; your slicer's numbers are the real ones");
   expect(text).toContain("coupons/servo-cradle.stl");
   expect(JSON.parse(await zip.file("project.poiara.json")!.async("string")).printer.presetId).toBe("bambu-a1");
@@ -97,6 +97,32 @@ test("a broken saved printer is ignored: the design still opens", async ({ page 
   await seedStore(page, KEYS.workshop, { printer: "garbage" });
   await expect(card(page)).toContainText("Until you pick one");
   await expect(page.getByRole("tab", { name: "Parts" })).toBeVisible();
+});
+
+test("a design saved to an account and not edited here isn't touched by the default printer, which is offered instead", async ({ page }) => {
+  const entry = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0], KEYS.designs);
+  await seedDesign(page, cube(), { tab: "export" });
+  // The Export tab records whether the firmware loaded, which counts as an edit: let it do so first.
+  await expect.poll(async () => (await entry()).doc.firmware.status, { timeout: 60_000 }).not.toBe("none");
+  const at = "2026-12-20T10:00:00.000Z";
+  const design = { ...(await entry()), updatedAt: at, baseUpdatedAt: at, dirty: false, owner: "me" };
+  // Written from a page without the app, so nothing running can save over it.
+  await page.goto("/file.svg");
+  await page.evaluate(
+    ([keys, d]) => {
+      localStorage.setItem(keys.designs, JSON.stringify({ state: { designs: [d], openId: d.id }, version: 0 }));
+      localStorage.setItem(keys.workshop, JSON.stringify({ printer: { presetId: "prusa-mk4s", name: "Prusa MK4S", bed: { x: 250, y: 210, z: 220 }, nozzleMm: 0.4, material: "PLA", slicer: "PrusaSlicer" } }));
+    },
+    [KEYS, design] as const,
+  );
+  await page.goto("/make");
+  await expect(card(page)).toContainText("Your printer in My Workshop: Prusa MK4S.");
+  await expect(packButton(page)).toBeEnabled({ timeout: 60_000 });
+  expect(await entry()).toMatchObject({ updatedAt: at, dirty: false });
+  if (process.env.SHOTS) await card(page).screenshot({ path: `${process.env.SHOTS}/card-usual.png` });
+  await card(page).getByRole("button", { name: "Use it for this bot" }).click();
+  await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
+  await expect.poll(() => savedPrinter(page)).toMatchObject({ presetId: "prusa-mk4s" });
 });
 
 for (const width of [412, 1024])
