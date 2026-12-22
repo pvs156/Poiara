@@ -1255,3 +1255,88 @@ One integrator merges the ten stream branches into `feat/v1-p0`. Because every f
 14. At 412 px and at 1024 px: the top bar, each new tab, each dialog and the guide have no page-wide scroll.
 15. Deploy note for the owner: the Worker and the site ship together. An older Worker strips the new fields when it saves a design.
 16. Hand the owner section 9 as the open list, with the pack and firmware version it applies to.
+
+## Foundation notes
+
+Written by the foundation, after building sections 4 and 5. Everything in those sections exists with the names and paths given there. This section lists only what differs or was added. Where it differs from the text above, this section is what the code does.
+
+### Added files (all foundation, frozen)
+
+| File | Why |
+|---|---|
+| `src/model/v1/streams.ts` | `STREAM_IDS` and `StreamId` in a pure leaf file. The check registry and the pack contributors are pure and need the stream order, so it cannot live in `src/ui/ext/types.ts` (which re-exports `StreamId`). |
+| `src/export/contrib/run.ts` | `addContributions(zip, ctx, contributors, { strict? })`, `mayWrite(stream, path)`, `PACK_PATHS`, `PackPathError`. `buildPack` keeps exactly the signature in seam 3; tests inject contributors through this file. |
+| `tests/e2e/v1/foundation.spec.ts` | Proves the e2e kit and the "nothing registered" state in a real browser. |
+| `docs/superpowers/v1/FOUNDATION` | The marker `scripts/v1-ownership.ts` finds the foundation commit by (the last commit that changed it). `--base <ref>` or `POIARA_V1_BASE` overrides it. |
+| `docs/superpowers/v1/requests/README.md`, `handoff/README.md` | Git does not keep empty folders. |
+| `tests/v1/foundation/css.test.ts` | Enforces seam 4: each `src/app/v1/<id>.css` may only hold selectors (and `@keyframes` names) that start with its stream's prefix; stream H's guide exception is allowed only inside `@media (max-width: 639px)`. No `@import`, no `@font-face`. |
+
+### Seam 1
+
+- `src/model/v1/revision.ts` also exports `DesignSnapshotSchema` (the zod schema of a `DesignSnapshot`): the history and devices stores validate stored snapshots with it.
+- `src/model/project.ts` also exports `type PartLine = ProjectDoc["parts"][number]`.
+- `softArray` keeps the first `max` good entries (it truncates, it does not reject). `softRecord` takes any zod record key (an enum or `z.string()`).
+- `substitutes`, `measured`, `behavior.rules`, `sim.script`, `sourcing.lines`, `sourcing.dismissed`, `commission.checks` and `commission.replaced` use `softArray` / `softRecord`, so one bad entry is dropped alone. Every other inner field is strict: a bad one drops its whole top-level field.
+- Revisions hash a canonical form (sorted keys, parts and pins sorted), so key order and a save and reload never change them. A substitute's `at` and `checkpoint` are not hashed. The layout hashed is `layoutOf(doc)`.
+- Pure types for the four stores: `src/history/types.ts` (B), `src/inventory/types.ts` (D1), `src/print/profile.ts` (E: `WorkshopStateSchema`), `src/devices/types.ts` (I). Stored bot settings are validated loosely and always lose `device` and `server`.
+- `createLocalStore` also resets to `initial` when another tab clears all storage. The write error text is exported as `WRITE_ERROR`.
+
+### Seam 2
+
+- `TopbarDialogButton`: `Dialog` is the dialog's **body**, `ComponentType<{ onClose: () => void }>`. The button renders the `<dialog className="sheet">`, a heading and the ✕ itself, in a portal on `<body>`. Optional props: `title`, and `open` + `onOpenChange` to control it from outside.
+- `src/ui/ext/Workshop.tsx` also exports `openWorkshop(request?: string)` and `useWorkshopRequest()`, so a parts row ("I have this") or the requirements summary can open My Workshop and say what for. The request is the opener's own string, for example `"parts:esp32s3-devkitc1"`.
+- Slot shapes, where the text above left them open: `parts.total` is rendered inside `<tfoot>` and returns one or more `<tr>` of three cells; `export.packList` is inside the `<ul>` and returns `<li>`; `export.costLine` is inline inside the parts-list `<li>`; `empty.main` comes after the "describe your bot" card; `guide.top` is above the step's title. `guide.install` has no default content of its own: with no owner registered the install step's body is empty.
+- `<Slot>` takes an optional `exts` prop, and `tabPanel`, `visibleTabs`, `slotComponents`, `slotFilled`, `topbarItems`, `mounts` take an optional registry, for tests. `emitTo(exts, type, payload)` is the injectable form of `emit`. `ExtBoundary` is exported from `Slot.tsx`.
+- A stream that registers a tab it does not own in `EXT_TAB_OWNER` is ignored.
+- Top bar: stream items and My Workshop are always rendered inside `.topbar-ext-items`. Below 1100 px CSS hides them behind one "More" button (a menu fixed to the viewport, so the narrow bar's scrolling cannot clip it). Nothing is rendered while no stream has an item.
+- The readiness badge, once the Check tab is visible, is a `<button>` with the same class, label, title and test id, plus the class `readiness-button`.
+- `exportBlockers(d, checks)`: a blocker's text is `"<label>: <detail>"`. A design with no parts still gets only the one "no parts yet" blocker.
+- `useDeviceLink()` returns `{ supported, link, connect(mayAsk), release }`. Each component holds the page's link from its `connect` until it unmounts or calls `release`; the port is let go when the last holder leaves.
+- Foundation classes were added to `globals.css` once: `.topbar-ext`, `.topbar-ext-items`, `.topbar-more`, `.row-details`, `button.readiness-button`.
+
+### Seam 3
+
+- `MANIFEST.json`'s `template` is `null`, or `{ id, version, status: templateStatus(doc).kind, label: templateLabel(doc) }`, so stream A's acceptance (id, version and matches / modified) needs no change to `buildPack`.
+- A path-rule violation throws `PackPathError` when `NODE_ENV` is `test`. Outside tests that contributor is skipped and named in `PACK-ERRORS.txt`, like one that throws. Either way none of its files are written.
+- `MANIFEST.json` and `PACK-ERRORS.txt` belong to `buildPack`: no contributor may write them.
+- `PackFirmware.version` is filled by `loadFirmware` from the firmware manifest.
+
+### Seam 5
+
+- `registry.ts` also exports `PROVIDERS` and `runChecksWith(providers, ctx)`. A stream whose providers throw gets one `<stream>.error` check, however many of them throw.
+
+### Seam 6
+
+- The stubs are typed constants (`export const partSpec: (id: PartId) => PartSpec | null = () => null`), not function declarations. The names and types are the ones in the table. A stream replaces the body in either form.
+- `printerOf(doc)` already returns `doc.printer ?? GENERIC_FDM`.
+- `src/model/upgradeScreen.ts` exports `keepsItsParts(doc)`: true with purchases, or when an old screen in the parts list is the target of a substitute. Both upgrades return the doc unchanged then.
+- `settingsFor` merges `behaviorSettings(project)` **before** the server and the device key, and drops `server` and `device` from it: only the install options can set those two.
+
+### Seam 7
+
+- `DeviceLink.hello(opts?)` takes optional `{ tryMs, totalMs }` (defaults 1 s and 8 s) and returns the MAC normalised. A reply that is not a poi/1 hello gives code `bad-reply`.
+- `onLog` first hands a new listener the lines the link has already read (the last 200), so a log opened after a device check still shows the boot line.
+- Codes the browser side adds to a failed `request`: `no-write`, `timeout`, `closed`, `bad-request` (a bad command name), `too-long`. `request` never rejects.
+- `deviceLink.ts` also exports `createLink`, `LinkTransport`, `LINK_MAX_REQUEST`, `LINK_MAX_REPLY`. `linkSession.ts` also exports `linkSupported()`.
+- `fakeLink` and `fakeSerialPort` return the link or port plus controls: `handlers` (replace them while a test runs), `emit(name, data)`, `print(line)`, and on the port `unplug()`. A handler that throws answers `err failed <message>`, or `err <code> …` when the error has a `code`.
+- `link_core.h` adds: `LinkRequest { id, cmd, args, error, errorText }`; `linkFail(reply, code, text)` for handlers; `linkCheckTables(tables, &bad)`; `LinkLine`, `linkFeed`, `linkLineReset` (the 512-byte line assembler); `linkNameOk`. `tables` is a `nullptr`-ended list of tables.
+- Duplicate names: `setup_link()` checks the four tables once. If a name is used twice or breaks the naming rule it prints one log line and every request is answered `err bad-request`, so the mistake shows on the first use.
+- `ping` replies `{ "uptimeMs": <millis> }`. `hello` leaves out `body` when the settings have none.
+- `hooks.h` also declares `setup_link`, `loop_link` and `link_event`, so a module included before `mod_link.h` can send events.
+- `useFakeDevice(page, handlers, opts)`: a handler is a plain value (sent as the reply) or a function, which is sent to the page as source and so must not use anything outside itself. In the page `window.__poiaraFake` is the port.
+
+### Seam 9
+
+- `tests/e2e/v1/ports.ts` has one more entry, `foundation` (web 3160, Worker 9260), for the foundation's and the integrator's own runs: `POIARA_STREAM=foundation`.
+- `tests/v1/_kit/hostCpp.ts`: `hostCpp(source, { arduinoJson?, flags? })` gives `{ available, reason, run(...args), file(bytes) }`; `describeHost(host, name, fn)` runs, skips with the reason on stderr, or (with `POIARA_REQUIRE_HOST=1`) fails.
+- `tests/v1/_kit/` also holds `docs.ts`, `fields.ts`, `browser.ts`, `render.tsx`, `screens.tsx`, `pack.ts`: fixtures and jsdom helpers any stream's tests may import.
+- `tests/worker/bundle.test.ts` (an existing test) was edited once, only to forbid more: `src/stores/`.
+- `scripts/v1-ownership.ts` checks committed, staged, unstaged and untracked paths against the foundation commit, and ignores `docs/ideation.md`.
+
+### Things the streams should know
+
+- **G.** `behavior_on_boot()` is called only on a bot with an amplifier: the start-up chime it guards is inside the amplifier branch of `setup()`. A buzzer bot's two start-up beeps are in `setup_buzzer()` (`mod_buzzer.h`, frozen). Run startup rules from `setup_behavior()` and treat `behavior_on_boot()` as "skip the chime".
+- **H, I.** `setup_link()` is the last line of `setup()`, after `setup_wifi()`, which waits up to 180 s in the Wi-Fi setup portal. A bot that has never joined Wi-Fi does not answer `hello` until that ends.
+- **H, I.** The frozen fake port in `tests/e2e/guide.spec.ts` has no `writable`, so a link over it is read-only (`canWrite` false). Use `useFakeDevice` for anything that sends requests.
+- **I.** `InstallPanel.tsx` is the old `FlashPanel`, unchanged except that the install runs inside `withPortReleased`.
+- **Everyone.** `npm run lint` was not clean before the foundation (18 errors and 14 warnings in older files, plus the generated files under `worker/.wrangler`). The foundation adds none. Compare against that, not against zero.
