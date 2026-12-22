@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** "Your bot says", rebuilt on the device link: the same buttons and text, and one shared port per page. */
 import { describe, it, expect, afterEach } from "vitest";
-import { act } from "react";
+import { act, useEffect, useState } from "react";
 import { BotLog } from "@/ui/guide/BotLog";
+import { useDeviceLink } from "@/ui/ext/useDeviceLink";
 import { fakeSerialPort } from "@/flash/fakeDevice";
 import { connectLink, currentLink, releaseLink, withPortReleased } from "@/flash/linkSession";
 import { mount, click, type Mounted } from "../_kit/render";
@@ -26,6 +27,51 @@ afterEach(async () => {
   mounted = [];
   await releaseLink();
   delete g.__poiaraTestSerial;
+});
+
+describe("useDeviceLink().connect", () => {
+  function Chooser({ pick }: { pick: boolean }) {
+    const { link, connect } = useDeviceLink();
+    const [fw, setFw] = useState("");
+    useEffect(() => {
+      let on = true;
+      void link?.hello().then((h) => on && setFw(h.ok ? h.data.fw : ""));
+      return () => void (on = false);
+    }, [link]);
+    return (
+      <div>
+        <button onClick={() => void connect(true, pick)}>Choose</button>
+        <output>{link ? fw : "none"}</output>
+      </div>
+    );
+  }
+  const twoBots = () => ({ allowed: [fakeSerialPort({}, { hello: { fw: "first" } })], picked: fakeSerialPort({}, { hello: { fw: "second" } }) });
+  it("connect(true) uses the one allowed port; connect(true, true) opens the picker and links the picked bot", async () => {
+    g.__poiaraTestSerial = twoBots();
+    const plain = await show(<Chooser pick={false} />);
+    await click(plain.host.querySelector("button"));
+    await wait();
+    expect(plain.host.querySelector("output")!.textContent).toBe("first");
+    await plain.unmount();
+    mounted = [];
+    await releaseLink();
+    g.__poiaraTestSerial = twoBots();
+    const picking = await show(<Chooser pick />);
+    await click(picking.host.querySelector("button"));
+    await wait();
+    expect(picking.host.querySelector("output")!.textContent).toBe("second");
+  });
+  it("picking another bot moves every component on the page to it", async () => {
+    g.__poiaraTestSerial = twoBots();
+    const a = await show(<Chooser pick={false} />);
+    const b = await show(<Chooser pick />);
+    await click(a.host.querySelector("button"));
+    await wait();
+    expect(texts([a.host.querySelector("output")!, b.host.querySelector("output")!])).toEqual(["first", "first"]);
+    await click(b.host.querySelector("button"));
+    await wait();
+    expect(texts([a.host.querySelector("output")!, b.host.querySelector("output")!])).toEqual(["second", "second"]);
+  });
 });
 
 describe("BotLog", () => {

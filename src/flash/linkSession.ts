@@ -8,10 +8,27 @@ import { openDeviceLink, type DeviceLink } from "./deviceLink";
 
 type SerialLike = { getPorts: () => Promise<SerialPort[]>; requestPort: () => Promise<SerialPort> };
 
-/** End-to-end tests set `__poiaraTestSerial` to a fake port, or several (the picker returns the last). Unset in real use. */
+/**
+ * What tests put in `__poiaraTestSerial` in place of the browser's serial API. Unset in real use.
+ * - one port: it is allowed, and the picker returns it;
+ * - several ports: all are allowed, and the picker returns the last;
+ * - `{ allowed, picked }`: the ports the browser already allows, and the one the picker returns (null: the picker
+ *   is closed without a choice). As in the browser, a picked port is allowed from then on.
+ */
+export type TestSerial = SerialPort | SerialPort[] | { allowed: SerialPort[]; picked: SerialPort | null };
+
 function serialApi(): SerialLike | null {
-  const fake = (globalThis as { __poiaraTestSerial?: SerialPort | SerialPort[] }).__poiaraTestSerial;
+  const fake = (globalThis as { __poiaraTestSerial?: TestSerial }).__poiaraTestSerial;
   if (fake) {
+    if ("allowed" in fake)
+      return {
+        getPorts: async () => [...fake.allowed],
+        requestPort: async () => {
+          if (!fake.picked) throw new DOMException("No port selected by the user.", "NotFoundError");
+          if (!fake.allowed.includes(fake.picked)) fake.allowed.push(fake.picked);
+          return fake.picked;
+        },
+      };
     const ports = Array.isArray(fake) ? fake : [fake];
     return { getPorts: async () => ports, requestPort: async () => ports[ports.length - 1] };
   }
@@ -25,6 +42,8 @@ export function linkSupported(): boolean {
 }
 
 let link: DeviceLink | null = null;
+/** The port `link` is open on. */
+let linkPort: SerialPort | null = null;
 let connecting: Promise<DeviceLink | null> | null = null;
 /** Settles when the installer is done with the port. */
 let released: Promise<void> | null = null;
@@ -43,33 +62,59 @@ export function subscribeLink(fn: () => void): () => void {
   return () => void subscribers.delete(fn);
 }
 
+/** Forgets the open link, tells the subscribers, and closes it. */
+async function closeLink(): Promise<void> {
+  const open = link;
+  if (!open) return;
+  link = null;
+  linkPort = null;
+  notify();
+  await open.close();
+}
+
 /**
  * The open link, connecting first if there is none. It reuses the one port the browser already allowed; with none
  * or several it shows the browser's port picker only when `mayAsk` (a button press), and otherwise gives null.
  * Null too when the browser has no Web Serial. Throws what opening the port throws (PortBusyError, a closed picker).
+ *
+ * `pick` (with `mayAsk`) is "choose a robot": it always shows the picker, even when one port is allowed or a link
+ * is already open, so the builder can reach a second bot. The picked bot becomes the page's link; the link that was
+ * open is closed first, unless the picked port is the one already linked. If the picker is closed without a choice
+ * it throws, and the link that was open stays.
  */
-export function connectLink(opts: { mayAsk: boolean }): Promise<DeviceLink | null> {
-  if (link) return Promise.resolve(link);
-  if (connecting) return connecting;
+export function connectLink(opts: { mayAsk: boolean; pick?: boolean }): Promise<DeviceLink | null> {
+  const pick = !!opts.pick && opts.mayAsk;
+  if (link && !pick) return Promise.resolve(link);
+  // One attempt at a time. A pick waits for the attempt in flight, then runs its own.
+  if (connecting) return pick ? connecting.then(() => connectLink(opts), () => connectLink(opts)) : connecting;
   const attempt = (async () => {
     if (released) await released;
-    if (link) return link;
+    if (link && !pick) return link;
     const api = serialApi();
     if (!api) return null;
-    const ports = await api.getPorts();
-    // One allowed port: use it. None or several: only a button press may ask.
-    let port: SerialPort | undefined = ports.length === 1 ? ports[0] : undefined;
-    if (!port) {
-      if (!opts.mayAsk) return null;
+    let port: SerialPort | undefined;
+    if (pick) {
       port = await api.requestPort();
+      if (link && linkPort === port) return link;
+      await closeLink();
+    } else {
+      const ports = await api.getPorts();
+      // One allowed port: use it. None or several: only a button press may ask.
+      port = ports.length === 1 ? ports[0] : undefined;
+      if (!port) {
+        if (!opts.mayAsk) return null;
+        port = await api.requestPort();
+      }
     }
     const opened = await openDeviceLink(port);
     opened.onClose(() => {
       if (link !== opened) return;
       link = null;
+      linkPort = null;
       notify();
     });
     link = opened;
+    linkPort = port;
     notify();
     return opened;
   })();
@@ -84,11 +129,7 @@ export function connectLink(opts: { mayAsk: boolean }): Promise<DeviceLink | nul
 /** Closes the link, if there is one, and lets go of the port. */
 export async function releaseLink(): Promise<void> {
   if (connecting) await connecting.catch(() => null);
-  const open = link;
-  if (!open) return;
-  link = null;
-  notify();
-  await open.close();
+  await closeLink();
 }
 
 /** Runs `fn` with the port free: the installer needs it to itself. Connecting waits until `fn` is done. */

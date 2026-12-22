@@ -73,6 +73,8 @@ function bundleFakeDevice(): Promise<string> {
 
 /** A command's reply: a plain value sent as it is, or a function of the request's arguments. */
 export type FakeReply = unknown | ((args: unknown) => unknown);
+/** One fake bot: the commands it answers, what its `hello` says, and the lines it prints when its port opens. */
+export type FakeBot = { handlers?: Record<string, FakeReply>; hello?: Partial<Hello>; log?: string[]; readOnly?: boolean };
 
 /**
  * Plugs a fake bot into the page: Web Serial appears to exist, and the one allowed port answers the device link
@@ -81,19 +83,40 @@ export type FakeReply = unknown | ((args: unknown) => unknown);
  * `handlers` maps a command to its reply. A function is sent to the page as source, so it must not use anything
  * from outside itself. `hello` and `ping` are answered unless you replace them.
  * In the page, `window.__poiaraFake` is the port: `.emit(name, data)`, `.print(line)`, `.unplug()`, `.handlers`.
+ *
+ * Several bots: `others` plugs in more, after the first. `window.__poiaraFakes` then holds every port, in order
+ * (the first is also `__poiaraFake`). `allowed` lists, by position, the bots the browser already allows (default:
+ * all of them). `picks` is the position of the bot the browser's port picker returns (default: the last), or null
+ * for a picker closed without a choice. With one bot allowed the app uses it without asking; a "choose a robot"
+ * press (`connect(true, true)`) opens the picker.
  */
-export async function useFakeDevice(page: Page, handlers: Record<string, FakeReply> = {}, opts: { hello?: Partial<Hello>; log?: string[]; readOnly?: boolean } = {}): Promise<void> {
-  const sources = Object.entries(handlers).map(([cmd, h]) => [cmd, typeof h === "function" ? { fn: h.toString() } : { value: h }] as const);
+export async function useFakeDevice(
+  page: Page,
+  handlers: Record<string, FakeReply> = {},
+  opts: { hello?: Partial<Hello>; log?: string[]; readOnly?: boolean; others?: FakeBot[]; allowed?: number[]; picks?: number | null } = {},
+): Promise<void> {
+  const { others = [], allowed, picks, ...first } = opts;
+  const bots = [{ ...first, handlers }, ...others].map((b) => ({
+    sources: Object.entries(b.handlers ?? {}).map(([cmd, h]) => [cmd, typeof h === "function" ? { fn: h.toString() } : { value: h }] as const),
+    options: { hello: b.hello, log: b.log, readOnly: b.readOnly },
+  }));
   await page.addInitScript({ content: await bundleFakeDevice() });
   await page.addInitScript(
-    ([list, options]) => {
+    ([list, allow, pick]) => {
       Object.defineProperty(Navigator.prototype, "serial", { get: () => ({}), configurable: true });
-      const w = window as unknown as { __poiaraFakeDevice: { fakeSerialPort: (h: Record<string, (a: unknown) => unknown>, o: unknown) => unknown }; __poiaraTestSerial: unknown; __poiaraFake: unknown };
-      const made: Record<string, (a: unknown) => unknown> = {};
-      for (const [cmd, h] of list) made[cmd] = "fn" in h ? ((0, eval)(`(${h.fn})`) as (a: unknown) => unknown) : () => h.value;
-      w.__poiaraFake = w.__poiaraFakeDevice.fakeSerialPort(made, options);
-      w.__poiaraTestSerial = w.__poiaraFake;
+      const w = window as unknown as { __poiaraFakeDevice: { fakeSerialPort: (h: Record<string, (a: unknown) => unknown>, o: unknown) => unknown }; __poiaraTestSerial: unknown; __poiaraFake: unknown; __poiaraFakes: unknown[] };
+      w.__poiaraFakes = list.map((bot) => {
+        const made: Record<string, (a: unknown) => unknown> = {};
+        for (const [cmd, h] of bot.sources) made[cmd] = "fn" in h ? ((0, eval)(`(${h.fn})`) as (a: unknown) => unknown) : () => h.value;
+        return w.__poiaraFakeDevice.fakeSerialPort(made, bot.options);
+      });
+      w.__poiaraFake = w.__poiaraFakes[0];
+      // One bot: the plain form, as before. Several: which are allowed, and which one the picker returns.
+      w.__poiaraTestSerial =
+        w.__poiaraFakes.length === 1 && allow === null && pick === undefined
+          ? w.__poiaraFake
+          : { allowed: (allow ?? w.__poiaraFakes.map((_, i) => i)).map((i) => w.__poiaraFakes[i]), picked: pick === null ? null : w.__poiaraFakes[pick ?? w.__poiaraFakes.length - 1] };
     },
-    [sources, opts] as const,
+    [bots, allowed ?? null, picks] as const,
   );
 }

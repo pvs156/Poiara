@@ -13,9 +13,11 @@ export type UseDeviceLink = {
   link: DeviceLink | null;
   /**
    * The open link, connecting first if there is none. `mayAsk` (a button press) may show the browser's port picker.
-   * Null when there is no port to use without asking, or the component has gone. Throws what opening throws.
+   * `pick` (with `mayAsk`) always shows it, to choose another robot: the picked one becomes the page's link, for
+   * every component that uses it. Null when there is no port to use without asking, or the component has gone.
+   * Throws what opening throws, and a picker closed without a choice.
    */
-  connect: (mayAsk: boolean) => Promise<DeviceLink | null>;
+  connect: (mayAsk: boolean, pick?: boolean) => Promise<DeviceLink | null>;
   /** Stops holding the link. The port is let go once no component holds it. */
   release: () => Promise<void>;
 };
@@ -36,10 +38,10 @@ export function useDeviceLink(): UseDeviceLink {
     if (holders.size === 0) await releaseLink();
   }, []);
 
-  const connect = useCallback(async (mayAsk: boolean) => {
+  const connect = useCallback(async (mayAsk: boolean, pick = false) => {
     me.current ??= Symbol("link holder");
     const mine = me.current;
-    const opened = await connectLink({ mayAsk });
+    const opened = await connectLink({ mayAsk, pick });
     if (!opened) return null;
     if (!mounted.current) {
       // The component left while the port was opening: let it go, or the next open finds it still held.

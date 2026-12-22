@@ -112,6 +112,22 @@ test("useFakeDevice() plugs in a bot: its log shows in the guide, and it answers
   await expect(log).not.toContainText("@evt");
 });
 
+test("useFakeDevice() can plug in several bots: the app uses the one the browser allows, without the picker", async ({ page }) => {
+  await useFakeDevice(page, {}, { hello: { mac: "AABBCCDDEE01" }, log: ["I am the first bot"], others: [{ hello: { mac: "AABBCCDDEE02" }, log: ["I am the second bot"] }], allowed: [0], picks: 1 });
+  await seedDesign(page, clock());
+  const serial = await page.evaluate(() => {
+    const w = window as unknown as { __poiaraFakes: unknown[]; __poiaraFake: unknown; __poiaraTestSerial: { allowed: unknown[]; picked: unknown } };
+    return { bots: w.__poiaraFakes.length, firstIsFake: w.__poiaraFakes[0] === w.__poiaraFake, allowed: w.__poiaraTestSerial.allowed.map((p) => w.__poiaraFakes.indexOf(p)), picked: w.__poiaraFakes.indexOf(w.__poiaraTestSerial.picked) };
+  });
+  expect(serial).toEqual({ bots: 2, firstIsFake: true, allowed: [0], picked: 1 });
+  await page.getByRole("button", { name: "Build guide" }).click();
+  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
+  await page.getByRole("button", { name: "See what my bot is saying" }).click();
+  const log = page.getByRole("log", { name: "Your bot says" });
+  await expect(log).toContainText("I am the first bot");
+  await expect(log).not.toContainText("I am the second bot");
+});
+
 test("the build pack carries MANIFEST.json with the design's revisions and a hash for every file, and no PACK-ERRORS.txt", async ({ page }) => {
   const doc = clock();
   await seedDesign(page, doc, { name: "Desk clock", tab: "export" });

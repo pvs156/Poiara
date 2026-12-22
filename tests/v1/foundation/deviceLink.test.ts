@@ -275,7 +275,82 @@ describe("the link session: one open link per page", () => {
   });
   it("with no serial support there is no link", async () => {
     expect(await connectLink({ mayAsk: true })).toBeNull();
+    expect(await connectLink({ mayAsk: true, pick: true })).toBeNull();
     expect(currentLink()).toBeNull();
+  });
+  describe("pick: choosing a robot when one is already allowed", () => {
+    const fw = async (link: DeviceLink | null) => {
+      const hello = await link!.hello();
+      return hello.ok ? hello.data.fw : "no hello";
+    };
+    it("two bots plugged in, one allowed: without pick the allowed one is used and the picker never opens", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: second };
+      expect(await fw(await connectLink({ mayAsk: true }))).toBe("first");
+    });
+    it("with pick the picker opens even though one port is allowed, and the picked bot is the link", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: second };
+      expect(await fw(await connectLink({ mayAsk: true, pick: true }))).toBe("second");
+    });
+    it("with a link already open, pick switches the page's link to the picked bot and lets the first port go", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: second };
+      const a = await connectLink({ mayAsk: false });
+      const changes = vi.fn();
+      const off = subscribeLink(changes);
+      const b = await connectLink({ mayAsk: true, pick: true });
+      expect(await fw(b)).toBe("second");
+      expect(b).not.toBe(a);
+      expect(currentLink()).toBe(b);
+      expect(changes).toHaveBeenCalled();
+      await first.open({ baudRate: 115200 }); // free again: opening it does not throw
+      await first.close();
+      off();
+    });
+    it("picking the bot that is already linked keeps the open link", async () => {
+      const only = fakeSerialPort({}, { hello: { fw: "only" } });
+      g.__poiaraTestSerial = { allowed: [only], picked: only };
+      const a = await connectLink({ mayAsk: false });
+      expect(await connectLink({ mayAsk: true, pick: true })).toBe(a);
+      expect((await a!.request("ping")).ok).toBe(true);
+    });
+    it("a closed picker throws, and the link that was open stays open", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: null };
+      const a = await connectLink({ mayAsk: false });
+      await expect(connectLink({ mayAsk: true, pick: true })).rejects.toThrow(/No port selected/);
+      expect(currentLink()).toBe(a);
+      expect((await a!.request("ping")).ok).toBe(true);
+    });
+    it("pick never opens the picker without a button press", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: second };
+      expect(await fw(await connectLink({ mayAsk: false, pick: true }))).toBe("first");
+    });
+    it("a picked port counts as allowed afterwards, as in the browser", async () => {
+      const first = fakeSerialPort({});
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      const serial = { allowed: [first], picked: second };
+      g.__poiaraTestSerial = serial;
+      await connectLink({ mayAsk: true, pick: true });
+      expect(serial.allowed).toEqual([first, second]);
+      await releaseLink();
+      expect(await connectLink({ mayAsk: false })).toBeNull(); // two allowed now: only a button press may ask
+    });
+    it("a pick while another connect is still opening waits for it, then picks", async () => {
+      const first = fakeSerialPort({}, { hello: { fw: "first" } });
+      const second = fakeSerialPort({}, { hello: { fw: "second" } });
+      g.__poiaraTestSerial = { allowed: [first], picked: second };
+      const [a, b] = await Promise.all([connectLink({ mayAsk: false }), connectLink({ mayAsk: true, pick: true })]);
+      expect(await fw(b)).toBe("second");
+      expect(currentLink()).toBe(b);
+      expect(a).not.toBe(b);
+    });
   });
   it("when the bot is unplugged the session forgets the link and tells its subscribers", async () => {
     const port = fakeSerialPort({});
