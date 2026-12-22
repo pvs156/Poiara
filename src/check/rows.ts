@@ -2,6 +2,8 @@
 import { getPart } from "@/catalog/parts";
 import { partSpec } from "@/catalog/partSpecs";
 import { estimateCost, formatUsd } from "@/cost/estimate";
+import { unknownNames } from "@/cost/text";
+import type { CostEstimate } from "@/cost/types";
 import type { Check, CheckContext, CheckFix } from "@/feasibility/types";
 import type { ProjectDoc } from "@/model/project";
 import { budgetState, type PriceFn } from "./budget";
@@ -19,13 +21,21 @@ function leftOut(unknown: string[]): string {
   return listOf([...big, ...(rest ? [`${rest} other ${rest === 1 ? "item" : "items"}`] : [])]);
 }
 
+/** What the amount still to pay leaves out. The estimate's own list also has what the builder already has, which costs nothing more. */
+function stillUnknown(estimate: CostEstimate): string[] {
+  const due = new Set(unknownNames(estimate, "remaining"));
+  const have = new Set(unknownNames(estimate, "full").filter((name) => !due.has(name)));
+  return estimate.unknown.filter((name) => !have.has(name));
+}
+
 export function budgetCheck({ doc, inventory, pieces }: CheckContext, price: PriceFn = estimateCost): Check {
   const base = { id: "f.budget", group: "budget", label: "Budget" } as const;
   const state = budgetState({ doc, inventory, pieceVolumesMm3: pieces ? pieces.map((p) => p.volume) : null }, price);
   if (state.kind === "none") return { ...base, status: "unknown", detail: "You haven't set a budget, so there is nothing to compare the estimate with." };
   const { estimate, budgetCents } = state;
   const cost = `${formatUsd(estimate.remainingCents)} (${estimate.basis})`;
-  const left = estimate.unknown.length ? `, not counting ${leftOut(estimate.unknown)}` : "";
+  const unknown = stillUnknown(estimate);
+  const left = unknown.length ? `, not counting ${leftOut(unknown)}` : "";
   if (state.kind === "over") return { ...base, status: "fail", detail: `What you still need costs about ${cost}, ${formatUsd(estimate.remainingCents - budgetCents)} over your ${formatUsd(budgetCents)} budget${left}.` };
   return { ...base, status: "pass", detail: `What you still need costs about ${cost}, within your ${formatUsd(budgetCents)} budget${left}.` };
 }
