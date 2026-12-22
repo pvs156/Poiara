@@ -1,7 +1,8 @@
 /* Stream A's styles. Every selector starts with .lib-. Use the tokens in globals.css: no new colours, no new fonts. */
 
 /* the cards: a shelf in the empty state (it scrolls by itself when the window is short), a grid in the dialog */
-.lib-shelf { position: relative; flex: 0 1 auto; min-height: 0; width: 100%; max-width: 820px; margin-top: 14px; padding: 2px 2px 6px; overflow-y: auto; }
+/* The empty state keeps 11vh free below its content: the shelf reaches into it, and leaves a little room above the card. */
+.lib-shelf { position: relative; flex: 0 1 auto; min-height: 0; max-height: calc(100% + 11vh - 176px); width: 100%; max-width: 820px; margin: 14px 0 calc(12px - 11vh); padding: 2px 2px 6px; overflow-y: auto; }
 .lib-shelf > h2 { margin: 0 0 8px; font-size: 0.95rem; text-align: center; }
 .lib-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .lib-intro { margin: 0 0 12px; font-size: 0.9rem; line-height: 1.45; color: var(--muted); }
@@ -10,14 +11,14 @@
 .lib-head h3 { margin: 0 0 4px; font-size: 1.05rem; }
 .lib-tag { display: inline-block; padding: 2px 10px; font-size: 0.75rem; font-weight: 600; color: var(--muted); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; }
 .lib-summary { margin: 10px 0 0; font-size: 0.9rem; line-height: 1.45; }
-.lib-facts { display: grid; gap: 6px; margin: 10px 0 0; font-size: 0.82rem; line-height: 1.4; }
+.lib-facts { display: grid; gap: 6px; margin: 12px 0 0; font-size: 0.82rem; line-height: 1.4; }
 .lib-facts > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
 .lib-facts dt { color: var(--muted); }
 .lib-facts dd { margin: 0; }
 .lib-facts small { font-size: inherit; color: var(--muted); }
 .lib-facts ul { margin: 0; padding-left: 1.1em; }
-.lib-evidence { margin: 10px 0 12px; padding-top: 10px; font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--line); }
-.lib-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.lib-evidence { margin: 10px 0 0; padding-top: 10px; font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--line); }
+.lib-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .lib-actions button { padding: 8px 18px; font-size: 0.9rem; }
 
 .lib-art { flex: none; width: 52px; height: 52px; }
@@ -38,7 +39,7 @@
 .lib-pop ul { margin: 0 0 8px; padding-left: 1.2em; }
 
 @media (max-width: 1099px) {
-  .lib-label { max-width: 150px; }
+  .lib-label { max-width: 200px; }
 }
 @media (max-width: 639px) {
   .lib-label { max-width: 120px; padding: 3px 5px; }

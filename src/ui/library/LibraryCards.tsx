@@ -26,6 +26,14 @@ function TemplateCard({ template: t, onOpened }: { template: Template; onOpened?
         </div>
       </div>
       <p className="lib-summary">{t.summary}</p>
+      <div className="lib-actions">
+        <button className="primary" aria-label={`Customize ${t.name}`} onClick={() => open("bot")}>
+          Customize
+        </button>
+        <button className="secondary" aria-label={`Build ${t.name}`} onClick={() => open("export")}>
+          Build
+        </button>
+      </div>
       <dl className="lib-facts">
         <div>
           <dt>Difficulty</dt>
@@ -63,14 +71,6 @@ function TemplateCard({ template: t, onOpened }: { template: Template; onOpened?
         </div>
       </dl>
       <p className="lib-evidence">No physical build recorded yet</p>
-      <div className="lib-actions">
-        <button className="primary" aria-label={`Customize ${t.name}`} onClick={() => open("bot")}>
-          Customize
-        </button>
-        <button className="secondary" aria-label={`Build ${t.name}`} onClick={() => open("export")}>
-          Build
-        </button>
-      </div>
     </article>
   );
 }
