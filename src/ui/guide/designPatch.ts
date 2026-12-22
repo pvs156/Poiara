@@ -18,6 +18,6 @@ export function patchDesign(id: string, make: (doc: ProjectDoc) => Partial<Proje
 }
 
 /** An install finished: what the bot answered before it, and the Test step, need rechecking, on the design it was for. */
-export function onInstalled(payload: { designId: string; at: string }): void {
-  patchDesign(payload.designId, invalidateAfterInstall, payload.at);
+export function onInstalled(payload: { designId: string; at: string; revision?: string }): void {
+  patchDesign(payload.designId, (doc) => invalidateAfterInstall(doc, payload.revision), payload.at);
 }

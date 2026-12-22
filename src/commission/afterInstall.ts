@@ -2,6 +2,7 @@
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { CommissionCheck } from "@/model/v1/commission";
+import { revisionOf } from "@/model/v1/revision";
 import { buildGuide } from "@/guide/steps";
 import { staleSteps, tick } from "@/guide/progress";
 import { checksFor, stateOf } from "./checks";
@@ -26,11 +27,12 @@ export function recheck(doc: ProjectDoc, partIds: PartId[]): Patch {
 
 /**
  * The patch after an install: every result from the bot, and the Test step, are from before it. An install step that
- * a change of the design had undone is done again: this install put the new settings on the bot.
+ * a change of the design had undone is done again when this install put the design on the bot as it is now. `revision`
+ * is what was installed: a reinstall or a retry from My robots can put an older one on it.
  */
-export function invalidateAfterInstall(doc: ProjectDoc): Patch {
+export function invalidateAfterInstall(doc: ProjectDoc, revision = revisionOf(doc)): Patch {
   const steps = buildGuide(doc);
-  const flash = steps.find((s) => s.action === "flash" && staleSteps(doc, steps).has(s.id));
+  const flash = revision === revisionOf(doc) && steps.find((s) => s.action === "flash" && staleSteps(doc, steps).has(s.id));
   const again = flash ? tick(doc, flash, true) : {};
   return { ...again, ...clearTicks({ ...doc, ...again }, ["test"]), ...recheck(doc, []) };
 }
