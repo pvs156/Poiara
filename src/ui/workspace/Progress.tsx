@@ -5,13 +5,13 @@ import { useProject } from "@/model/store";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
 import "./promise.css";
-import { SLOW_MS, STEP_TEXT, useWork, workStep, type WorkStep } from "./work";
+import { SLOW_MS, STEP_TEXT, useWork, workOf, workStep, type WorkStep } from "./work";
 
 /** The step the open design's message is at, or null. */
 export function useWorkStep(): WorkStep | null {
   const { project, issues } = useDerived();
-  const work = useWork((s) => s.work);
   const openId = useProject((s) => s.openId);
+  const work = useWork((s) => workOf(s, openId));
   const rev = useProject((s) => s.rev);
   const status = useModel((s) => s.status);
   const pieces = useModel((s) => s.pieces);
@@ -20,7 +20,8 @@ export function useWorkStep(): WorkStep | null {
 }
 
 export function Progress({ step }: { step: WorkStep }) {
-  const work = useWork((s) => s.work);
+  const openId = useProject((s) => s.openId);
+  const work = useWork((s) => workOf(s, openId));
   const [slow, setSlow] = useState(false);
   const since = work?.since;
   useEffect(() => {

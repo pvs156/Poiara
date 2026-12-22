@@ -210,7 +210,7 @@ describe("Workshop's printer", () => {
 });
 
 describe("the default on a new design", () => {
-  it("is copied onto an open design that has parts and no printer, without counting as a design change", async () => {
+  it("is copied once, with the first parts of an open design, without counting as a design change", async () => {
     useWorkshop.setState({ data: { printer: printerFrom("bambu-a1") } });
     openNothing();
     ui = await mount(<Mount />);
@@ -219,7 +219,7 @@ describe("the default on a new design", () => {
     const rev = useProject.getState().rev;
     expect(printer()).toEqual(printerFrom("bambu-a1"));
     await change(() => useProject.getState().set({ printer: undefined }));
-    expect(printer()).toEqual(printerFrom("bambu-a1"));
+    expect(printer()).toBeUndefined();
     expect(useProject.getState().rev).toBe(rev);
   });
   it("never replaces a design's own printer, and does nothing when no default was picked", async () => {

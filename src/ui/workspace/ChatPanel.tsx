@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useProject } from "@/model/store";
 import { useChat, type ChatMessage } from "@/chat/store";
 import { canUndo, confirmPending, isFirstMessage, OFFLINE_NOTE, sendChat, startChat, undo } from "@/chat/send";
@@ -9,7 +9,8 @@ import { useUi } from "../state";
 import { Degraded } from "./Degraded";
 import { Progress, useWorkStep } from "./Progress";
 import { ReplyButtons } from "./ReplyButtons";
-import { trackWork, useWork } from "./work";
+import { setDraft, useDrafts } from "./drafts";
+import { trackWork, useWork, workOf } from "./work";
 
 /** The starter chips: the old Describe step's example sentences. */
 export const STARTERS = [
@@ -122,9 +123,9 @@ export function ChatPanel({ empty }: { empty: boolean }) {
   const openId = useProject((s) => s.openId);
   const messages = useChat((s) => s.byDesign[openId] ?? NO_MESSAGES);
   const { setChatOpen, setNarrowView, setTab } = useUi();
-  const [draft, setDraft] = useState("");
-  // In a store, so it holds while the panel is folded away.
-  const busy = useWork((s) => s.work?.phase === "asking");
+  // Both in a store, by project, so they hold while the panel is folded away or another project is open.
+  const draft = useDrafts((s) => s.byDesign[openId] ?? "");
+  const busy = useWork((s) => workOf(s, openId)?.phase === "asking");
   const step = useWorkStep();
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -144,11 +145,11 @@ export function ChatPanel({ empty }: { empty: boolean }) {
 
   const go = async (text: string) => {
     if (busy || !text.trim()) return;
-    setDraft("");
+    setDraft(openId, "");
     try {
       await send(text);
     } finally {
-      box.current?.focus();
+      if (useProject.getState().openId === openId) box.current?.focus();
     }
   };
   const seeIt = () => {
@@ -212,7 +213,7 @@ export function ChatPanel({ empty }: { empty: boolean }) {
           aria-label="Message Poiara"
           placeholder="Ask or change something…"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(openId, e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();

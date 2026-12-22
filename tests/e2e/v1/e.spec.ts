@@ -32,14 +32,21 @@ test("picking a printer is saved with this project; made the default, new ones s
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await expect(card(page).getByLabel("Material")).toHaveValue("PETG");
   await expect(page.locator(".pack-list")).toContainText(/\d print plates?, laid out for Prusa MK4S/);
-  // It is this project's alone until it is made the default; then Workshop shows it and a new design with parts takes it.
+  // It is this project's alone until it is made the default; then Workshop shows it and a new project takes it with its first parts.
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").printer ?? null, KEYS.workshop)).toBeNull();
   await card(page).getByRole("button", { name: "Make this my default" }).click();
   await page.getByRole("button", { name: "Workshop", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "My printer" }).getByLabel("Printer")).toHaveValue("prusa-mk4s");
+  // A project that already has parts is only offered it.
   await seedDesign(page, cube(), { tab: "export" });
+  await expect(card(page)).toContainText("Your printer in Workshop: Prusa MK4S.");
+  expect(await savedPrinter(page)).toBeUndefined();
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByRole("textbox", { name: "Message Poiara" }).fill("a desk clock");
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("tab", { name: "Export", exact: true }).click();
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
-  await expect.poll(() => savedPrinter(page)).toMatchObject({ presetId: "prusa-mk4s", material: "PETG" });
+  await expect(card(page).getByLabel("Material")).toHaveValue("PETG");
 });
 
 test("a 120 × 100 mm bed names the pieces that are too big and blocks the pack; a bigger one lets it through", async ({ page }) => {

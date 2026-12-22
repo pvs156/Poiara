@@ -1,13 +1,12 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { AccountButton, SyncStatus } from "@/account/AccountButton";
-import { useProject } from "@/model/store";
+import { startProject } from "@/landing/start";
 import { slotFilled, topbarItems } from "../ext";
 import { ExtBoundary, Slot } from "../ext/Slot";
 import { Workshop } from "../ext/Workshop";
 import { MyBots } from "../MyBots";
 import { ReadinessBadge } from "../Readiness";
-import { useModel, useUi } from "../state";
 import { useMenu } from "./useMenu";
 
 /**
@@ -52,14 +51,6 @@ function Overflow({ children }: { children?: ReactNode }) {
   );
 }
 
-function newProject() {
-  useProject.getState().newDesign();
-  useModel.getState().set({ pieces: null, status: "idle" });
-  const ui = useUi.getState();
-  ui.setTab("bot");
-  ui.setNarrowView("chat");
-}
-
 /** Home, the open project and its state, then where everything else is. On a phone all of that is behind More. */
 export function Topbar({ name, hasParts, narrow }: { name: string; hasParts: boolean; narrow: boolean }) {
   const [projects, setProjects] = useState(false);
@@ -69,7 +60,7 @@ export function Topbar({ name, hasParts, narrow }: { name: string; hasParts: boo
       <button className="ghost" onClick={openProjects}>
         Projects
       </button>
-      <button className="ghost" onClick={newProject}>
+      <button className="ghost" onClick={() => startProject("new")}>
         New project
       </button>
       <AccountButton />

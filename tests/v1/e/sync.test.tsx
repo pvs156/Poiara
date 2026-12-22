@@ -97,17 +97,19 @@ describe("the default printer and a design another computer has edited", () => {
     expect(account.get("b")!.doc.prompt).toBe(NEW);
   });
 
-  it("an unedited design stays unedited; the printer goes in with its first real edit, without costing chat Undo", async () => {
+  it("an unedited design stays unedited, and its first real edit is sent without the printer: it already had its parts", async () => {
     useProject.getState().apply({ designs: [local("a", "the other bot")], openId: "a" });
     ui = await mount(<Mount />);
     expect(design("a")).toMatchObject({ dirty: false, updatedAt: T0 });
     expect(open().printer).toBeUndefined();
     const rev = useProject.getState().rev;
     await change(() => useProject.getState().set({ prompt: "edited here" }));
-    expect(open()).toMatchObject({ prompt: "edited here", printer: PRINTER });
-    expect(useProject.getState().rev).toBe(rev + 1); // the edit itself, and nothing for the printer
+    expect(open().prompt).toBe("edited here");
+    expect(open().printer).toBeUndefined();
+    expect(useProject.getState().rev).toBe(rev + 1);
     await change(() => saveDirty());
-    expect(account.get("a")!.doc).toMatchObject({ prompt: "edited here", printer: PRINTER });
+    expect(account.get("a")!.doc.prompt).toBe("edited here");
+    expect(account.get("a")!.doc.printer).toBeUndefined();
     expect([...account.keys()]).toEqual(["a", "b"]);
   });
 
