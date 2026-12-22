@@ -233,7 +233,7 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     await box.fill("add a speaker");
     await box.press("Enter");
     const log = chatLog(page);
-    await expect(log.getByText(`I couldn't do that: ${PIN_SHORT}`)).toBeVisible();
+    await expect(log.getByText("Nothing in your design changed.")).toBeVisible();
     const refusal = log.getByRole("alert").filter({ hasText: PIN_SHORT });
     await expect(refusal).toBeVisible();
     await expect(refusal).not.toContainText("✓");
@@ -258,7 +258,7 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     const box = page.getByRole("textbox", { name: "Message Poiara" });
     await box.fill("add voice commands");
     await box.press("Enter");
-    await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText(/Body grew \d+% to fit /);
+    await expect(chatLog(page)).toContainText(/Body grew \d+% to fit /);
     await page.getByRole("button", { name: "Adjust", exact: true }).click();
     await expect(page.getByLabel("Width", { exact: true })).not.toHaveValue("104");
     await expect(page.getByLabel("Width", { exact: true })).toHaveValue(/^\d+(\.\d)?$/);

@@ -103,7 +103,7 @@ test("Requirements in Adjust: saving unchanged answers keeps hand edits; a chang
   await page.getByRole("button", { name: "Requirements" }).click();
   await dialog.getByRole("group", { name: "Add something" }).getByRole("button", { name: /Alarm sound/ }).click();
   await dialog.getByRole("button", { name: "Update my bot" }).click();
-  await expect(chat(page)).toContainText("added Alarm sound");
+  await expect(chat(page)).toContainText("Added Alarm sound");
   await expect.poll(async () => (await doc(page)).shell.params).toMatchObject({ width: 131, color: "#112233" });
 });
 
@@ -141,7 +141,7 @@ test("a question first is answered, not read as a product, and names nothing", a
   await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
   await say(page, "Remind me to stretch and drink water");
   await expect(chat(page)).toContainText("added Reminders");
-  await expect(chat(page)).not.toContainText("I couldn't do");
+  await expect(chat(page)).not.toContainText("can't build");
   expect((await doc(page)).unsupported).toEqual([]);
 });
 
