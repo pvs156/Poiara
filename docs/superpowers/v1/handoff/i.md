@@ -20,7 +20,7 @@ Files are in `tests/v1/i/` unless a path is given. "e2e" is `tests/e2e/v1/i.spec
 | 8 | Saved, Installed and Pending kept apart; rewiring or reprinting needs a full install | `myRobots.test.tsx` "keeps the three states apart: editing the open draft changes Pending, and Installed stays deep-equal"; `devices.pending.test.ts` "a change to parts, pins or body needs rewiring or reprinting, then a full install" |
 | 9 | Apply over USB, only on the press, only to this robot | `devices.usb.test.ts` "sendSettings"; `myRobots.test.tsx` "Apply over USB" |
 | 10 | Reminders stay on the robot; the card links to its address | `myRobots.test.tsx` "shows nickname, suffix, design, firmware, install date, last contact and the robot's own address" |
-| 11 | Firmware: `settings.get`, `settings.set`, own address and setup network, page shows suffix and version | `identHost.test.ts` (whole file); the last three tests there read the module source |
+| 11 | Firmware: `settings.get`, `settings.set`, own address and setup network, page shows suffix and version | `identHost.test.ts` (whole file): `ident_core.h`, and the real `mod_ident.h`, `mod_wifi.h` and `mod_web.h` with stand-ins for the hardware |
 | 12 | Backup and restore | `devices.backup.test.ts`; `myRobots.test.tsx` "Backup and restore"; e2e "a settings backup downloads without the key, and restoring it waits for the press" |
 | 13 | Remove asks first and says the robot is unchanged | `myRobots.test.tsx` "Remove asks first, says the robot is unchanged, and removes only that card"; e2e "on a phone-width screen the cards fit, and removing one asks first" |
 
@@ -95,9 +95,9 @@ Three frozen tests in `tests/v1/foundation/firmwareHooks.test.ts` fail on this b
 ### Choices a reviewer should know, item 14
 
 - "Update or reinstall" installs the design as it was last installed on that robot, not the current draft: a newer draft can need other parts or wires. The panel says so. A robot not installed from this browser can't be reinstalled from its card; the card points to the build guide.
-- The keep box works on the whole of name, time zone, blink and nod. While it is ticked, a new design name or time zone does not reach the robot.
+- The keep box keeps a name, time zone, blink or nod only where it was changed on the robot (review finding 1). On a robot this browser did not install there is nothing to compare with, so all four stay, and the panel says so.
 - In the guide the robot is not known before the press. With the box untouched and unticked, a robot that turns out to be in My robots still keeps its own values (item 13, scope 4), and a line under the box says so.
-- On a retry the stored backup wins over what the robot holds.
+- On a retry the stored backup is used in place of what the robot holds. A value in it that was never changed on the robot follows the design, as in any install.
 - An unfinished first install adds no robot record; its backup and design are kept with `pending` (new optional fields on `PendingInstall`).
 - Only one unfinished install is stored. A finished install on another robot leaves it in place. A second install that also breaks replaces it.
 - If the MD5 can't be read (an error, not a mismatch), the install finishes and says it was not checked.
@@ -115,7 +115,61 @@ Three frozen tests in `tests/v1/foundation/firmwareHooks.test.ts` fail on this b
 - Web Serial on the desktop Chrome and Edge versions the owner names.
 - Real rollback: two published releases and decision 14.
 
-## Checks at hand-off (both items)
+## Review round
+
+The review of bcfe479 gave 4 Important findings, 10 Minor ones and no Critical one. All are fixed except one that needs a board. Each fix began with a test that failed because of the finding. Tests are in `tests/v1/i/`; "e2e" is `tests/e2e/v1/i.spec.ts`.
+
+| Finding | Fix | Proved by |
+|---|---|---|
+| 1. A reinstall pinned values nobody changed, and "Nothing pending" was false | 0e94967. A value found on the robot is its own only if it already was, or differs from the last install. The Pending section lists where the design and the robot's own value differ | `install.test.ts` "a value counts as the robot's own only when it was changed there" (5 tests); `updateUi.test.tsx` "reinstalling a robot after its design changed" (the reviewer's probe, and the case with own values); `devices.pending.test.ts` "keptOnRobot" |
+| 2. The backup from before an install could not be reached | 7656d6e. Change settings, Backup: "Settings from before the last install (date)" with Load and Download. The install's result names the place when it replaced something | `myRobots.test.tsx` "settings from before the last install" (3 tests); `updateUi.test.tsx` "unticked, the design's values go on…"; `devices.backup.test.ts` |
+| 3. Closing My robots, or leaving the guide's step, hid the install and its result | 8e3720c, 2575375. The run is kept in `installing.ts`, not in the panel. The top-bar button says "My robots: installing 40%", and a notice on the page shows progress and then the result. It is needed because below 1100 px the button is inside "More" | `updateUi.test.tsx` "an install outlives the screen it was started from" (8 tests); e2e "My robots closed while it writes…" at 1280, 1024 and 412 px |
+| 4. Recovery steps off screen after a card's update broke | 8e3720c. The steps and Retry replace Confirm in the panel, scroll into view and take the focus. The guide's step does the same | `updateUi.test.tsx` "a write that breaks: the steps and Retry take the place of Confirm…"; e2e "a card's update that breaks…" at the three widths |
+| Minor: the event's time zone | 0e94967. The zone that was installed | `updateUi.test.tsx` "a robot with values of its own keeps them…" |
+| Minor: the Replaced list against the hint | 0e94967 | `updateUi.test.tsx` "with the box untouched for a new design…" |
+| Minor: Update and Remove during a write | 8e3720c. Also Apply over USB | `updateUi.test.tsx` "while it writes, the card's Update and Remove are off…" |
+| Minor: "Fix this in the design" on a card | 1343c87 | `updateUi.test.tsx` "a blocking check turns Confirm off and is listed" |
+| Minor: the failed-save message | 1343c87 | `devices.usb.test.ts` "a failed save does not claim that nothing happened…" |
+| Minor: versions are hashes | 1343c87. The available version has its build date | `updateUi.test.tsx` "says when the available version was built…" |
+| Minor: "last edited" was the install time | 1343c87. Now "last saved" | `myRobots.test.tsx` "an install is not shown as an edit of the design" |
+| Minor: My robots beside My bots | 1343c87. The empty state points to My bots | `myRobots.test.tsx` "with no robots it says how one gets here…" |
+| Minor: firmware modules checked only as text (item 13, behaviour 11) | 6a01a30. The real modules run on the host: live time zone and nod angles, setup network, mDNS name, screen messages, web page | `identHost.test.ts` "mod_ident.h, on the running robot", "mod_wifi.h", "mod_web.h" |
+| Minor: `settings.set` may take more than 50 ms | Not done: it needs a board. The spec asks for this path | open |
+
+What a reviewer should know:
+
+- `install:succeeded` cannot carry `null` for `timeZone` (frozen type `string`). For a rule typed on the robot's page that no named zone has, it carries the rule itself, so a listener must not assume that every value is an IANA name.
+- "Nothing pending" compares what this browser knows. A change made on the robot's own page shows after Check over USB.
+- Blink and nod have no setting in the design, so a robot's own blink is listed against the default.
+- The My robots dialog moved from the top-bar button to the stream's `mount`, so the notice can open it from the guide too.
+- A finished result stays until the next install, until it is hidden, or until the page is reloaded. An unfinished install survives a reload as before.
+- Tests of this stream that changed: the wording of the two lists and hints; the setup of "keeps the three states apart" (its design now has its own time zone, so the result does not depend on the machine); a reset of the install state between tests; the three text-matching firmware tests became tests that run the modules.
+
+### Checks after the review round
+
+Run once, at 2575375, with a load average of 33 to 47.
+
+| Check | Result |
+|---|---|
+| `npx tsx scripts/v1-ownership.ts i` | clean, 63 changed paths |
+| `POIARA_REQUIRE_HOST=1 npx vitest run` | 1528 passed, 5 failed, 1 skipped |
+| `npx tsc --noEmit`, `npx tsc -p worker/tsconfig.json` | clean |
+| `npx eslint .` without `worker/.wrangler` | 18 errors, 13 warnings (baseline 18 and 14). Plain `npm run lint` also reads the generated files there: 354 errors, 7229 warnings |
+| `npm run firmware:build` | builds; app 1,557,040 bytes |
+| `POIARA_STREAM=i npx playwright test -c playwright.v1.config.ts --workers=2` | 126 passed, 1 failed |
+
+- Three of the five unit failures are the `firmwareHooks.test.ts` tests of request i-01.
+- The other two are `fit.test.ts` (77 ms, limit 50) and `meshes.test.ts` "pod" (60 s time limit). Run alone afterwards, both files pass: 29 of 29 and 17 of 17.
+- The browser failure is `account.spec.ts` "a session that ends while editing falls back to signed out" (30 s wait for "Sign in"). Run alone it passes 3 of 3.
+- No physical robot was used.
+
+### For the integrator
+
+- Settle request i-01 first. Until then three `firmwareHooks.test.ts` tests are red here, and more once G and H are merged.
+- **Do not ship I without H.** On this branch the guide still sends people to `poiara.local` (`src/guide/steps.ts`, `src/guide/troubleshoot.ts`), which this firmware no longer answers. H's scope 14 changes that text.
+- G's simulator (`src/sim/engine.ts` on v1/g) still shows `poiara.local` and `Poiara-Setup`. This firmware says `poiara-xxxx.local` and `Poiara-Setup-XXXX`. G has to change it.
+
+## Checks at the first hand-off (both items, before the review)
 
 The machine was shared with other builds; the load average was between 75 and 130.
 
