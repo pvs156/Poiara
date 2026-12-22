@@ -7,6 +7,7 @@ import { zoneFor, zoneNames } from "@/devices/timezone";
 import type { DeviceRecord } from "@/devices/types";
 import { SERVO_SAFE, posixTz, timeZoneNote } from "@/firmware/settings";
 import { downloadBlob, when } from "./files";
+import { useInstalling } from "./installing";
 import type { RobotUsb } from "./useRobotUsb";
 
 /** The form as typed: numbers stay text until they are sent. `zone` is "" for a rule that no named zone has. */
@@ -40,6 +41,7 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
   /** What was loaded into the form, in words; null when it was only typed in. */
   const [restored, setRestored] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const installing = useInstalling((s) => s.on);
   const file = useRef<HTMLInputElement>(null);
   const id = useId();
   if (!base) return <p className="note">Press Check over USB first, so this page knows what the robot has now.</p>;
@@ -135,7 +137,7 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
           </p>
         ))}
         <div className="row">
-          <button type="submit" className="primary" disabled={!changed.length || !usb.supported || !!usb.busy}>
+          <button type="submit" className="primary" disabled={!changed.length || !usb.supported || !!usb.busy || installing}>
             Apply over USB
           </button>
           {(Object.keys(edits).length > 0 || restored !== null) && (

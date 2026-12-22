@@ -1,0 +1,61 @@
+"use client";
+import { useEffect } from "react";
+import { Sheet } from "../ext/TopbarDialogButton";
+import { clearRun, isNews, setRobotsOpen, useInstalling } from "./installing";
+import { MyRobots } from "./MyRobots";
+import { usePassingLink } from "./useInstall";
+
+/** The install, when no open panel shows it: a robot that is being written must not be unplugged. */
+function InstallStatus() {
+  const { run, pct, watched, dialog } = useInstalling();
+  if (!isNews(run) || dialog || watched === run.key) return null;
+  const running = run.phase === "running";
+  return (
+    <div className="fw-status" role="group" aria-label="Install">
+      {running ? (
+        <p>
+          <strong>
+            Installing {run.name}: {pct}%
+          </strong>{" "}
+          Keep the bot plugged in and this page open.
+        </p>
+      ) : (
+        <p role="status">
+          <strong>{run.phase === "done" ? `${run.name} is installed.` : `Installing ${run.name} did not finish.`}</strong>
+        </p>
+      )}
+      <div className="row">
+        <button className="msg-btn" onClick={() => setRobotsOpen(true)}>
+          Details
+        </button>
+        {!running && (
+          <button className="ghost" onClick={() => clearRun(run.key)}>
+            Hide
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Mounted once in Studio, in the design and in the guide: the My robots dialog, the install that no panel shows, and
+ * the browser's question before the page is left while the bot is being written.
+ */
+export function InstallMount() {
+  const writing = useInstalling((s) => s.writing);
+  const dialog = useInstalling((s) => s.dialog);
+  usePassingLink();
+  useEffect(() => {
+    if (!writing) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [writing]);
+  return (
+    <>
+      <InstallStatus />
+      {dialog && <Sheet title="My robots" Dialog={MyRobots} onClose={() => setRobotsOpen(false)} />}
+    </>
+  );
+}

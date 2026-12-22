@@ -207,9 +207,10 @@ test("on a phone-width screen the cards fit, and removing one asks first", async
 
 /**
  * An installer that keeps what it writes across a reload (sessionStorage), with the robot's own settings already on
- * it. `breaks`: the first write stops halfway, with the settings area erased. `chip`: what the loader reports.
+ * it. `breaks`: the first write stops halfway, with the settings area erased (`breaksSecond`: the second one does).
+ * `chip`: what the loader reports. `hold`: a write stops at 40% until window.__release is called.
  */
-async function realisticInstaller(page: Page, opts: { breaks?: boolean; chip?: string; hold?: boolean } = {}) {
+async function realisticInstaller(page: Page, opts: { breaks?: boolean; breaksSecond?: boolean; chip?: string; hold?: boolean } = {}) {
   await fakeInstaller(page, { mac: MAC_A });
   await page.route("**/firmware/manifest.json", async (r) => {
     const bin = Buffer.from([1, 2, 3, 4]);
@@ -227,9 +228,12 @@ async function realisticInstaller(page: Page, opts: { breaks?: boolean; chip?: s
       w.__poiaraTestLoader = () => ({
         main: async () => o.chip ?? "ESP32-S3 (QFN56) (revision v0.2)",
         readFlash: async (a: number, n: number) => new Uint8Array(get()[a] ?? new Array(n).fill(0xff)),
-        writeFlash: async (x: { fileArray: { data: Uint8Array; address: number }[] }) => {
-          if (o.breaks && !sessionStorage.getItem("broke")) {
-            sessionStorage.setItem("broke", "1");
+        writeFlash: async (x: { fileArray: { data: Uint8Array; address: number }[]; reportProgress?: (i: number, n: number, total: number) => void }) => {
+          const nth = Number(sessionStorage.getItem("writes") ?? 0) + 1;
+          sessionStorage.setItem("writes", String(nth));
+          const total = x.fileArray.reduce((n, f) => n + f.data.length, 0);
+          if (o.hold) x.reportProgress?.(0, total * 0.4, total);
+          if (nth === (o.breaks ? 1 : o.breaksSecond ? 2 : 0)) {
             put({ [0x310000]: new Array(4096).fill(0xff) });
             throw new Error("The device has been lost.");
           }
@@ -333,3 +337,61 @@ test("a robot's card updates it after a look and a Confirm; leaving the page whi
   expect((await store(page)).pending).toBeNull();
   expect((await onRobot(page)).name).toBe("Desk clock");
 });
+
+for (const width of [1280, 1024, 412]) {
+  test(`at ${width} px: My robots closed while it writes, the page still says so and then has the result`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await realisticInstaller(page, { hold: true });
+    await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "abc1234" } });
+    await seedDesign(page, clock(), { name: "Desk clock" });
+    await openInstall(page);
+    await page.getByRole("button", { name: "Install to my bot" }).click();
+    const release = () => page.waitForFunction(() => { const w = window as unknown as { __release?: () => void }; if (!w.__release) return false; w.__release(); w.__release = undefined; return true; });
+    // leaving the guide's step while it writes
+    await expect(page.getByRole("button", { name: "Installing… 40%" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to design" }).click();
+    const status = page.getByRole("group", { name: "Install", exact: true });
+    await expect(status).toContainText("Installing Desk clock: 40% Keep the bot plugged in and this page open.");
+    await expect(status).toBeInViewport({ ratio: 1 });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-${width}.png` });
+    await status.getByRole("button", { name: "Details" }).click();
+    const dialog = page.getByRole("dialog", { name: "My robots" });
+    await expect(dialog.getByRole("progressbar", { name: "Installing" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(status).toBeVisible();
+    await release();
+    await expect(status).toContainText("Desk clock is installed.");
+    await status.getByRole("button", { name: "Details" }).click();
+    await expect(dialog).toContainText("Done. The bot is restarting.");
+    await expect(dialog).toContainText("The bot reported version abc1234.");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/result-${width}.png` });
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(status).toHaveCount(0);
+  });
+
+  test(`at ${width} px: a card's update that breaks shows the steps and Retry where the builder is looking`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await realisticInstaller(page, { breaksSecond: true });
+    await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "abc1234" } });
+    await seedDesign(page, clock(), { name: "Desk clock" });
+    await openInstall(page);
+    await page.getByRole("button", { name: "Install to my bot" }).click();
+    await expect(page.getByText("The bot reported version abc1234.")).toBeVisible();
+    await page.getByRole("button", { name: "Back to design" }).click();
+    if (width < 1100) await page.getByRole("button", { name: /^More/ }).click();
+    const dialog = await openRobots(page);
+    const card = dialog.getByRole("article", { name: "Desk clock E4F5" });
+    await card.getByRole("button", { name: "Update or reinstall" }).click();
+    await card.getByRole("button", { name: "Confirm and install" }).click();
+    const box = dialog.getByRole("region", { name: "The last install did not finish" });
+    await expect(box).toHaveCount(1);
+    await expect(box.getByText("hold BOOT, tap RESET, then release BOOT")).toBeInViewport();
+    await expect(box.getByRole("button", { name: "Retry" })).toBeInViewport();
+    await expect(card.getByRole("button", { name: "Confirm and install" })).toHaveCount(0);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/broken-card-${width}.png` });
+    await box.getByRole("button", { name: "Retry" }).click();
+    await expect(card).toContainText("Done. The bot is restarting.");
+    await expect(box).toHaveCount(0);
+    expect((await store(page)).pending).toBeNull();
+  });
+}

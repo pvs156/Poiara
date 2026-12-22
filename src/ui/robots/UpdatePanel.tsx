@@ -1,15 +1,17 @@
 "use client";
 import { useMemo, useState } from "react";
 import { installedVersion, suffixOf } from "@/devices/logic";
-import { reinstallOf } from "@/devices/recovery";
+import { reinstallOf, retryOf } from "@/devices/recovery";
 import type { DeviceRecord } from "@/devices/types";
 import { checkCompatibility, chipFamily } from "@/firmware/compat";
 import { useFirmware } from "@/firmware/useFirmware";
+import { useDevices } from "@/stores/devices";
 import { useInventory } from "@/stores/inventory";
 import { blockingChecks } from "./blocking";
 import { browserZone } from "./files";
 import { FirmwareNotes, InstallBlockers, InstallOutcome, InstallProgress, WhatChanges } from "./InstallParts";
 import { useInstalling } from "./installing";
+import { Recovery } from "./Recovery";
 import { useInstall } from "./useInstall";
 import type { Look, RobotUsb } from "./useRobotUsb";
 
@@ -20,12 +22,15 @@ import type { Look, RobotUsb } from "./useRobotUsb";
  */
 export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: DeviceRecord; usb: RobotUsb; look: Look | null; onLook: () => void; onClose: () => void }) {
   const { firmware, state: fwState } = useFirmware();
-  const install = useInstall();
+  const install = useInstall(`card:${record.mac}`);
   const { phase } = install.state;
   const { on: busy, pct } = useInstalling();
   const inventory = useInventory((s) => s.data.items);
   const [keep, setKeep] = useState(true);
-  const target = useMemo(() => reinstallOf(record, browserZone()), [record]);
+  const pending = useDevices((s) => s.data.pending);
+  /** The write broke: the steps and Retry come here, where the builder is looking, in place of Confirm. */
+  const broke = phase === "error" && pending && (!pending.mac || pending.mac === record.mac) ? pending : null;
+  const target = useMemo(() => (broke ? retryOf(broke, browserZone()) : null) ?? reinstallOf(record, browserZone()), [record, broke]);
   const blocking = useMemo(() => (target ? blockingChecks(target.doc, target.designName, inventory) : []), [target, inventory]);
 
   if (!target)
@@ -45,7 +50,7 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
 
   return (
     <div className="fw-panel" role="group" aria-label={`Update or reinstall ${record.nickname}`}>
-      {phase !== "done" && !busy && (
+      {phase !== "done" && phase !== "running" && !broke && (
         <>
           {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
           {look && (
@@ -76,12 +81,12 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
           )}
           <div className="row">
             {look && !refused && (
-              <button className="primary" disabled={!manifest || blocking.length > 0 || !!usb.busy} onClick={() => void install.run({ ...target, keep, version: manifest?.version })}>
+              <button className="primary" disabled={!manifest || blocking.length > 0 || !!usb.busy || busy} onClick={() => void install.run({ ...target, keep, version: manifest?.version })}>
                 Confirm and install
               </button>
             )}
             {(!look || refused) && (
-              <button className="secondary" disabled={!usb.supported || !!usb.busy} onClick={onLook}>
+              <button className="secondary" disabled={!usb.supported || !!usb.busy || busy} onClick={onLook}>
                 Look again
               </button>
             )}
@@ -91,10 +96,20 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
           </div>
         </>
       )}
-      {busy && <p role="status">Installing… {pct}%</p>}
-      <InstallProgress />
+      {phase === "running" && (
+        <>
+          <p role="status">Installing… {pct}%</p>
+          <InstallProgress />
+        </>
+      )}
       <InstallOutcome install={install} done="Done. The bot is restarting." />
-      {phase === "done" && (
+      {broke && (
+        <>
+          <Recovery focus onRetry={() => void install.run(target)} blocked={fwState === "missing" || blocking.length > 0 || !!usb.busy} />
+          <InstallBlockers checks={blocking} />
+        </>
+      )}
+      {(phase === "done" || broke) && (
         <div className="row">
           <button className="ghost" onClick={onClose}>
             Close

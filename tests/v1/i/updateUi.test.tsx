@@ -11,7 +11,8 @@ vi.mock("@/ui/ext/streams/b", () => ({ ext: { on: { "install:succeeded": (p: (ty
 vi.mock("@/feasibility/checks/g", () => ({ checks: [() => spy.checks as Check[]] }));
 
 import { InstallPanel } from "@/ui/robots/InstallPanel";
-import { MyRobots } from "@/ui/robots/MyRobots";
+import { MyRobots, MyRobotsButton } from "@/ui/robots/MyRobots";
+import { useInstalling } from "@/ui/robots/installing";
 import { ext } from "@/ui/ext/streams/i";
 import { useDevices, DEVICES_KEY } from "@/stores/devices";
 import { DevicesStateSchema, EMPTY_DEVICES } from "@/devices/types";
@@ -74,6 +75,7 @@ const data = () => useDevices.getState().data;
 /** What a reload does to the store: only what was saved, read back through the schema. */
 const reload = async () => {
   await m.unmount();
+  useInstalling.setState(useInstalling.getInitialState());
   const saved = DevicesStateSchema.parse(JSON.parse(JSON.stringify(data())));
   useDevices.getState().setData(EMPTY_DEVICES);
   useDevices.getState().setData(saved);
@@ -91,6 +93,7 @@ beforeEach(async () => {
   spy.checks = [];
   vi.stubGlobal("fetch", async (u: string) => (String(u).endsWith("manifest.json") ? new Response(JSON.stringify(spy.manifest)) : new Response(BIN)));
   useDevices.getState().setData(EMPTY_DEVICES);
+  useInstalling.setState(useInstalling.getInitialState());
   openDesign(POD);
   useProject.getState().rename(useProject.getState().openId, "Clocky");
   board();
@@ -302,12 +305,14 @@ describe("an install that is interrupted", () => {
     breaks();
     await show(<InstallPanel />);
     await install();
+    expect(document.activeElement).toBe(m.host.querySelector(".fw-recovery"));
     expect(spy.events).toEqual([]);
     expect(data().pending).toMatchObject({ mac: MAC_A, version: "abc1234", keep: true, backup: { settings: { name: "Rosie" } } });
     expect(JSON.stringify(data())).not.toContain(KEY);
     await reload();
     await show(<InstallPanel />);
     expect(text()).toContain("The last install did not finish");
+    expect(document.activeElement).toBe(document.body); // it takes the focus when it happens, not on every visit
     const steps = [...m.host.querySelectorAll(".fw-recovery ol li")].map((l) => l.textContent);
     expect(steps).toHaveLength(4);
     expect(steps.join(" ")).toMatch(/data.*Close other.*Hold BOOT.*tap RESET.*release BOOT.*Retry/i);
@@ -372,6 +377,143 @@ describe("an install that is interrupted", () => {
     go();
     await until(() => text().includes("Done."));
     expect(leaves()).toBe(true);
+  });
+});
+
+describe("an install outlives the screen it was started from", () => {
+  const Guard = ext.mount!;
+  /** The page: the top bar's button and stream I's mount, with the guide's install step or without it. */
+  const page = (step: boolean) => <><Guard /><MyRobotsButton />{step && <InstallPanel />}</>;
+  const body = () => document.body.textContent ?? "";
+  const inPage = (name: string | RegExp) => button(name, document.body);
+  const dialog = () => document.querySelector('dialog[open]') as HTMLElement | null;
+  const status = () => document.querySelector(".fw-status") as HTMLElement | null;
+  /** A board that stops at 40% until `go` or `fail` is called. */
+  let go!: () => void;
+  let fail!: () => void;
+  const slow = (settings: Uint8Array = BLANK) => {
+    go = undefined!;
+    board({ writeFlash: (o: { fileArray: { data: Uint8Array; address: number }[]; reportProgress: (i: number, n: number, t: number) => void }) => new Promise<void>((ok, no) => {
+      const total = o.fileArray.reduce((n, f) => n + f.data.length, 0);
+      o.reportProgress(0, total * 0.4, total);
+      go = () => { for (const f of o.fileArray) flashMem.set(f.address, f.data); ok(); };
+      fail = () => { flashMem.set(0x310000, BLANK); no(new Error("The device has been lost.")); };
+    }) }, settings);
+  };
+  const fromCard = async () => {
+    known();
+    bot();
+    slow(onBot());
+    await show(page(false));
+    await click(inPage("My robots"));
+    await click(inPage("Update or reinstall"));
+    await until(() => inPage("Confirm and install"));
+    await click(inPage("Confirm and install"));
+    await until(() => go);
+  };
+  const closeDialog = () => click(dialog()!.querySelector('[aria-label="Close"]'));
+
+  it("My robots closed while writing: the page and the button say so, at every width", async () => {
+    await fromCard();
+    expect(status()).toBeNull(); // the open dialog shows it
+    await closeDialog();
+    expect(dialog()).toBeNull();
+    expect(inPage("My robots: installing 40%")).toBeDefined();
+    expect(status()!.textContent).toContain("Installing Clocky: 40%");
+    expect(status()!.textContent).toContain("Keep the bot plugged in");
+    // opened again, the card still shows it
+    await click(inPage("My robots: installing 40%"));
+    expect(dialog()!.querySelector(".fw-panel")!.textContent).toContain("Installing… 40%");
+    go();
+    await until(() => dialog()!.querySelector(".fw-panel")?.textContent!.includes("The bot reported version abc1234."));
+    expect(dialog()!.textContent).toContain("Done. The bot is restarting.");
+  });
+  it("finished while closed: the page says it is done, and the card has the result and the version line", async () => {
+    await fromCard();
+    await closeDialog();
+    go();
+    await until(() => status()?.textContent!.includes("Clocky is installed."));
+    await until(() => data().devices[0].reportedFirmware === "abc1234");
+    await click(button("Details", status()!));
+    expect(status()).toBeNull();
+    const panel = dialog()!.querySelector(".fw-panel")!;
+    expect(panel.textContent).toContain("Done. The bot is restarting.");
+    expect(panel.textContent).toContain("The bot reported version abc1234.");
+    // seen now: closing it does not bring the notice back
+    await closeDialog();
+    expect(status()).toBeNull();
+    await click(inPage("My robots"));
+    expect(dialog()!.querySelector(".fw-panel")).toBeNull();
+  });
+  it("broken while closed: the page says so, and Details leads to the steps and Retry", async () => {
+    await fromCard();
+    await closeDialog();
+    fail();
+    await until(() => status()?.textContent!.includes("Installing Clocky did not finish."));
+    await click(button("Details", status()!));
+    expect(dialog()!.querySelectorAll(".fw-recovery")).toHaveLength(1);
+    expect(inPage("Retry").disabled).toBe(false);
+  });
+  it("the notice can be hidden", async () => {
+    await fromCard();
+    await closeDialog();
+    expect(button("Hide", status()!)).toBeUndefined(); // not while it writes
+    go();
+    await until(() => status()?.textContent!.includes("is installed."));
+    await click(button("Hide", status()!));
+    expect(status()).toBeNull();
+  });
+  it("leaving the guide's step mid-install keeps the result, there and in My robots", async () => {
+    bot();
+    slow();
+    await show(page(true));
+    await click(button("Install to my bot"));
+    await until(() => go);
+    expect(status()).toBeNull(); // the step shows it
+    await m.rerender(page(false));
+    expect(status()!.textContent).toContain("Installing Clocky: 40%");
+    go();
+    await until(() => status()?.textContent!.includes("Clocky is installed."));
+    await until(() => data().devices[0].reportedFirmware === "abc1234");
+    await click(button("Details", status()!));
+    expect(dialog()!.textContent).toContain("Written and checked.");
+    expect(dialog()!.textContent).toContain("The bot reported version abc1234.");
+    await closeDialog();
+    // back in the guide
+    await m.rerender(page(true));
+    expect(text()).toContain("Done. The bot is restarting — go to the next step.");
+    expect(text()).toContain("The bot reported version abc1234.");
+    expect(button("Installed ✓ — install again")).toBeDefined();
+  });
+  it("a result the guide's step showed is not announced again elsewhere", async () => {
+    await show(page(true));
+    await install();
+    await m.rerender(page(false));
+    expect(status()).toBeNull();
+    await click(inPage("My robots"));
+    expect(dialog()!.textContent).not.toContain("Done.");
+  });
+  it("another design's step does not show this design's result", async () => {
+    await show(page(true));
+    await install();
+    await change(() => void useProject.getState().newDesign("another one"));
+    expect(body()).not.toContain("Done. The bot is restarting");
+    expect(button("Install to my bot")).toBeDefined();
+  });
+  it("while it writes, the card's Update and Remove are off, and so is Apply over USB", async () => {
+    await fromCard();
+    expect(inPage("Update or reinstall").disabled).toBe(true);
+    expect(inPage("Remove from My robots").disabled).toBe(true);
+    await click(inPage("Change settings"));
+    const name = dialog()!.querySelector('form input[type="text"]') as HTMLInputElement;
+    await change(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Bob");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(inPage("Apply over USB").disabled).toBe(true);
+    go();
+    await until(() => body().includes("Done."));
+    expect(inPage("Remove from My robots").disabled).toBe(false);
   });
 });
 
@@ -440,6 +582,34 @@ describe("Update or reinstall, from the robot's card", () => {
     await click(button("Update or reinstall"));
     expect(text()).toContain("build guide");
     expect(button("Confirm and install")).toBeUndefined();
+  });
+  it("a write that breaks: the steps and Retry take the place of Confirm, in the panel and in focus, once", async () => {
+    known();
+    bot();
+    await open();
+    board({ writeFlash: async () => { flashMem.set(0x310000, BLANK); throw new Error("The device has been lost."); } }, onBot());
+    await install("Confirm and install");
+    const panel = m.host.querySelector(".fw-panel")!;
+    expect(button("Confirm and install")).toBeUndefined();
+    expect(panel.querySelector('[role="alert"]')).not.toBeNull();
+    expect(panel.querySelector(".fw-recovery")!.textContent).toContain("hold BOOT, tap RESET, then release BOOT");
+    expect(m.host.querySelectorAll(".fw-recovery")).toHaveLength(1);
+    expect(document.activeElement).toBe(panel.querySelector(".fw-recovery"));
+    board();
+    await install("Retry");
+    expect(written()).toMatchObject(OWN);
+    expect(data().pending).toBeNull();
+    expect(m.host.querySelector(".fw-panel")!.textContent).toContain("Done.");
+  });
+  it("closing the panel after a broken write leaves the steps at the top of My robots", async () => {
+    known();
+    bot();
+    await open();
+    board({ writeFlash: async () => { throw new Error("The device has been lost."); } }, onBot());
+    await install("Confirm and install");
+    await click(button("Close"));
+    expect(m.host.querySelector(".fw-panel")).toBeNull();
+    expect(m.host.querySelectorAll(".fw-unfinished .fw-recovery")).toHaveLength(1);
   });
   it("Cancel closes it and nothing was written", async () => {
     known();

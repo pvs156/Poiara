@@ -1,4 +1,5 @@
 "use client";
+import { useEffect, useRef } from "react";
 import { suffixOf } from "@/devices/logic";
 import type { DevicesState, PendingInstall } from "@/devices/types";
 import { useDevices } from "@/stores/devices";
@@ -13,17 +14,25 @@ function whoOf(p: PendingInstall, devices: DevicesState["devices"]): string {
 
 /**
  * "The last install did not finish": shown until an install on that robot succeeds. `onRetry` is null when this page
- * can't tell what was being installed. `blocked`: a check stops this design from being installed.
+ * can't tell what was being installed. `blocked`: a check stops this design from being installed. `focus`: it just
+ * happened, so the steps come into view and take the focus when they appear.
  */
-export function Recovery({ onRetry, blocked = false }: { onRetry: ((p: PendingInstall) => void) | null; blocked?: boolean }) {
+export function Recovery({ onRetry, blocked = false, focus = false }: { onRetry: ((p: PendingInstall) => void) | null; blocked?: boolean; focus?: boolean }) {
   const { pending, devices } = useDevices((s) => s.data);
   const busy = useInstalling((s) => s.on);
   // An install that is still running has not failed to finish.
+  const shown = !!pending && !busy;
+  const box = useRef<HTMLElement>(null);
+  const wanted = useRef(focus);
+  useEffect(() => void (wanted.current = focus));
+  useEffect(() => {
+    if (shown && wanted.current) box.current?.focus();
+  }, [shown]);
   if (!pending || busy) return null;
   const at = new Date(pending.startedAt);
   const when = Number.isNaN(at.getTime()) ? "" : ` on ${at.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
   return (
-    <section className="fw-recovery" aria-label="The last install did not finish">
+    <section ref={box} tabIndex={-1} className="fw-recovery" aria-label="The last install did not finish">
       <p>
         <strong>The last install did not finish.</strong>
       </p>

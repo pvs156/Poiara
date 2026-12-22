@@ -17,7 +17,7 @@ import { BotLog } from "../guide/BotLog";
 import { blockingOnly } from "./blocking";
 import { browserZone, downloadBlob } from "./files";
 import { FirmwareNotes, InstallBlockers, InstallOutcome, InstallProgress, WhatChanges } from "./InstallParts";
-import { useInstalling } from "./installing";
+import { useInstalling, useWatches } from "./installing";
 import { Recovery } from "./Recovery";
 import { useInstall } from "./useInstall";
 
@@ -25,12 +25,12 @@ import { useInstall } from "./useInstall";
 export function InstallPanel() {
   const support = canFlash();
   const { firmware, state: fwState } = useFirmware();
-  const install = useInstall();
-  const { phase } = install.state;
-  const { on: busy, pct } = useInstalling();
   const [note, setNote] = useState<string | null>(null);
   const zone = designTimeZone(useProject((s) => s.project), browserZone());
   const openId = useProject((s) => s.openId);
+  const install = useInstall(`guide:${openId}`);
+  const { phase } = install.state;
+  const { on: busy, pct, run } = useInstalling();
   const { devices, pending } = useDevices((s) => s.data);
   const blocking = blockingOnly(useChecks());
   /** The keep box as the person set it for this design; until then, null. */
@@ -38,6 +38,8 @@ export function InstallPanel() {
   const own = chosen?.designId === openId ? chosen.keep : pending?.designId === openId ? (pending.keep ?? null) : null;
   const known = !!deviceForDesign(devices, openId);
   const keep = own ?? known;
+
+  useWatches(`guide:${openId}`);
 
   const download = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -70,7 +72,7 @@ export function InstallPanel() {
     <div className="action-panel">
       {support.ok ? (
         <>
-          <Recovery onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? target() : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
+          <Recovery focus={phase === "error" && !run?.seen} onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? target() : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
           <p className="small">
             This replaces settings changed on the bot.{keep && " The exception is a name, time zone, blink or nod you changed on it: the box below keeps those."}
           </p>

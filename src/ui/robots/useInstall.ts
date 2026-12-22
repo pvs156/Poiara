@@ -1,14 +1,16 @@
 "use client";
 /**
  * One install, from the press to what the bot says after its restart. The guide's install step, a robot's
- * "Update or reinstall" and "Retry" all run this. It records the robot, the backup and an unfinished install.
+ * "Update or reinstall" and "Retry" all run this. It records the robot, the backup and an unfinished install, and it
+ * goes on when the screen that started it is closed (installing.ts keeps how it went).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { findDevice, recordContact, recordInstall, suffixOf, wrongRobot } from "@/devices/logic";
 import { finishInstall, startInstall, type InstallTarget } from "@/devices/recovery";
 import { tzText } from "@/devices/timezone";
-import { versionAfterRestart, type VersionReport } from "@/devices/usb";
-import { installFirmware, wantsDevice, type Board, type InstallResult } from "@/firmware/install";
+import { versionAfterRestart } from "@/devices/usb";
+import { installFirmware, wantsDevice, type InstallResult } from "@/firmware/install";
+import type { DeviceLink } from "@/flash/deviceLink";
 import { FlashError } from "@/flash/flasher";
 import { withPortReleased } from "@/flash/linkSession";
 import { useProject } from "@/model/store";
@@ -16,96 +18,106 @@ import { designSnapshot, revisionOf } from "@/model/v1/revision";
 import { useDevices } from "@/stores/devices";
 import { emit } from "../ext/events";
 import { useDeviceLink } from "../ext/useDeviceLink";
-import { IDLE, useInstalling } from "./installing";
+import { IDLE, START, patchRun, useInstalling, type InstallState, type RunKey } from "./installing";
 
-export type InstallState = {
-  phase: "idle" | "running" | "done" | "error";
-  board: Board | null;
-  result: InstallResult | null;
-  error: FlashError | null;
-  /** What the bot said after its restart. "waiting" while it is being asked. */
-  report: VersionReport | "waiting" | null;
-  /** The design wants voice or speech, and the bot has no key for the site. */
-  needsKey: boolean;
-};
-const START: InstallState = { phase: "idle", board: null, result: null, error: null, report: null, needsKey: false };
 export type UseInstall = { state: InstallState; run: (target: InstallTarget) => Promise<void>; /** Asks the bot for its version again; may show the port picker. */ ask: () => Promise<void> };
 
 const store = () => useDevices.getState();
 
-export function useInstall(): UseInstall {
-  const { connect } = useDeviceLink();
-  const [state, setState] = useState<InstallState>(START);
-  const patch = (p: Partial<InstallState>) => setState((s) => ({ ...s, ...p }));
-  /** Which run the answers belong to: a newer run, or leaving, makes older answers void. */
-  const turn = useRef(0);
-  useEffect(() => () => void turn.current++, []);
+/** A mounted component that can open the page's link. `passing`: it lets go again once the bot has answered. */
+type Opener = { connect: (mayAsk: boolean) => Promise<DeviceLink | null>; release: () => Promise<void>; passing: boolean };
+/** The newest screen last. The first is the one that is always there (InstallMount). */
+const openers: Opener[] = [];
+function useOpener(passing: boolean): Opener {
+  const { connect, release } = useDeviceLink();
+  const me = useMemo(() => ({ connect: (mayAsk: boolean) => connect(mayAsk), release, passing }), [connect, release, passing]);
+  useEffect(() => {
+    if (me.passing) openers.unshift(me);
+    else openers.push(me);
+    return () => void openers.splice(openers.indexOf(me), 1);
+  }, [me]);
+  return me;
+}
+/** Lets an install ask the bot for its version when the screen it was started from is gone. */
+export const usePassingLink = () => void useOpener(true);
 
-  const confirm = useCallback(
-    async (res: Pick<InstallResult, "mac" | "firmwareVersion">, mayAsk: boolean) => {
-      const mine = turn.current;
-      patch({ report: "waiting" });
-      const report = await versionAfterRestart(() => connect(mayAsk), { mac: res.mac, version: res.firmwareVersion }, mayAsk ? { openAfter: [0] } : {});
-      if (turn.current !== mine) return;
-      patch({ report });
-      if ("version" in report) store().setData((s) => ({ ...s, devices: recordContact(s.devices, { mac: report.mac, at: new Date().toISOString(), fw: report.version, settings: null }) }));
-    },
-    [connect],
-  );
+/** Which run the answers belong to: a newer one makes older answers void. */
+let turn = 0;
 
-  const run = async (target: InstallTarget) => {
-    if (useInstalling.getState().on) return;
-    turn.current++;
-    useInstalling.setState({ ...IDLE, on: true });
-    setState({ ...START, phase: "running" });
-    // The design as it is at the press: what is recorded and announced below, whatever is edited or opened meanwhile.
-    const { doc, designId, designName, timeZone } = target;
-    const pressed = { designId, revision: revisionOf(doc), snapshot: designSnapshot(doc) };
-    const unfinished = store().data.pending;
-    const record = (mac: string | null) => (mac ? findDevice(store().data.devices, mac) : null);
-    try {
-      // The installer needs the port to itself: the page's device link lets go of it for the write.
-      const res = await withPortReleased(() =>
-        installFirmware(doc, (pct) => useInstalling.setState({ pct }), {
-          name: designName,
-          timeZone,
-          version: target.version,
-          refuse: (mac) => (target.mac && mac && mac !== target.mac ? wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`) : null),
-          overridesFor: (mac) => record(mac)?.overrides ?? {},
-          installedFor: (mac) => record(mac)?.installed?.settings ?? null,
-          keepBot: (mac) => target.keep ?? !!record(mac),
-          backupFor: (mac) => (unfinished && unfinished.mac === (mac ?? "") ? (unfinished.backup?.settings ?? null) : null),
-          onBoard: (board) => patch({ board }),
-          onWriting: ({ mac, version, backup }) => {
-            const at = new Date().toISOString();
-            const keep = target.keep ?? !!record(mac);
-            store().setData((s) => startInstall(s, { mac: mac ?? "", version, startedAt: at, designId, designName, snapshot: pressed.snapshot, timeZone, keep, ...(backup && { backup: { settings: backup, at } }) }));
-            useInstalling.setState({ writing: true });
-          },
-        }),
-      );
-      const { mac, firmwareVersion } = res;
-      const at = new Date().toISOString();
-      const ownZone = record(mac)?.zone;
-      // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
-      useProject.getState().markInstalled(designId, at);
-      store().setData((s) => ({
-        devices: mac ? recordInstall(s.devices, { ...pressed, mac, designName, settings: res.settings, firmwareVersion, at, timeZone, ownAddress: res.ownAddress, own: res.own, backup: res.backup }) : s.devices,
-        pending: finishInstall(unfinished, mac),
-      }));
-      // The zone that went on the robot: its own, when it kept one.
-      emit("install:succeeded", { ...pressed, at, firmwareVersion, mac, timeZone: tzText(res.settings.tz, res.own.tz ? ownZone : timeZone) });
-      patch({ phase: "done", result: res, needsKey: res.device === "none" && wantsDevice(doc) });
-      void confirm(res, false);
-    } catch (e) {
-      patch({ phase: "error", error: e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again.") });
-    } finally {
-      useInstalling.setState(IDLE);
-    }
+async function confirm(res: Pick<InstallResult, "mac" | "firmwareVersion">, pressed?: Opener) {
+  const mine = turn;
+  const current = () => turn === mine && !!useInstalling.getState().run;
+  const used = new Set<Opener>();
+  const open = async () => {
+    const via = pressed ?? openers.at(-1);
+    if (!via || !current()) return null;
+    used.add(via);
+    return via.connect(!!pressed);
   };
+  patchRun({ report: "waiting" });
+  const report = await versionAfterRestart(open, { mac: res.mac, version: res.firmwareVersion }, pressed ? { openAfter: [0] } : {});
+  for (const o of used) if (o.passing) await o.release();
+  if (!current()) return;
+  patchRun({ report });
+  if ("version" in report) store().setData((s) => ({ ...s, devices: recordContact(s.devices, { mac: report.mac, at: new Date().toISOString(), fw: report.version, settings: null }) }));
+}
 
+async function install(key: RunKey, target: InstallTarget) {
+  if (useInstalling.getState().on) return;
+  turn++;
+  // The design as it is at the press: what is recorded and announced below, whatever is edited or opened meanwhile.
+  const { doc, designId, designName, timeZone } = target;
+  useInstalling.setState({ ...IDLE, on: true, run: { ...START, key, name: designName, phase: "running", seen: false } });
+  const end = (p: Partial<InstallState>) => useInstalling.setState((s) => ({ ...IDLE, run: s.run && { ...s.run, ...p } }));
+  const pressed = { designId, revision: revisionOf(doc), snapshot: designSnapshot(doc) };
+  const unfinished = store().data.pending;
+  const record = (mac: string | null) => (mac ? findDevice(store().data.devices, mac) : null);
+  try {
+    // The installer needs the port to itself: the page's device link lets go of it for the write.
+    const res = await withPortReleased(() =>
+      installFirmware(doc, (pct) => useInstalling.setState({ pct }), {
+        name: designName,
+        timeZone,
+        version: target.version,
+        refuse: (mac) => (target.mac && mac && mac !== target.mac ? wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`) : null),
+        overridesFor: (mac) => record(mac)?.overrides ?? {},
+        installedFor: (mac) => record(mac)?.installed?.settings ?? null,
+        keepBot: (mac) => target.keep ?? !!record(mac),
+        backupFor: (mac) => (unfinished && unfinished.mac === (mac ?? "") ? (unfinished.backup?.settings ?? null) : null),
+        onBoard: (board) => patchRun({ board }),
+        onWriting: ({ mac, version, backup }) => {
+          const at = new Date().toISOString();
+          const keep = target.keep ?? !!record(mac);
+          store().setData((s) => startInstall(s, { mac: mac ?? "", version, startedAt: at, designId, designName, snapshot: pressed.snapshot, timeZone, keep, ...(backup && { backup: { settings: backup, at } }) }));
+          useInstalling.setState({ writing: true });
+        },
+      }),
+    );
+    const { mac, firmwareVersion } = res;
+    const at = new Date().toISOString();
+    const ownZone = record(mac)?.zone;
+    // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
+    useProject.getState().markInstalled(designId, at);
+    store().setData((s) => ({
+      devices: mac ? recordInstall(s.devices, { ...pressed, mac, designName, settings: res.settings, firmwareVersion, at, timeZone, ownAddress: res.ownAddress, own: res.own, backup: res.backup }) : s.devices,
+      pending: finishInstall(unfinished, mac),
+    }));
+    // The zone that went on the robot: its own, when it kept one.
+    emit("install:succeeded", { ...pressed, at, firmwareVersion, mac, timeZone: tzText(res.settings.tz, res.own.tz ? ownZone : timeZone) });
+    end({ phase: "done", result: res, needsKey: res.device === "none" && wantsDevice(doc) });
+    void confirm(res);
+  } catch (e) {
+    end({ phase: "error", error: e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again.") });
+  }
+}
+
+/** The installs started from one place. Its state is there again when that place is closed and opened. */
+export function useInstall(key: RunKey): UseInstall {
+  const me = useOpener(false);
+  const run = useInstalling((s) => (s.run?.key === key ? s.run : null));
   const ask = async () => {
-    if (state.result) await confirm(state.result, true);
+    const res = useInstalling.getState().run?.result;
+    if (res) await confirm(res, me);
   };
-  return { state, run, ask };
+  return { state: run ?? START, run: (target) => install(key, target), ask };
 }

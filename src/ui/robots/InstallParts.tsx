@@ -9,8 +9,7 @@ import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
 import type { Check } from "@/feasibility/types";
 import { useDevices } from "@/stores/devices";
-import { useInstalling } from "./installing";
-import type { UseInstall } from "./useInstall";
+import { useInstalling, type InstallState } from "./installing";
 
 const FOUR = "Its name, time zone, blink and nod";
 
@@ -84,7 +83,7 @@ function reportText(r: VersionReport | "waiting", wanted: string): string {
 const replacedOwn = ({ backup, settings }: InstallResult) => !!backup && editableDiff(editableOf(backup), editableOf(settings)).length > 0;
 
 /** How the install went. Two separate facts: what was written, and what the restarted bot says. */
-export function InstallOutcome({ install: { state, ask }, done }: { install: UseInstall; done: string }) {
+export function InstallOutcome({ install: { state, ask }, done }: { install: { state: InstallState; ask: () => Promise<void> }; done: string }) {
   const writeError = useDevices((s) => s.writeError);
   const { phase, board, result, error, report, needsKey } = state;
   return (

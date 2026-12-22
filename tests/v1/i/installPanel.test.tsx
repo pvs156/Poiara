@@ -8,6 +8,7 @@ vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null,
 vi.mock("@/ui/ext/streams/b", () => ({ ext: { on: { "install:succeeded": (p: (typeof events)[number]) => events.push(p) } } }));
 
 import { InstallPanel } from "@/ui/robots/InstallPanel";
+import { useInstalling } from "@/ui/robots/installing";
 import { useDevices } from "@/stores/devices";
 import { EMPTY_DEVICES } from "@/devices/types";
 import { useProject } from "@/model/store";
@@ -59,6 +60,7 @@ beforeEach(async () => {
   hold = null;
   events.length = 0;
   useDevices.getState().setData(EMPTY_DEVICES);
+  useInstalling.setState(useInstalling.getInitialState());
   openDesign(POD);
   useProject.getState().rename(useProject.getState().openId, "Clocky");
   board();

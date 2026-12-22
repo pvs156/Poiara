@@ -9,7 +9,7 @@ import { displayName, type LocalDesign } from "@/model/designs";
 import { useDevices } from "@/stores/devices";
 import { ApplyOverUsb } from "./ApplyOverUsb";
 import { browserZone, when } from "./files";
-import { useInstalling } from "./installing";
+import { clearRun, isNews, useInstalling, type RunKey } from "./installing";
 import { UpdatePanel } from "./UpdatePanel";
 import type { Look, RobotUsb } from "./useRobotUsb";
 
@@ -35,6 +35,10 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
   const [look, setLook] = useState<Look | null>(null);
   const installing = useInstalling((s) => s.on);
   const { mac, installed, nickname } = record;
+  const key: RunKey = `card:${mac}`;
+  /** An install started from this card is shown here, also after My robots was closed and opened again. */
+  const news = useInstalling((s) => s.run?.key === key && isNews(s.run));
+  const open = updating || news;
   const suffix = suffixOf(mac);
   const address = addressOf(record);
   const firmware = firmwareOf(record);
@@ -49,9 +53,14 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
   const off = !usb.supported || !!usb.busy || installing;
   /** Opens the update panel and asks the robot what it runs, in the press itself: the port picker needs one. */
   const inspect = async () => {
+    clearRun(key);
     setUpdating(true);
     setLook(null);
     if (installed) setLook(await usb.inspect(record));
+  };
+  const close = () => {
+    setUpdating(false);
+    clearRun(key);
   };
 
   return (
@@ -196,12 +205,13 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
           <button className="msg-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
             Change settings
           </button>
-          <button className="msg-btn" aria-expanded={updating} disabled={off && !updating} onClick={() => (updating ? setUpdating(false) : void inspect())}>
+          <button className="msg-btn" aria-expanded={open} disabled={installing || (off && !open)} onClick={() => (open ? close() : void inspect())}>
             Update or reinstall
           </button>
         </div>
         <button
           className="ghost"
+          disabled={installing}
           onClick={() => {
             if (confirm(`Remove ${nickname} (${suffix}) from My robots? The robot itself is unchanged: it keeps running what is installed on it.`)) save((list) => removeDevice(list, mac));
           }}
@@ -209,7 +219,7 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
           Remove from My robots
         </button>
       </div>
-      {updating && <UpdatePanel record={record} usb={usb} look={look} onLook={() => void inspect()} onClose={() => setUpdating(false)} />}
+      {open && <UpdatePanel record={record} usb={usb} look={look} onLook={() => void inspect()} onClose={close} />}
       {editing && <ApplyOverUsb record={record} usb={usb} />}
     </article>
   );
