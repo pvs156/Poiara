@@ -84,5 +84,6 @@ export function briefEdits(b: SaidBrief, excluded: readonly ExclusionId[], origi
   }
   if (b.untilDismissed && b.schedules.length && !now.includes("button")) edits.push({ kind: "set_features", add: ["dismiss-button"], remove: [] });
   if (b.printer?.presetId) edits.push({ kind: "set_printer", presetId: b.printer.presetId });
+  else if (b.printer) edits.push({ kind: "name_printer", name: b.printer.name.slice(0, 80) });
   return edits;
 }

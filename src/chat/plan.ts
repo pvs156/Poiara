@@ -74,7 +74,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   // A rule nobody gave a time for is an invention.
   const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
   const rules = b.schedules.length || change || !aboutRules ? [] : [...ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)), ...(first ? [] : ofKind(planned, "remove_rule"))];
-  const printers = b.printer?.presetId ? [] : ofKind(planned, "set_printer");
+  const printers = b.printer ? [] : ofKind(planned, "set_printer");
   const named = asked(b);
   let blocked: FeatureId[] = [];
   const louder: Edit[] = [];

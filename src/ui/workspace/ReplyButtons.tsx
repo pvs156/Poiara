@@ -11,7 +11,11 @@ function carryOut(a: ChatAction): void {
   else if (a.kind === "edit-rule") openRule("edit-rule", a.ruleId);
   else if (a.kind === "costs") openTab("parts");
   else if (a.kind === "printer") openTab("export");
-  else runAction(a);
+  else {
+    // Its button goes away: the next thing to do is to say something.
+    document.querySelector<HTMLElement>(".chat textarea, .chat input[type=text]")?.focus();
+    runAction(a);
+  }
 }
 
 /** `latest`: the newest reply, whose preview is the next thing to do. `busy`: a message is being handled. */

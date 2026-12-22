@@ -71,6 +71,8 @@ function partLines(before: ProjectDoc, after: ProjectDoc): string[] {
   return [...(gone.length ? [`Off the parts list: ${names(gone)}.`] : []), ...(come.length ? [`On the parts list: ${names(come)}.`] : [])];
 }
 
+const noBed = (printer: string) => `I don't have the bed size of your ${printer}: add it on the Export tab.`;
+
 /** The difference in sentences, most important first. Empty when nothing changed. */
 export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { before: string | null; after: string | null } = { before: null, after: null }, inventory: OwnedItem[] = []): string[] {
   const out: string[] = [];
@@ -99,6 +101,7 @@ export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { befo
   }
   if (before.shell.params.color !== after.shell.params.color && before.shell.styleId === after.shell.styleId) out.push("Changed the colour.");
   if (!same(before.printer, after.printer) && after.printer) out.push(`Printing on the ${after.printer.name}.`);
+  if (after.brief?.printerName && before.brief?.printerName !== after.brief.printerName && !after.printer) out.push(noBed(after.brief.printerName));
   if (before.intake?.budgetUsd !== after.intake?.budgetUsd && typeof after.intake?.budgetUsd === "number") out.push(allowanceText(allowanceOf(estimateCost({ doc: after, inventory, pieceVolumesMm3: null }), after.intake.budgetUsd)));
   if (names.after !== null && names.before !== names.after) out.push(`It is now called "${names.after}".`);
   return out;
@@ -176,7 +179,7 @@ export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
   if (conflict) out.push(conflict);
   if (ctx.unsupported?.length) out.push(`I can't build ${list(ctx.unsupported.map((u) => `"${u}"`))} yet, so that is left out.`);
   if (doc.printer) out.push(`I recognized your ${doc.printer.name}.`);
-  else if (ctx.unknownPrinter) out.push(`I don't have the bed size of your ${ctx.unknownPrinter}: add it on the Export tab.`);
+  else if (ctx.unknownPrinter) out.push(noBed(ctx.unknownPrinter));
   if (typeof doc.intake?.budgetUsd === "number") out.push(allowanceText(allowanceOf(estimateCost({ doc, inventory: ctx.inventory ?? [], pieceVolumesMm3: null }), doc.intake.budgetUsd)));
   return out.join(" ");
 }

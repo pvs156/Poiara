@@ -44,6 +44,8 @@ export const EditSchema = z.discriminatedUnion("kind", [
     origin: z.enum(ORIGINS).optional(),
   }),
   z.object({ kind: z.literal("remove_rule"), id: z.string().min(1).max(40) }),
+  /** One the person named that has no known bed size. */
+  z.object({ kind: z.literal("name_printer"), name: z.string().trim().min(1).max(80) }),
   z.object({ kind: z.literal("set_printer"), presetId: z.string().refine((id) => PRINTERS.some((p) => p.id === id), "a printer from the list") }),
   z.object({ kind: z.literal("set_budget"), usd: z.number().positive().max(100000) }),
   z.object({ kind: z.literal("rename"), name: z.string().trim().min(1, "a name needs 1 to 60 characters").max(60, "a name needs 1 to 60 characters") }),
@@ -79,7 +81,7 @@ function sizeMin(doc: ProjectDoc, param: SizeParam): number {
 }
 
 /** A brief with nothing in it is left out of the design. */
-const tidyBrief = (b: Brief): Brief | undefined => (b.exclude.length || b.rules.length || b.blocked.length ? b : undefined);
+const tidyBrief = (b: Brief): Brief | undefined => (b.exclude.length || b.rules.length || b.blocked.length || b.printerName ? b : undefined);
 
 /** Whether this bot may do this, given what was ruled out. A speaker still rings when only the buzzer is ruled out. */
 const allowedAction = (a: Action, excluded: readonly ExclusionId[], speaker: boolean): boolean =>
@@ -226,6 +228,8 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       if (!rules.some((r) => r.id === e.id)) continue;
       d = { ...d, behavior: { ...d.behavior, rules: rules.filter((r) => r.id !== e.id) } };
       if (d.brief) setBrief({ rules: d.brief.rules.filter((r) => r.ruleId !== e.id) });
+    } else if (e.kind === "name_printer") {
+      if (d.brief?.printerName !== e.name) d = { ...d, printer: undefined, intake: { ...d.intake, printerAccess: "own" }, brief: { ...EMPTY_BRIEF, ...d.brief, printerName: e.name } };
     } else if (e.kind === "set_printer") {
       const printer = printerFrom(e.presetId, d.printer);
       if (same(printer, d.printer) && d.intake?.printerAccess === "own") continue;

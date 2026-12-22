@@ -106,5 +106,6 @@ export const HARD: Brief[] = [
   then("pause", "pause it", { rules: [["15:00", WORK, "Stretch", "?"]] }),
   then("lost its clock", "I don't want the clock", { off: ["clock"], says: [/“Stretch” can't run now/] }),
   { id: "sound after all", turns: [[STRETCH, {}], ["with sound please", { on: ["alarm-sound"], says: [/alarm/i] }], ["I changed my mind, no sound", { off: ["alarm-sound"], rules: [["15:00", WORK, "Stretch"]] }]] },
+  then("printer later", "I have a Voron 2.4", { printer: null, says: [/bed size of your Voron 2\.4/], rules: [["15:00", WORK, "Stretch"]] }),
   one("no printer", "A silent clock. I don't have a Bambu A1 mini, I have no printer", { printer: null, never: /recognized/ }),
 ];

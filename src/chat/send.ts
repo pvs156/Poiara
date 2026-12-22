@@ -138,7 +138,7 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
   const told = first ? firstReply(after, { unsupported: after.unsupported, inventory, ...first }) : changeReply(before, after, { inventory, because: [...because, ...(note ? [note] : []), ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
   // An open question already says what a first description ruled out.
   const not = first ? refused.filter((r) => !told.includes(r)) : refused;
-  const actions = actionsFor(before, after, Boolean(first?.unknownPrinter));
+  const actions = actionsFor(before, after, Boolean(first?.unknownPrinter) || (!!after.brief?.printerName && before.brief?.printerName !== after.brief.printerName));
   say({ text: told, ...(first && notes.length ? { notes } : {}), ...(not.length ? { refused: not } : {}), ...(actions.length ? { actions } : {}), undoId });
 }
 

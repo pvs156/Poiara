@@ -17,9 +17,14 @@ type Props = {
 export function Sheet({ title, Dialog, onClose }: { title: string; Dialog: Props["Dialog"]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  /** What had the focus before the dialog took it. */
+  const opener = useRef<Element | null>(null);
   useEffect(() => {
     const d = ref.current;
+    opener.current ??= document.activeElement;
     if (d && !d.open) d.showModal();
+    // It is taken out of the page while open, and then the browser gives the focus to nothing.
+    return () => (opener.current as HTMLElement | null)?.focus();
   }, []);
   // In <body>, not in the top bar: the bar can hide its items in the "More" menu while a dialog is open.
   return createPortal(
