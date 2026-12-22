@@ -20,7 +20,7 @@ const unzip = async (d: Download) => JSZip.loadAsync(await readFile((await d.pat
 const savedPrinter = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0].doc.printer, KEYS.designs);
 const packButton = (page: Page) => page.getByRole("button", { name: "Download build pack" });
 
-test("picking a printer is saved with the design and for new ones, and survives a reload", async ({ page }) => {
+test("picking a printer is saved with this project; made the default, new ones start with it", async ({ page }) => {
   await seedDesign(page, cube(), { tab: "export" });
   await expect(card(page)).toContainText("Until you pick one, we assume a generic 220 × 220 × 220 mm printer");
   await expect(card(page)).toContainText("Every piece fits");
@@ -31,7 +31,9 @@ test("picking a printer is saved with the design and for new ones, and survives 
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await expect(card(page).getByLabel("Material")).toHaveValue("PETG");
   await expect(page.locator(".pack-list")).toContainText(/\d print plates?, laid out for Prusa MK4S/);
-  // My Workshop shows the same one, and a new design with parts takes it.
+  // It is this project's alone until it is made the default; then My Workshop shows it and a new design with parts takes it.
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").printer ?? null, KEYS.workshop)).toBeNull();
+  await card(page).getByRole("button", { name: "Make this my default" }).click();
   await page.getByRole("button", { name: "My Workshop" }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "My printer" }).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await seedDesign(page, cube(), { tab: "export" });

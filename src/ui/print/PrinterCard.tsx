@@ -3,8 +3,10 @@ import { useProject } from "@/model/store";
 import { useWorkshop } from "@/stores/workshop";
 import { ESTIMATE_LABEL, formatGrams, formatTime } from "@/print/estimate";
 import { formatSize, type Prep } from "@/print/prep";
+import { samePrinter } from "./effective";
 import { PrinterForm } from "./PrinterForm";
-import { choosePrinter, usePickedPrinter, usePrep } from "./usePrinter";
+import { PrinterLine } from "./PrinterLine";
+import { choosePrinter, makeDefault, usePickedPrinter, usePrep } from "./usePrinter";
 
 const WHY = {
   "no-parts": "Your bot has no parts yet, so there is nothing to measure.",
@@ -47,21 +49,28 @@ function Result({ prep, assumed }: { prep: Prep; assumed: boolean }) {
   );
 }
 
-/** "Your printer", at the top of the Export tab. */
+/** "Your printer", at the top of the Export tab. What is picked here is this project's; the default is a step of its own. */
 export function PrinterCard() {
   const picked = usePickedPrinter();
   const state = usePrep();
   const writeError = useWorkshop((s) => s.writeError);
-  const hasParts = useProject((s) => s.project.parts.length > 0);
-  const saved = !hasParts
-    ? "Saved in this browser only, as the printer for your next designs."
-    : `${picked ? "Saved" : "Your pick is saved"} with this design, and in this browser only as the printer for your next ones.`;
+  const own = useProject((s) => s.project.printer);
   const usual = useWorkshop((s) => s.data.printer);
+  const differs = Boolean(usual && picked && !samePrinter(usual, picked));
   return (
     <section className="print-card" aria-labelledby="print-card-title">
       <h2 id="print-card-title">Your printer</h2>
+      <PrinterLine />
       <PrinterForm value={picked} onChange={choosePrinter} />
-      {!picked && usual && (
+      {picked && (!usual || differs) && (
+        <div className="print-default">
+          <button className="secondary" onClick={() => makeDefault(picked)}>
+            Make this my default
+          </button>
+          <p>New projects will start with it.</p>
+        </div>
+      )}
+      {usual && (!picked || differs) && (
         <p className="print-usual">
           Your printer in My Workshop: {usual.name}.{" "}
           <button className="secondary" onClick={() => choosePrinter(usual)}>
@@ -75,7 +84,7 @@ export function PrinterCard() {
           {writeError}
         </p>
       ) : (
-        <p className="note">{saved}</p>
+        <p className="note">{own ? "Saved with this project only." : "What you pick here is for this project only."}</p>
       )}
     </section>
   );
