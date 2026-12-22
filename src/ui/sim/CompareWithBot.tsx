@@ -79,8 +79,8 @@ function Rows({ rows }: { rows: EventRow[] }) {
           <span className="pr-status">{STATUS[r.status]}</span>
           <span>
             {r.text}
-            {r.when && ` (${r.when})`}
-            {r.why && r.status === "differs" && <small>{r.why}</small>}
+            {r.when && ` (${r.when}${r.time ? ` in the simulation, time ${r.time}` : ""})`}
+            {r.why && <small>{r.why}</small>}
           </span>
         </li>
       ))}
@@ -269,7 +269,7 @@ function Live({ t }: { t: Timeline }) {
     <>
       <div className="sim-result" role="status">
         <Result r={now.result} rules={sawRules(t, session.events, rules)} has={t.rulesHash !== null} quiet={now.quiet} total={now.quiet.total} moved={moved} />
-        <Rows rows={eventRows(t, session.events, { live: true, missed: session.missed })} />
+        <Rows rows={eventRows(t, session.events, { live: true, missed: session.missed, rules })} />
       </div>
       {step && (
         <div className="sim-next">
