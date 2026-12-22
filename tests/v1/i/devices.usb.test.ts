@@ -64,6 +64,10 @@ describe("sendSettings", () => {
       expect(await sendSettings(bot(MAC_A, { "settings.set": err(code) }).link, MAC_A, { blink: 9 }, fast), code).toEqual({ kind: "failed", message: expect.stringMatching(text) });
     }
   });
+  it("a failed save does not claim that nothing happened: the robot erases its settings before it writes them", async () => {
+    const r = await sendSettings(bot(MAC_A, { "settings.set": err("save-failed") }).link, MAC_A, { blink: 9 }, fast);
+    expect(r).toEqual({ kind: "failed", message: "The robot couldn't save the change. Leave it plugged in and press Apply over USB again. If it restarts before a save works, its settings may be gone: install it again from the build guide." });
+  });
   it("no reply to the change is reported as unknown, not as done and not as refused", async () => {
     const r = await sendSettings(bot(MAC_A, { "settings.set": () => new Promise(() => {}) }).link, MAC_A, { blink: 9 }, { ...fast, setMs: 20 });
     expect(r).toEqual({ kind: "failed", message: "The robot didn't confirm the change, so it may or may not have it. Press Check over USB to see." });

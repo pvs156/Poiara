@@ -4,6 +4,7 @@ import { installedVersion, suffixOf } from "@/devices/logic";
 import { reinstallOf, retryOf } from "@/devices/recovery";
 import type { DeviceRecord } from "@/devices/types";
 import { checkCompatibility, chipFamily } from "@/firmware/compat";
+import { versionText } from "@/firmware/releases";
 import { useFirmware } from "@/firmware/useFirmware";
 import { useDevices } from "@/stores/devices";
 import { useInventory } from "@/stores/inventory";
@@ -62,7 +63,7 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
                 <dt>On the robot</dt>
                 <dd>{installedVersion(record, look.answered ? look.fw : null)}</dd>
                 <dt>Available</dt>
-                <dd>{manifest ? manifest.version : fwState === "loading" ? "loading…" : "not available right now"}</dd>
+                <dd>{manifest ? versionText(manifest) : fwState === "loading" ? "loading…" : "not available right now"}</dd>
               </dl>
               {same && <p className="note">The robot already has this version. Installing it again puts the same firmware and design back.</p>}
               {manifest && <FirmwareNotes manifest={manifest} />}
@@ -74,7 +75,7 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
                 <>
                   <WhatChanges keep={keep} onKeep={setKeep} />
                   <p className="note">This installs {target.designName} as it was last installed on this robot. To put newer changes on it, use the design&apos;s build guide.</p>
-                  <InstallBlockers checks={blocking} />
+                  <InstallBlockers checks={blocking} stored />
                 </>
               )}
             </>
@@ -106,7 +107,7 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
       {broke && (
         <>
           <Recovery focus onRetry={() => void install.run(target)} blocked={fwState === "missing" || blocking.length > 0 || !!usb.busy} />
-          <InstallBlockers checks={blocking} />
+          <InstallBlockers checks={blocking} stored />
         </>
       )}
       {(phase === "done" || broke) && (

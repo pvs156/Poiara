@@ -41,12 +41,12 @@ export function WhatChanges({ keep, onKeep, disabled, unsure, unknown }: { keep:
   );
 }
 
-/** The checks that stop this install, or nothing. */
-export function InstallBlockers({ checks }: { checks: Check[] }) {
+/** The checks that stop this install, or nothing. `stored`: what would be installed is the copy kept with the robot, which editing the design does not change. */
+export function InstallBlockers({ checks, stored }: { checks: Check[]; stored?: boolean }) {
   if (!checks.length) return null;
   return (
     <div className="issue" role="note" aria-label="Before you install">
-      Fix this in the design before you install:
+      {stored ? "The copy stored with the robot can't be installed as it is. Fix the design, then install it from the build guide:" : "Fix this in the design before you install:"}
       <ul className="fw-list">
         {checks.map((c) => (
           <li key={c.id}>

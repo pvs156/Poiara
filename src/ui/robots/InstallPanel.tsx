@@ -10,6 +10,7 @@ import type { PendingInstall } from "@/devices/types";
 import { useDevices } from "@/stores/devices";
 import { canFlash } from "@/flash/flasher";
 import { timeZoneNote } from "@/firmware/settings";
+import { versionText } from "@/firmware/releases";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
 import { useChecks } from "../ext/useChecks";
@@ -95,7 +96,7 @@ export function InstallPanel() {
           {!busy && <BotLog autoOpen={phase === "done"} />}
           {firmware && (
             <details className="fw-about">
-              <summary>About this firmware (version {firmware.manifest.version})</summary>
+              <summary>About this firmware (version {versionText(firmware.manifest)})</summary>
               <FirmwareNotes manifest={firmware.manifest} />
             </details>
           )}

@@ -138,7 +138,7 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
           <h4>Saved</h4>
           {design ? (
             <p>
-              Your design {displayName(design)}, last edited {when(design.updatedAt)}.
+              Your design {displayName(design)}, last saved {when(design.updatedAt)}.
             </p>
           ) : (
             <p>{record.designId ? "The design is no longer in this browser. The robot still has the installed copy." : "No design here belongs to this robot. Install one from its build guide."}</p>

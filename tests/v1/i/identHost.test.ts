@@ -1,5 +1,5 @@
 /** The robot's side of settings.get and settings.set, and its own name on the network, run on the host. */
-import { describe, it, expect } from "vitest";
+import { it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { formatRequest, parseLinkLine } from "@/flash/deviceLink";
 import { StoredSettingsSchema } from "@/devices/types";

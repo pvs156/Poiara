@@ -75,6 +75,7 @@ describe("the dialog", () => {
     await show([]);
     expect(m!.host.textContent).toContain("No robots yet");
     expect(m!.host.textContent).toContain("Saved in this browser only");
+    expect(m!.host.textContent).toContain("Looking for a design you saved? Those are under My bots.");
   });
   it("without Web Serial it says why the USB buttons are off, and still shows the cards", async () => {
     await show([robot()]);
@@ -117,6 +118,12 @@ describe("a card", () => {
     expect(c.textContent).toContain(`Width: ${shell.params.width} mm → ${shell.params.width + 5} mm`);
     expect(c.textContent).toContain("needs rewiring or reprinting, then a full install");
     expect(JSON.stringify(stored(MAC_A))).toBe(before);
+  });
+  it("an install is not shown as an edit of the design", async () => {
+    await show([robot(MAC_A, POD, { designId: useProject.getState().openId })]);
+    await change(() => useProject.getState().markInstalled(useProject.getState().openId, LATER));
+    expect(card("E4F5").textContent).toMatch(/Your design Clocky, last saved .*2026/);
+    expect(card("E4F5").textContent).not.toContain("last edited");
   });
   it("outlives its design: the installed copy is still shown", async () => {
     await show([robot(MAC_A, POD, { designId: "gone", designName: "Old clock" })]);

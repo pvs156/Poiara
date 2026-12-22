@@ -170,8 +170,9 @@ describe("before the button: what will change", () => {
     expect(list("Replaced")).toContain(FOUR);
   });
   it("shows the version, what is new, and that there is no earlier version", async () => {
+    spy.manifest = { ...(spy.manifest as object), builtAt: "2026-12-20T12:00:00.000Z" };
     await show(<InstallPanel />);
-    expect(text()).toContain("abc1234");
+    expect(text()).toMatch(/About this firmware \(version abc1234, built .*2026\)/);
     expect(text()).toContain("It blinks better.");
     expect(text()).toContain("No earlier version available yet.");
   });
@@ -547,6 +548,18 @@ describe("Update or reinstall, from the robot's card", () => {
     expect(text()).toContain("Done.");
     expect(button("Confirm and install")).toBeUndefined();
   });
+  it("says when the available version was built, and only when the manifest says so", async () => {
+    known();
+    bot();
+    spy.manifest = { ...(spy.manifest as object), builtAt: "2026-12-20T12:00:00.000Z" };
+    await open();
+    expect(text()).toMatch(/Availableabc1234, built .*2026/);
+    await m.unmount();
+    spy.manifest = { ...(spy.manifest as object), builtAt: "x" };
+    await open();
+    expect(text()).toContain("abc1234");
+    expect(text()).not.toMatch(/built|Invalid/);
+  });
   it("a robot that doesn't answer: the version is this browser's record, and it can still be installed", async () => {
     known();
     bot({}, true);
@@ -626,6 +639,9 @@ describe("Update or reinstall, from the robot's card", () => {
     await open();
     expect(button("Confirm and install").disabled).toBe(true);
     expect(text()).toContain("Rules: Two rules run at 9:00.");
+    // The card installs the stored copy: editing the design does not change that one.
+    expect(text()).not.toContain("Fix this in the design");
+    expect(text()).toContain("The copy stored with the robot can't be installed as it is. Fix the design, then install it from the build guide:");
   });
 });
 

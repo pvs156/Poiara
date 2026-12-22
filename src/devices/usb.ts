@@ -24,7 +24,8 @@ function why(r: Extract<LinkReply<unknown>, { ok: false }>): string {
   if (r.code === "no-write") return "This USB port can only be listened to. Plug the robot into another port or cable and try again.";
   if (r.code === "not-set-up") return NOT_SET_UP;
   if (r.code === "unknown-command") return OLDER;
-  if (r.code === "save-failed") return "The robot couldn't save the change, so it kept what it had. Unplug it, plug it back in, and try again.";
+  // save_settings() erases before it writes: until a save works, the settings are only in the robot's memory.
+  if (r.code === "save-failed") return "The robot couldn't save the change. Leave it plugged in and press Apply over USB again. If it restarts before a save works, its settings may be gone: install it again from the build guide.";
   return `The robot refused: ${r.message || r.code}.`;
 }
 

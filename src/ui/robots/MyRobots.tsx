@@ -35,7 +35,7 @@ function Unfinished() {
   return (
     <div className="fw-unfinished">
       {!onCard && <Recovery onRetry={canFlash().ok && target ? () => void retry.run(target) : null} blocked={firmware === "missing" || blocking.length > 0} />}
-      {!running && pending && <InstallBlockers checks={blocking} />}
+      {!running && pending && <InstallBlockers checks={blocking} stored />}
       {running && <p role="status">Installing…</p>}
       {running && <InstallProgress />}
       <InstallOutcome install={{ state: mine ?? START, ask: retry.ask }} done="Done. The bot is restarting." />
@@ -77,6 +77,7 @@ export function MyRobots(_: { onClose: () => void }) {
             <strong>No robots yet.</strong>
           </p>
           <p>Install a design from its build guide, and the robot appears here. A robot you installed from another browser can be added over USB.</p>
+          <p>Looking for a design you saved? Those are under My bots.</p>
         </div>
       )}
       {devices.map((d) => (
