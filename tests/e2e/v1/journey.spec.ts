@@ -164,6 +164,8 @@ test("from the library to a robot, and back to the first version", async ({ page
     await page.getByRole("button", { name: "History", exact: true }).click();
     const sheet = dialog(page, "History");
     for (const text of ["Exported for printing", "First clock"]) await expect(sheet.getByText(text, { exact: true }).first()).toBeVisible();
+    const kinds = await page.evaluate((k) => (JSON.stringify(JSON.parse(localStorage.getItem(k)!)).match(/"kind":"(\w+)"/g) ?? []).map((m) => m.slice(8, -1)), KEYS.history);
+    for (const kind of ["named", "bought", "printed", "installed"]) expect(kinds, kind).toContain(kind);
     page.on("dialog", (d) => void d.accept());
     await sheet.getByRole("listitem").filter({ has: page.getByText("First clock", { exact: true }) }).getByRole("button", { name: "Restore" }).click();
     await expect.poll(async () => (await doc(page)).behavior?.rules ?? []).toEqual([]);
@@ -225,6 +227,22 @@ for (const width of [412, 1024])
       await d.getByRole("button", { name: "Close" }).click();
     }
   });
+
+test("My Workshop opens on top of the Requirements dialog, and closing it leaves the answers there", async ({ page }) => {
+  await seedDesign(page, clock());
+  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await page.getByRole("button", { name: "Requirements" }).click();
+  const requirements = dialog(page, "Requirements");
+  await requirements.getByRole("group", { name: "Do you already own some of the parts?" }).getByRole("button", { name: "Yes" }).click();
+  await requirements.getByRole("button", { name: /My Workshop/ }).click();
+  const workshop = dialog(page, "My Workshop");
+  await workshop.getByRole("button", { name: "Add a part" }).click();
+  await expect(workshop.getByLabel("Part", { exact: true })).toBeFocused();
+  await workshop.getByRole("button", { name: "Close" }).click();
+  await expect(workshop).toHaveCount(0);
+  // an answered question is a row with its answer and a Change button
+  await expect(requirements.getByRole("button", { name: "Change Parts you own" })).toBeVisible();
+});
 
 test("on a phone the empty chat leads to the ready designs (a-02); wider screens show both sides already", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
