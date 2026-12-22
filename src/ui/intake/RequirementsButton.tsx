@@ -16,7 +16,11 @@ function RequirementsSheet({ onClose }: { onClose: () => void }) {
     ui.setChatOpen(true);
     ui.setNarrowView("chat");
   };
-  return <IntakeCard draft={draft} onChange={setDraft} onSaved={saved} onClose={onClose} closeLabel="Cancel" />;
+  return (
+    <div className="intake-sheet">
+      <IntakeCard draft={draft} onChange={setDraft} onSaved={saved} onClose={onClose} closeLabel="Cancel" />
+    </div>
+  );
 }
 
 /** In Adjust: opens the requirements summary with the stored answers. */

@@ -1,6 +1,7 @@
 /* Stream C's styles. Every selector starts with .intake-. Use the tokens in globals.css: no new colours, no new fonts. */
 .intake-item { list-style: none; align-self: stretch; scroll-margin-top: 8px; outline: none; }
 .intake-card { display: grid; gap: 10px; justify-items: start; padding: 14px; font-size: 0.88rem; line-height: 1.45; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); outline: none; }
+.intake-sheet .intake-card { padding: 0; background: none; border: 0; }
 .intake-card > * { max-width: 100%; justify-self: stretch; }
 .intake-card > .msg-btn { justify-self: start; }
 .intake-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

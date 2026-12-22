@@ -148,6 +148,14 @@ describe("a clear first message", () => {
     expect(t.last().intake).toBeUndefined();
     expect(t.history().filter((m) => m.intake)).toHaveLength(1);
   });
+  it("a design that already has parts is never asked, even on its first chat message", async () => {
+    const t = await load();
+    const { designWith } = await import("../_kit/docs");
+    t.s().replace(designWith(["clock"]));
+    await t.send("help me focus");
+    expect(t.history().some((m) => m.intake)).toBe(false);
+    expect(t.on()).toEqual(["clock"]);
+  });
   it("a later message on an emptied design explains what can't be built instead of the offline answer", async () => {
     const t = await load();
     await t.send("a clock");
