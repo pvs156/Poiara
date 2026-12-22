@@ -135,6 +135,7 @@ describe("before the button: what will change", () => {
     expect(written()).toMatchObject({ ...OWN, features: ["clock", "face"], device: KEY });
     expect(data().devices[0]).toMatchObject({ nickname: "Rosie", overrides: OWN, backup: { settings: { name: "Rosie" } } });
     expect(JSON.stringify(data())).not.toContain(KEY);
+    expect(text()).not.toContain("The settings it had before"); // it still has them
   });
   it("unticked, the design's values go on, and the browser forgets the robot's own", async () => {
     known({ overrides: OWN, nickname: "Rosie" });
@@ -144,6 +145,13 @@ describe("before the button: what will change", () => {
     await install();
     expect(written()).toMatchObject({ name: "Clocky", blink: 5, nod: { min: 70, max: 110, every: 0 } });
     expect(data().devices[0]).toMatchObject({ nickname: "Clocky", overrides: {}, backup: { settings: { name: "Rosie" } } });
+    // unticked by mistake: the way back is named, and it is there
+    expect(text()).toContain("The settings it had before are saved in My robots, under Change settings.");
+    await m.unmount();
+    await show(<MyRobots onClose={() => {}} />);
+    await click(button("Change settings"));
+    await click(button("Load"));
+    expect((m.host.querySelector('input[type="text"]') as HTMLInputElement).value).toBe("Rosie");
   });
   it("with the box untouched for a new design, it says that a robot from My robots keeps its own", async () => {
     known({ designId: "another" });

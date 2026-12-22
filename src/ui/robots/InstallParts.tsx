@@ -1,8 +1,10 @@
 "use client";
 /** What every install shows, wherever it is started: what will change, what stops it, how it went, and the firmware itself. */
 import { boardText } from "@/firmware/compat";
+import type { InstallResult } from "@/firmware/install";
 import type { FirmwareManifest } from "@/firmware/manifest";
 import { earlierReleases, NO_EARLIER } from "@/firmware/releases";
+import { editableDiff, editableOf } from "@/devices/fields";
 import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
 import type { Check } from "@/feasibility/types";
@@ -78,6 +80,9 @@ function reportText(r: VersionReport | "waiting", wanted: string): string {
   return "The bot did not answer yet — not confirmed.";
 }
 
+/** The bot had a name, time zone, blink or nod that this install replaced. */
+const replacedOwn = ({ backup, settings }: InstallResult) => !!backup && editableDiff(editableOf(backup), editableOf(settings)).length > 0;
+
 /** How the install went. Two separate facts: what was written, and what the restarted bot says. */
 export function InstallOutcome({ install: { state, ask }, done }: { install: UseInstall; done: string }) {
   const writeError = useDevices((s) => s.writeError);
@@ -117,6 +122,7 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: Use
                 ? `${result.settings.name} (${suffixOf(result.mac)}) is installed. ${writeError}`
                 : `Saved in My robots as ${result.settings.name} (${suffixOf(result.mac)}).`}
           </p>
+          {result.mac && !writeError && replacedOwn(result) && <p className="small">The settings it had before are saved in My robots, under Change settings.</p>}
           {needsKey && <p className="issue">Voice needs one more step: install again while you&apos;re online.</p>}
         </>
       )}

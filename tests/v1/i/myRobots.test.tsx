@@ -335,6 +335,42 @@ describe("Backup and restore", () => {
     expect(a.sent).toEqual([{ name: "Rosie", tz: LONDON, blink: 9, nod: { min: 70, max: 110, every: 0 } }]);
     expect(a.state).toMatchObject({ device: KEY, features: ["clock", "face"] });
   });
+  describe("settings from before the last install", () => {
+    const before = { settings: { ...settingsOf(POD, "Rosie", LONDON), blink: 9 }, at: LATER };
+    const NAME = /^Settings from before the last install/;
+    const part = () => [...card("E4F5").querySelectorAll("section")].find((s) => NAME.test(s.getAttribute("aria-label") ?? ""))!;
+    it("load into the form, and only the press sends them", async () => {
+      const a = bot(MAC_A);
+      plug([a]);
+      await show([robot(MAC_A, POD, { backup: before })]);
+      await click(button(card("E4F5"), "Change settings"));
+      expect(part().textContent).toMatch(/before the last install \(.*2026.*\)/);
+      expect(part().textContent).toContain("Rosie");
+      await click(button(part(), "Load"));
+      expect(field(card("E4F5"), "Name").value).toBe("Rosie");
+      expect(card("E4F5").textContent).toContain("Loaded the settings from before the last install. Nothing is sent until you press Apply over USB.");
+      expect(a.sent).toEqual([]);
+      await click(button(card("E4F5"), "Apply over USB"));
+      await until(() => stored(MAC_A).overrides.name);
+      expect(a.sent).toEqual([{ name: "Rosie", tz: LONDON, blink: 9, nod: { min: 70, max: 110, every: 0 } }]);
+      expect(stored(MAC_A)).toMatchObject({ nickname: "Rosie", backup: before });
+    });
+    it("download as a file that Restore takes, without a USB check first", async () => {
+      const blobs: Blob[] = [];
+      vi.spyOn(URL, "createObjectURL").mockImplementation((b) => (blobs.push(b as Blob), "blob:x"));
+      await show([robot(MAC_A, POD, { backup: before })]);
+      await click(button(card("E4F5"), "Change settings"));
+      await click(button(part(), "Download"));
+      const text = await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsText(blobs[0]); });
+      await restore(text);
+      expect(field(card("E4F5"), "Name").value).toBe("Rosie");
+    });
+    it("are not offered when there are none", async () => {
+      await show([robot(MAC_A)]);
+      await click(button(card("E4F5"), "Change settings"));
+      expect(part()).toBeUndefined();
+    });
+  });
   it("a wrong file is refused in plain words", async () => {
     await show([robot(MAC_A)]);
     await click(button(card("E4F5"), "Change settings"));

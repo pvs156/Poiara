@@ -18,6 +18,15 @@ describe("the backup file", () => {
   it("there is none before the robot was read", () => {
     expect(backupText(robot(MAC_A, POD), AT)).toBeNull();
   });
+  it("the settings from before the last install make a file of their own, without the key", () => {
+    const r = robot(MAC_A, NODDER, { backup: { settings: { ...settingsOf(NODDER, "Rosie"), device: KEY } as never, at: AT } });
+    const text = backupText(r, AT, "before")!;
+    expect(JSON.parse(text)).toMatchObject({ readAt: AT, settings: settingsOf(NODDER, "Rosie") });
+    expect(text).not.toContain(KEY);
+    expect(readBackup(text)).toMatchObject({ ok: true, values: { name: "Rosie" } });
+    expect(backupName(r, "before")).toBe("poiara-clocky-e4f5-settings-before-install.json");
+    expect(backupText(robot(MAC_A, NODDER), AT, "before")).toBeNull();
+  });
   it("a restore gives back exactly name, time zone, blink and nod", () => {
     const r = readBackup(backupText(read({ name: "Rosie", blink: 9 }), AT)!);
     expect(r).toEqual({ ok: true, from: { name: "Clocky", suffix: "E4F5" }, readAt: AT, values: { name: "Rosie", tz: settingsOf(NODDER).tz, blink: 9, nod: { min: 70, max: 110, every: 0 } } });

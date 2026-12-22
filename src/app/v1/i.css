@@ -28,6 +28,7 @@
 .robot-settings form { display: grid; gap: 10px; }
 .robot-settings label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; }
 .robot-settings input, .robot-settings select { width: 100%; min-width: 0; padding: 8px 10px; font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.robot-before { display: grid; gap: 6px; padding: 10px 12px; font-size: 0.88rem; background: var(--bg); border-radius: 10px; }
 .robot-nod { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; }
 .robot-nod .note { grid-column: 1 / -1; }
 @media (max-width: 639px) {

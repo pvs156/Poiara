@@ -8,4 +8,10 @@ export function downloadBlob(data: BlobPart, name: string, type = "application/o
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/** A stored time, as people read it. */
+export function when(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "an unknown time" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

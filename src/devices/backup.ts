@@ -17,15 +17,19 @@ const FileSchema = z.object({
   settings: StoredSettingsSchema,
 });
 
-/** The last settings read from the robot, as a file. Null before it was read. The key and the server are never in it, and the robot never sends its Wi-Fi details. */
-export function backupText(r: DeviceRecord, savedAt: string): string | null {
-  if (!r.lastRead) return null;
-  return JSON.stringify({ kind: KIND, version: VERSION, robot: { name: r.nickname, suffix: suffixOf(r.mac) }, readAt: r.lastRead.at, savedAt, settings: storedSettings(r.lastRead.settings) }, null, 2);
+/** read: the settings last read from the robot. before: the ones it had before the last install. */
+export type BackupOf = "read" | "before";
+
+/** Those settings as a file. Null when there are none. The key and the server are never in it, and the robot never sends its Wi-Fi details. */
+export function backupText(r: DeviceRecord, savedAt: string, of: BackupOf = "read"): string | null {
+  const from = of === "read" ? r.lastRead : r.backup;
+  if (!from) return null;
+  return JSON.stringify({ kind: KIND, version: VERSION, robot: { name: r.nickname, suffix: suffixOf(r.mac) }, readAt: from.at, savedAt, settings: storedSettings(from.settings) }, null, 2);
 }
 
-export function backupName(r: DeviceRecord): string {
+export function backupName(r: DeviceRecord, of: BackupOf = "read"): string {
   const name = r.nickname.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `poiara-${name ? `${name}-` : ""}${suffixOf(r.mac).toLowerCase()}-settings.json`;
+  return `poiara-${name ? `${name}-` : ""}${suffixOf(r.mac).toLowerCase()}-settings${of === "before" ? "-before-install" : ""}.json`;
 }
 
 export type BackupRead = { ok: true; from: { name: string; suffix: string } | null; readAt: string | null; values: Editable } | { ok: false; message: string };

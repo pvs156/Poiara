@@ -1,12 +1,12 @@
 "use client";
 import { useId, useRef, useState } from "react";
-import { BACKUP_MAX_BYTES, backupName, backupText, readBackup } from "@/devices/backup";
-import { BLINK, EDITABLE_FIELDS, NOD_EVERY_MAX, editableOf, fitChanges, fitName, sameValue, type Editable } from "@/devices/fields";
+import { BACKUP_MAX_BYTES, backupName, backupText, readBackup, type BackupOf } from "@/devices/backup";
+import { BLINK, EDITABLE_FIELDS, NOD_EVERY_MAX, editableDiff, editableOf, fitChanges, fitName, sameValue, type Editable } from "@/devices/fields";
 import { expectedSettings } from "@/devices/logic";
 import { zoneFor, zoneNames } from "@/devices/timezone";
 import type { DeviceRecord } from "@/devices/types";
 import { SERVO_SAFE, posixTz, timeZoneNote } from "@/firmware/settings";
-import { downloadBlob } from "./files";
+import { downloadBlob, when } from "./files";
 import type { RobotUsb } from "./useRobotUsb";
 
 /** The form as typed: numbers stay text until they are sent. `zone` is "" for a rule that no named zone has. */
@@ -37,6 +37,7 @@ export function knownSettings(r: DeviceRecord): Editable | null {
 export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: RobotUsb }) {
   const base = knownSettings(record);
   const [edits, setEdits] = useState<Partial<Form>>({});
+  /** What was loaded into the form, in words; null when it was only typed in. */
   const [restored, setRestored] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -68,11 +69,19 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
     if (file.current) file.current.value = ""; // the same file can be chosen again
     if (!read.ok) return setFileError(read.message);
     setEdits(formOf(read.values, record.zone));
-    setRestored(read.from ? `${read.from.name} (${read.from.suffix})` : "this file");
+    setRestored(`from the backup of ${read.from ? `${read.from.name} (${read.from.suffix})` : "this file"}`);
   };
-  const download = () => {
-    const text = backupText(record, new Date().toISOString());
-    if (text) downloadBlob(text, backupName(record), "application/json");
+  const download = (of: BackupOf) => {
+    const text = backupText(record, new Date().toISOString(), of);
+    if (text) downloadBlob(text, backupName(record, of), "application/json");
+  };
+  const before = record.backup && { at: record.backup.at, values: { ...base, ...fitChanges(editableOf(record.backup.settings)) } };
+  const differs = before ? editableDiff(base, before.values, { from: record.zone }) : [];
+  const loadBefore = () => {
+    if (!before) return;
+    setFileError(null);
+    setEdits(formOf(before.values));
+    setRestored("the settings from before the last install");
   };
 
   return (
@@ -119,7 +128,7 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
         ) : (
           <p className="note">This robot has no nodding head, so there is no nod to set.</p>
         )}
-        {restored !== null && <p className="note">Loaded from the backup of {restored}. Nothing is sent until you press Apply over USB.</p>}
+        {restored !== null && <p className="note">Loaded {restored}. Nothing is sent until you press Apply over USB.</p>}
         {wrong.map((w) => (
           <p key={w} className="issue">
             {w}
@@ -140,7 +149,7 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
       <h4>Backup</h4>
       <p className="note">{record.lastRead ? "The settings last read from this robot, as a file. Its key and Wi-Fi details are never in it." : "Press Check over USB first: a backup holds what was read from the robot."}</p>
       <div className="row">
-        <button type="button" className="msg-btn" disabled={!record.lastRead} onClick={download}>
+        <button type="button" className="msg-btn" disabled={!record.lastRead} onClick={() => download("read")}>
           Download settings backup
         </button>
         <button type="button" className="msg-btn" onClick={() => file.current?.click()}>
@@ -148,6 +157,22 @@ export function ApplyOverUsb({ record, usb }: { record: DeviceRecord; usb: Robot
         </button>
         <input ref={file} type="file" hidden accept="application/json,.json" aria-label={`Backup file for ${record.nickname}`} onChange={load} />
       </div>
+      {before && (
+        <section className="robot-before" aria-label="Settings from before the last install">
+          <p>
+            <strong>Settings from before the last install</strong> ({when(before.at)})
+          </p>
+          <p className="note">{differs.length ? `What it had then: ${differs.map((c) => `${c.label.toLowerCase()} ${c.to}`).join("; ")}.` : "The same name, time zone, blink and nod as now."}</p>
+          <div className="row">
+            <button type="button" className="msg-btn" onClick={loadBefore}>
+              Load
+            </button>
+            <button type="button" className="msg-btn" onClick={() => download("before")}>
+              Download
+            </button>
+          </div>
+        </section>
+      )}
       {fileError && (
         <p className="issue" role="alert">
           {fileError}

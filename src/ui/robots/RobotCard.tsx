@@ -8,15 +8,11 @@ import type { DeviceRecord } from "@/devices/types";
 import { displayName, type LocalDesign } from "@/model/designs";
 import { useDevices } from "@/stores/devices";
 import { ApplyOverUsb } from "./ApplyOverUsb";
-import { browserZone } from "./files";
+import { browserZone, when } from "./files";
 import { useInstalling } from "./installing";
 import { UpdatePanel } from "./UpdatePanel";
 import type { Look, RobotUsb } from "./useRobotUsb";
 
-const when = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "an unknown time" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-};
 const KINDS: PendingKind[] = ["settings", "install", "rebuild"];
 
 /** One line per changed field: "Width: 80 mm → 85 mm". */
