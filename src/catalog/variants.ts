@@ -67,7 +67,7 @@ const QUESTIONS: Partial<Record<PartId, VariantQuestion[]>> = {
     ]),
   ],
   "buzzer-passive-12mm": [
-    ask("kind", "Kind of buzzer", "Touch its two legs to 3.3 V and ground. An active buzzer beeps by itself; a passive one only clicks.", [
+    ask("kind", "Kind of buzzer", "Read the shop page or the bag it came in: it says passive or active. If neither does, choose Not sure.", [
       { id: "passive", label: "Passive", fit: "fits" },
       { id: "active", label: "Active", fit: "does-not-fit", why: "An active buzzer makes only its own one sound. The bot plays tones, which need a passive one." },
     ]),

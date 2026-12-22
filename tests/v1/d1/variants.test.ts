@@ -45,6 +45,9 @@ describe("the variant questions", () => {
   it("every approved part has a line saying what to check", () => {
     for (const id of approved) expect(checkLine(id).length, id).toBeGreaterThan(10);
   });
+  it("no check asks a beginner to put power on a loose part", () => {
+    for (const id of approved) for (const how of [checkLine(id), ...variantQuestions(id).map((q) => q.how)]) expect(how, id).not.toMatch(/3\.3 ?V|\bground\b|battery|touch its/i);
+  });
   it("is worded from datasheets and claims no test", () => {
     expect(VARIANT_SOURCE).toMatch(/from datasheets/);
     const all = JSON.stringify([VARIANT_SOURCE, approved.map((id) => [checkLine(id), variantQuestions(id)])]);
