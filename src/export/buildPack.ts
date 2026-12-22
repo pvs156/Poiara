@@ -13,6 +13,7 @@ import { buildRevisionOf, revisionOf } from "@/model/v1/revision";
 import { templateLabel, templateStatus } from "@/templates/status";
 import type { Check } from "@/feasibility/types";
 import type { OwnedItem } from "@/inventory/types";
+import { statusOf, statusText } from "@/check/status";
 import { CONTRIBUTORS } from "./contrib";
 import { addContributions } from "./contrib/run";
 import type { PackContext } from "./contrib/types";
@@ -70,7 +71,7 @@ part cooling on. If yours sags, turn on supports for the roof only.
 Orientation
 ${ORIENTATION_ORDER.filter((n) => pieceNames.includes(n)).map((n) => ORIENTATION[n]).join("\n")}
 
-Check before printing: every piece fits a 220 × 220 × 220 mm bed.
+Check before printing: that every piece fits your printer's bed.
 Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers and adjust the shape in Poiara if anything is off.
 `;
 
@@ -165,7 +166,7 @@ export async function buildPack(
   zip.file("wiring/pins.csv", csv(pinTable(p.pins)));
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
-  if (readiness) zip.file("READINESS.txt", `${READINESS_COPY[readiness]}\n`);
+  if (readiness) zip.file("READINESS.txt", `${[READINESS_COPY[readiness], ...(extra.checks?.length ? ["", ...statusText(statusOf(extra.checks, p))] : [])].join("\n")}\n`);
   zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware));
   zip.file("project.poiara.json", exportProjectJson(p));
   const ctx: PackContext = {

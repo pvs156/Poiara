@@ -2,6 +2,7 @@
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import { isMeasured, measurableParts, sizeText } from "@/check/measure";
+import { requestChecks } from "@/check/requests";
 import { budgetCheck, GO_PARTS, solderingCheck } from "@/check/rows";
 import { rebuildWiring, wiringProblems } from "@/check/wiring";
 import { listOf } from "@/check/words";
@@ -29,9 +30,7 @@ function requirements({ doc }: CheckContext): Check[] {
   return enabledOf(doc).map((id) => ({ id: `f.requirement.${id}`, group: "requirements", label: FEATURES[id].name, status: "pass", detail: "Poiara supports this, and it is part of this design." }));
 }
 
-function unsupported({ doc }: CheckContext): Check[] {
-  return doc.unsupported.map((text, n) => ({ id: `f.unsupported.${n}`, group: "requirements", label: text.replace(/\s+/g, " ").trim() || "A request", status: "fail", detail: "Not supported; it is left out." }));
-}
+const requests = ({ doc }: CheckContext): Check[] => requestChecks(doc);
 
 function availability({ doc, inventory }: CheckContext): Check[] {
   const matches = matchInventory(doc.parts, inventory);
@@ -192,6 +191,6 @@ const withParts = (provider: CheckProvider): CheckProvider => (ctx) => (ctx.doc.
 /** One provider per subject, so one that throws takes only its own rows with it. */
 export const checks: CheckProvider[] = [
   withParts(requirements),
-  unsupported,
+  requests,
   ...[availability, power, hubConnections, boardPins, pinAssignment, wiring, fit, motion, (ctx: CheckContext) => [budgetCheck(ctx)], (ctx: CheckContext) => [solderingCheck(ctx.doc)], online, measurements].map(withParts),
 ];
