@@ -178,11 +178,13 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
         if (shown || sounds) add("alert", shown ? `${shown}${sounds ? ", and the alarm sounds" : ""}.` : "The alarm sounds.");
         if (again) minuteOfAlert();
       } else {
-        set({ alert: { since: now, rule: true, alarm, asked: event === "button" || event === "startup", face: happy, pages } });
+        set({ alert: { since: now, rule: true, alarm, asked: event === "button" || event === "startup", startup: event === "startup", face: happy, pages } });
         const text = pages[0] ?? "";
         const shown = !kit.screen ? "" : text ? `The screen shows "${text}"` : "The screen shows an alarm";
         const sounds = ringing(t, s, now) ? "the alarm sounds" : "";
-        const what = [shown, sounds].filter(Boolean).join(" and ") || "An alert starts";
+        // The sound of a start-up rule comes at once, its words after the bot's address (viewAt).
+        const waits = shown && event === "startup" ? `${shown} ${STATUS_MS / 1000} seconds later, after the Wi-Fi message` : "";
+        const what = waits ? (sounds ? `${sounds}, and ${waits[0].toLowerCase()}${waits.slice(1)}` : waits) : [shown, sounds].filter(Boolean).join(" and ") || "An alert starts";
         add("alert", `${what[0].toUpperCase()}${what.slice(1)}.`, trace({ name: "alert.start", from: "rule", text, sound: alarm }));
         minuteOfAlert();
       }
@@ -429,7 +431,9 @@ export function viewAt(t: Timeline, ms: number): ScreenView {
   if (s.power === "off") return { kind: "off" };
   if (!kit.screen) return { kind: "none" };
   if (s.status && (s.power === "starting" || s.listening)) return { kind: "status", text: s.status.text };
-  if (s.alert) {
+  // A start-up rule's alert waits until the status line from before it, with the bot's address, has had its time.
+  const waits = s.alert?.startup && s.status && s.status.until <= s.alert.since + STATUS_MS && ms < s.status.until;
+  if (s.alert && !waits) {
     const { rule, pages, face, since } = s.alert;
     const text = pages.length ? pages[Math.floor((ms - since) / PAGE_MS) % pages.length] : kit.button ? "Press the button to stop" : "";
     return { kind: "alert", title: !rule ? "Reminder" : pages.length ? "" : "Alarm", text, face };

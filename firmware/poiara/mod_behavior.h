@@ -23,6 +23,7 @@ static struct {
   bool rule;       // raised by a rule, not by a reminder
   bool alarm;
   bool asked;      // by the button or at start-up: it sounds in quiet hours too
+  bool startup;    // raised by a start-up rule
   bool face;
   uint8_t pages;
   const char* page[BEH_MAX_RULES * BEH_MAX_ACTIONS + 1];
@@ -161,6 +162,7 @@ static bool beh_run(BehEvent event) {
       behAlert = {};
       behAlert.rule = true;
       behAlert.asked = event == BEH_ON_BUTTON || event == BEH_ON_STARTUP;
+      behAlert.startup = event == BEH_ON_STARTUP;
       copyStr(g.alertText, first ? first : "", sizeof(g.alertText));
       behAlert.since = g.alertSince = millis();
       g.alerting = true;
@@ -198,8 +200,8 @@ AlertView behavior_alert_view() {
   if (!beh_showing()) return {"Reminder", g.alertText, false};
   const char* text = behAlert.pages ? behAlert.page[(millis() - behAlert.since) / BEH_PAGE_MS % behAlert.pages] : "";
   if (!behAlert.rule) return {"Reminder", text, behAlert.face};
-  if (!behAlert.pages) return {"Alarm", buttonOn ? "Press the button to stop" : "", behAlert.face};
-  return {"", text, behAlert.face};
+  if (!behAlert.pages) return {"Alarm", buttonOn ? "Press the button to stop" : "", behAlert.face, behAlert.startup};
+  return {"", text, behAlert.face, behAlert.startup};
 }
 
 /** A smile a rule asked for, on a bot without the animated face: the screen draws one for a moment. */

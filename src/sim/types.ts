@@ -24,7 +24,7 @@ export type BotKit = {
 };
 
 /** The alert on the screen: a rule's message or alarm, or a reminder. */
-export type SimAlert = { since: number; rule: boolean; alarm: boolean; /** Asked for with the button or at start-up: it sounds in quiet hours too. */ asked: boolean; face: boolean; pages: string[] };
+export type SimAlert = { since: number; rule: boolean; alarm: boolean; /** Asked for with the button or at start-up: it sounds in quiet hours too. */ asked: boolean; /** Raised by a start-up rule: the screen shows the Wi-Fi message first. */ startup?: boolean; face: boolean; pages: string[] };
 
 /** The bot at one moment. Times are virtual milliseconds from the start of the script. */
 export type BotState = {

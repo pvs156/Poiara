@@ -70,6 +70,7 @@ struct AlertView {
   const char* title;
   const char* text;
   bool face;
+  bool startup = false;  // a start-up rule's: the screen shows the bot's address first (mod_display.h)
 };
 
 static inline int behForward(int from, int to) { return (to - from + BEH_DAY) % BEH_DAY; }

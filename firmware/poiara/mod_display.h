@@ -150,6 +150,9 @@ static void draw_alert(const AlertView& a) {
 
 void loop_display() {
   if (!displayOn) return;
+  // setup() ends with the bot's address, or that it has no Wi-Fi, on the screen, and only a restart shows it again. A
+  // start-up rule's message waits until that has had its time. Nothing else waits, and no later status line counts.
+  static const uint32_t setupStatus = statusUntil;
   // While recording, the microphone gets the loop: a full-screen redraw can take longer than its buffer lasts.
   if (g.listening) return;
   static uint32_t last = 0;
@@ -157,8 +160,10 @@ void loop_display() {
   last = millis();
   const int H = screen->h();
   screen->clear();
-  if (g.alerting) {
-    draw_alert(behavior_alert_view());
+  const AlertView alert = behavior_alert_view();
+  const bool waits = alert.startup && statusUntil == setupStatus && millis() < statusUntil;
+  if (g.alerting && !waits) {
+    draw_alert(alert);
   } else if (S.unset || millis() < statusUntil) {
     draw_wrapped(S.unset ? "Not set up yet: install again from Poiara" : statusLine, lineH() + 1, lineH());
   } else if (behavior_smiling()) {
