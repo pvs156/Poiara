@@ -43,7 +43,7 @@ const QUESTIONS: Partial<Record<PartId, VariantQuestion[]>> = {
       { id: "N8", label: "N8", fit: "does-not-fit", why: "N8 has no extra memory (PSRAM). The bot's software needs octal PSRAM." },
       { id: "other", label: "Another code", fit: "unknown", why: "Only N8R8 and N16R8 are known to have what the bot's software needs." },
     ]),
-    ask("usb", "USB connector", "Look at the end of the board. USB-C is a rounded slot that takes the plug either way up. Micro-USB is smaller, with one slanted side.", [
+    ask("usb", "USB connector", "Look at the end of the board. A USB-C plug goes in either way up. A Micro-USB plug is smaller and goes in only one way.", [
       { id: "usb-c-two", label: "Two USB-C ports", fit: "fits" },
       { id: "usb-c-one", label: "One USB-C port", fit: "unknown", why: "The print and the guide are made for a board with two USB-C ports. One with a single port may be a different size." },
       { id: "micro-usb", label: "Micro-USB", fit: "unknown", why: "The print and the guide are made for USB-C ports. Nobody has checked a Micro-USB board against them." },
