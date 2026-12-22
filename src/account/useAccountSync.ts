@@ -1,5 +1,5 @@
 "use client";
-/** Checks the session on load, then saves changed designs to the account 1.5 s after the last edit. */
+/** Checks the session on load, then saves changed designs to the account 1.5 s after the last edit. A save that didn't get through is tried again by itself. */
 import { useEffect } from "react";
 import { upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
@@ -8,6 +8,9 @@ import { saveOne } from "./sync";
 import { useAccount } from "./useAccount";
 
 export const SAVE_DELAY_MS = 1500;
+/** The wait before trying a failed save again; it doubles up to the longest while saving keeps failing. */
+export const RETRY_MS = 5000;
+export const RETRY_MAX_MS = 60_000;
 
 /** Saves every changed design. Exported for tests. */
 export async function saveDirty(api: DesignsApi = designsApi) {
@@ -27,7 +30,7 @@ export async function saveDirty(api: DesignsApi = designsApi) {
       live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [saved, ...(r.extra ? [r.extra] : [])], r.renamedFrom ? { [r.renamedFrom]: saved.id } : {}));
     } catch (e) {
       if (e instanceof SignedOutError) return useAccount.getState().ended();
-      failed = true; // this one stays dirty and is tried again on the next change; the others still save
+      failed = true; // this one stays dirty and is tried again; the others still save
     }
   }
   useAccount.getState().setSync(failed ? "offline" : "saved");
@@ -38,9 +41,12 @@ export function useAccountSync() {
     void useAccount.getState().refresh();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running = false;
-    const schedule = () => {
+    let retry = RETRY_MS;
+    let stopped = false;
+    const schedule = (wait = SAVE_DELAY_MS) => {
       clearTimeout(timer);
       timer = setTimeout(async () => {
+        timer = undefined;
         const a = useAccount.getState();
         if (a.status !== "signedIn") return;
         if (running || a.sync === "saving") return schedule();
@@ -50,12 +56,18 @@ export function useAccountSync() {
         } finally {
           running = false;
         }
-      }, SAVE_DELAY_MS);
+        if (useAccount.getState().sync !== "offline") retry = RETRY_MS;
+        else if (!timer && !stopped) {
+          schedule(retry);
+          retry = Math.min(retry * 2, RETRY_MAX_MS);
+        }
+      }, wait);
     };
     const unsubProject = useProject.subscribe((s, prev) => {
       if (s.designs !== prev.designs && s.designs.some((d) => d.dirty) && useAccount.getState().status === "signedIn") schedule();
     });
     return () => {
+      stopped = true;
       clearTimeout(timer);
       unsubProject();
     };
