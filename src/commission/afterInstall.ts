@@ -28,7 +28,7 @@ export function recheck(doc: ProjectDoc, partIds: PartId[]): Patch {
 /**
  * The patch after an install: every result from the bot, and the Test step, are from before it. An install step that
  * a change of the design had undone is done again when this install put the design on the bot as it is now. `revision`
- * is what was installed: a reinstall or a retry from My robots can put an older one on it.
+ * is what was installed: a reinstall or a retry from Devices can put an older one on it.
  */
 export function invalidateAfterInstall(doc: ProjectDoc, revision = revisionOf(doc)): Patch {
   const steps = buildGuide(doc);

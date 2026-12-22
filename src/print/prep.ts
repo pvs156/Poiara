@@ -5,7 +5,7 @@ import type { PrinterProfile } from "@/model/v1/printer";
 import { addEstimates, estimate, type Estimate } from "./estimate";
 import { layText, sizeOnBed, turnFor, type Size, type Turn } from "./orient";
 import { EDGE_MARGIN, fitsPlate, packPlates, type Plate } from "./plates";
-import { printerOf } from "./profile";
+import { GENERIC_FDM, printerOf } from "./profile";
 
 /** A built piece: its triangles where it sits in the bot, and its solid volume (mm³). */
 export type PrepPiece = { name: PieceName; positions: Float32Array; volume: number };
@@ -46,6 +46,8 @@ export function namedBed({ name, bed }: PrinterProfile): string {
   const size = formatBed(bed);
   return name.endsWith(size.replace(/ mm$/, "")) ? `${name} mm` : `${name} (${size})`;
 }
+/** After the name of a printer whose size Poiara doesn't know. */
+export const ASSUMED_BED = `bed size isn't known, so a default ${formatBed(GENERIC_FDM.bed)} bed is assumed`;
 export const listOf = (words: string[]): string => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
 /** "The body (109 × 102 × 75.5 mm) is too big for …", or null when every piece fits. */

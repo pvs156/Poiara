@@ -6,6 +6,7 @@ import { deriveFor, restyle } from "../../../src/derive/design";
 import type { FeatureId } from "../../../src/model/ids";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { fresh, seedDesign, KEYS } from "./kit";
+import { showPanel } from "../panel";
 
 function design(features: FeatureId[], over: Partial<ProjectDoc> = {}): ProjectDoc {
   const start = newProject("a nodding desk clock");
@@ -103,12 +104,13 @@ test("over budget: a cheaper version says what you lose, and using it brings the
   const cheaper = page.getByRole("region", { name: "Nothing fits this budget" });
   await expect(cheaper).toContainText(/cheapest possible total is about \$\d+\.\d\d/);
   // A budget just under what the design costs now, read from the row itself.
-  const now = Number(/costs about \$(\d+\.\d\d)/.exec((await row(page, "f.budget").textContent()) ?? "")![1]);
+  const now = Number(/Priced parts are about \$(\d+(?:\.\d\d)?)/.exec((await row(page, "f.budget").textContent()) ?? "")![1]);
   await budget.fill(String(now - 0.5));
   const version = page.getByRole("region", { name: "Cheaper versions" }).getByRole("listitem").first();
   await expect(version).toContainText(/About \$\d+\.\d\d.*You lose: /);
   await version.getByRole("button", { name: "Use this version" }).click();
-  await expect(status(page, "f.budget")).toHaveText("Pass");
+  // No longer over, but shipping and tax have no price yet, so it is not a pass.
+  await expect(status(page, "f.budget")).toHaveText("Unknown");
   await expect(page.getByRole("region", { name: "Cheaper versions" })).toHaveCount(0);
   expect((await savedDoc(page)).features.length).toBeLessThan(4);
 });
@@ -169,7 +171,7 @@ for (const width of [412, 1024])
   test(`the report fits a ${width} px window without scrolling sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await seedDesign(page, { ...noServoGround(full()), installedAt: "2026-12-01T00:00:00.000Z", unsupported: ["plays music from my phone in every room"], intake: { budgetUsd: 30 } }, { tab: "check" });
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Check");
     await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
     await expect(row(page, "f.wiring")).toContainText("This bot is already built.");
     const wide = await page.evaluate(() => {
@@ -192,7 +194,7 @@ test("the note beside the budget wraps as a sentence at every width, not one wor
   // With the chat open, the panel is about 400, 500 and 670 px wide at the last three.
   for (const width of [412, 660, 760, 1013]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Check");
     await expect(note).toBeVisible();
     const lines = await note.evaluate((el) => {
       const range = document.createRange();

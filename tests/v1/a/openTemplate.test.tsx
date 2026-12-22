@@ -88,7 +88,7 @@ describe("opening a template while the model builder runs", () => {
 
 describe("the name of a design opened from a template", () => {
   const names = () => store().designs.map(displayName);
-  it("is numbered when a design already has it, so My bots can tell them apart", async () => {
+  it("is numbered when a design already has it, so Projects can tell them apart", async () => {
     for (let i = 0; i < 3; i++) await change(() => openTemplate(clock, "bot"));
     expect(names().sort()).toEqual(["Desk clock", "Desk clock 2", "Desk clock 3"]);
     await change(() => openTemplate(bot, "bot"));

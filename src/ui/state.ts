@@ -12,8 +12,18 @@ export const TABS = TAB_IDS;
 export type Tab = TabId;
 export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
 
+/** The three steps the tabs are shown under. The ids and what each tab holds are unchanged. */
+export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; tabs: Tab[] }[] = [
+  { id: "preview", label: "Preview", tabs: ["bot", "behavior", "simulate"] },
+  { id: "prepare", label: "Prepare", tabs: ["parts", "wiring", "check"] },
+  { id: "build", label: "Build", tabs: ["code", "export"] },
+];
+export const groupOf = (t: Tab) => TAB_GROUPS.find((g) => g.tabs.includes(t))!;
+
 export type Mode = "design" | "guide";
 export type NarrowView = "chat" | "bot";
+
+export type Jump = { to: "edit-rule" | "preview-rule"; ruleId: string };
 
 type UiState = {
   tab: Tab;
@@ -22,6 +32,10 @@ type UiState = {
   /** Which side shows on a narrow screen. */
   narrowView: NarrowView;
   mode: Mode;
+  /** A rule the tab being opened should start from: Behavior opens its editor, Simulate goes to its first moment. The
+   * tab that acts on it clears it. Not saved. */
+  jump: Jump | null;
+  setJump: (j: Jump | null) => void;
   setTab: (t: Tab) => void;
   setChatOpen: (open: boolean) => void;
   setNarrowView: (v: NarrowView) => void;
@@ -45,6 +59,8 @@ export const useUi = create<UiState>()(
       chatOpen: true,
       narrowView: "chat",
       mode: "design",
+      jump: null,
+      setJump: (jump) => set({ jump }),
       setTab: (tab) => set({ tab }),
       setChatOpen: (chatOpen) => set({ chatOpen }),
       setNarrowView: (narrowView) => set({ narrowView }),

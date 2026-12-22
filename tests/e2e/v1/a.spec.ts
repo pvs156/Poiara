@@ -191,7 +191,7 @@ for (const [what, doc, name] of [
           // a stand-in for each of the other streams' buttons that is not here yet
           const items = document.querySelector(".topbar-ext-items")!;
           const here = [...items.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
-          for (const [name, text] of [["Undo", "↶"], ["Redo", "↷"], ["History", "History"], ["My robots", "My robots"], ["My Workshop", "My Workshop"]])
+          for (const [name, text] of [["Undo", "↶"], ["Redo", "↷"], ["History", "History"], ["Devices", "Devices"], ["Workshop", "Workshop"]])
             if (!here.includes(name)) items.append(Object.assign(document.createElement("button"), { className: "ghost", textContent: text }));
         });
       for (const width of [640, 768, 860, 900, 1024, 1100, 1160, 1280, 1440]) {

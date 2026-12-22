@@ -1,7 +1,7 @@
 "use client";
 import { useRef } from "react";
 import { isMeasured, sizeText, withMeasured } from "@/check/measure";
-import { countOf, countText, groupChecks, STATUS_WORD, stopsText } from "@/check/reportText";
+import { askedText, countOf, countText, groupChecks, STATUS_WORD, stopsText } from "@/check/reportText";
 import type { Check } from "@/feasibility/types";
 import { PART_IDS } from "@/model/ids";
 import type { TabId } from "@/model/v1/tabs";
@@ -10,6 +10,8 @@ import { useChecks } from "../ext/useChecks";
 import { CheaperVariants } from "./CheaperVariants";
 import { BUDGET_FIELD, ConstraintsCard, SOLDER_FIELD, WIFI_FIELD } from "./ConstraintsCard";
 import { FixButton } from "./FixButton";
+import { StatusLines } from "./StatusLines";
+import { useStatus } from "./useStatus";
 
 /** The question that settles each of these rows while it is unknown. */
 const QUESTION: Record<string, string> = { "f.budget": BUDGET_FIELD, "f.soldering": SOLDER_FIELD, "f.online": WIFI_FIELD };
@@ -50,6 +52,7 @@ function Row({ check, onGo, onApplied }: { check: Check; onGo: (t: TabId) => voi
   const answered = useProject((s) => s.project.intake?.wifi === "restricted") && check.id === "f.online";
   const question = check.status === "unknown" && !check.fix && !answered ? QUESTION[check.id] : undefined;
   const stops = stopsText(check);
+  const asked = askedText(check);
   return (
     <li className="check-row" id={rowId(check)} tabIndex={-1} data-check={check.id} data-status={check.status}>
       <span className="check-status">{STATUS_WORD[check.status]}</span>
@@ -57,6 +60,7 @@ function Row({ check, onGo, onApplied }: { check: Check; onGo: (t: TabId) => voi
         <strong>{check.label}</strong>
         {stops && <span className="check-stops">{stops}</span>}
         <p className="check-detail">{check.detail}</p>
+        {asked && <p className="check-asked">{asked}</p>}
         <MeasuredTick check={check} />
       </div>
       <div className="check-fix">
@@ -73,6 +77,7 @@ function Row({ check, onGo, onApplied }: { check: Check; onGo: (t: TabId) => voi
 
 function Report({ onGo }: { onGo: (t: TabId) => void }) {
   const checks = useChecks();
+  const status = useStatus();
   const hasParts = useProject((s) => s.project.parts.length > 0);
   const count = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone with its row: go back to the count, which has just changed.
@@ -95,6 +100,7 @@ function Report({ onGo }: { onGo: (t: TabId) => void }) {
               </button>
             )}
           </div>
+          <StatusLines status={status} />
           <ConstraintsCard />
         </>
       ) : (

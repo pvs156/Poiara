@@ -12,6 +12,7 @@ import { MeasuredSchema } from "./v1/measured";
 import { BehaviorSchema } from "./v1/behavior";
 import { SimSchema } from "./v1/sim";
 import { CommissionSchema } from "./v1/commission";
+import { BriefSchema } from "./v1/brief";
 
 export const ShellParamsSchema = z.object({
   width: z.number(),
@@ -79,6 +80,8 @@ export const ProjectDocSchema = z.object({
   behavior: soft(BehaviorSchema),
   sim: soft(SimSchema),
   commission: soft(CommissionSchema),
+  /** What was asked for, apart from the settings that came out of it. */
+  brief: soft(BriefSchema),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
 /** One line of the parts list. */

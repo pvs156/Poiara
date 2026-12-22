@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The browser's default printer and a design that is also saved to the account. Another computer edited the design;
- * this one only opens it. Real store, My bots, printer mount and saving; the account follows the Worker's save rule.
+ * this one only opens it. Real store, Projects, printer mount and saving; the account follows the Worker's save rule.
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import * as accountApi from "@/account/api";
@@ -72,7 +72,7 @@ afterEach(async () => {
 });
 
 describe("the default printer and a design another computer has edited", () => {
-  it("opening it from My bots shows the newer text, and nothing is sent back over it", async () => {
+  it("opening it from Projects shows the newer text, and nothing is sent back over it", async () => {
     useProject.getState().apply({ designs: [local("a", "the other bot"), local("b", OLD)], openId: "a" });
     ui = await mount(<><Mount /><MyBots onClose={() => {}} /></>);
     const row = [...ui.host.querySelectorAll("li.bot")].find((l) => l.textContent!.includes("bot b"))!;
@@ -97,17 +97,19 @@ describe("the default printer and a design another computer has edited", () => {
     expect(account.get("b")!.doc.prompt).toBe(NEW);
   });
 
-  it("an unedited design stays unedited; the printer goes in with its first real edit, without costing chat Undo", async () => {
+  it("an unedited design stays unedited, and its first real edit is sent without the printer: it already had its parts", async () => {
     useProject.getState().apply({ designs: [local("a", "the other bot")], openId: "a" });
     ui = await mount(<Mount />);
     expect(design("a")).toMatchObject({ dirty: false, updatedAt: T0 });
     expect(open().printer).toBeUndefined();
     const rev = useProject.getState().rev;
     await change(() => useProject.getState().set({ prompt: "edited here" }));
-    expect(open()).toMatchObject({ prompt: "edited here", printer: PRINTER });
-    expect(useProject.getState().rev).toBe(rev + 1); // the edit itself, and nothing for the printer
+    expect(open().prompt).toBe("edited here");
+    expect(open().printer).toBeUndefined();
+    expect(useProject.getState().rev).toBe(rev + 1);
     await change(() => saveDirty());
-    expect(account.get("a")!.doc).toMatchObject({ prompt: "edited here", printer: PRINTER });
+    expect(account.get("a")!.doc.prompt).toBe("edited here");
+    expect(account.get("a")!.doc.printer).toBeUndefined();
     expect([...account.keys()]).toEqual(["a", "b"]);
   });
 
@@ -116,7 +118,7 @@ describe("the default printer and a design another computer has edited", () => {
     ui = await mount(<><Mount /><Slot name="export.top" /></>);
     const use = () => [...ui!.host.querySelectorAll("button")].find((b) => b.textContent === "Use it for this bot");
     expect(ui.host.textContent).toMatch(/Until you pick one/);
-    expect(ui.host.textContent).toContain("Your printer in My Workshop: Prusa MK4S.");
+    expect(ui.host.textContent).toContain("Your printer in Workshop: Prusa MK4S.");
     await click(use());
     expect(open().printer).toEqual(PRINTER);
     expect(use()).toBeUndefined();

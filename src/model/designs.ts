@@ -3,6 +3,7 @@ import { z } from "zod";
 import { isCountry } from "@/catalog/regions";
 import type { Version } from "@/history/types";
 import { restoreInto } from "@/history/version";
+import { suggestName } from "./suggestName";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 
 export const LocalDesignSchema = z.object({
@@ -26,7 +27,7 @@ export const DesignsStateSchema = z
 export type DesignsState = { designs: LocalDesign[]; openId: string };
 
 export function displayName(d: LocalDesign): string {
-  return d.name || d.doc.prompt.trim().slice(0, 40).trim() || "Untitled bot";
+  return d.name || suggestName(d.doc) || "Untitled bot";
 }
 
 /** The open design with its id and what the app calls it: what a version is taken of. */

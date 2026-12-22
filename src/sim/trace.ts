@@ -5,7 +5,7 @@
 import type { SimEvent } from "@/model/v1/sim";
 import { clockAt, EMPTY, HOLD_MS, MINUTE_MS, PRESS_MS, stateAt, TALK_MS } from "./engine";
 import { whyNotEvent } from "./script";
-import type { Timeline, TraceEvent } from "./types";
+import type { BotKit, Timeline, TraceEvent } from "./types";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type TimelineEvent = { ms: number; event: TraceEvent };
@@ -62,7 +62,8 @@ export type Comparison =
 
 const ruleName = (t: Timeline, id: string) => (t.ruleNumbers[id] ? `rule ${t.ruleNumbers[id]}` : "a rule that isn't in this design");
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
-const when = (e: TraceEvent) => (e.d !== undefined && e.t !== undefined ? ` (${DAYS[e.d] ?? "?"} ${e.t})` : "");
+const stampOf = (e: TraceEvent) => (e.d !== undefined && e.t !== undefined ? `${DAYS[e.d] ?? "?"} ${e.t}` : "");
+const when = (e: TraceEvent) => (stampOf(e) ? ` (${stampOf(e)})` : "");
 
 /** "rule 1 runs", "the alert is dismissed": one event in plain words. */
 function what(t: Timeline, e: TraceEvent): string {
@@ -94,8 +95,24 @@ function shouldNotRun(t: Timeline, got: TraceEvent): string | null {
   return t.entries.some((e) => e.skipped?.ruleId === got.rule && e.skipped.weekday === got.d && e.skipped.time === got.t) ? `Your bot ran ${ruleName(t, got.rule)} at ${got.t} on ${DAYS[got.d!]}. The simulation skips it: quiet hours.` : null;
 }
 
-/** What is different about two events, in words, or null when they are the same. */
-function difference(t: Timeline, want: TraceEvent, got: TraceEvent): string | null {
+const isPress = (e: SimEvent) => e.type === "button" || e.type === "voice-hold";
+/**
+ * Which of these events the bot's clock sets the time of: a timed rule, a reminder, the alert either shows, and that
+ * alert going by itself. A person presses when they press, and what follows from that has no time to compare.
+ */
+function clocked(t: Timeline, want: TimelineEvent[]): boolean[] {
+  let fired = false;
+  let alert = false;
+  return want.map(({ ms, event: e }) => {
+    if (e.name === "beh.fire") return (fired = timed(t, e.rule));
+    if (e.name === "alert.start") return (alert = e.from === "rule" ? fired : t.script.some((x) => x.type === "reminder-add" && x.time === e.t));
+    return e.name === "alert.stop" && alert && !t.script.some((x) => isPress(x) && pressEnd(x) === ms);
+  });
+}
+const hasTime = (e: TraceEvent) => e.d !== undefined && e.t !== undefined;
+
+/** What is different about two events, in words, or null when they are the same. `byClock`: its time is compared too (clocked). */
+function difference(t: Timeline, want: TraceEvent, got: TraceEvent, byClock: boolean): string | null {
   const stray = got.name === "beh.fire" && want.name === "beh.fire" && want.rule === got.rule && want.d === got.d && want.t === got.t ? null : shouldNotRun(t, got);
   if (stray) return stray;
   const other = `In the simulation, ${what(t, want)}${when(want)}. On your bot, ${what(t, got)}${when(got)} instead.${ownCause(want, got)}`;
@@ -115,6 +132,8 @@ function difference(t: Timeline, want: TraceEvent, got: TraceEvent): string | nu
     if (want.text !== got.text) return `The message is different. The simulation shows "${want.text}"; your bot shows "${got.text}".`;
     if (want.sound !== got.sound) return want.sound ? "The alert has a sound in the simulation, and is silent on your bot." : "The alert is silent in the simulation, and has a sound on your bot.";
   }
+  // The rule's own time is told above. Only a bot with a set clock says when it was.
+  if (want.name !== "beh.fire" && byClock && hasTime(want) && hasTime(got) && (want.t !== got.t || want.d !== got.d)) return `In the simulation, ${what(t, want)}${when(want)}. On your bot, it was at ${got.t} on ${DAYS[got.d!]}.`;
   return null;
 }
 
@@ -138,7 +157,7 @@ function expected(t: Timeline, missed: number[]): TimelineEvent[] {
   return eventsOf(t).filter((e) => !gone.includes(e.ms));
 }
 
-function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[] }): { result: Comparison; missed: number[]; /** The bot did more than was compared. */ extra: TraceEvent | null } {
+function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[] }): { result: Comparison; missed: number[]; /** The bot did more than was compared. */ extra: TraceEvent | null; want: TimelineEvent[]; /** clocked(), for each of `want`. */ byClock: boolean[]; got: TraceEvent[] } {
   const starts = startsOf(t).length;
   const seen = sent.flatMap((e, i) => (e.name === "boot" ? [i] : []));
   let missed = opts.missed?.length ? opts.missed : seen.length > 0 || (!!opts.live && !sent.length) ? [] : [0];
@@ -148,13 +167,14 @@ function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed
   // An older session may be in the log too: count the starts back from its end.
   const got = seen.length && starts && sawStart ? sent.slice(seen[Math.max(0, seen.length - (starts - missed.length))]) : sent;
   const want = expected(t, missed);
+  const byClock = clocked(t, want);
   const total = want.length;
-  const say = (result: Comparison) => ({ result, missed, extra: got[total] ?? null });
+  const say = (result: Comparison) => ({ result, missed, extra: got[total] ?? null, want, byClock, got });
   if (!got.length && !opts.live) return say({ kind: "empty" });
   for (let i = 0; i < total; i++) {
     if (i >= got.length)
       return say(opts.live ? { kind: "waiting", matched: i, total, sawStart } : { kind: "differs", matched: i, total, sawStart, message: `Your bot's log ends early. Next in the simulation: ${what(t, want[i].event)}${when(want[i].event)}.` });
-    const message = difference(t, want[i].event, got[i]);
+    const message = difference(t, want[i].event, got[i], byClock[i]);
     if (message) return say({ kind: "differs", matched: i, total, sawStart, message });
   }
   if (got.length > total && !opts.live) return say({ kind: "differs", matched: total, total, sawStart, message: `Your bot did one more thing after the script ended: ${what(t, got[total])}${when(got[total])}.` });
@@ -162,11 +182,56 @@ function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed
 }
 
 /**
- * Compares what the bot sent with the simulation: the order of the events, each message and each dismissal, and that no
- * rule ran in quiet hours. It stops at the first difference. `live`: more may still come. A log can't show that the bot
+ * Compares what the bot sent with the simulation: the order of the events, each message and each dismissal, the times
+ * the bot's clock sets, and that no rule ran in quiet hours. It stops at the first difference. `live`: more may still come. A log can't show that the bot
  * was on during quiet hours: only follow() can tell that they were really played.
  */
 export const compareTrace = (t: Timeline, sent: TraceEvent[], opts: { live?: boolean } = {}): Comparison => compare(t, sent, opts).result;
+
+export type EventRow = {
+  /** "Rule 1 runs" */
+  text: string;
+  /** "Mon 15:00" in the simulation, or "" while the bot has no clock. */
+  when: string;
+  /** "waiting": a connected bot has yet to do it. "skipped": not compared, because the bot has other rules, didn't say which it has, or the order was lost before it. */
+  status: "match" | "differs" | "waiting" | "skipped";
+  /** On a match: the bot didn't say when, or a person set the time. */
+  time?: "not compared";
+  why?: string;
+};
+const NO_RULES = "Your bot started, but its firmware doesn't say which rules it has.";
+/** Whether the bot said, at a start or when asked (Session.rules), that it has other rules than the design. */
+const otherRules = (t: Timeline, got: TraceEvent[], asked?: string | null): boolean => {
+  const start = startsOf(t)[0]?.event;
+  return (asked !== undefined && asked !== t.rulesHash) || (!!start && got.some((e) => e.name === "boot" && difference(t, start, e, false) !== null));
+};
+/**
+ * Every event of the simulation, with what the bot did for it. Nothing is called a match once the order is lost, or on
+ * a bot with other rules. `rules`: the bot's answer to beh.rules (Session.rules).
+ */
+export function eventRows(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[]; rules?: string | null } = {}): EventRow[] {
+  if (!sent.length && !opts.live) return [];
+  const { want, byClock, got } = compare(t, sent, opts);
+  const other = otherRules(t, got, opts.rules);
+  let lost = false;
+  const row = (e: TraceEvent, status: EventRow["status"], why?: string): EventRow => ({ text: upper(what(t, e)), when: stampOf(e), status, ...(why ? { why } : {}) });
+  const rows = want.map(({ event }, i) => {
+    const start = event.name === "boot" && got[i]?.name === "boot";
+    if (lost || (other && !start)) return row(event, "skipped");
+    if (!got[i]) return opts.live ? row(event, "waiting") : row(event, "differs", "Your bot's log doesn't have this.");
+    const why = difference(t, event, got[i], byClock[i]);
+    if (!why && other) return row(event, "skipped");
+    if (!why && start && !sawRules(t, [got[i]], opts.rules)) return row(event, "skipped", NO_RULES);
+    if (!why) return { ...row(event, "match"), ...(hasTime(event) && !(byClock[i] && hasTime(got[i])) && { time: "not compared" as const }) };
+    lost = event.name !== got[i].name || (event.name === "beh.fire" && got[i].name === "beh.fire" && event.rule !== (got[i] as { rule: string }).rule);
+    return row(event, "differs", why);
+  });
+  const more = lost || other ? [] : got.slice(want.length).map((e) => row(e, "differs", shouldNotRun(t, e) ?? "This isn't in the simulation."));
+  return [...rows, ...more];
+}
+
+/** What no comparison can tell, for the parts this bot has: a person has to look and listen. */
+export const notChecked = (kit: BotKit): string[] => [...(kit.sound ? ["Loudness"] : []), ...(kit.nod ? ["Motion strength"] : []), ...(kit.screen ? ["Screen brightness"] : []), "Wi-Fi reception"];
 
 /** What a person does on the real bot for this event of the script, or null when there is nothing to do. */
 export function instruction(e: SimEvent): string | null {

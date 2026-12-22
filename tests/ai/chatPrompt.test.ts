@@ -25,8 +25,8 @@ describe("the chat prompt", () => {
     expect(CHAT_SYSTEM(true)).toMatch(/will ask them first/);
     expect(CHAT_SYSTEM(false)).not.toMatch(/will ask them first/);
   });
-  it("defines exactly the five tools, with schemas that mirror the edits", () => {
-    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(["set_features", "set_body", "set_size", "set_color", "rename"]);
+  it("defines exactly these tools, with schemas that mirror the edits", () => {
+    expect(CHAT_TOOLS.map((t) => t.name)).toEqual(["set_features", "set_body", "set_size", "set_color", "set_exclusions", "set_rule", "remove_rule", "set_printer", "set_budget", "rename"]);
     const by = Object.fromEntries(CHAT_TOOLS.map((t) => [t.name, t.input_schema as { properties: Record<string, { enum?: unknown; items?: { enum?: unknown } }>; additionalProperties: boolean }]));
     expect(by.set_features.properties.add.items?.enum).toEqual([...FEATURE_IDS]);
     expect(by.set_body.properties.styleId.enum).toEqual([...STYLE_IDS]);
@@ -56,7 +56,7 @@ describe("chatWithClaude", () => {
     expect(sent).toMatchObject({ model: "claude-opus-5-5", max_tokens: 2000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default", output_config: { effort: "low" } });
     expect(sent.tool_choice).toBeUndefined();
     expect(sent.thinking).toBeUndefined();
-    expect(sent.tools.map((t) => t.name)).toEqual(["set_features", "set_body", "set_size", "set_color", "rename"]);
+    expect(sent.tools.map((t) => t.name)).toEqual(["set_features", "set_body", "set_size", "set_color", "set_exclusions", "set_rule", "remove_rule", "set_printer", "set_budget", "rename"]);
     expect(JSON.stringify(sent.system)).toContain("SUMMARY-TEXT");
     expect(JSON.stringify(sent.system)).toContain("will ask them first");
     expect(sent.messages).toEqual([{ role: "user", content: "hello" }]);

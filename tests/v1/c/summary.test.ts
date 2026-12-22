@@ -3,10 +3,11 @@ import { describe, it, expect } from "vitest";
 import { mapPromptRules } from "@/ai/mapPrompt";
 import type { PartSpec } from "@/catalog/partSpecs";
 import type { CostInput } from "@/cost/types";
+import { allowanceText } from "@/cost/allowance";
 import { estimateCost } from "@/cost/estimate";
 import { gatedDraft, IntakeDraftSchema, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent } from "@/intake/intent";
-import { answersOf, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, answerText, wantsOf } from "@/intake/summary";
+import { allowanceFor, answersOf, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, answerText, wantsOf } from "@/intake/summary";
 import { newProject, type ProjectDoc } from "@/model/project";
 import type { PartId } from "@/model/ids";
 import { designWith } from "../_kit/docs";
@@ -16,7 +17,9 @@ const pick = (d: IntakeDraft, label: string) => pickChoice(d, choicesOf(d).find(
 /** A cost with one price per part, so the numbers don't move with the catalogue. */
 const cost = (prices: Partial<Record<PartId, number>>) => (input: CostInput) => {
   const cents = input.doc.parts.reduce((a, l) => a + (prices[l.partId] ?? 0) * 100, 0);
-  return { ...estimateCost(input), fullCents: cents, remainingCents: cents, unknown: ["shipping", "tax"] };
+  const e = estimateCost(input);
+  // Only shipping and tax have no price.
+  return { ...e, lines: e.lines.filter((l) => l.group === "shipping" || l.group === "tax"), fullCents: cents, remainingCents: cents, unknown: ["shipping", "tax"] };
 };
 const noSpec = () => null;
 const conflicts = (doc: ProjectDoc, draft: IntakeDraft, deps: Parameters<typeof conflictsFor>[2] = {}) => conflictsFor(doc, draft, { inventory: [], cost: cost({}), spec: noSpec, ...deps });
@@ -100,9 +103,16 @@ describe("honest conflicts", () => {
     const prices = cost({ "esp32s3-devkitc1": 38, "servo-sg90": 6 });
     const [c] = conflicts(doc, openDraft(), { cost: prices });
     expect(c.id).toBe("budget");
-    expect(c.text).toBe('What you still need costs about $44.00, over your $40 budget (US catalogue estimate; not counted: shipping, tax). Leaving out Nodding head would save about $6.00.');
+    expect(c.text).toBe('Priced parts are about $44, $4 over your $40 budget, before shipping and tax. Leaving out Nodding head would save about $6.00.');
     // leaving it out clears the conflict before anything is saved
     expect(conflicts(doc, { ...openDraft(), marks: { nod: "out" } }, { cost: prices })).toEqual([]);
+  });
+  it("under budget with something unpriced is no conflict, and is never called affordable", () => {
+    const doc = { ...designWith(["clock"]), intake: { budgetUsd: 45 } };
+    const prices = cost({ "esp32s3-devkitc1": 40.5 });
+    expect(conflicts(doc, openDraft(), { cost: prices })).toEqual([]);
+    expect(allowanceText(allowanceFor(doc, openDraft(), { cost: prices })!)).toBe("Priced parts are about $40.50, leaving $4.50 of your $45 for what has no price yet: shipping and tax. I can't confirm the full budget yet.");
+    expect(allowanceFor(designWith(["clock"]), openDraft())).toBeNull();
   });
   it("over budget with nothing to drop says so", () => {
     const doc = { ...designWith(["clock"]), intake: { budgetUsd: 10 } };

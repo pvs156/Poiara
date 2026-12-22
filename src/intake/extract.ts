@@ -19,6 +19,7 @@ const BUDGET: RegExp[] = [
   new RegExp(String.raw`\b${CEILING}\s+\$\s?\d[\d,]*(?:\.\d+)?\s?(?:-|–|to)\s?\$?\s?${NUM}`, "i"),
   new RegExp(String.raw`\b${CEILING}\s+${RANGE}\$\s?${NUM}(?:\s+(?:budget|max|or less|or under|tops))?`, "i"),
   new RegExp(String.raw`\b${CEILING}\s+${RANGE}${NUM}\s?(?:dollars|usd|bucks)\b`, "i"),
+  new RegExp(String.raw`\b(?:(?:my|a|the)\s+)?budget(?:\s+(?:is|of|to))?:?\s+(?:(?:around|about|under|only|just)\s+)?${RANGE}${NUM}(?!\s*(?:%|mm|cm|[£€₹¥]|euros?|pounds?|rupees|gbp|eur|inr))\b`, "i"),
   new RegExp(String.raw`${RANGE}\$\s?${NUM}\s+(?:budget|max|or less|or under|tops)\b`, "i"),
 ];
 /** A limit we can't use (another currency, or a floor): taken out of the sentence, not answered. */
@@ -37,6 +38,7 @@ const RUNS = String.raw`(?:(?:that|which)\s+)?(?:(?:can|could|will|would|should|
 const RULES: Rule[] = [
   { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:${RUNS}(?:with\s+)?|there(?:'s| is)\s+)?(?:${HAVENT})\s+(?:any\s+|a\s+)?${NET}${PLACE}`, "i") },
   { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:${RUNS})?(?:(?:fully|completely)\s+)?offline\b`, "i") },
+  { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:(?:it|that|which)\s+)?(?:doesn't|does not|don't|shouldn't|must not|mustn't)\s+(?:need|use|require|want)\s+(?:any\s+|a\s+)?${NET}`, "i") },
   { key: "wifi", value: "restricted", re: new RegExp(String.raw`\b(?:(?:for|on|with|using|over)\s+)?(?:(?:my|the|our)\s+)?(?:office|school|work|university|college|campus|hotel|guest|corporate|company|dorm)\s+${NET}`, "i") },
   { key: "wifi", value: "yes", re: new RegExp(String.raw`\b(?:${HAVE}|there(?:'s| is)|with)\s+(?:good\s+|fast\s+|home\s+)?${NET}${PLACE}`, "i") },
   { key: "printerAccess", value: "service", re: /\b(?:i'll\s+|i will\s+)?(?:(?:use|using|order from|with|through)\s+)?(?:a\s+)?(?:3d[- ])?print(?:ing)?\s+service\b/i },

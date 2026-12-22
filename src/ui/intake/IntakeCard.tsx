@@ -5,7 +5,8 @@ import { saveRequirements, type RequirementsResult } from "@/chat/send";
 import { TIMER_NOT_YET } from "@/intake/clarify";
 import type { IntakeDraft, Mark } from "@/intake/draft";
 import type { AnswerKey, Answers } from "@/intake/extract";
-import { addable, allWants, answersOf, answerText, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, reopenedDraft, savedDraft, wantsOf, type Question, type Wants } from "@/intake/summary";
+import { allowanceText } from "@/cost/allowance";
+import { addable, allowanceFor, allWants, answersOf, answerText, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, reopenedDraft, savedDraft, wantsOf, type Question, type Wants } from "@/intake/summary";
 import type { FeatureId } from "@/model/ids";
 import { useProject } from "@/model/store";
 import { useInventory } from "@/stores/inventory";
@@ -104,7 +105,7 @@ function QuestionRow({ q, value, onAnswer }: { q: Question; value: Answers[Answe
         </button>
         {q.key === "ownsParts" && value === "yes" && slotFilled("workshop.section") && (
           <button className="msg-btn intake-wide" onClick={() => openWorkshop("intake:owned")}>
-            List them in My Workshop
+            List them in Workshop
           </button>
         )}
       </li>
@@ -158,6 +159,7 @@ export function IntakeCard({ draft, onChange, onSaved, onClose, closeLabel, onDe
   const more = addable(doc, draft);
   const answers = answersOf(doc, draft);
   const conflicts = useMemo(() => conflictsFor(doc, draft, { inventory }), [doc, draft, inventory]);
+  const allowance = useMemo(() => allowanceFor(doc, draft, { inventory }), [doc, draft, inventory]);
   const plan = useMemo(() => planSave(doc, draft), [doc, draft]);
   const left = draft.unsupported ?? doc.unsupported;
   const hasParts = doc.parts.length > 0;
@@ -223,6 +225,7 @@ export function IntakeCard({ draft, onChange, onSaved, onClose, closeLabel, onDe
                 </ul>
               </div>
             )}
+            {allowance && allowance.kind !== "over" && <p className="note intake-line">{allowanceText(allowance)}</p>}
           </div>
           {left.length > 0 && (
             <div className="intake-out">

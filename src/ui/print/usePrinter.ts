@@ -4,21 +4,25 @@ import type { PrinterProfile } from "@/model/v1/printer";
 import { useProject } from "@/model/store";
 import { useWorkshop } from "@/stores/workshop";
 import { printPrep, type Prep } from "@/print/prep";
+import { unknownPrinter } from "@/print/profile";
 import { useDerived } from "../derive";
 import { modelIsCurrent, modelKey, useModel } from "../state";
 
-/** Records the printer: the browser's default, and the open design's own once it has something to print. Not a design change. */
+/** Records the printer for the open project, and no other. Not a design change. */
 export function choosePrinter(printer: PrinterProfile): void {
-  useWorkshop.getState().setData({ printer });
-  const { project, set } = useProject.getState();
-  if (project.parts.length) set({ printer });
+  useProject.getState().set({ printer });
 }
 
-/** The printer picked for the open design (or, while it has no parts, for new designs). Null: none picked yet. */
+/** Records the printer new projects start with. A project that has a printer keeps it. */
+export function makeDefault(printer: PrinterProfile): void {
+  useWorkshop.getState().setData({ printer });
+}
+
+/** The open project's printer (while it has no parts, the default it will start with). Null: none picked yet. */
 export function usePickedPrinter(): PrinterProfile | null {
   const project = useProject((s) => s.project);
   const fallback = useWorkshop((s) => s.data.printer);
-  return project.printer ?? (project.parts.length ? null : fallback);
+  return project.printer ?? (project.parts.length || unknownPrinter(project) ? null : fallback);
 }
 
 /** What printing the open design takes, or why that isn't known: no parts, a shape that doesn't fit, a model still building or broken. */

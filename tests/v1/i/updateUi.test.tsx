@@ -149,24 +149,24 @@ describe("before the button: what will change", () => {
     expect(written()).toMatchObject({ name: "Clocky", blink: 5, nod: { min: 70, max: 110, every: 0 } });
     expect(data().devices[0]).toMatchObject({ nickname: "Clocky", overrides: {}, backup: { settings: { name: "Rosie" } } });
     // unticked by mistake: the way back is named, and it is there
-    expect(text()).toContain("The settings it had before are saved in My robots, under Change settings.");
+    expect(text()).toContain("The settings it had before are saved in Devices, under Change settings.");
     await m.unmount();
     await show(<MyRobots onClose={() => {}} />);
     await click(button("Change settings"));
     await click(button("Load"));
     expect((m.host.querySelector('input[type="text"]') as HTMLInputElement).value).toBe("Rosie");
   });
-  it("with the box untouched for a new design, it says that a robot from My robots keeps its own", async () => {
+  it("with the box untouched for a new design, it says that a robot from Devices keeps its own", async () => {
     known({ designId: "another" });
     await show(<InstallPanel />);
     expect(box().checked).toBe(false);
-    expect(text()).toContain("A robot that is already in My robots keeps what you changed on it.");
+    expect(text()).toContain("A robot that is already in Devices keeps what you changed on it.");
     // The list does not say the opposite of the line below it.
-    expect(list("Replaced")).toContain(`${FOUR}, unless the robot is in My robots`);
+    expect(list("Replaced")).toContain(`${FOUR}, unless the robot is in Devices`);
     expect(list("Replaced")).not.toContain(FOUR);
     await click(box());
     await click(box());
-    expect(text()).not.toContain("already in My robots keeps");
+    expect(text()).not.toContain("already in Devices keeps");
     expect(list("Replaced")).toContain(FOUR);
   });
   it("shows the version, what is new, and that there is no earlier version", async () => {
@@ -327,7 +327,7 @@ describe("an install that is interrupted", () => {
     expect(text()).toContain("Done.");
     expect(spy.events).toHaveLength(1);
   });
-  it("shows in My robots too, and Retry there installs the same design on that robot only", async () => {
+  it("shows in Devices too, and Retry there installs the same design on that robot only", async () => {
     known();
     breaks();
     await show(<InstallPanel />);
@@ -407,7 +407,7 @@ describe("an install outlives the screen it was started from", () => {
     bot();
     slow(onBot());
     await show(page(false));
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     await click(inPage("Update or reinstall"));
     await until(() => inPage("Confirm and install"));
     await click(inPage("Confirm and install"));
@@ -415,16 +415,16 @@ describe("an install outlives the screen it was started from", () => {
   };
   const closeDialog = () => click(dialog()!.querySelector('[aria-label="Close"]'));
 
-  it("My robots closed while writing: the page and the button say so, at every width", async () => {
+  it("Devices closed while writing: the page and the button say so, at every width", async () => {
     await fromCard();
     expect(status()).toBeNull(); // the open dialog shows it
     await closeDialog();
     expect(dialog()).toBeNull();
-    expect(inPage("My robots: installing 40%")).toBeDefined();
+    expect(inPage("Devices: installing 40%")).toBeDefined();
     expect(status()!.textContent).toContain("Installing Clocky: 40%");
     expect(status()!.textContent).toContain("Keep the bot plugged in");
     // opened again, the card still shows it
-    await click(inPage("My robots: installing 40%"));
+    await click(inPage("Devices: installing 40%"));
     expect(dialog()!.querySelector(".fw-panel")!.textContent).toContain("Installing… 40%");
     go();
     await until(() => dialog()!.querySelector(".fw-panel")?.textContent!.includes("The bot reported version abc1234."));
@@ -444,7 +444,7 @@ describe("an install outlives the screen it was started from", () => {
     // seen now: closing it does not bring the notice back
     await closeDialog();
     expect(status()).toBeNull();
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     expect(dialog()!.querySelector(".fw-panel")).toBeNull();
   });
   it("broken while closed: the page says so, and Details leads to the steps and Retry", async () => {
@@ -465,7 +465,7 @@ describe("an install outlives the screen it was started from", () => {
     await click(button("Hide", status()!));
     expect(status()).toBeNull();
   });
-  it("leaving the guide's step mid-install keeps the result, there and in My robots", async () => {
+  it("leaving the guide's step mid-install keeps the result, there and in Devices", async () => {
     bot();
     slow();
     await show(page(true));
@@ -492,7 +492,7 @@ describe("an install outlives the screen it was started from", () => {
     await install();
     await m.rerender(page(false));
     expect(status()).toBeNull();
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     expect(dialog()!.textContent).not.toContain("Done.");
   });
   it("another design's step does not show this design's result", async () => {
@@ -505,7 +505,7 @@ describe("an install outlives the screen it was started from", () => {
   it("while it writes, the card's Update and Remove are off, and so is Apply over USB", async () => {
     await fromCard();
     expect(inPage("Update or reinstall").disabled).toBe(true);
-    expect(inPage("Remove from My robots").disabled).toBe(true);
+    expect(inPage("Remove from Devices").disabled).toBe(true);
     await click(inPage("Change settings"));
     const name = dialog()!.querySelector('form input[type="text"]') as HTMLInputElement;
     await change(() => {
@@ -515,7 +515,7 @@ describe("an install outlives the screen it was started from", () => {
     expect(inPage("Apply over USB").disabled).toBe(true);
     go();
     await until(() => body().includes("Done."));
-    expect(inPage("Remove from My robots").disabled).toBe(false);
+    expect(inPage("Remove from Devices").disabled).toBe(false);
   });
 });
 
@@ -615,7 +615,7 @@ describe("Update or reinstall, from the robot's card", () => {
     expect(data().pending).toBeNull();
     expect(m.host.querySelector(".fw-panel")!.textContent).toContain("Done.");
   });
-  it("closing the panel after a broken write leaves the steps at the top of My robots", async () => {
+  it("closing the panel after a broken write leaves the steps at the top of Devices", async () => {
     known();
     bot();
     await open();

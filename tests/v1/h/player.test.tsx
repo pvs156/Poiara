@@ -452,7 +452,7 @@ describe("the desktop handoff, signed in", () => {
     await open(at(cube, "flash"));
     const box = m.host.querySelector(".gd-handoff")!;
     expect(box.textContent).toContain("You're signed in.");
-    expect(box.textContent).toContain("Sign in on the computer too and open this design from My bots.");
+    expect(box.textContent).toContain("Sign in on the computer too and open this design from Projects.");
     expect(box.textContent).not.toContain("Sign in to sync");
     await act(async () => useAccount.setState(before));
   });

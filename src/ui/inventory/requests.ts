@@ -1,4 +1,4 @@
-/** What My Workshop can be asked to open in "Parts I have": the strings passed to openWorkshop(). */
+/** What Workshop can be asked to open in "Parts I have": the strings passed to openWorkshop(). */
 import { getPart } from "@/catalog/parts";
 import type { OwnedItem } from "@/inventory/types";
 import { PART_IDS, type PartId } from "@/model/ids";

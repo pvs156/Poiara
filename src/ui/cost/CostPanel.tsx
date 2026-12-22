@@ -7,6 +7,7 @@ import type { CostEstimate, CostLine } from "@/cost/types";
 import { useProject } from "@/model/store";
 import type { ProjectDoc } from "@/model/project";
 import type { Costs } from "@/model/v1/costs";
+import { BudgetLine } from "./BudgetLine";
 import { MoneyField } from "./MoneyField";
 import { useEstimate } from "./useEstimate";
 
@@ -133,6 +134,7 @@ function Body({ doc, estimate: e }: { doc: ProjectDoc; estimate: CostEstimate })
       <p className="cost-headline" aria-live="polite">
         {headline(e)}
       </p>
+      <BudgetLine doc={doc} estimate={e} />
       <p className="note">{basisLine(e, region)}</p>
       <dl className="cost-totals">
         <div>

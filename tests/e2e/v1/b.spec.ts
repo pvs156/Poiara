@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
 import { fresh, KEYS, seedDesign } from "./kit";
+import { showPanel } from "../panel";
 
 const clock = () => ({ ...designWith(["clock", "face"], "rounded-cube", "a clock"), region: "US" as const });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "History" });
@@ -25,7 +26,7 @@ async function saveVersion(page: Page, name: string) {
 }
 const closeSheet = (page: Page) => sheet(page).getByRole("button", { name: "Close" }).click();
 async function tickNod(page: Page) {
-  await page.getByRole("tab", { name: "Bot" }).click();
+  await showPanel(page, "Bot");
   if (!(await page.getByRole("checkbox", { name: "Nodding head" }).isVisible())) await page.getByRole("button", { name: "Adjust", exact: true }).click();
   await page.getByRole("checkbox", { name: "Nodding head" }).click();
   await expect(page.getByRole("checkbox", { name: "Nodding head" })).toBeChecked();
@@ -144,15 +145,15 @@ test("restoring on a built bot asks first and leaves the guide alone", async ({ 
   expect(saved.installedAt).toBe(doc.installedAt);
 });
 
-test("duplicate from My bots and from a version; deleting a bot says its versions go too", async ({ page }) => {
+test("duplicate from Projects and from a version; deleting a bot says its versions go too", async ({ page }) => {
   await seedDesign(page, clock());
   await openHistory(page);
   await saveVersion(page, "Clock");
   await row(page, "Clock").getByRole("button", { name: "Duplicate as new bot" }).click();
   await expect(sheet(page)).toBeHidden();
   await expect(page.getByTestId("design-name")).toHaveText("a clock copy");
-  await page.getByRole("button", { name: "My bots" }).click();
-  const bots = page.getByRole("dialog", { name: "My bots" });
+  await page.getByRole("button", { name: "Projects" }).click();
+  const bots = page.getByRole("dialog", { name: "Projects" });
   await bots.getByRole("listitem").filter({ hasText: "a clock copy" }).getByRole("button", { name: "Duplicate" }).click();
   await expect(bots.getByRole("listitem")).toHaveCount(3);
   let asked = "";
@@ -161,7 +162,7 @@ test("duplicate from My bots and from a version; deleting a bot says its version
   await expect(bots.getByRole("listitem")).toHaveCount(2);
   expect(asked).toContain("and its saved versions");
   await page.reload();
-  await page.getByRole("button", { name: "My bots" }).click();
+  await page.getByRole("button", { name: "Projects" }).click();
   await expect(bots.getByRole("listitem")).toHaveCount(2);
 });
 
@@ -212,7 +213,7 @@ for (const width of [412, 1024, 1280])
   test(`at ${width} px the bar, the dialog and Compare fit`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
     await seedDesign(page, clock());
-    if (width < 640) await page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Bot");
     await openHistory(page);
     await saveVersion(page, "A clock with a rather long version name that has to wrap on a phone");
     await closeSheet(page);

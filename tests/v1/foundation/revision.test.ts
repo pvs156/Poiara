@@ -9,8 +9,8 @@ import { GOOD } from "../_kit/fields";
 const base = () => designWith(["clock", "face", "nod"]);
 
 describe("design keys and snapshots", () => {
-  it("names exactly the ten design keys", () => {
-    expect([...DESIGN_KEYS]).toEqual(["prompt", "features", "unsupported", "parts", "pins", "shell", "layout", "template", "substitutes", "behavior"]);
+  it("names exactly the eleven design keys", () => {
+    expect([...DESIGN_KEYS]).toEqual(["prompt", "features", "unsupported", "parts", "pins", "shell", "layout", "template", "substitutes", "behavior", "brief"]);
   });
   it("designSnapshot is a deep copy of the design keys and nothing else", () => {
     const doc: ProjectDoc = { ...base(), ...GOOD, installedAt: "2026-12-21T10:00:00.000Z", region: "GB" };

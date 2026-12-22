@@ -58,7 +58,7 @@ export function Handoff() {
                   <strong>Sign in to sync</strong> <AccountButton />
                 </p>
               )}
-              <p className="small">{signedIn ? "Sign in on the computer too and open this design from My bots." : "Sign in here and on the computer. This design is then under My bots there."}</p>
+              <p className="small">{signedIn ? "Sign in on the computer too and open this design from Projects." : "Sign in here and on the computer. This design is then under Projects there."}</p>
             </div>
           </div>
         </li>

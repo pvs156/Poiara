@@ -4,20 +4,23 @@
  * changes neither the design's revision nor its status.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { sayRule, sayWhen } from "@/behavior/say";
 import { settingsFor } from "@/firmware/settings";
 import { useProject } from "@/model/store";
 import { MAX_SIM_EVENTS, type SimEvent } from "@/model/v1/sim";
 import type { TabId } from "@/model/v1/tabs";
 import { clockAt, ringingAt, simulate, stateAt } from "@/sim/engine";
 import { LABEL } from "@/sim/expectedLog";
+import { factsOf, planRuleRun, runTimeline, scriptOfRun, type RuleRun } from "@/sim/ruleRun";
 import { FRESH, headAt, isMoving, MAX_RUN_MS, moveTo, nextAt, sayingAt, screenAt, tick, visibleEntries, type Run } from "@/sim/player";
 import { describeEvent, eventEnd, insertEvent, scriptEnd, scriptOf, simulateScript, startOf, whyNotEvent, withAdvance } from "@/sim/script";
 import type { SimStart, Timeline } from "@/sim/types";
 import { useDerived } from "../derive";
-import { useModel } from "../state";
+import { useModel, useUi } from "../state";
 import { Viewer } from "../Viewer";
 import { BotScreen } from "./BotScreen";
 import { CompareWithBot } from "./CompareWithBot";
+import "../workspace/promise.css";
 import { canPlaySounds, openSounds, type Sounds } from "./sounds";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -28,6 +31,8 @@ const PRESSES = [
 ];
 const TICK_MS = 50;
 const HOUR_MS = 3600_000;
+/** A rule's run starts this long before the rule, so the change on the screen can be seen. */
+const BEFORE_MS = 3000;
 
 /** Drawn again only when the head moves: the 3D view is the slow part of a tick. */
 const Head = memo(function Head({ deg }: { deg: number }) {
@@ -82,13 +87,12 @@ export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
 
 function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
   const doc = useProject((s) => s.project);
-  const script = scriptOf(doc.sim);
-  const start = startOf(doc.sim);
-  const timeline = useMemo(
-    () => simulate(settingsFor(doc, { timeZone: "UTC" }), doc.behavior, scriptOf(doc.sim), { start: startOf(doc.sim), until: MAX_RUN_MS }),
-    [doc],
-  );
-  const own = useMemo(() => simulateScript(doc), [doc]);
+  /** One rule's run, played in place of the saved script. It is not saved until someone asks for that. */
+  const [ruleRun, setRuleRun] = useState<RuleRun | null>(null);
+  const saved = useMemo(() => ({ script: scriptOf(doc.sim), start: startOf(doc.sim) }), [doc.sim]);
+  const { script, start } = ruleRun ?? saved;
+  const timeline = useMemo(() => simulate(settingsFor(doc, { timeZone: "UTC" }), doc.behavior, script, { start, until: MAX_RUN_MS }), [doc, script, start]);
+  const own = useMemo(() => simulateScript(ruleRun ? { ...doc, sim: scriptOfRun(ruleRun) } : doc), [doc, ruleRun]);
 
   // ---- The run ----
   const [run, setRun] = useState<Run>(FRESH);
@@ -116,10 +120,63 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
     return () => l.sounds?.close();
   }, []);
 
+  // ---- One rule's run ----
+  const rules = doc.behavior?.rules ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const chosen = rules.find((r) => r.id === picked) ?? rules.find((r) => r.on) ?? rules[0];
+  const [whyNot, setWhyNot] = useState<string | null>(null);
+  const runRule = useCallback(
+    (id: string) => {
+      const d = useProject.getState().project;
+      const plan = planRuleRun(d, id);
+      setPicked(id);
+      if ("why" in plan) {
+        setRuleRun(null);
+        setWhyNot(plan.why);
+        return show({ run: FRESH, passed: [] });
+      }
+      setWhyNot(null);
+      setRuleRun(plan);
+      // The new run, before React has drawn it.
+      live.current.timeline = runTimeline(d, plan, MAX_RUN_MS);
+      const pos = Math.max(0, plan.at - BEFORE_MS);
+      show({ run: { ...FRESH, pos, seen: pos - 1, playing: true, real: performance.now() }, passed: [] });
+    },
+    [show],
+  );
+  // A button in the chat or on the Bot tab asked for it.
+  const setJump = useUi((s) => s.setJump);
+  useEffect(() => {
+    const act = () => {
+      const { jump } = useUi.getState();
+      if (jump?.to !== "preview-rule") return;
+      setJump(null);
+      runRule(jump.ruleId);
+    };
+    act();
+    return useUi.subscribe(act);
+  }, [setJump, runRule]);
+  // The rule was changed while its run is on show, in the chat: run it as it is now.
+  const running = ruleRun && rules.find((r) => r.id === ruleRun.ruleId);
+  const version = ruleRun ? JSON.stringify([ruleRun.ruleId, running ?? null, doc.behavior?.quietHours]) : null;
+  const ran = useRef<string | null>(null);
+  useEffect(() => {
+    const before = ran.current;
+    ran.current = version;
+    if (version && before && before !== version && ruleRun && JSON.parse(before)[0] === ruleRun.ruleId) runRule(ruleRun.ruleId);
+  }, [version, ruleRun, runRule]);
+  const facts = useMemo(() => (ruleRun ? factsOf(timeline, ruleRun.at) : null), [timeline, ruleRun]);
+  const leaveRule = () => {
+    setRuleRun(null);
+    live.current.timeline = runTimeline(doc, { ...saved, at: 0 }, MAX_RUN_MS);
+    show({ run: { ...FRESH, speed: run.speed }, passed: [] });
+  };
+
   // ---- The script ----
-  const save = (next: SimEvent[], at: SimStart = start) => useProject.getState().set({ sim: { start: at, script: next } });
-  /** Time that ran on past the end of the script becomes part of it. */
+  const save = (next: SimEvent[], at: SimStart = start) => (ruleRun ? setRuleRun({ ...ruleRun, script: next, start: at }) : useProject.getState().set({ sim: { start: at, script: next } }));
+  /** Time that ran on past the end of the script becomes part of it. Not in a rule's run: that one ends with the rule. */
   const keep = (pos: number) => {
+    if (ruleRun) return;
     const next = withAdvance(script, start, pos);
     if (next !== script) save(next);
   };
@@ -200,6 +257,41 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         </p>
       )}
 
+      {chosen && (
+        <div className="pr-run" role="group" aria-label="Run my rule">
+          {rules.length > 1 ? (
+            <select className="beh-select" aria-label="Rule to run" value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
+              {rules.map((r, i) => (
+                <option key={r.id} value={r.id}>
+                  {i + 1}. {sayRule(r)} {sayWhen(r.when)}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span>
+              {sayRule(chosen)} {sayWhen(chosen.when)}
+            </span>
+          )}
+          <button className="primary" onClick={() => runRule(chosen.id)}>
+            {ruleRun?.ruleId === chosen.id ? "Replay my rule" : "Run my rule"}
+          </button>
+          {whyNot && picked === chosen.id && (
+            <p className="issue" role="alert">
+              {whyNot}{" "}
+              <button
+                className="linkish"
+                onClick={() => {
+                  setJump({ to: "edit-rule", ruleId: chosen.id });
+                  onGo("behavior");
+                }}
+              >
+                Edit the rule
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+
       <div className={kit.nod ? "sim-stage sim-two" : "sim-stage"}>
         {kit.screen ? (
           <BotScreen view={screenAt(timeline, run)} kind={kit.screen} time={{ ms: run.playing && run.speed === 1 ? pos : run.real, blinkS: kit.blink }} />
@@ -208,6 +300,29 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         )}
         {kit.nod && <Head deg={headAt(timeline, run)} />}
       </div>
+      {facts && ruleRun && (
+        <div className="pr-facts" role="status">
+          <p>
+            <strong>
+              {pos < ruleRun.at ? "About to happen" : "This is what happens"}: {ruleRun.label}
+            </strong>
+          </p>
+          <dl>
+            <dt>Screen</dt>
+            <dd>
+              {facts.screen}
+              {facts.stays && ` ${facts.stays}.`}
+            </dd>
+            <dt>Sound</dt>
+            <dd>
+              {facts.sound}
+              {facts.sound !== "Silent" && !sound && canHear && ". Switch Sound on below to hear it."}
+            </dd>
+            <dt>Motion</dt>
+            <dd>{facts.motion}</dd>
+          </dl>
+        </div>
+      )}
       <div className="row sim-press">
         <button className="msg-btn sim-btn" disabled={!!events.press} onClick={() => insert({ type: "button", ms: press })}>
           Press the button
@@ -231,7 +346,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           <span className="small">{state.power === "off" ? "The bot is off" : state.power === "starting" ? "The bot is starting" : state.clockSet || !kit.clock ? "Virtual time" : "The bot doesn't know the time yet"}</span>
         </p>
         <div className="row">
-          <button className="primary" disabled={atEnd} onClick={toggle}>
+          <button className={chosen ? "secondary" : "primary"} disabled={atEnd} onClick={toggle}>
             {run.playing ? "Pause" : "Play"}
           </button>
           <button className="secondary" onClick={reset}>
@@ -340,15 +455,36 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
       <Log t={timeline} count={visibleEntries(timeline, pos).length} />
 
       <h2>The script</h2>
-      <p className="small">
-        Saved with the design, and added to the build pack with the log it should give. It ends at {clockAt(timeline, scriptEnd(script, start)).stamp}.
-      </p>
+      {ruleRun ? (
+        <div className="pr-notsaved">
+          <p className="small">This is your rule&apos;s own run. Your saved script is as you left it.</p>
+          <div className="row">
+            <button className="msg-btn sim-btn" onClick={leaveRule}>
+              Back to my script
+            </button>
+            <button
+              className="msg-btn sim-btn"
+              onClick={() => {
+                useProject.getState().set({ sim: scriptOfRun(ruleRun) });
+                setRuleRun(null);
+              }}
+            >
+              Replace my script with this run
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="small">
+          Saved with the design, and added to the build pack with the log it should give. It ends at {clockAt(timeline, scriptEnd(script, start)).stamp}.
+        </p>
+      )}
       <div className="row sim-field">
         <span>Starts on</span>
         <select
           className="beh-select"
           aria-label="Start day"
           value={start.day}
+          disabled={!!ruleRun}
           onChange={(e) => {
             save(script, { ...start, day: Number(e.target.value) });
             reset();
@@ -366,6 +502,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           type="time"
           aria-label="Start time"
           value={start.time}
+          disabled={!!ruleRun}
           onChange={(e) => {
             if (!e.target.value) return;
             save(script, { ...start, time: e.target.value });
@@ -394,7 +531,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
       </ol>
       <button
         className="msg-btn sim-btn"
-        disabled={!doc.sim}
+        disabled={!doc.sim || !!ruleRun}
         onClick={() => {
           useProject.getState().set({ sim: undefined });
           reset();
@@ -403,7 +540,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         Clear the script
       </button>
 
-      <CompareWithBot timeline={own} />
+      <CompareWithBot key={ruleRun?.ruleId ?? "script"} timeline={own} what={ruleRun ? "this rule's run" : "this script"} />
     </section>
   );
 }

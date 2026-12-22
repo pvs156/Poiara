@@ -4,6 +4,7 @@ import { persist, type PersistStorage } from "zustand/middleware";
 import type { IntakeDraft } from "@/intake/draft";
 import type { Wants } from "@/intake/summary";
 import type { Edit } from "./edits";
+import type { ChatAction } from "./outcome";
 
 export const CHAT_KEY = "poiara.chat.v1";
 export const MAX_MESSAGES = 50;
@@ -20,6 +21,8 @@ export type ChatMessage = {
   undoId?: string;
   /** Edits waiting for the person's yes (a built design). `wants`: they come from the requirements card. */
   pending?: { edits: Edit[]; wants?: Wants };
+  /** Buttons under the reply (see `runAction` in ./send). */
+  actions?: ChatAction[];
   /** Claude said this while the design had no parts, so the next message may be an answer to it (see `isFirstMessage`). */
   talk?: boolean;
   /** The requirements card under this message, as far as it has been filled in (read it with IntakeDraftSchema). */

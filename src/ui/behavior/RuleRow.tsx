@@ -2,10 +2,12 @@
 /** One rule: when, on which days, and what to do. What this bot can't do is off in the lists, with the reason. */
 import { describeRule, WEEK_ORDER } from "@/behavior/describe";
 import { freshAction, freshWhen } from "@/behavior/preset";
-import { DAY_NAMES, whyNotAction, whyNotWhen } from "@/behavior/rules";
+import { DAY_NAMES } from "@/behavior/rules";
 import type { BehaviorIssue } from "@/behavior/validate";
 import type { ProjectDoc } from "@/model/project";
 import type { Action, Rule, When } from "@/model/v1/behavior";
+import { RuledOut } from "./RuledOut";
+import { actionRuledOut, cantDo, cantWhen, whenRuledOut } from "./exclusions";
 import { TimeField } from "./TimeSettings";
 
 const WHENS: Array<{ kind: When["kind"]; label: string }> = [
@@ -25,14 +27,14 @@ const DOS: Array<{ id: DoId; kind: Action["kind"]; label: string }> = [
 ];
 const INTERVALS: Array<[number, string]> = [[15, "15 minutes"], [20, "20 minutes"], [30, "30 minutes"], [45, "45 minutes"], [60, "hour"], [90, "1½ hours"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"]];
 const MAX_ACTIONS = 4;
-const MAX_TEXT = 47;
+export const MAX_TEXT = 47;
 
 const doId = (a: Action): DoId => (a.kind === "sound" ? a.sound : a.kind);
 const toAction = (id: DoId): Action => (id === "chime" || id === "alarm" ? { kind: "sound", sound: id } : freshAction(id));
 /** The reason alone, without the advice after it. */
-const reason = (why: string) => why.split(". ")[0].replace(/\.$/, "");
+const reason = (why: string) => why.split(". ")[0].replace(/\.$/, "").replace(/^You asked/, "you asked");
 /** Curly quotes, dashes and ellipses, which phones type by themselves, as the plain ones the bot's screen has. */
-const plain = (s: string) =>
+export const plain = (s: string) =>
   s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/\u00a0/g, " ").slice(0, MAX_TEXT);
 
 type Props = { doc: ProjectDoc; rule: Rule; n: number; issues: BehaviorIssue[]; onChange: (r: Rule) => void; onDelete: () => void };
@@ -42,11 +44,12 @@ export function RuleRow({ doc, rule, n, issues, onChange, onDelete }: Props) {
   const broken = issues.some((i) => i.severity === "error");
   const setAction = (i: number, a: Action) => onChange({ ...rule, do: rule.do.map((x, k) => (k === i ? a : x)) });
   const messageNumber = (i: number) => rule.do.slice(0, i + 1).filter((a) => a.kind === "message").length;
-  const firstPossible = DOS.find((d) => !whyNotAction(doc, d.kind) && !rule.do.some((a) => doId(a) === d.id)) ?? DOS.find((d) => !whyNotAction(doc, d.kind));
-  const cannot = [...new Set([...WHENS.map((w) => whyNotWhen(doc, w.kind)), ...DOS.map((d) => whyNotAction(doc, d.kind))].filter((x) => x !== null))];
+  const firstPossible = DOS.find((d) => !cantDo(doc, d.kind) && !rule.do.some((a) => doId(a) === d.id)) ?? DOS.find((d) => !cantDo(doc, d.kind));
+  const cannot = [...new Set([...WHENS.map((w) => cantWhen(doc, w.kind)), ...DOS.map((d) => cantDo(doc, d.kind))].filter((x) => x !== null))];
+  const ruledOut = [...new Set([...WHENS.flatMap((w) => whenRuledOut(doc, w.kind)), ...DOS.flatMap((d) => actionRuledOut(doc, d.kind))])];
 
   return (
-    <li className={`beh-rule${rule.on ? "" : " beh-off"}`}>
+    <li id={`rule-${rule.id}`} className={`beh-rule${rule.on ? "" : " beh-off"}`}>
       <div className="beh-head">
         <label className="beh-switch">
           <input type="checkbox" aria-label={`Rule ${n} is on`} checked={rule.on} onChange={(e) => onChange({ ...rule, on: e.target.checked })} />
@@ -64,7 +67,7 @@ export function RuleRow({ doc, rule, n, issues, onChange, onDelete }: Props) {
         <div className="beh-fields">
           <select className="beh-select" aria-label={`Rule ${n}, when`} value={when.kind} onChange={(e) => onChange({ ...rule, when: freshWhen(e.target.value as When["kind"], doc.behavior, when) })}>
             {WHENS.map(({ kind, label }) => {
-              const why = whyNotWhen(doc, kind);
+              const why = cantWhen(doc, kind);
               return (
                 <option key={kind} value={kind} disabled={!!why}>
                   {why ? `${label}: ${reason(why)}` : label}
@@ -117,7 +120,7 @@ export function RuleRow({ doc, rule, n, issues, onChange, onDelete }: Props) {
             <div className="beh-fields" key={i}>
               <select className="beh-select" aria-label={`Rule ${n}, action ${i + 1}`} value={doId(a)} onChange={(e) => setAction(i, toAction(e.target.value as DoId))}>
                 {DOS.map(({ id, kind, label }) => {
-                  const why = whyNotAction(doc, kind);
+                  const why = cantDo(doc, kind);
                   return (
                     <option key={id} value={id} disabled={!!why}>
                       {why ? `${label}: ${reason(why)}` : label}
@@ -149,6 +152,7 @@ export function RuleRow({ doc, rule, n, issues, onChange, onDelete }: Props) {
           {i.message}
         </p>
       ))}
+      <RuledOut what={ruledOut} />
       {cannot.length > 0 && (
         <details className="beh-cannot">
           <summary>Why are some choices off?</summary>

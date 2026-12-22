@@ -89,7 +89,7 @@ describe("designs", () => {
   it("names a design by its name, its prompt, or Untitled bot", () => {
     const d = initialState("a", T, "  a very long prompt that goes on and on past forty characters  ").designs[0];
     expect(displayName({ ...d, name: "Lamp" })).toBe("Lamp");
-    expect(displayName(d)).toBe("a very long prompt that goes on and on p");
+    expect(displayName(d)).toBe("a very long prompt that goes on and on");
     expect(displayName({ ...d, doc: newProject("   ") })).toBe("Untitled bot");
   });
 

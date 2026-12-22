@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Choosing a printer: the Export card, My Workshop, the copy onto a design, the pack lines and the fit-test button. */
+/** Choosing a printer: the Export card, Workshop, the copy onto a design, the pack lines and the fit-test button. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { BuiltCoupon } from "@/geometry/coupons";
@@ -82,7 +82,7 @@ describe("the Your printer card", () => {
     const t = card().textContent!;
     expect(t).toMatch(/Until you pick one, we assume a generic 220 × 220 × 220 mm printer/);
     expect(t).toMatch(/Every piece fits a printer this size/);
-    expect(t).not.toMatch(/✓|Saved with this design/); // no tick, and nothing saved, for a printer nobody picked
+    expect(t).not.toMatch(/✓|Saved with this/); // no tick, and nothing saved, for a printer nobody picked
     expect(t).toMatch(/plate/);
     expect(t).toMatch(/\d+ g of PLA/);
     expect(t).toContain("estimate, not sliced; your slicer's numbers are the real ones");
@@ -90,17 +90,18 @@ describe("the Your printer card", () => {
     expect(t).not.toMatch(/as exported|about under/);
     expect(printer()).toBeUndefined();
   });
-  it("picking one writes the design and the browser default, leaves chat Undo alone, and says where the sizes come from", async () => {
+  it("picking one writes this design only, not the browser default, leaves chat Undo alone, and says where the sizes come from", async () => {
     open(bot("pod"));
     ui = await mount(<Tab />);
     const rev = useProject.getState().rev;
     await put(field("Printer"), "bambu-a1");
     expect(printer()).toEqual(printerFrom("bambu-a1"));
-    expect(useWorkshop.getState().data.printer).toEqual(printerFrom("bambu-a1"));
-    expect(JSON.parse(localStorage.getItem(WORKSHOP_KEY)!)).toEqual({ printer: printerFrom("bambu-a1") });
+    expect(useWorkshop.getState().data.printer).toBeNull();
     expect(useProject.getState().rev).toBe(rev);
     expect(card().textContent).toContain("from the maker's published specs, not test-printed by us");
-    expect(card().textContent).toMatch(/Saved .*in this browser only/);
+    expect(card().textContent).toMatch(/Saved with this project only/);
+    await click([...ui.host.querySelectorAll("button")].find((b) => b.textContent === "Make this my default"));
+    expect(JSON.parse(localStorage.getItem(WORKSHOP_KEY)!)).toEqual({ printer: printerFrom("bambu-a1") });
   });
   it("nozzle, material and slicer can each be changed", async () => {
     open(bot("pod"));
@@ -166,17 +167,15 @@ describe("the Your printer card", () => {
     });
     expect(card().textContent).toMatch(/shape doesn't fit its parts/);
   });
-  it("no parts yet: the choice is kept as the browser default only", async () => {
+  it("no parts yet: the choice is still this project's, and the default stays as it was", async () => {
     openNothing();
     ui = await mount(<Slot name="export.top" />);
     expect(card().textContent).toMatch(/no parts yet/);
     await put(field("Printer"), "bambu-a1");
-    expect(printer()).toBeUndefined();
-    expect(useWorkshop.getState().data.printer!.presetId).toBe("bambu-a1");
+    expect(printer()).toEqual(printerFrom("bambu-a1"));
+    expect(useWorkshop.getState().data.printer).toBeNull();
     expect(field("Printer").value).toBe("bambu-a1");
-    // The design holds nothing yet, so the card doesn't say it was saved with it.
-    expect(card().textContent).not.toMatch(/Saved with this design/);
-    expect(card().textContent).toMatch(/Saved in this browser only/);
+    expect(card().textContent).toMatch(/Saved with this project only/);
   });
   it("sizes typed for a custom printer are still there after trying a listed one", async () => {
     open(bot("pod"));
@@ -197,21 +196,21 @@ describe("the Your printer card", () => {
   });
 });
 
-describe("My Workshop's printer", () => {
-  it("shows the browser default, and picking one changes the open design too", async () => {
+describe("Workshop's printer", () => {
+  it("shows the browser default, and picking one leaves the open design alone", async () => {
     open(bot("pod"));
     ui = await mount(<Slot name="workshop.section" />);
     expect(ui.host.textContent).toMatch(/My printer/);
     expect(ui.host.textContent).toMatch(/Saved in this browser only/);
     await put(field("Printer"), "creality-ender-3-v3-se");
     expect(useWorkshop.getState().data.printer!.presetId).toBe("creality-ender-3-v3-se");
-    expect(printer()!.presetId).toBe("creality-ender-3-v3-se");
-    expect(ui.host.textContent).toMatch(/open design uses it too/);
+    expect(printer()).toBeUndefined();
+    expect(ui.host.textContent).toMatch(/Projects that already have one keep it/);
   });
 });
 
 describe("the default on a new design", () => {
-  it("is copied onto an open design that has parts and no printer, without counting as a design change", async () => {
+  it("is copied once, with the first parts of an open design, without counting as a design change", async () => {
     useWorkshop.setState({ data: { printer: printerFrom("bambu-a1") } });
     openNothing();
     ui = await mount(<Mount />);
@@ -220,7 +219,7 @@ describe("the default on a new design", () => {
     const rev = useProject.getState().rev;
     expect(printer()).toEqual(printerFrom("bambu-a1"));
     await change(() => useProject.getState().set({ printer: undefined }));
-    expect(printer()).toEqual(printerFrom("bambu-a1"));
+    expect(printer()).toBeUndefined();
     expect(useProject.getState().rev).toBe(rev);
   });
   it("never replaces a design's own printer, and does nothing when no default was picked", async () => {

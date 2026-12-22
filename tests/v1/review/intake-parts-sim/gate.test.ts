@@ -67,6 +67,6 @@ describe("what is left out of a bot that is built", () => {
     await t.send(s);
     expect(t.s().project.parts.length).toBeGreaterThan(0);
     expect(t.s().project.unsupported).toEqual([missing]);
-    expect(t.last().text).toContain(`I couldn't do: ${missing}.`);
+    expect(t.last().text).toContain(`I can't build "${missing}" yet, so that is left out.`);
   });
 });

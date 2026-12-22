@@ -5,6 +5,9 @@ name: Build and deploy
 on:
   push:
     branches: [main]
+  # The same tests before a merge, so main only gets what already passed. The deploy job runs on main alone.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:

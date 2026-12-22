@@ -41,7 +41,7 @@ function InstallStatus() {
 }
 
 /**
- * Mounted once in Studio, in the design and in the guide: the My robots dialog, the install that no panel shows, and
+ * Mounted once in Studio, in the design and in the guide: the Devices dialog, the install that no panel shows, and
  * the browser's question before the page is left while the bot is being written.
  */
 export function InstallMount() {
@@ -57,7 +57,7 @@ export function InstallMount() {
   return (
     <>
       <InstallStatus />
-      {dialog && <Sheet title="My robots" Dialog={MyRobots} onClose={() => setRobotsOpen(false)} />}
+      {dialog && <Sheet title="Devices" Dialog={MyRobots} onClose={() => setRobotsOpen(false)} />}
     </>
   );
 }

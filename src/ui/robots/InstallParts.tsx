@@ -9,13 +9,14 @@ import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
 import type { Check } from "@/feasibility/types";
 import { useDevices } from "@/stores/devices";
+import { openCheck } from "../Readiness";
 import { useInstalling, type InstallState } from "./installing";
 
 const FOUR = "Its name, time zone, blink and nod";
 
-/** The two lists, following the keep box. `unsure`: the box is unticked, but a robot from My robots keeps what is its own. `unknown`: no robot here has this design, so there may be nothing to compare its settings with. */
+/** The two lists, following the keep box. `unsure`: the box is unticked, but a robot from Devices keeps what is its own. `unknown`: no robot here has this design, so there may be nothing to compare its settings with. */
 export function WhatChanges({ keep, onKeep, disabled, unsure, unknown }: { keep: boolean; onKeep: (keep: boolean) => void; disabled?: boolean; unsure?: boolean; unknown?: boolean }) {
-  const replaced = ["The firmware", "Features and pins, from your design", ...(keep ? [] : [unsure ? `${FOUR}, unless the robot is in My robots` : FOUR])];
+  const replaced = ["The firmware", "Features and pins, from your design", ...(keep ? [] : [unsure ? `${FOUR}, unless the robot is in Devices` : FOUR])];
   const kept = ["Wi-Fi", "Reminders", "The bot's key", ...(keep ? ["Its name, time zone, blink or nod, if you changed them on the bot"] : [])];
   return (
     <div className="fw-changes">
@@ -35,7 +36,7 @@ export function WhatChanges({ keep, onKeep, disabled, unsure, unknown }: { keep:
         <input type="checkbox" checked={keep} disabled={disabled} onChange={(e) => onKeep(e.target.checked)} />
         Keep the settings I changed on the bot
       </label>
-      {unsure && <p className="note">A robot that is already in My robots keeps what you changed on it.</p>}
+      {unsure && <p className="note">A robot that is already in Devices keeps what you changed on it.</p>}
       {keep && unknown && <p className="note">On a robot this browser didn&apos;t install, all four stay.</p>}
     </div>
   );
@@ -54,6 +55,11 @@ export function InstallBlockers({ checks, stored }: { checks: Check[]; stored?: 
           </li>
         ))}
       </ul>
+      {!stored && (
+        <button className="msg-btn" onClick={openCheck}>
+          Fix on Check
+        </button>
+      )}
     </div>
   );
 }
@@ -116,12 +122,12 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: { s
           )}
           <p className="small">
             {!result.mac
-              ? "The bot is installed, but its ID couldn't be read, so it isn't in My robots yet. Add it there over USB."
+              ? "The bot is installed, but its ID couldn't be read, so it isn't in Devices yet. Add it there over USB."
               : writeError
                 ? `${result.settings.name} (${suffixOf(result.mac)}) is installed. ${writeError}`
-                : `Saved in My robots as ${result.settings.name} (${suffixOf(result.mac)}).`}
+                : `Saved in Devices as ${result.settings.name} (${suffixOf(result.mac)}).`}
           </p>
-          {result.mac && !writeError && replacedOwn(result) && <p className="small">The settings it had before are saved in My robots, under Change settings.</p>}
+          {result.mac && !writeError && replacedOwn(result) && <p className="small">The settings it had before are saved in Devices, under Change settings.</p>}
           {needsKey && <p className="issue">Voice needs one more step: install again while you&apos;re online.</p>}
         </>
       )}

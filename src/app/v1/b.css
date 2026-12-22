@@ -56,5 +56,5 @@
   .hist-actions .msg-btn, .hist-rename .msg-btn, .hist-pinned .msg-btn { min-height: 40px; }
 }
 
-/* My bots: four buttons in a row wrap on a phone */
+/* Projects: four buttons in a row wrap on a phone */
 .hist-bot-actions { flex-wrap: wrap; }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Item 5, behaviour 5: "Parts I have" in My Workshop. */
+/** Item 5, behaviour 5: "Parts I have" in Workshop. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { WorkshopParts } from "@/ui/inventory/WorkshopParts";

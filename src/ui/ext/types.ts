@@ -36,7 +36,7 @@ export type SlotProps = {
   /** REPLACES the "about $N" text. Rendered inline, inside the parts-list <li>. */
   "export.costLine": NoProps;
   "export.bottom": NoProps;
-  /** One section of the "My Workshop" dialog. */
+  /** One section of the "Workshop" dialog. */
   "workshop.section": NoProps;
   "guide.top": { step: GuideStep };
   /** Beside each part in the "Check your kit" step. */

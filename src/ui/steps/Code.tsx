@@ -7,7 +7,7 @@ import { useDerived } from "../derive";
 
 export const FIRMWARE_SOURCE_URL = "https://github.com/pvs156/Poiara/tree/main/firmware/poiara";
 
-const LABEL = { loading: "Checking the firmware…", ready: "Ready to install", missing: "Firmware not available right now" } as const;
+const LABEL = { loading: "Checking the firmware…", ready: "Firmware available", missing: "Firmware not available right now" } as const;
 
 export function CodeStep() {
   const { project } = useDerived();

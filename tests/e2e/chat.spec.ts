@@ -42,7 +42,7 @@ const storedStyle = (page: Page) =>
 test("the first message starts the design: reply, change notes and the clock's parts", async ({ page }) => {
   await fresh(page);
   await say(page, "a retro tv clock that beeps");
-  await expect(chatLog(page).getByText(/^Started a Retro TV body/)).toBeVisible();
+  await expect(chatLog(page).getByText(/^This Retro TV shows the time/)).toBeVisible();
   await expect(chatLog(page).getByRole("list", { name: "Changes" })).toContainText("Body → Retro TV");
   await page.getByRole("tab", { name: "Parts" }).click();
   const table = page.getByRole("tabpanel", { name: "Parts" }).getByRole("table");
@@ -77,7 +77,7 @@ test("moving a size slider in Adjust makes that change's Undo unavailable", asyn
 test("looking at the Code tab after a chat change keeps that change's Undo", async ({ page }) => {
   await startRetro(page);
   await say(page, "add a speaker");
-  await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText("added Speaks out loud");
+  await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
   await page.getByRole("tab", { name: "Code" }).click();
   await expect(page.getByRole("tabpanel", { name: "Code" })).toBeVisible();
   await page.waitForTimeout(1000); // the Code panel records the firmware status once it has loaded
@@ -91,7 +91,7 @@ test("looking at the Code tab after a chat change keeps that change's Undo", asy
 test("with no Claude key the offline note shows once across several messages", async ({ page }) => {
   await startRetro(page);
   await say(page, "add a speaker");
-  await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText("added Speaks out loud");
+  await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("111 → 116");
   await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
@@ -138,7 +138,7 @@ test("a built design asks first: No leaves the body, Yes changes it", async ({ p
   await say(page, "make it a pod");
   await expect(chatLog(page).getByText(BUILT_CONFIRM)).toHaveCount(2);
   await chatLog(page).getByRole("button", { name: /^Yes/ }).click();
-  await expect(chatLog(page).getByText("Body → Pod")).toBeVisible();
+  await expect(chatLog(page).getByText(/^The body is now the Pod\./)).toBeVisible();
   await expect.poll(() => storedStyle(page)).toBe("pod");
 });
 
@@ -147,7 +147,7 @@ test("a built design: asking for a feature it already has doesn't ask first or c
   await expect.poll(() => storedStyle(page)).toBe("retro-tv");
   const before = await storedDoc(page);
   await say(page, "add a clock");
-  await expect(chatLog(page).getByText(/^Okay, adding/)).toBeVisible();
+  await expect(chatLog(page).getByText("Nothing in your design changed.")).toBeVisible();
   await expect(chatLog(page).getByText(BUILT_CONFIRM)).toHaveCount(0);
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -163,7 +163,7 @@ for (const [label, fail] of [
     await page.route("**/api/chat", fail);
     await startRetro(page);
     await say(page, "add a speaker");
-    await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText("added Speaks out loud");
+    await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
     await say(page, "make it wider");
     await expect(chatLog(page)).toContainText("111 → 116");
     await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);

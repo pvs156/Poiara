@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { designsApi, SignedOutError } from "@/account/api";
 import { freshen } from "@/account/sync";
 import { useAccount } from "@/account/useAccount";
+import { claimBlank, startProject } from "@/landing/start";
 import { displayName, upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
+import { InstalledOn } from "./shell/ProjectDevices";
 import { useModel, useUi } from "./state";
 
 /** Open the design on its Bot tab with nothing built yet. */
@@ -38,17 +40,23 @@ async function removeRemote(id: string) {
   }
 }
 
-/** "My bots": every design kept in this browser (and, signed in, the account). */
+/** "Projects": every design kept in this browser (and, signed in, the account). */
 export function MyBots({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** What had the focus before the dialog took it. */
+  const opener = useRef<Element | null>(null);
   const designs = useProject((s) => s.designs);
   const openId = useProject((s) => s.openId);
+  const signedIn = useAccount((s) => s.status === "signedIn");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
   useEffect(() => {
     const d = ref.current;
+    opener.current ??= document.activeElement;
     if (d && !d.open) d.showModal();
+    // It is taken out of the page while open, and then the browser gives the focus to nothing.
+    return () => (opener.current as HTMLElement | null)?.focus();
   }, []);
 
   const sorted = [...designs].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
@@ -64,12 +72,11 @@ export function MyBots({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="mybots-title" onClose={onClose} onCancel={onClose}>
       <div className="sheet-head">
-        <h2 id="mybots-title">My bots</h2>
+        <h2 id="mybots-title">Projects</h2>
         <button
           className="primary"
           onClick={() => {
-            useProject.getState().newDesign();
-            startAt0();
+            startProject("new");
             onClose();
           }}
         >
@@ -79,6 +86,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
           ✕
         </button>
       </div>
+      <p className="note">{signedIn ? "Your bot designs, saved in this browser and in your account." : "Your bot designs, saved in this browser only. Sign in to have them on your other computers."} Their saved versions stay in this browser.</p>
       <ul className="bots">
         {sorted.map((d) => {
           const name = displayName(d);
@@ -131,11 +139,13 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                     useProject.getState().remove(d.id);
                     if (d.baseUpdatedAt !== null) void removeRemote(d.id);
                     if (wasOpen) startAt0();
+                    if (designs.length === 1) claimBlank(useProject.getState().openId); // the last one: a blank one took its place
                   }}
                 >
                   Delete
                 </button>
               </span>
+              <InstalledOn design={d} />
             </li>
           );
         })}

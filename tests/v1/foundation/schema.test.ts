@@ -13,6 +13,7 @@ import { MeasuredSchema } from "@/model/v1/measured";
 import { BehaviorSchema } from "@/model/v1/behavior";
 import { SimSchema } from "@/model/v1/sim";
 import { CommissionSchema } from "@/model/v1/commission";
+import { BriefSchema } from "@/model/v1/brief";
 import { PART_IDS } from "@/model/ids";
 import { designWith, saved, LEGACY_DOC, LEGACY_SAVED } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
@@ -29,6 +30,7 @@ const GARBAGE: Record<keyof typeof GOOD, unknown[]> = {
   printer: ["bambu", { presetId: "x" }, { ...GOOD.printer, material: "ABS" }, { ...GOOD.printer, bed: { x: 220, y: 220 } }, null],
   measured: ["all", { a: 1 }, 9, null],
   behavior: [true, { rules: "none" }, {}, { rules: [], quietHours: { from: "25:00", to: "07:00" } }, { rules: [], timeZone: 4 }, null],
+  brief: ["silent", { exclude: "sound" }, {}, 3, null],
   sim: [[], { script: "go" }, {}, 1, null],
   commission: ["done", 4, { op: -1 }, { op: 1.5 }, { currentId: 9 }, null],
 };
@@ -63,8 +65,8 @@ describe("soft helpers", () => {
   });
 });
 
-describe("the ten V1 fields on ProjectDoc", () => {
-  const schemas = { template: TemplateRefSchema, intake: IntakeSchema, costs: CostsSchema, sourcing: SourcingSchema, substitutes: SubstitutesSchema, printer: PrinterProfileSchema, measured: MeasuredSchema, behavior: BehaviorSchema, sim: SimSchema, commission: CommissionSchema };
+describe("the V1 fields on ProjectDoc", () => {
+  const schemas = { template: TemplateRefSchema, intake: IntakeSchema, costs: CostsSchema, sourcing: SourcingSchema, substitutes: SubstitutesSchema, printer: PrinterProfileSchema, measured: MeasuredSchema, behavior: BehaviorSchema, brief: BriefSchema, sim: SimSchema, commission: CommissionSchema };
 
   it.each(FIELDS)("%s round-trips: its own schema and the doc schema both return it unchanged", (field) => {
     expect(schemas[field].parse(saved(GOOD[field]))).toEqual(GOOD[field]);

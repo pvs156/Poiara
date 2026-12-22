@@ -1,5 +1,5 @@
-import { Studio } from "@/ui/Studio";
+import { MakeGate } from "@/landing/MakeGate";
 
 export default function MakePage() {
-  return <Studio />;
+  return <MakeGate />;
 }

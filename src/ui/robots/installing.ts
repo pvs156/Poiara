@@ -1,15 +1,17 @@
 "use client";
 /**
  * The one install that can run on this page, and how it went. It lives here and not in the panel that started it, so
- * closing My robots or leaving the guide's step loses neither the progress nor the result.
+ * closing Devices or leaving the guide's step loses neither the progress nor the result.
  */
 import { useEffect } from "react";
 import { create } from "zustand";
+import type { PendingInstall } from "@/devices/types";
 import type { VersionReport } from "@/devices/usb";
 import type { Board, InstallResult } from "@/firmware/install";
 import type { FlashError } from "@/flash/flasher";
+import { useDevices } from "@/stores/devices";
 
-/** Where an install was started: a design's guide, a robot's card, or the retry in My robots. */
+/** Where an install was started: a design's guide, a robot's card, or the retry in Devices. */
 export type RunKey = `guide:${string}` | `card:${string}` | "retry";
 export type InstallState = {
   phase: "idle" | "running" | "done" | "error";
@@ -43,7 +45,7 @@ export type Installing = {
   run: Run | null;
   /** The guide's install step that is on screen now: it shows its own run. */
   watched: RunKey | null;
-  /** My robots is open. */
+  /** Devices is open. */
   dialog: boolean;
 };
 export const IDLE = { on: false, writing: false, pct: 0 };
@@ -58,7 +60,7 @@ export const clearRun = (key: RunKey) => useInstalling.setState((s) => (ended(s.
 /** Something to show: it runs, or it ended and nobody saw how. */
 export const isNews = (r: Run | null): r is Run => !!r && (r.phase === "running" || !r.seen);
 
-/** Opens My robots, or closes it. What it showed has been seen then. */
+/** Opens Devices, or closes it. What it showed has been seen then. */
 export function setRobotsOpen(open: boolean) {
   useInstalling.setState({ dialog: open });
   if (!open) markSeen();
@@ -74,4 +76,11 @@ export function useWatches(key: RunKey) {
   useEffect(() => {
     if (news) markSeen();
   }, [news]);
+}
+
+/** The install that did not finish, or null. One that is still running has not failed to finish. */
+export function useUnfinished(): PendingInstall | null {
+  const pending = useDevices((s) => s.data.pending);
+  const busy = useInstalling((s) => s.on);
+  return busy ? null : pending;
 }

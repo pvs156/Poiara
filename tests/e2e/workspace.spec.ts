@@ -31,7 +31,7 @@ test("a starter chip starts the design: tabs appear and the bot is built", async
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await expect(page.getByText(EMPTY)).toHaveCount(0);
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toBeVisible();
-  await expect(page.getByTestId("design-name")).toHaveText("A cute desk robot that shows the time, reminds me of things and nods when it's time");
+  await expect(page.getByTestId("design-name")).toHaveText("A cute desk robot that shows the time");
   await page.screenshot({ path: ".superpowers/sdd/2026-12-20-poiara-chat-workspace/task-6-workspace.png" });
 });
 
@@ -53,9 +53,9 @@ test("tabs move with the arrow keys, and Export lists what blocks it", async ({ 
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await page.getByRole("tab", { name: "Bot" }).focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Parts" })).toBeFocused();
-  await expect(page.getByRole("tabpanel", { name: "Parts" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Behavior" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Behavior" })).toBeFocused();
+  await expect(page.getByRole("tabpanel", { name: "Behavior" })).toBeVisible();
   await page.keyboard.press("End");
   await expect(page.getByRole("tab", { name: "Export" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeEnabled();
@@ -80,8 +80,8 @@ test("a saved design opens on its tabs with a note naming it", async ({ page }) 
   await page.evaluate(() => localStorage.removeItem("poiara.chat.v1"));
   await page.reload();
   await expect(page.getByRole("tablist", { name: "Your bot" })).toBeVisible();
-  await expect(chatLog(page)).toContainText("This is A retro TV desk clock with a face that blinks. Ask me to change it or ask about it.");
-  await expect(chatLog(page).locator("em")).toHaveText("A retro TV desk clock with a face that blinks");
+  await expect(chatLog(page)).toContainText("This is A retro TV desk clock with a face. Ask me to change it or ask about it.");
+  await expect(chatLog(page).locator("em")).toHaveText("A retro TV desk clock with a face");
   await expect(page.getByRole("button", { name: /^A cute desk robot/ })).toHaveCount(0);
 });
 
@@ -92,10 +92,10 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("make it wider");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("width 109 → 114");
+  await expect(chatLog(page)).toContainText("Width 109 → 114 mm.");
   await box.fill("make it blue");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("color #3b82f6");
+  await expect(chatLog(page)).toContainText("Changed the colour.");
   await expect(chatLog(page).getByText("Undo isn't available after later changes.").first()).toBeVisible();
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
@@ -119,15 +119,16 @@ for (const viewport of [
   { width: 846, height: 684 },
   { width: 390, height: 844 },
 ]) {
-  test.describe(`My bots at ${viewport.width} px`, () => {
+  test.describe(`Projects at ${viewport.width} px`, () => {
     test.use({ viewport });
     test("every row and its buttons fit inside the dialog", async ({ page }) => {
       await fresh(page);
       await page.getByRole("textbox", { name: "Message Poiara" }).fill("a retro tv clock that beeps and has a long descriptive name");
       await page.keyboard.press("Enter");
       await expect(chatLog(page).getByText("Body → Retro TV")).toBeVisible();
-      await page.getByRole("button", { name: "My bots" }).click();
-      const dialog = page.getByRole("dialog", { name: "My bots" });
+      if (viewport.width < 640) await page.getByRole("button", { name: "More", exact: true }).click();
+      await page.getByRole("button", { name: "Projects", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Projects" });
       await expect(dialog).toBeVisible();
       const list = dialog.getByRole("list");
       const fits = await list.evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -233,7 +234,7 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     await box.fill("add a speaker");
     await box.press("Enter");
     const log = chatLog(page);
-    await expect(log.getByText(`I couldn't do that: ${PIN_SHORT}`)).toBeVisible();
+    await expect(log.getByText("Nothing in your design changed.")).toBeVisible();
     const refusal = log.getByRole("alert").filter({ hasText: PIN_SHORT });
     await expect(refusal).toBeVisible();
     await expect(refusal).not.toContainText("✓");
@@ -258,7 +259,7 @@ test.describe("bodies grow to fit; impossible combinations are refused", () => {
     const box = page.getByRole("textbox", { name: "Message Poiara" });
     await box.fill("add voice commands");
     await box.press("Enter");
-    await expect(chatLog(page).getByRole("list", { name: "Changes" }).last()).toContainText(/Body grew \d+% to fit /);
+    await expect(chatLog(page)).toContainText(/Body grew \d+% to fit /);
     await page.getByRole("button", { name: "Adjust", exact: true }).click();
     await expect(page.getByLabel("Width", { exact: true })).not.toHaveValue("104");
     await expect(page.getByLabel("Width", { exact: true })).toHaveValue(/^\d+(\.\d)?$/);

@@ -22,7 +22,7 @@ export const MAX_VARIANTS = 2;
 const MAX_SUBSETS = 256;
 
 const enabledOf = (doc: ProjectDoc): FeatureId[] => FEATURE_IDS.filter((id) => doc.features.some((f) => f.id === id && f.enabled));
-const isClosed = (set: FeatureId[]) => set.every((f) => (FEATURES[f].dependsOn ?? []).every((need) => set.includes(need)));
+const isClosed = (set: FeatureId[]) => set.every((f) => (FEATURES[f].dependsOn ?? []).every((need) => set.includes(need) || FEATURES[f].canDoWithout?.includes(need)));
 
 /** The non-empty subsets of `on`, without `on` itself, in which every feature has the ones it depends on. */
 function subsets(on: FeatureId[]): FeatureId[][] {

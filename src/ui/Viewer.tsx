@@ -36,6 +36,8 @@ export type ViewerProps = {
   nodDeg?: number;
   nodAnimate?: boolean;
   camera?: CameraView;
+  /** Height in px of the controls that lie over the model, above and below: the camera stands back to clear them. */
+  overlay?: number;
   wires?: PinAssignment[];
   /** The one wire being worked on, by its place in `wires`: the others are drawn faint. */
   focusWire?: number;
@@ -137,7 +139,13 @@ function Wire({ from, to, color, faint = false, draw, t0 }: { from: THREE.Vector
   );
 }
 
-function CameraRig({ view, center, radius }: { view: CameraView; center: THREE.Vector3; radius: number }) {
+/** How much further back to stand so the model clears `overlay` px of controls. The fitted sphere is bigger than the bot, so part of it may be covered. */
+export function roomFor(height: number, overlay: number): number {
+  if (!overlay) return 1;
+  return Math.min(1.8, Math.max(1, (0.72 * height) / Math.max(1, height - overlay)));
+}
+
+function CameraRig({ view, center, radius, overlay }: { view: CameraView; center: THREE.Vector3; radius: number; overlay: number }) {
   const { camera, controls, size } = useThree() as unknown as {
     camera: THREE.PerspectiveCamera;
     controls: { target: THREE.Vector3; update: () => void } | null;
@@ -145,7 +153,7 @@ function CameraRig({ view, center, radius }: { view: CameraView; center: THREE.V
   };
   const aspect = size.width / Math.max(1, size.height);
   // Fit the bounding sphere in both the vertical and the (narrower) horizontal field of view.
-  const dist = (radius / Math.sin(((camera.fov / 2) * Math.PI) / 180)) * 1.08 / Math.min(1, aspect);
+  const dist = (radius / Math.sin(((camera.fov / 2) * Math.PI) / 180)) * 1.08 * Math.max(1 / Math.min(1, aspect), roomFor(size.height, overlay));
   useEffect(() => {
     // Model coordinates: X right, Y back, Z up. Front of the bot faces -Y.
     const dir: Record<CameraView, [number, number, number]> = {
@@ -169,6 +177,20 @@ function CameraRig({ view, center, radius }: { view: CameraView; center: THREE.V
   return null;
 }
 
+/** The parts move this far apart at most in the exploded view (with the slides of the guide), in mm. */
+const APART = 70;
+/**
+ * The light that casts shadows, sized to the bot. The default shadow area is 10 mm wide and has no bias: its edge and
+ * its stripes showed as a dark hatched patch on a round body. The direction is the same for every size.
+ */
+export function shadowFor(size: ViewerProps["size"]) {
+  const half = Math.hypot(size.width / 2, size.depth / 2, size.top) + APART;
+  const position = new THREE.Vector3(120, -160, 260).setLength(2 * half);
+  const mapSize = 2048;
+  // One and a half shadow pixels off the surface, in mm.
+  return { half, near: half * 0.9, far: half * 3.1, mapSize, normalBias: (1.5 * 2 * half) / mapSize, position: position.toArray() as [number, number, number] };
+}
+
 function Scene(props: ViewerProps) {
   const {
     pieces,
@@ -188,6 +210,8 @@ function Scene(props: ViewerProps) {
     anim = [],
     animKey,
   } = props;
+  const { width, depth, height, top } = size;
+  const shadow = useMemo(() => shadowFor({ width, depth, height, top }), [width, depth, height, top]);
   const head = useRef<THREE.Group>(null);
   const animated = useRef<Map<string, THREE.Group>>(new Map());
   const t0 = useRef(0);
@@ -240,7 +264,9 @@ function Scene(props: ViewerProps) {
   return (
     <>
       <ambientLight intensity={0.55} />
-      <directionalLight position={[120, -160, 260]} intensity={1.6} castShadow />
+      <directionalLight position={shadow.position} intensity={1.6} castShadow shadow-mapSize={[shadow.mapSize, shadow.mapSize]} shadow-bias={-0.0005} shadow-normalBias={shadow.normalBias}>
+        <orthographicCamera attach="shadow-camera" args={[-shadow.half, shadow.half, shadow.half, -shadow.half, shadow.near, shadow.far]} />
+      </directionalLight>
       <directionalLight position={[-150, 120, 80]} intensity={0.5} />
       <group position={[0, 0, 0]}>
         <group ref={reg("body")}>
@@ -274,7 +300,7 @@ function Scene(props: ViewerProps) {
 }
 
 export function Viewer(props: ViewerProps) {
-  const { size, camera = "iso", onReady } = props;
+  const { size, camera = "iso", overlay = 0, onReady } = props;
   const center = useMemo(() => new THREE.Vector3(0, 0, size.top / 2), [size.top]);
   const radius = 0.5 * Math.hypot(size.width, size.depth, size.top);
   const dist = radius * 4;
@@ -289,7 +315,7 @@ export function Viewer(props: ViewerProps) {
     >
       <Scene {...props} />
       <OrbitControls makeDefault enableDamping />
-      <CameraRig view={camera} center={center} radius={radius} />
+      <CameraRig view={camera} center={center} radius={radius} overlay={overlay} />
     </Canvas>
   );
 }

@@ -49,6 +49,7 @@ export function describeChange(before: DesignSnapshot, after: DesignSnapshot): C
   if (params.length > 1) return once("resizing the body");
   if (params.length === 1) return burst(params[0] === "color" ? "changing the colour" : `changing the ${SIZE_NAMES[params[0]].toLowerCase()}`, params[0]);
   if (differs("behavior")) return burst("changing the behavior", "behavior");
+  if (differs("brief")) return once("changing what you asked for");
   if (differs("prompt")) return burst("changing the description", "prompt");
   return burst("a change", "other");
 }

@@ -1,4 +1,4 @@
-/** A board that My Workshop says fits must also pass the shopping spec and the receiving check. */
+/** A board that Workshop says fits must also pass the shopping spec and the receiving check. */
 import { describe, it, expect } from "vitest";
 import { partSpec } from "@/catalog/partSpecs";
 import { variantQuestions } from "@/catalog/variants";

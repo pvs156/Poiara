@@ -45,11 +45,11 @@ describe("settingsFor without the new options", () => {
     expect(JSON.stringify(s)).toBe(json);
     expect(crc32(encodeSettings(s)).toString(16)).toBe(crc);
   });
-  it("the V1 fields other than behavior never reach the image: a design carrying all nine gives the same one", () => {
+  it("the V1 fields other than behavior never reach the image: a design carrying all of them gives the same one", () => {
     const [doc, opts, json] = PINNED[0];
     const { behavior: _behavior, ...others } = GOOD;
     void _behavior;
-    expect(Object.keys(others)).toHaveLength(9);
+    expect(Object.keys(others)).toHaveLength(10);
     expect(JSON.stringify(settingsFor({ ...doc, ...others }, opts))).toBe(json);
   });
 });
