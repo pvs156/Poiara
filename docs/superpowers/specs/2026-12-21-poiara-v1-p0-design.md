@@ -235,9 +235,11 @@ export type StreamExt = {
 
 `src/ui/ext/index.ts` imports the ten stubs with ten static `import` lines and exports `EXT`, `tabPanel(id)`, `visibleTabs()`. No dynamic import, no registration at run time, no side effects in stream files.
 
+**Components registered in a stream file are function declarations** (`export function LibraryCards() { … }`), not arrow functions held in a `const`. There is an import cycle by design: `events.ts` → `index.ts` → `streams/<id>.tsx` → your component → `events.ts` (for `emit`). When a test imports your component first, a `const` component is still unset at the moment the registry reads it, and its slot is silently left unfilled. A function declaration is already there.
+
 `src/ui/ext/Slot.tsx`: `<Slot name="parts.top" />` renders each stream's component for that slot in the fixed order a, b, c, d1, d2, e, f, g, h, i. Each one is wrapped in an error boundary that renders nothing and logs, so one stream's bug cannot blank a shared screen. For the three REPLACES slots only the owner's component is used (`parts.total` and `export.costLine`: D1; `guide.install`: I); with none registered the default content shows.
 
-`src/ui/ext/TopbarDialogButton.tsx`: `<TopbarDialogButton label="Library" Dialog={LibraryDialog} />` — a ghost button plus a native `<dialog className="sheet">`, the same pattern as `MyBots`. The foundation lays the top bar out: stream items come before "My bots"; below 1100 px they move into one "More" disclosure. The foundation adds "My Workshop" itself (`src/ui/ext/Workshop.tsx`), which renders the `workshop.section` slot and is hidden while no stream fills it.
+`src/ui/ext/TopbarDialogButton.tsx`: `<TopbarDialogButton label="Library" Dialog={LibraryDialog} />` — a ghost button plus a native `<dialog className="sheet">`, the same pattern as `MyBots`. The foundation lays the top bar out: stream items come before "My bots"; below 1100 px they move into one "More" disclosure. The foundation adds "My Workshop" itself (`src/ui/ext/Workshop.tsx`), which renders the `workshop.section` slot and is hidden while no stream fills it. Its button is in the design's top bar; its dialog is mounted once in `Studio`, beside the streams' mounts, so `openWorkshop()` shows it from the build guide too.
 
 **Where the foundation puts slots.** It rewrites these once, with no change to what they show today:
 
@@ -385,6 +387,18 @@ Foundation wiring that uses these, done once:
 - `src/firmware/settings.ts` `settingsFor(project, opts)`: `opts` gains `name?`, `tz?` (a POSIX string that wins over `timeZone`), `blink?`, `nod?`; the result is merged with `behaviorSettings(project)`. Without these options the output is byte-identical to today's.
 - D2's `applySubstitutes` and G's `behaviorSettings` must not import `src/derive/design.ts` (cycle).
 
+**Names one stream uses from another stream's existing files.** These are not stubs: the files exist today and their owner will change them. The names below are contracts all the same, under rule 3: their owner may add to them, and may never rename, remove or re-type them.
+
+| Used by | Owner and file | Frozen as it is today |
+|---|---|---|
+| H (firmware version check, install step) | I, `src/firmware/useFirmware.ts` | `loadFirmware(): Promise<LoadedFirmware \| null>`, `useFirmware(): { firmware: LoadedFirmware \| null; state: "loading" \| "ready" \| "missing" }`, `type LoadedFirmware = PackFirmware & { manifest: FirmwareManifest }` |
+| H | I, `src/firmware/manifest.ts` | `FirmwareManifest` keeps its `version: string` field (the installed version is compared with it) |
+| H, `BotLog.tsx`, `linkSession.ts` | I, `src/flash/flasher.ts` | `canFlash(nav?): { ok: boolean; reason?: string }` |
+| I (`mod_ident.h`, `ident_core.h`, `mod_web.h`) | G, `firmware/poiara/settings_core.h` | `struct Settings` keeps its current fields with their types (`features`, `pins`, `tz`, `name`, `nod`, `blink`, `body`, `display`, `tft`, `amp`, `mic`, `server`, `device`, `unset`) and `has()`; `static bool settingsFromJson(const char* json, size_t len, Settings* out)`; `static size_t settingsToJson(const Settings& s, char* out, size_t cap)`; `static void clamp_nod(NodCfg& n)` |
+| I (`mod_ident.h`, `mod_web.h`) | G, `firmware/poiara/settings.h` | the global `Settings S`, `void load_settings()`, `bool save_settings()` |
+
+G adds fields to `Settings` (the rules) and may change what the two JSON functions read and write for those new fields only. `settings.set` (I) changes name, tz, blink and nod on `S` and calls `save_settings()`; because `settingsToJson` writes the rules back, that does not erase them (G's scope item 7).
+
 ### Seam 7 — Device link
 
 **Today (checked).** `src/flash/serialLog.ts` only reads text at 115200. The firmware never reads `Serial`. Nothing parses the log.
@@ -452,7 +466,7 @@ export function normalizeMac(s: string): string;   // 12 upper-case hex, no sepa
 
 // linkSession.ts — the one open link per page (no React, no zustand)
 export function currentLink(): DeviceLink | null;
-export function connectLink(opts: { mayAsk: boolean }): Promise<DeviceLink | null>;
+export function connectLink(opts: { mayAsk: boolean; pick?: boolean }): Promise<DeviceLink | null>;   // pick: always show the port picker ("choose a robot")
 export function releaseLink(): Promise<void>;
 export function withPortReleased<T>(fn: () => Promise<T>): Promise<T>;   // the installer needs the port to itself
 export function subscribeLink(fn: () => void): () => void;
@@ -462,7 +476,9 @@ export function fakeLink(handlers: Record<string, (args: unknown) => unknown>, o
 export function fakeSerialPort(handlers: Record<string, (args: unknown) => unknown>, opts?: { hello?: Partial<Hello>; log?: string[]; readOnly?: boolean }): SerialPort;
 ```
 
-`src/ui/ext/useDeviceLink.ts` wraps the session for React. The foundation rewrites `src/ui/guide/BotLog.tsx` on top of it with the same buttons and text (its end-to-end tests are frozen). `BotLog.tsx` is then frozen: H's guide and I's install panel both render it. Anything that installs wraps the write in `withPortReleased`. `serialLog.ts` stays as it is. End-to-end tests install `fakeSerialPort` through the existing `__poiaraTestSerial` hook.
+With exactly one port allowed, `connectLink` uses it without asking, also when `mayAsk` is true. To reach a second bot, pass `pick: true` with `mayAsk: true` from a button press: the browser's picker always opens, and the picked bot becomes the page's one link (the link that was open is closed first, unless the same port was picked; a picker closed without a choice throws and leaves the open link in place).
+
+`src/ui/ext/useDeviceLink.ts` wraps the session for React: `connect(mayAsk, pick?)`. The foundation rewrites `src/ui/guide/BotLog.tsx` on top of it with the same buttons and text (its end-to-end tests are frozen). `BotLog.tsx` is then frozen: H's guide and I's install panel both render it. Anything that installs wraps the write in `withPortReleased`. `serialLog.ts` stays as it is. End-to-end tests install `fakeSerialPort` through the existing `__poiaraTestSerial` hook.
 
 Foundation tests: `tests/v1/foundation/deviceLink.test.ts` (parse, format, queue, timeout, read-only port, events between replies) and `tests/v1/foundation/host/link_host.cpp` (parse, dispatch over several tables, unknown command, too long, duplicate names refused).
 
@@ -475,7 +491,7 @@ Foundation tests: `tests/v1/foundation/deviceLink.test.ts` (parse, format, queue
 ```cpp
 // G — mod_behavior.h
 void setup_behavior();  void loop_behavior();
-bool behavior_on_boot();                       // true: a startup rule ran, skip the default chime
+bool behavior_on_boot();                       // true: a startup rule will run, skip the default greeting (chime and beeps)
 bool behavior_on_button();                     // true: handled, skip the default beep and gesture
 bool behavior_quiet_now();                     // true: quiet hours, alerts show text only
 void behavior_on_alert_start(const char* text);
@@ -491,10 +507,12 @@ const char* ident_suffix();                    // last 4 hex of the MAC, upper c
 What the foundation changes in the frozen files:
 
 - `poiara.ino` includes `hooks.h`, `link_core.h`, then the existing modules, then `mod_behavior.h`, `mod_check.h`, `mod_ident.h`, `mod_link.h`.
-- `setup()`: `setup_ident()` before `setup_wifi()`; the start-up chime becomes `if (!behavior_on_boot()) chime();`; then `setup_behavior()`, `setup_check()`, `setup_link()` last.
-- `loop()`: adds `loop_link()`, `loop_behavior()`, `loop_check()`; `loop_buzzer()` is skipped while `g.alerting && behavior_quiet_now()`.
+- `setup()` opens the serial port with a 1024-byte receive buffer and a transmit buffer of `LINK_MAX_REPLY + 64` bytes (`Serial.setRxBufferSize`, `Serial.setTxBufferSize`, before `Serial.begin`). The core's defaults are 256 bytes in and none out: a long request could lose bytes during a slow loop pass, and a long reply held the loop until it had left.
+- `setup()`: `setup_ident()` before `setup_wifi()`; then `setup_behavior()`, `setup_check()`, `setup_link()` last.
+- The default greeting. `behavior_on_boot()` is called exactly once on every bot, early in `setup()`: after the settings load and before any output is set up. Its answer guards both default greetings: the speaker's `chime()` (bots with an amplifier) and the buzzer's two beeps (`boot_beeps()` in `poiara.ino`; they are no longer inside `setup_buzzer()`). So a startup rule replaces the default greeting on every bot. Because no output is ready when it is called, `behavior_on_boot()` only answers; the rule's actions run from `setup_behavior()`.
+- `loop()`: adds `loop_link()`, `loop_behavior()`, `loop_check()`; the buzzer's pass is `loop_alert_sound(g.alerting && behavior_quiet_now())` (`mod_buzzer.h`): while an alert is quiet it switches the buzzer off on every pass, so a tone that was sounding when quiet hours began stops at once; otherwise it runs `loop_buzzer()` as before.
 - `alert_start()`: the gesture and speech run only when `!behavior_quiet_now()`; then `behavior_on_alert_start(text)`. `alert_stop()` ends with `behavior_on_alert_stop()`.
-- `mod_button.h` `on_button()`: `check_note_button();` first; after the dismiss branch, `if (behavior_on_button()) return;`.
+- `mod_button.h` `on_button()`: `check_note_button();` first; after the dismiss branch, `if (behavior_on_button()) return;`. A press that dismisses an alert is therefore not a button event for the behavior: no button rule fires and `behavior_on_button()` is not called. G sees it as `behavior_on_alert_stop()`, and the trace reports it as the alert stopping.
 
 With the stubs, the bot behaves exactly as before, plus `hello` and `ping`.
 
@@ -509,8 +527,11 @@ Logic that can be tested goes in a `*_core.h` file with no `Arduino.h`, and gets
 | Your unit tests | `tests/v1/<id>/**/*.test.ts(x)` (vitest already includes `tests/**`) |
 | Your host C++ tests (G, H, I) | `tests/v1/<id>/host/*.cpp`, compiled through `tests/v1/_kit/hostCpp.ts` |
 | Your ONE Playwright spec | `tests/e2e/v1/<id>.spec.ts` |
-| Shared e2e helpers (foundation, frozen) | `tests/e2e/v1/kit.ts`: `fresh(page)`, `seedDesign(page, doc)`, `seedStore(page, key, value)`, `useFakeDevice(page, handlers)` |
+| Shared e2e helpers (foundation, frozen) | `tests/e2e/v1/kit.ts`: `fresh(page)`, `seedDesign(page, doc)`, `seedStore(page, key, value)`, `useFakeDevice(page, handlers, opts)` (one bot, or several with `others`, `allowed`, `picks`) |
 | Foundation tests (frozen) | `tests/v1/foundation/**` |
+| Stand-ins for all ten streams (foundation, frozen) | `tests/v1/_kit/filled/**` |
+
+**Frozen tests and your own files.** Filling your own files must never turn a frozen test red. The foundation's tests check the foundation's machinery against registries they set up themselves (an injected registry, or `vi.mock` of the stream files); none of them asserts that a stream's file is still empty. The contract tests (`contracts.test.ts`) keep only what holds for any version of a contract file: the names, the shapes, and answers such as "a design with no rules adds nothing to the settings image". `tests/v1/foundation/filledStreams.test.ts` guards this: it runs the foundation suite and the older build pack tests again with a stand-in swapped in for every stream's registry and contract files at once (`tests/v1/_kit/filled`, one file per stream), and expects them to pass. If a frozen test does go red when you fill your own files, that is a foundation bug, not yours to work around: write a request file. The guard cannot see what you change in the real files you own (the store, the guide, the parts catalogue, the firmware); a frozen test that pins one of those shows up when you run the suite.
 
 `tests/v1/_kit/hostCpp.ts` finds `g++` and ArduinoJson the way `tests/firmware/universal.test.ts` does. Without them a host test is skipped with a printed reason. With `POIARA_REQUIRE_HOST=1` a missing toolchain is a failure; the integrator sets it.
 
@@ -982,10 +1003,10 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 
 1. `doc.behavior` (seam 1): up to 8 rules, optional quiet hours (may cross midnight), optional time zone.
 2. `validateBehavior(doc)`, pure. Errors: nod on a Pod or with no servo; sound with no buzzer and no amplifier; message or expression with no screen; a button trigger with no button; a timed rule with no clock feature; no actions; a rule that can never fire (no days, or wholly inside quiet hours); two rules on the same day and minute. Warning: a time zone outside the firmware's table. An error is the blocking check `g.behavior`. Changing the body or features never deletes a rule; the rule is shown as invalid with the reason.
-3. One meaning, written once: `rulesFiring(behavior, { weekday, minute, event }, firedState)`, pure. An interval is anchored to its window start, not to boot, so a restart does not shift it. Quiet hours follow decision 10. A startup rule replaces only the default greeting. No catch-up for missed times.
+3. One meaning, written once: `rulesFiring(behavior, { weekday, minute, event }, firedState)`, pure. An interval is anchored to its window start, not to boot, so a restart does not shift it. Quiet hours follow decision 10. A startup rule replaces only the default greeting: the speaker's chime or the buzzer's two beeps, whichever the bot has (seam 8). No catch-up for missed times.
 4. A "Behavior" tab: rules as When / If / Do rows built from selects. Options this bot cannot do are shown disabled with the reason ("The Pod doesn't have a neck"). Quiet-hours fields. A time-zone select. One preset: "Weekday hydration reminder" (Monday to Friday, every 60 minutes, 09:00–17:00, a message, the alarm sound).
 5. `behaviorSettings(doc)` compiles the valid, enabled rules into the settings image under one key with short field names. `encodeSettings` already refuses an image that is too big; the tab shows that as "Too many rules for the bot's memory" before install. The settings format byte stays 1.
-6. `designTimeZone(doc, browserZone)`: the design's zone wins. The Code step shows which zone will be installed.
+6. `designTimeZone(doc, browserZone)`: the design's zone wins. The Code step shows which zone will be installed. `settingsFor` (yours) applies it itself: when `opts.tz` is absent it uses `designTimeZone(project, opts.timeZone)`. The build pack calls `settingsFor(doc, { timeZone })` with the browser's zone and cannot be edited, so without this the pack's settings image would carry the browser's zone while the install carries the design's.
 7. Firmware. `behavior_core.h`: the same evaluation in plain C++. `mod_behavior.h`: runs it, keeps the last-fired day and minute per rule id in its own NVS namespace so a restart does not fire twice, and shows "time not set" until the clock has synced. `settings_core.h` parses the rules and writes them back, so saving the bot's own Settings page does not erase them. `mod_reminders.h`: on-bot reminders respect quiet hours through `behavior_quiet_now()`.
 8. Shared test vectors (`tests/v1/g/vectors.json`) run through both the TypeScript and the C++ evaluator.
 9. The tab says: "Rules reach the bot when you install. A built bot keeps its old rules until then."
@@ -1057,9 +1078,9 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 4. Wiring steps get a draw-on animation per wire, so Replay works where it matters.
 5. Checks. `src/commission/checks.ts`, pure: one list for the design. Each check is `pass`, `fail`, `recheck` or not checked; has a source, `device` or `person`; and carries a fingerprint of its wording and of the part ids and pins it depends on. Existing Yes/No answers in `guide.tests` are read as person checks and left in place.
 6. A failed check never disappears. When its fingerprint changes, or it is invalidated, it shows "needs recheck".
-7. Invalidation. `invalidateFor(doc, partIds)` returns the patch that clears those parts' wire-step ticks, sets their checks and every device result to `recheck`, and clears the Test tick. It is used by D2's substitution, by a new "I replaced this part" action on a part's step (recorded in `commission.replaced`), and by H's listener for `install:succeeded`.
+7. Invalidation. `invalidateFor(doc, partIds)` returns the patch that clears those parts' wire-step ticks, sets their checks and every device result to `recheck`, and clears the Test tick. It is used by D2's substitution, by a new "I replaced this part" action on a part's step (recorded in `commission.replaced`), and by H's listener for `install:succeeded`. That event can arrive for a design that is no longer the open one (the builder switched designs while the install ran). `useProject.set` patches only the open design, and `markInstalled` is the store's only by-id write, so the listener applies its patch to the design named by `payload.designId`: with `set` when it is the open one, and otherwise by replacing that one design in the list through `useProject.getState().apply(...)`, with its `updatedAt` and `dirty` set the way `markInstalled` sets them. It never patches whichever design happens to be open.
 8. The Test step keeps decision 12.
-9. Device checks over the link. A "Run checks" button calls `hello` and `check.run` and fills: board identity (the MAC, compared with the device record for this design through `deviceForDesign`; a different board is flagged), firmware version (compared with the manifest), Wi-Fi up, clock synced with its time, and button ("press the button now", counted by the bot). What cannot be sensed (screen, sound, motion) stays a person check. Nothing sensed stays "not checked".
+9. Device checks over the link. A "Run checks" button calls `hello` and `check.run` and fills: board identity (the MAC, compared with the device record for this design through `deviceForDesign`; a different board is flagged), firmware version (compared with the manifest), Wi-Fi up, clock synced with its time, and button ("press the button now", counted by the bot). What cannot be sensed (screen, sound, motion) stays a person check. Nothing sensed stays "not checked". A bot that has never joined Wi-Fi does not answer `hello` while its Wi-Fi setup portal is open (up to 180 s: `setup_link()` runs after `setup_wifi()`). When `hello` times out, say so in plain words: "Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again." Never report it as a failed check.
 10. Firmware: `check_core.h` and `mod_check.h` with `check.run`, replying `{ wifi, ip, clockSynced, time, buttonPresses, uptimeMs }`.
 11. Resume by revision. The guide saves `commission.currentId` and `commission.revision = buildRevisionOf(doc)`. On reopening it resumes by step id, not by index, and when the revision changed it says "The design changed since you left. These steps need rechecking:" with the list.
 12. Desktop handoff. Where the browser cannot install, the install step shows: "Installing needs Chrome or Edge on a computer", then "Download project file", "Sign in to sync", the address of the design tool, and "The guide picks up at this step on the computer". The existing reason text and firmware download stay.
@@ -1101,7 +1122,7 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 4. Install uses the record's overrides for name, time zone, blink and nod, so reinstalling one robot does not reset its name. A first install names the bot after the design's display name, not the prompt. The time zone comes from `designTimeZone`.
 5. "My robots" dialog from the top bar. One card per record: nickname, the last four characters of the MAC, design name, firmware version, installed date, "Last contact <time> over USB", and its own address (`poiara-xxxx.local`, shown only for firmware that has it).
 6. The status line. With no live link to that MAC it always reads "Not connected. Showing what was last installed or read." The word "Synced" is never used. A connection is never inferred.
-7. "Check over USB": `hello`, then `settings.get`. A MAC that is not this card's is refused, naming the robot that is plugged in, or offering to add it. It updates `lastContactAt` and `lastRead`, and lists "Changed on the robot since install" field by field (name, time zone, blink, nod) with "Keep the robot's values" (copies them into overrides) and "Replace them".
+7. "Check over USB": `hello`, then `settings.get`. With one port allowed the link uses it without asking, so the card also offers "Choose another robot", which calls `connect(true, true)` to open the browser's port picker (seam 7). A bot still in its Wi-Fi setup portal does not answer `hello` (up to 180 s); the card then says "Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then try again." A MAC that is not this card's is refused, naming the robot that is plugged in, or offering to add it. It updates `lastContactAt` and `lastRead`, and lists "Changed on the robot since install" field by field (name, time zone, blink, nod) with "Keep the robot's values" (copies them into overrides) and "Replace them".
 8. Three states on the card: **Saved** (the design draft), **Installed** (the snapshot), **Pending** (`pendingFor`, field by field). A change to parts, pins or body reads "needs rewiring or reprinting, then a full install" and is never sent as a settings write.
 9. "Apply over USB": edits name, time zone (a named-zone picker), blink and nod; checks the MAC; sends `settings.set` only after an explicit press. The bot keeps its device key, features and pins.
 10. Reminders stay on the bot's own page. The card links to that robot's address and says they are kept on the robot.
@@ -1266,7 +1287,9 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 |---|---|
 | `src/model/v1/streams.ts` | `STREAM_IDS` and `StreamId` in a pure leaf file. The check registry and the pack contributors are pure and need the stream order, so it cannot live in `src/ui/ext/types.ts` (which re-exports `StreamId`). |
 | `src/export/contrib/run.ts` | `addContributions(zip, ctx, contributors, { strict? })`, `mayWrite(stream, path)`, `PACK_PATHS`, `PackPathError`. `buildPack` keeps exactly the signature in seam 3; tests inject contributors through this file. |
-| `tests/e2e/v1/foundation.spec.ts` | Proves the e2e kit and the "nothing registered" state in a real browser. |
+| `tests/e2e/v1/foundation.spec.ts` | Proves the e2e kit in a real browser, and that designs with the new fields load and save. It asserts nothing about which stream tabs, top-bar items or slots are showing. |
+| `tests/v1/_kit/filled/**`, `tests/v1/foundation/filledStreams.test.ts` | A stand-in for every stream's registry and contract files, and the guard that runs the frozen tests with all of them swapped in (seam 9). |
+| `tests/v1/_kit/workerProbe.ts`, `tests/v1/foundation/workerTypes.test.ts` | Type-checks a file that imports the four browser stores under the Worker's settings (no DOM types), as `src/model/store.ts` will once B connects history. |
 | `docs/superpowers/v1/FOUNDATION` | The marker `scripts/v1-ownership.ts` finds the foundation commit by (the last commit that changed it). `--base <ref>` or `POIARA_V1_BASE` overrides it. |
 | `docs/superpowers/v1/requests/README.md`, `handoff/README.md` | Git does not keep empty folders. |
 | `tests/v1/foundation/css.test.ts` | Enforces seam 4: each `src/app/v1/<id>.css` may only hold selectors (and `@keyframes` names) that start with its stream's prefix; stream H's guide exception is allowed only inside `@media (max-width: 639px)`. No `@import`, no `@font-face`. |
@@ -1280,6 +1303,7 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 - Revisions hash a canonical form (sorted keys, parts and pins sorted), so key order and a save and reload never change them. A substitute's `at` and `checkpoint` are not hashed. The layout hashed is `layoutOf(doc)`.
 - Pure types for the four stores: `src/history/types.ts` (B), `src/inventory/types.ts` (D1), `src/print/profile.ts` (E: `WorkshopStateSchema`), `src/devices/types.ts` (I). Stored bot settings are validated loosely and always lose `device` and `server`.
 - `createLocalStore` also resets to `initial` when another tab clears all storage. The write error text is exported as `WRITE_ERROR`.
+- `src/stores/kit.ts` names no DOM type or global (`window`, `localStorage`, `Storage`): it reaches the browser through a typed view of `globalThis`, because the Worker's type check compiles it once `src/model/store.ts` imports `src/stores/history.ts`. Keep it that way in the store files you own.
 
 ### Seam 2
 
@@ -1291,7 +1315,7 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 - Top bar: stream items and My Workshop are always rendered inside `.topbar-ext-items`. Below 1100 px CSS hides them behind one "More" button (a menu fixed to the viewport, so the narrow bar's scrolling cannot clip it). Nothing is rendered while no stream has an item.
 - The readiness badge, once the Check tab is visible, is a `<button>` with the same class, label, title and test id, plus the class `readiness-button`.
 - `exportBlockers(d, checks)`: a blocker's text is `"<label>: <detail>"`. A design with no parts still gets only the one "no parts yet" blocker.
-- `useDeviceLink()` returns `{ supported, link, connect(mayAsk), release }`. Each component holds the page's link from its `connect` until it unmounts or calls `release`; the port is let go when the last holder leaves.
+- `useDeviceLink()` returns `{ supported, link, connect(mayAsk, pick?), release }`. Each component holds the page's link from its `connect` until it unmounts or calls `release`; the port is let go when the last holder leaves.
 - Foundation classes were added to `globals.css` once: `.topbar-ext`, `.topbar-ext-items`, `.topbar-more`, `.row-details`, `button.readiness-button`.
 
 ### Seam 3
@@ -1323,7 +1347,8 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 - Duplicate names: `setup_link()` checks the four tables once. If a name is used twice or breaks the naming rule it prints one log line and every request is answered `err bad-request`, so the mistake shows on the first use.
 - `ping` replies `{ "uptimeMs": <millis> }`. `hello` leaves out `body` when the settings have none.
 - `hooks.h` also declares `setup_link`, `loop_link` and `link_event`, so a module included before `mod_link.h` can send events.
-- `useFakeDevice(page, handlers, opts)`: a handler is a plain value (sent as the reply) or a function, which is sent to the page as source and so must not use anything outside itself. In the page `window.__poiaraFake` is the port.
+- `useFakeDevice(page, handlers, opts)`: a handler is a plain value (sent as the reply) or a function, which is sent to the page as source and so must not use anything outside itself. In the page `window.__poiaraFake` is the port. `opts.others` plugs in more bots (`window.__poiaraFakes` holds every port, in order), `opts.allowed` lists by position the ones the browser already allows, and `opts.picks` is the one the port picker returns (null: closed without a choice).
+- `__poiaraTestSerial` takes three forms (`TestSerial` in `linkSession.ts`): one port; a list (all allowed, the picker returns the last); or `{ allowed, picked }`. A picked port counts as allowed afterwards, as in the browser.
 
 ### Seam 9
 
@@ -1335,8 +1360,20 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 
 ### Things the streams should know
 
-- **G.** `behavior_on_boot()` is called only on a bot with an amplifier: the start-up chime it guards is inside the amplifier branch of `setup()`. A buzzer bot's two start-up beeps are in `setup_buzzer()` (`mod_buzzer.h`, frozen). Run startup rules from `setup_behavior()` and treat `behavior_on_boot()` as "skip the chime".
+- **G.** `behavior_on_boot()` is called once on every bot, before any output is set up, and guards both default greetings (the speaker's chime, the buzzer's two beeps). It only answers; run the startup rule's actions from `setup_behavior()`. `setup_behavior()` runs after `setup_wifi()`, which waits up to 180 s in the Wi-Fi setup portal on a bot that has never joined Wi-Fi: on such a bot the rule's actions come that much after the skipped greeting. Not changed here; an owner decision if it matters.
+- **G.** The build pack's settings image is named from the design's prompt, as before (`buildPack` passes no name). Only the install passes the design's display name (I, item 13 scope 4).
 - **H, I.** `setup_link()` is the last line of `setup()`, after `setup_wifi()`, which waits up to 180 s in the Wi-Fi setup portal. A bot that has never joined Wi-Fi does not answer `hello` until that ends.
 - **H, I.** The frozen fake port in `tests/e2e/guide.spec.ts` has no `writable`, so a link over it is read-only (`canWrite` false). Use `useFakeDevice` for anything that sends requests.
 - **I.** `InstallPanel.tsx` is the old `FlashPanel`, unchanged except that the install runs inside `withPortReleased`.
 - **Everyone.** `npm run lint` was not clean before the foundation (18 errors and 14 warnings in older files, plus the generated files under `worker/.wrangler`). The foundation adds none. Compare against that, not against zero.
+
+### Fix round (after the first review)
+
+What changed in the frozen files after the review, all before the ten streams start. The text above already says the same; this is the list.
+
+- **Frozen tests no longer pin the empty state.** `ext.test.tsx`, `screens.default.test.tsx`, `screens.filled.test.tsx`, `guideSlots.test.tsx`, `pack.test.ts`, `pack.contrib.test.ts`, `feasibility.test.ts`, `contracts.test.ts`, `wiring.unchanged.test.ts`, the older `tests/export/buildPack.test.ts` and `tests/e2e/v1/foundation.spec.ts` set up their own registries. `filledStreams.test.ts` is the guard (seam 9).
+- **`src/stores/kit.ts`** type-checks under the Worker's settings (seam 1 above).
+- **Firmware** (`poiara.ino`, `mod_buzzer.h`, `hooks.h`): serial buffers for the link, one `behavior_on_boot()` answer for both greetings, and `loop_alert_sound` (seam 8). Compiled for the ESP32-S3 and host-tested; not run on a board. The landing meshes were regenerated once more for the new sketch text.
+- **`connectLink` / `connect`** take `pick` (seam 7). **`useFakeDevice`** takes several bots.
+- **My Workshop**'s dialog is mounted in `Studio` (seam 2).
+- **Contracts between streams' own files** are listed at the end of seam 6.
