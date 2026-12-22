@@ -12,12 +12,18 @@ import { useModel, useUi } from "../state";
 
 const UNCHANGED = "The bot on your desk stays as it is: only the design changes. Go ahead?";
 
+/** Undo gives back the design an opened project file replaced, but not its guide: say so, and how to get a fresh start. */
+const FILE_UNDO =
+  'Undo opening the project file? Your earlier design comes back, but the build guide keeps the file\'s ticked steps and install date. To get your design back as a bot of its own that isn\'t built yet, cancel, open History and use "Duplicate as new bot" on "Before opening a project file".';
+
 /** One step back or forward. On a built bot it asks first when the parts, wiring or body would change. */
 export function stepHistory(way: "undo" | "redo"): void {
   const s = useProject.getState();
   const step = (way === "undo" ? s.past : s.future)[s.openId]?.at(-1);
   if (!step) return;
-  if (isBuilt(s.project) && touchesBuild(s.project, step.design) && !confirm(`This bot is already built, and this ${way} changes its parts, wiring or body. ${UNCHANGED}`)) return;
+  if (way === "undo" && step.file) {
+    if (!confirm(FILE_UNDO)) return;
+  } else if (isBuilt(s.project) && touchesBuild(s.project, step.design) && !confirm(`This bot is already built, and this ${way} changes its parts, wiring or body. ${UNCHANGED}`)) return;
   s[way]();
 }
 

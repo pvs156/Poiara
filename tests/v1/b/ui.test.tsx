@@ -6,14 +6,15 @@ vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null,
 
 import { ext } from "@/ui/ext/streams/b";
 import { emitTo, type AppEvents } from "@/ui/ext/events";
-import { HistoryDialog } from "@/ui/history/HistoryDialog";
+import { HistoryButton, HistoryDialog } from "@/ui/history/HistoryDialog";
 import { Compare } from "@/ui/history/Compare";
 import { UndoRedo } from "@/ui/history/UndoRedo";
 import { PinnedNote } from "@/ui/history/PinnedNote";
 import { MyBots } from "@/ui/MyBots";
 import { useProject } from "@/model/store";
 import { useUi } from "@/ui/state";
-import { saveNamed, useHistory, versionsOf } from "@/stores/history";
+import { NOTICES, saveNamed, useHistory, useStorageNotice, versionsOf } from "@/stores/history";
+import { isBuilt } from "@/model/built";
 import { openSource as sourceIn } from "@/model/designs";
 import { WRITE_ERROR } from "@/stores/kit";
 import { deriveFor } from "@/derive/design";
@@ -41,6 +42,7 @@ beforeEach(() => {
   s().apply({ designs: [{ id: "d-1", name: null, doc: clock, updatedAt: at, baseUpdatedAt: null, dirty: false }], openId: "d-1" });
   useHistory.setState({ data: { byDesign: {} }, writeError: null });
   useProject.setState({ past: {}, future: {} });
+  useStorageNotice.setState({ kind: null, text: null });
   useUi.getState().setMode("design");
   asked = [];
   answer = true;
@@ -104,9 +106,24 @@ describe("the History dialog", () => {
       throw new DOMException("full", "QuotaExceededError");
     });
     await saveAs("Clock");
-    expect(document.querySelector('[role="alert"]')!.textContent).toContain(WRITE_ERROR);
+    await click(button("Save version"));
+    expect(document.querySelector('[role="alert"]')!.textContent).toMatch(/Couldn't save this version/);
     expect(document.querySelector('[role="status"]')?.textContent ?? "").not.toMatch(/saved/i);
+    expect(rows()).toHaveLength(0); // no row says "Saved by you"
+    expect(document.querySelector<HTMLInputElement>(".hist-save input")!.value).toBe("Clock"); // ready to try again
     spy.mockRestore();
+    await click(button("Save version"));
+    expect(rows()).toHaveLength(1);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+  it("says when automatic versions were removed to save the design, and when the design itself isn't saved", async () => {
+    await openHistory();
+    await change(() => useStorageNotice.setState(NOTICES.removed));
+    expect(document.querySelector('[role="alert"]')!.textContent).toMatch(/removed older automatic versions/);
+    await change(() => useStorageNotice.setState(NOTICES.unsaved));
+    expect(document.querySelector('[role="alert"]')!.textContent).toMatch(/Couldn't save your design/);
+    await m!.rerender(<HistoryButton />);
+    expect(document.querySelector(".hist-unsaved")!.textContent).toBe("Design not saved");
   });
   it("restores without asking on an unbuilt design, and keeps what was there", async () => {
     await openHistory();
@@ -215,6 +232,26 @@ describe("undo and redo in the top bar", () => {
     expect(asked).toHaveLength(2);
     expect(s().project.prompt).toBe("a clock");
   });
+  it("undoing an opened project file says what doesn't come back, not that your own bot is built; no leaves it alone", async () => {
+    s().set({ guide: { completed: ["kit"], current: 1 } });
+    s().replace({ ...designWith(["reminders"], "pod", "theirs"), region: "US", guide: { completed: ["kit", "flash"], current: 2 }, installedAt: at });
+    m = await mount(<UndoRedo />);
+    answer = false;
+    await click(button("Undo"));
+    expect(asked[0]).not.toMatch(/already built/);
+    expect(asked[0]).toMatch(/ticked steps and install date/);
+    expect(asked[0]).toContain('"Before opening a project file"');
+    expect(s().project.prompt).toBe("theirs");
+    answer = true;
+    await click(button("Undo"));
+    expect(s().project.prompt).toBe("a clock");
+    // the way the question names: a bot nobody has built
+    const v = versions().find((x) => x.label === "Before opening a project file")!;
+    const id = s().duplicate("d-1", v);
+    const copy = s().designs.find((d) => d.id === id)!;
+    expect(isBuilt(copy.doc)).toBe(false);
+    expect(copy.doc.parts).toEqual(clock.parts);
+  });
   const press = (el: EventTarget, init: KeyboardEventInit) => {
     const e = new KeyboardEvent("keydown", { key: "z", bubbles: true, cancelable: true, ...init });
     act(() => void el.dispatchEvent(e));
@@ -298,11 +335,26 @@ describe("the note on the Parts and Export tabs and in the guide", () => {
     await change(() => void s().undo());
     expect(m.host.textContent).toBe("");
   });
+  const ALL = ["pack:downloaded", "install:succeeded", "parts:bought"] as const;
+  const record = (type: (typeof ALL)[number]) => emitTo([{ id: "b", ext }], type, { designId: "d-1", revision: revisionOf(s().project), snapshot: designSnapshot(s().project), at, firmwareVersion: "abc", mac: null, timeZone: "UTC" });
+  it("is one line when the same design was ordered, exported and installed, and one each when they differ", async () => {
+    ALL.forEach(record);
+    features(["clock", "face", "nod"]);
+    m = await mount(<PinnedNote />);
+    const lines = () => [...m!.host.querySelectorAll("li")].map((li) => li.querySelector("span")!.textContent);
+    expect(lines()).toEqual(["This design has changed since you marked parts as ordered, exported it for printing and installed it on a bot."]);
+    await click(button("Compare with the version you ordered parts for, exported and installed", m.host));
+    expect(document.querySelector("dialog[open]")!.textContent).toContain("Nodding head");
+    await click(button("Close"));
+    await change(() => record("pack:downloaded"));
+    await change(() => features(["clock"]));
+    expect(lines()).toHaveLength(2);
+  });
   it("says when only what the bot does has changed", async () => {
     emitTo([{ id: "b", ext }], "parts:bought", { designId: "d-1", revision: revisionOf(s().project), snapshot: designSnapshot(s().project), at });
     s().set({ behavior: GOOD.behavior });
     m = await mount(<PinnedNote />);
-    expect(m.host.textContent).toContain("The parts, wiring and body are the same");
+    expect(m.host.textContent).toContain("Same parts, wiring and body");
   });
   it("shows that history could not be saved", async () => {
     useHistory.setState({ writeError: WRITE_ERROR });

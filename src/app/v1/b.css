@@ -50,5 +50,11 @@
 .hist-pinned li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .hist-alert { margin-bottom: 12px; }
 
+/* a phone: the dialog scrolls as a whole instead of a small list inside it, and buttons are big enough to touch */
+@media (max-width: 639px) {
+  .hist-list, .hist-compare { max-height: none; overflow-y: visible; }
+  .hist-actions .msg-btn, .hist-rename .msg-btn, .hist-pinned .msg-btn { min-height: 40px; }
+}
+
 /* My bots: four buttons in a row wrap on a phone */
 .hist-bot-actions { flex-wrap: wrap; }

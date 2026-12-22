@@ -1,19 +1,24 @@
 "use client";
 import { createContext, useContext, useMemo, useState } from "react";
-import { PINNED_KINDS, type PinnedKind } from "@/history/version";
+import type { Version } from "@/history/types";
+import type { PinnedKind } from "@/history/version";
 import { buildRevisionOf, revisionOf } from "@/model/v1/revision";
 import { newProject } from "@/model/project";
 import { useProject } from "@/model/store";
 import { latestOf, useHistory, versionsOf } from "@/stores/history";
 import { Sheet } from "../ext/TopbarDialogButton";
-import { when } from "./actions";
 import { Compare } from "./Compare";
 
-const SINCE: Record<PinnedKind, { text: string; compare: string }> = {
-  bought: { text: "you marked parts as ordered", compare: "Compare with the version you ordered parts for" },
-  printed: { text: "you exported it for printing", compare: "Compare with the version you exported" },
-  installed: { text: "it was installed on a bot", compare: "Compare with the version on the bot" },
+/** What the person did, after "since you" and after "the version you". */
+const DID: Record<PinnedKind, { since: string; version: string }> = {
+  bought: { since: "marked parts as ordered", version: "ordered parts for" },
+  printed: { since: "exported it for printing", version: "exported" },
+  installed: { since: "installed it on a bot", version: "installed" },
 };
+const ORDER = ["bought", "printed", "installed"] as const satisfies readonly PinnedKind[];
+const list = (words: string[]) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0]);
+
+type Changed = { kinds: PinnedKind[]; v: Version; sameBuild: boolean };
 
 /** The version the note's dialog compares with (Sheet takes a component without props). */
 const Target = createContext("");
@@ -30,11 +35,16 @@ export function PinnedNote() {
   const [comparing, setComparing] = useState<string | null>(null);
   const changed = useMemo(() => {
     const now = revisionOf(project);
-    return PINNED_KINDS.flatMap((kind) => {
+    // One line per design: ordering, exporting and installing the same one is said once.
+    const lines = new Map<string, Changed>();
+    for (const kind of ORDER) {
       const v = latestOf(versions, kind);
-      if (!v || v.revision === now) return [];
-      return [{ kind, v, sameBuild: buildRevisionOf({ ...newProject(""), ...v.snapshot }) === buildRevisionOf(project) }];
-    });
+      if (!v || v.revision === now) continue;
+      const line = lines.get(v.revision);
+      if (line) line.kinds.push(kind);
+      else lines.set(v.revision, { kinds: [kind], v, sameBuild: buildRevisionOf({ ...newProject(""), ...v.snapshot }) === buildRevisionOf(project) });
+    }
+    return [...lines.values()];
   }, [project, versions]);
   if (!changed.length && !writeError) return null;
   return (
@@ -46,12 +56,13 @@ export function PinnedNote() {
       )}
       {changed.length > 0 && (
         <ul className="hist-pinned" aria-label="Changes since you ordered, exported or installed">
-          {changed.map(({ kind, v, sameBuild }) => (
-            <li key={kind}>
+          {changed.map(({ kinds, v, sameBuild }) => (
+            <li key={v.id}>
               <span>
-                This design has changed since {SINCE[kind].text} ({when(v.createdAt)}).{sameBuild && " The parts, wiring and body are the same."}
+                {`This design has changed since you ${list(kinds.map((k) => DID[k].since))}.`}
+                {sameBuild && " Same parts, wiring and body."}
               </span>
-              <button className="msg-btn" aria-label={SINCE[kind].compare} onClick={() => setComparing(v.id)}>
+              <button className="msg-btn" aria-label={`Compare with the version you ${list(kinds.map((k) => DID[k].version))}`} onClick={() => setComparing(v.id)}>
                 Compare
               </button>
             </li>

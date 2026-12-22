@@ -4,7 +4,7 @@ import type { Version, VersionKind } from "@/history/types";
 import { AUTO_LIMIT, isEmptyDesign, isPinned, sameDesign } from "@/history/version";
 import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
-import { MAX_NAME, deleteVersion, renameVersion, saveNamed, useHistory, versionsOf } from "@/stores/history";
+import { MAX_NAME, deleteVersion, renameVersion, saveNamed, useHistory, useStorageNotice, versionsOf } from "@/stores/history";
 import { TopbarDialogButton } from "../ext/TopbarDialogButton";
 import { duplicateVersion, restoreAsking, usd, when } from "./actions";
 import { Compare } from "./Compare";
@@ -14,12 +14,14 @@ const KIND: Record<VersionKind, string> = { named: "Saved by you", auto: "Automa
 /** The top bar's "History" button and its dialog. */
 export function HistoryButton() {
   const failed = useHistory((s) => s.writeError);
+  const notice = useStorageNotice();
+  const [short, why] = notice.kind === "unsaved" ? ["Design not saved", notice.text] : failed ? ["History not saved", failed] : ["Older versions removed", notice.text];
   return (
     <>
       <TopbarDialogButton label="History" Dialog={HistoryDialog} />
-      {failed && (
-        <span className="hist-unsaved" role="status" title={failed}>
-          History not saved
+      {why && (
+        <span className="hist-unsaved" role="status" title={why}>
+          {short}
         </span>
       )}
     </>
@@ -31,6 +33,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
   const openId = useProject((s) => s.openId);
   const versions = useHistory((s) => versionsOf(openId, s.data));
   const writeError = useHistory((s) => s.writeError);
+  const storage = useStorageNotice((s) => s.text);
   const [comparing, setComparing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -62,10 +65,13 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
           {message}
         </p>
       )}
-      {writeError && (
-        <p role="alert" className="issue">
-          {writeError}
-        </p>
+      {[storage, writeError].map(
+        (text) =>
+          text && (
+            <p key={text} role="alert" className="issue">
+              {text}
+            </p>
+          ),
       )}
     </>
   );
