@@ -19,6 +19,13 @@ test("fresh() gives a first visit: the empty state and nothing saved", async ({ 
   await expect(page.getByRole("tablist")).toHaveCount(0);
 });
 
+test("the API answers through this run's own Worker", async ({ page }) => {
+  // In a stream's run Next proxies /api to that stream's Worker port (POIARA_WORKER_PORT); a wrong port would be a 500.
+  const me = await page.request.get("/api/me");
+  expect(me.status()).toBeLessThan(500);
+  expect(me.headers()["content-type"]).toContain("application/json");
+});
+
 test("seedDesign() opens a saved design; with no stream registered the tabs and the top bar are the old ones", async ({ page }) => {
   const id = await seedDesign(page, clock(), { name: "Desk clock" });
   expect(id).toBe("seeded-design");

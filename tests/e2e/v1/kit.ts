@@ -66,7 +66,8 @@ function bundleFakeDevice(): Promise<string> {
     globalName: "__poiaraFakeDevice",
     platform: "browser",
     logLevel: "silent",
-  }).then((r) => r.outputFiles[0].text);
+    // Playwright may run an init script inside a function, where the bundle's `var` would not be a global.
+  }).then((r) => `${r.outputFiles[0].text}\n;window.__poiaraFakeDevice = __poiaraFakeDevice;`);
   return fakeDeviceBundle;
 }
 
