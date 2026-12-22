@@ -136,6 +136,15 @@ describe("Parts I have", () => {
     expect(text()).toContain("Nothing here yet");
     vi.unstubAllGlobals();
   });
+  it("a part deleted in another tab while its form is open here: back to the list, and nothing is saved under it", async () => {
+    useInventory.getState().setData({ items: [owned("servo-sg90", { id: "s" })] });
+    m = await mount(<WorkshopParts />);
+    await click(button(/^Edit your SG90/));
+    expect(button("Save")).toBeTruthy();
+    await change(() => useInventory.setState({ data: EMPTY_INVENTORY }));
+    expect(button("Save")).toBeUndefined();
+    expect(text()).toContain("Nothing here yet");
+  });
   it("a checked part whose variant does not fit says so in its row", async () => {
     useInventory.getState().setData({ items: [owned("esp32s3-devkitc1", { variant: { memory: "N8R2", usb: "usb-c-two" } })] });
     m = await mount(<WorkshopParts />);
