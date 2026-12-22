@@ -8,6 +8,8 @@
 .inv-maybe { color: var(--ink); }
 .inv-no-fit { color: var(--bad); }
 .inv-reason { display: block; color: var(--muted); }
+/* A link in running text, tall and wide enough for a thumb. */
+.inv-edit { min-width: 44px; min-height: 32px; padding: 0 8px; }
 .inv-kit { margin-left: 8px; font-size: 0.8rem; }
 .inv-detail { margin: 8px 0; }
 .inv-mine { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
@@ -61,7 +63,7 @@
 .cost-money { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .cost-money > input { width: 110px; min-width: 0; font: inherit; font-size: 0.92rem; padding: 7px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .cost-money > input[aria-invalid="true"] { border-color: var(--bad); }
-.cost-reset { font-size: 0.82rem; }
+.cost-reset { min-height: 32px; font-size: 0.82rem; }
 .cost-tick { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 0.9rem; }
 .cost-tick > input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .cost-choice { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; padding: 0; border: 0; min-width: 0; }

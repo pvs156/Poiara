@@ -4,6 +4,7 @@ import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 import { PACK_SIZES, PRICE_CHECKED_ON, SOLD_BY } from "@/catalog/packs";
 import { getPart } from "@/catalog/parts";
 import { ADAPTER_LINE } from "@/derive/selectParts";
+import { leftToBuy } from "@/inventory/fit";
 import { matchInventory } from "@/inventory/match";
 import type { PartId } from "@/model/ids";
 import type { PartLine, ProjectDoc } from "@/model/project";
@@ -77,8 +78,9 @@ export function computeEstimate({ doc, inventory, pieceVolumesMm3 }: CostInput, 
     const soldBy = known === undefined ? SOLD_BY[partId] : undefined;
     // Your price for a bag buys one bag, which must hold all this design needs.
     const packSize = known ?? (soldBy === "bag" && own !== undefined ? qty : 1);
-    const qtyAcquired = matches[i].reuse + acquiredQty(doc.sourcing, partId);
-    const packsToBuy = Math.ceil(Math.max(0, qty - qtyAcquired) / packSize);
+    const ordered = acquiredQty(doc.sourcing, partId);
+    const qtyAcquired = matches[i].reuse + ordered;
+    const packsToBuy = Math.ceil(leftToBuy(matches[i], ordered) / packSize);
     const unitCents = own !== undefined ? cents(own) : soldBy === "pack" ? null : cents(part.price);
     const note = soldByNote(doc, soldBy, qty, cents(part.price), own !== undefined);
     return {

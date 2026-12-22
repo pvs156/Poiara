@@ -58,8 +58,10 @@ function Section({ request }: { request: string | null }) {
 
   // Deleted in another tab while its form was open here: back to the list.
   const editing = form?.mode === "edit" ? data.items.find((i) => i.id === form.id) : undefined;
-  const showForm = form !== null && (form.mode === "add" || editing !== undefined);
   const full = isFull(data);
+  // Asked to add, with no room: say so instead of showing a form that could not be saved.
+  const noRoom = full && form?.mode === "add";
+  const showForm = form !== null && !noRoom && (form.mode === "add" || editing !== undefined);
 
   const open = (target: FormTarget) => {
     setSaid("");
@@ -102,6 +104,11 @@ function Section({ request }: { request: string | null }) {
         <OwnedPartForm key={editing?.id ?? "new"} title={editing ? "Edit part" : "Add a part"} initial={editing ?? (form.mode === "add" ? { partId: form.partId } : {})} onSave={save} onCancel={() => back("")} />
       ) : (
         <>
+          {full && (
+            <p className={noRoom ? "issue" : "note"} role={noRoom ? "alert" : undefined}>
+              {`The list is full: it holds ${MAX_OWNED_ITEMS} entries. Delete one to add another.`}
+            </p>
+          )}
           {data.items.length === 0 ? (
             <p className="inv-empty">Nothing here yet.</p>
           ) : (
@@ -111,7 +118,6 @@ function Section({ request }: { request: string | null }) {
               ))}
             </ul>
           )}
-          {full && <p className="note">{`The list is full: it holds ${MAX_OWNED_ITEMS} entries. Delete one to add another.`}</p>}
           <button className="secondary" ref={cameBack ? takeFocus : undefined} disabled={full} onClick={() => open({ mode: "add" })}>
             Add a part
           </button>

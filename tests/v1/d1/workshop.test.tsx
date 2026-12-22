@@ -5,7 +5,7 @@ import { act } from "react";
 import { WorkshopParts } from "@/ui/inventory/WorkshopParts";
 import { WorkshopDialog, openWorkshop } from "@/ui/ext/Workshop";
 import { useInventory } from "@/stores/inventory";
-import { EMPTY_INVENTORY } from "@/inventory/types";
+import { EMPTY_INVENTORY, MAX_OWNED_ITEMS } from "@/inventory/types";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { owned } from "./items";
 
@@ -180,6 +180,20 @@ describe("opened for something", () => {
     m = await mount(<WorkshopDialog />);
     await change(() => openWorkshop("parts:edit:s"));
     expect(field<HTMLInputElement>("How many").value).toBe("7");
+  });
+  it("a full list never says Saved: I have this shows why there is no form, and deleting one makes room", async () => {
+    useInventory.getState().setData({ items: Array.from({ length: MAX_OWNED_ITEMS }, (_, i) => owned("servo-sg90", { id: `s-${i}` })) });
+    m = await mount(<WorkshopDialog />);
+    await change(() => openWorkshop("parts:esp32s3-devkitc1"));
+    expect(button("Save")).toBeUndefined();
+    const full = document.querySelector('[role="alert"]')!;
+    expect(full.textContent).toContain("The list is full");
+    // above the list, where it is seen
+    expect(full.compareDocumentPosition(document.querySelector(".inv-list")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(text()).not.toContain("Saved:");
+    await change(() => useInventory.setState((s) => ({ data: { items: s.data.items.slice(1) } })));
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(button("Save")).toBeTruthy(); // the form that was asked for
   });
   it("another section's request, an unknown part or a part that is gone just shows the list", async () => {
     for (const request of ["printer:x", "parts:warp-core", "parts:oled-1.3-sh1106", "parts:edit:gone", "parts", null]) {

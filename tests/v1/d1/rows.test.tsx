@@ -17,6 +17,7 @@ import { LEGACY_DOC, designWith, saved } from "../_kit/docs";
 import type { ProjectDoc } from "@/model/project";
 import { openDesign } from "../_kit/screens";
 import { click, mount, type Mounted } from "../_kit/render";
+import { estimateCost } from "@/cost/estimate";
 import { getPart } from "@/catalog/parts";
 import { owned } from "./items";
 
@@ -59,6 +60,32 @@ describe("the Parts tab's rows", () => {
   it("part of what is needed: the numbers say it, without a verdict", async () => {
     await show([owned("screws-m2x8", { qty: 4 })]);
     expect(badge("screws-m2x8").textContent).toBe("Need 10 · Have 4 · To buy 6");
+  });
+  it("ordered parts come off To buy, so the badge and the cost panel say the same", async () => {
+    const ordered = (status: "ordered" | "received" | "verified" | "mismatch", partId: PartId, qty: number) => ({ ...doc, sourcing: { lines: { [partId]: { status, qty, specRev: 1, updatedAt: "2026-12-21T10:00:00.000Z" } } } }) as ProjectDoc;
+    const costLine = (partId: PartId) => estimateCost({ doc: useProject.getState().project, inventory: useInventory.getState().data.items, pieceVolumesMm3: null }).lines.find((l) => l.key === partId)!;
+    for (const status of ["ordered", "received", "verified"] as const) {
+      await show([], ordered(status, BOARD, 1));
+      expect(badge(BOARD).textContent, status).toBe("Need 1 · Have 0 · To buy 0 (1 ordered)");
+      expect(costLine(BOARD).packsToBuy).toBe(0);
+      await m!.unmount();
+      m = null;
+    }
+    // some owned, some ordered
+    await show([owned("screws-m2x8", { qty: 4 })], ordered("ordered", "screws-m2x8", 5));
+    expect(badge("screws-m2x8").textContent).toBe("Need 10 · Have 4 · To buy 1 (5 ordered)");
+    expect(costLine("screws-m2x8").packsToBuy).toBe(1);
+    await m!.unmount();
+    m = null;
+    // one that does not match counts for nothing
+    await show([], ordered("mismatch", BOARD, 1));
+    expect(badge(BOARD).textContent).toBe("Need 1 · Have 0 · To buy 1");
+  });
+  it("some fit and some do not: it does not call all of them wrong", async () => {
+    await show([owned("wires-dupont-ff-20"), owned("wires-dupont-ff-20", { variant: { ends: "male" } })], { ...doc, parts: doc.parts.map((p) => (p.partId === "wires-dupont-ff-20" ? { ...p, qty: 2 } : p)) });
+    expect(badge("wires-dupont-ff-20").textContent).toContain("Need 2 · Have 1 · To buy 1");
+    expect(badge("wires-dupont-ff-20").textContent).toContain("Some of yours do not fit");
+    expect(badge("wires-dupont-ff-20").textContent).not.toContain("Yours does not fit");
   });
   it("not checked: Might be yours, with the reason, and Edit opens that part", async () => {
     await show([owned("servo-sg90", { id: "other" }), owned(BOARD, { id: "b", checked: false, qty: 3 })]);

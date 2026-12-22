@@ -28,6 +28,9 @@ export function firstOf(items: OwnedItem[], partId: OwnedItem["partId"], kind: I
   return items.find((i) => i.partId === partId && classifyItem(i).kind === kind);
 }
 
+/** What is still to buy once the parts ordered, received or checked for this design are taken off too. The cost estimate counts the same way. */
+export const leftToBuy = (m: Pick<InventoryMatch, "toBuy">, acquired: number): number => Math.max(0, m.toBuy - acquired);
+
 /** What to call a line: covered, worth checking, known not to fit, partly covered, or nothing owned. */
 export type MatchKind = "have" | "maybe" | "no-fit" | "some" | "none";
 export function matchKind(m: InventoryMatch): MatchKind {

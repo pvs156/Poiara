@@ -19,7 +19,7 @@ export function RowDetail({ row }: { row: BomRow }) {
           {mine.map((i) => (
             <li key={i.id}>
               {`You recorded ${i.qty} · ${checkedLabel(i)} `}
-              <button className="linkish" aria-label={`Edit your ${part.name}`} onClick={() => openWorkshop(editRequest(i.id))}>
+              <button className="linkish inv-edit" aria-label={`Edit your ${part.name}`} onClick={() => openWorkshop(editRequest(i.id))}>
                 Edit
               </button>
             </li>
