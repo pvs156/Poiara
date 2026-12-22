@@ -3,6 +3,7 @@ import { useState } from "react";
 import JSZip from "jszip";
 import { useProject } from "@/model/store";
 import { canFlash, FlashError } from "@/flash/flasher";
+import { withPortReleased } from "@/flash/linkSession";
 import { installFirmware, wantsDevice } from "@/firmware/install";
 import { timeZoneNote } from "@/firmware/settings";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
@@ -47,7 +48,8 @@ export function InstallPanel() {
     try {
       const { project, designs, openId } = useProject.getState();
       const id = (designs.find((d) => d.id === openId) ?? designs[0]).id; // the design `project` comes from
-      const res = await installFirmware(project, setPct);
+      // The installer needs the port to itself: the page's device link lets go of it for the write.
+      const res = await withPortReleased(() => installFirmware(project, setPct));
       // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
       useProject.getState().markInstalled(id, new Date().toISOString());
       setState("done");
