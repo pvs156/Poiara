@@ -7,6 +7,7 @@ import type { BuiltPiece } from "@/geometry/build";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
+import { drawnAt } from "./guide/wireDraw";
 import { wireEnds as wireEndsOf } from "./wireEnds";
 
 export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
@@ -108,7 +109,7 @@ function Wire({ from, to, color, faint = false, draw, t0 }: { from: THREE.Vector
   const end = useRef<THREE.Mesh>(null);
   useFrame(() => {
     if (!tube.current || !start.current || !end.current) return;
-    const k = draw && typeof draw.from === "number" ? Math.min(1, Math.max(0, (performance.now() - t0.current - draw.from) / draw.ms)) : 1;
+    const k = drawnAt(draw, performance.now() - t0.current);
     tube.current.geometry.setDrawRange(0, k === 1 ? Infinity : Math.floor(k * TUBE.along) * TUBE.around * 6);
     start.current.visible = k > 0;
     end.current.visible = k === 1;
