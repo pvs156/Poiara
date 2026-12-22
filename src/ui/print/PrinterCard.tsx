@@ -50,10 +50,19 @@ export function PrinterCard() {
   const picked = usePickedPrinter();
   const state = usePrep();
   const writeError = useWorkshop((s) => s.writeError);
+  const usual = useWorkshop((s) => s.data.printer);
   return (
     <section className="print-card" aria-labelledby="print-card-title">
       <h2 id="print-card-title">Your printer</h2>
       <PrinterForm value={picked} onChange={choosePrinter} />
+      {!picked && usual && (
+        <p className="print-usual">
+          Your printer in My Workshop: {usual.name}.{" "}
+          <button className="secondary" onClick={() => choosePrinter(usual)}>
+            Use it for this bot
+          </button>
+        </p>
+      )}
       <div role="status">{state.prep ? <Result prep={state.prep} /> : <p className="note">{WHY[state.why]}</p>}</div>
       {writeError ? (
         <p className="issue" role="alert">
