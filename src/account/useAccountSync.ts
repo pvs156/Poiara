@@ -23,6 +23,7 @@ export async function saveDirty(api: DesignsApi = designsApi) {
       if (!now) continue; // deleted while saving
       // Edited again while saving: keep the new edits (still dirty), on top of the new base.
       const saved = now.updatedAt !== d.updatedAt ? { ...now, id: r.saved.id, owner: r.saved.owner, baseUpdatedAt: r.saved.baseUpdatedAt, dirty: true } : r.saved;
+      if (r.renamedFrom) live.followId(r.renamedFrom, saved.id);
       live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [saved, ...(r.extra ? [r.extra] : [])], r.renamedFrom ? { [r.renamedFrom]: saved.id } : {}));
     } catch (e) {
       if (e instanceof SignedOutError) return useAccount.getState().ended();
