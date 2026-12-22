@@ -107,6 +107,6 @@ Load average 45 to 85.
 | Unit tests | 1533 passed, 2 failed, 1 skipped. "no drift" for the Pod timed out at 60 s and passed alone. The 50 ms speed test measured 52 ms, then 75 ms alone, then passed alone on a third run |
 | Browser tests | 121 passed, 1 failed: `account.spec.ts` "a session that ends while editing falls back to signed out" |
 
-The browser failure is not from this branch. It passes alone (once, then 6 of 6). With the whole file run twice over, it failed 2 of 2 on this round's source, on the source before this round, and on the unchanged foundation source.
+The browser failure is not from this branch. It passes alone (once, then 6 of 6). With the whole file run twice over, it failed 2 of 2 on this round's source, on the source before this round, and on the unchanged foundation source. In a second such run on this round's source it passed 2 of 2, slowly (47 and 56 s).
 
-In a later run of that file, "signing in keeps this browser's designs…" also failed, 2 of 2, at its 2-minute limit. It takes 1.2 to 1.9 minutes on every version here, and passed in the full run.
+In that second run, "signing in keeps this browser's designs…" also failed, 2 of 2, at its 2-minute limit. It takes 1.2 to 1.9 minutes on every version here, and passed in the full run.
