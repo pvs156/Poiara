@@ -64,9 +64,11 @@ describe("asking the CAD worker from the page", () => {
   let answer: (m: unknown) => void;
   let crash: () => void;
   let started: number;
+  let stopped: number;
   async function client() {
     sent = [];
     started = 0;
+    stopped = 0;
     vi.stubGlobal(
       "Worker",
       class {
@@ -76,6 +78,9 @@ describe("asking the CAD worker from the page", () => {
           answer = (data) => this.onmessage!({ data });
           crash = () => this.onerror!({ message: "Failed to load" });
           started++;
+        }
+        terminate() {
+          stopped++;
         }
         postMessage(m: Msg) {
           sent.push(m);
@@ -109,5 +114,21 @@ describe("asking the CAD worker from the page", () => {
     expect(started).toBe(2);
     answer({ id: sent[1].id, ok: true, coupons: [] });
     expect(await second).toEqual([]);
+  });
+  it("a worker that failed is shut down, and a late error from it doesn't touch the one that replaced it", async () => {
+    const c = await client();
+    const first = c.buildCouponsInWorker(bot("pod"));
+    const oldCrash = crash;
+    crash();
+    await expect(first).rejects.toThrow(/3D model builder/);
+    expect(stopped).toBe(1);
+    const second = c.buildCouponsInWorker(bot("pod"));
+    oldCrash();
+    answer({ id: sent[1].id, ok: true, coupons: ["c"] });
+    expect(await second).toEqual(["c"]);
+    const third = c.buildCouponsInWorker(bot("pod"));
+    expect(started).toBe(2);
+    answer({ id: sent[2].id, ok: true, coupons: [] });
+    await third;
   });
 });

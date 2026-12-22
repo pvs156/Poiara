@@ -11,8 +11,9 @@ const pending = new Map<number, { resolve: (a: Answer) => void; reject: (e: Erro
 
 function getWorker(): Worker {
   if (!worker) {
-    worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; error?: string } & Answer>) => {
+    const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    worker = w;
+    w.onmessage = (e: MessageEvent<{ id: number; ok: boolean; error?: string } & Answer>) => {
       const p = pending.get(e.data.id);
       if (!p) return;
       pending.delete(e.data.id);
@@ -20,7 +21,9 @@ function getWorker(): Worker {
       else p.reject(new Error(e.data.error));
     };
     // The worker's script couldn't load (offline, say). Every waiting request fails, and the next one tries again.
-    worker.onerror = () => {
+    w.onerror = () => {
+      w.terminate();
+      if (worker !== w) return; // already replaced: the waiting requests are the new one's
       worker = null;
       const waiting = [...pending.values()];
       pending.clear();
