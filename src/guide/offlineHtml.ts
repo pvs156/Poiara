@@ -8,8 +8,14 @@ import { otherNeeds, toolsFor } from "@/commission/tools";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. */
-export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness): string {
+/** Goes with firmware/FLASH.txt in the build pack, which has the esptool command with every file and its address. */
+const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this build pack: it lists each file and the address it goes to.";
+
+/**
+ * A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. `withFirmware`: the pack
+ * this copy goes into has the firmware folder's files.
+ */
+export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false): string {
   const body = steps
     .map((s) => {
       const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
@@ -29,7 +35,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
       const buy = s.buy?.length
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
-      const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”, or flash firmware/poiara.bin at address 0x0 with esptool.</p>` : "";
+      const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”.${withFirmware ? BY_HAND : ""}</p>` : "";
       return `<section><h2><span>${s.section}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
       }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;

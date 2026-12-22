@@ -14,7 +14,7 @@ npm run dev                    # http://localhost:3000
 
 Optional: Poiara uses Claude to read your description when credentials are available (`ant auth login`, or `ANTHROPIC_API_KEY` in `.env.local`). Without them, a built-in keyword matcher does the same job for the supported features.
 
-Flashing from the browser needs **Chrome or Edge** on a computer (Web Serial). Other browsers can download `poiara.bin` instead.
+Flashing from the browser needs **Chrome or Edge** on a computer (Web Serial). In other browsers, download the firmware files instead and follow the `FLASH.txt` that comes with them.
 
 ## Tests
 

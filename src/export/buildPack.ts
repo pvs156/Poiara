@@ -166,7 +166,7 @@ export async function buildPack(
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${READINESS_COPY[readiness]}\n`);
-  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness));
+  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware));
   zip.file("project.poiara.json", exportProjectJson(p));
   const ctx: PackContext = {
     doc: p,
