@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { FEATURES } from "@/catalog/features";
 import { diffVersions } from "@/history/diff";
 import type { Version } from "@/history/types";
-import { partsCents } from "@/history/version";
+import { notCounted, partsCents } from "@/history/version";
 import { designSnapshot } from "@/model/v1/revision";
 import { useProject } from "@/model/store";
 import { useHistory, versionsOf } from "@/stores/history";
@@ -24,6 +24,7 @@ export function Compare({ versionId }: { versionId: string }) {
 
 function Differences({ version, project }: { version: Version; project: ReturnType<typeof useProject.getState>["project"] }) {
   const d = useMemo(() => diffVersions(version, { snapshot: designSnapshot(project), partsCents: partsCents(project.parts) }), [version, project]);
+  const unpriced = notCounted([...version.snapshot.parts, ...project.parts]);
   const names = (ids: typeof d.features.added) => ids.map((id) => FEATURES[id].name).join(", ");
   const behavior = d.behavior ? [...rules(d.behavior.added, "added"), ...rules(d.behavior.removed, "removed"), ...rules(d.behavior.changed, "changed"), ...(d.behavior.settings ? ["quiet hours or time zone changed"] : [])] : [];
   return (
@@ -48,6 +49,7 @@ function Differences({ version, project }: { version: Version; project: ReturnTy
           </tr>
         </tbody>
       </table>
+      {unpriced.length > 0 && <p className="note">Not counted, no price yet: {unpriced.join(", ")}.</p>}
       {d.pricesMoved && <p className="note">Catalogue prices have changed since this version was saved, so the totals may not add up from the prices below.</p>}
       {d.parts.length > 0 && (
         <table className="hist-parts">
@@ -68,7 +70,7 @@ function Differences({ version, project }: { version: Version; project: ReturnTy
                 </td>
                 <td>{p.fromQty}</td>
                 <td>{p.toQty}</td>
-                <td>{usd(p.unitCents)}</td>
+                <td>{notCounted([p]).length ? "No price yet" : usd(p.unitCents)}</td>
               </tr>
             ))}
           </tbody>

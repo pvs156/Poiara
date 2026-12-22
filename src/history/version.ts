@@ -1,5 +1,7 @@
 /** Taking, comparing and putting back versions of a design. Pure. Owner: stream B. */
+import { PACK_SIZES, SOLD_BY } from "@/catalog/packs";
 import { bomRows } from "@/derive/selectParts";
+import { getPart } from "@/catalog/parts";
 import { newProject, type PartLine, type ProjectDoc } from "@/model/project";
 import { DESIGN_KEYS, designSnapshot, revisionOf, type DesignSnapshot } from "@/model/v1/revision";
 import type { Version, VersionKind } from "./types";
@@ -17,9 +19,15 @@ const RESTORED_KEYS = DESIGN_KEYS.filter((k) => k !== "layout");
 /** A snapshot as a whole doc, for the functions that take one. */
 const asDoc = (s: DesignSnapshot): ProjectDoc => ({ ...newProject(""), layout: undefined, ...s });
 
-/** The catalogue total for these parts, in US cents. */
+/** Sold by the pack, at a catalogue price far below what one costs: the cost estimate doesn't count it, so neither does history. */
+const unpriced = ({ partId }: Pick<PartLine, "partId">) => SOLD_BY[partId] === "pack" && PACK_SIZES[partId] === undefined;
+
+/** The names of the parts that partsCents leaves out. */
+export const notCounted = (parts: Pick<PartLine, "partId">[]): string[] => [...new Set(parts.filter(unpriced).map((l) => getPart(l.partId).name))];
+
+/** The catalogue total for these parts, in US cents: what the Parts tab counts, without the builder's own prices. */
 export function partsCents(parts: PartLine[]): number {
-  return Math.round(bomRows(parts, "US").reduce((sum, r) => sum + r.total, 0) * 100);
+  return Math.round(bomRows(parts.filter((l) => !unpriced(l)), "US").reduce((sum, r) => sum + r.total, 0) * 100);
 }
 
 export function capture(design: DesignSnapshot | ProjectDoc, meta: Pick<Version, "id" | "designId" | "createdAt" | "kind" | "label" | "designName">): Version {

@@ -1,7 +1,7 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import type { Version, VersionKind } from "@/history/types";
-import { AUTO_LIMIT, isEmptyDesign, isPinned, sameDesign } from "@/history/version";
+import { AUTO_LIMIT, isEmptyDesign, isPinned, notCounted, sameDesign } from "@/history/version";
 import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { MAX_NAME, deleteVersion, renameVersion, saveNamed, useHistory, useStorageNotice, versionsOf } from "@/stores/history";
@@ -38,6 +38,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const empty = isEmptyDesign(project);
+  const unpriced = notCounted(versions.flatMap((v) => v.snapshot.parts));
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -117,7 +118,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
         </ul>
       )}
       <p className="note">
-        Saved in this browser only. The last {AUTO_LIMIT} automatic versions are kept; the others stay until you delete them. Prices are the US catalogue estimate from when each version was saved.
+        Saved in this browser only. The last {AUTO_LIMIT} automatic versions are kept; the others stay until you delete them. Prices are the US catalogue estimate from when each version was saved.{unpriced.length > 0 && ` Not counted, no price yet: ${unpriced.join(", ")}.`}
       </p>
     </div>
   );

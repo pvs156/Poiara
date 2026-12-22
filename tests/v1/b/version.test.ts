@@ -15,11 +15,11 @@ const clock = designWith(["clock", "face"], "rounded-cube", "a clock");
 const nodding: ProjectDoc = { ...clock, ...deriveFor(clock, ["clock", "face", "nod"], "rounded-cube").patch };
 
 describe("capture", () => {
-  it("copies the design keys, the revision and the catalogue parts total of that moment", () => {
+  it("copies the design keys, the revision and the catalogue parts total of that moment, without the wires (sold by the pack, price unknown)", () => {
     const v = capture({ ...clock, guide: { completed: ["kit"], current: 2 } }, meta);
     expect(VersionSchema.parse(saved(v))).toEqual(v);
     expect(v.revision).toBe(revisionOf(clock));
-    expect(v.partsCents).toBe(Math.round(bomRows(clock.parts, "US").reduce((a, r) => a + r.total, 0) * 100));
+    expect(v.partsCents).toBe(Math.round(bomRows(clock.parts, "US").reduce((a, r) => a + (r.partId === "wires-dupont-ff-20" ? 0 : r.total), 0) * 100));
     expect(v.snapshot).not.toHaveProperty("guide");
     expect(v.snapshot.parts).toEqual(clock.parts);
     expect(v.snapshot.parts).not.toBe(clock.parts);
