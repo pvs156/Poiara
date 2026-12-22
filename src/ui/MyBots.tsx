@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { designsApi, SignedOutError } from "@/account/api";
 import { freshen } from "@/account/sync";
 import { useAccount } from "@/account/useAccount";
+import { claimBlank, startProject } from "@/landing/start";
 import { displayName, upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { InstalledOn } from "./shell/ProjectDevices";
@@ -42,6 +43,8 @@ async function removeRemote(id: string) {
 /** "Projects": every design kept in this browser (and, signed in, the account). */
 export function MyBots({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** What had the focus before the dialog took it. */
+  const opener = useRef<Element | null>(null);
   const designs = useProject((s) => s.designs);
   const openId = useProject((s) => s.openId);
   const signedIn = useAccount((s) => s.status === "signedIn");
@@ -50,7 +53,10 @@ export function MyBots({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const d = ref.current;
+    opener.current ??= document.activeElement;
     if (d && !d.open) d.showModal();
+    // It is taken out of the page while open, and then the browser gives the focus to nothing.
+    return () => (opener.current as HTMLElement | null)?.focus();
   }, []);
 
   const sorted = [...designs].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
@@ -70,8 +76,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
         <button
           className="primary"
           onClick={() => {
-            useProject.getState().newDesign();
-            startAt0();
+            startProject("new");
             onClose();
           }}
         >
@@ -134,6 +139,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                     useProject.getState().remove(d.id);
                     if (d.baseUpdatedAt !== null) void removeRemote(d.id);
                     if (wasOpen) startAt0();
+                    if (designs.length === 1) claimBlank(useProject.getState().openId); // the last one: a blank one took its place
                   }}
                 >
                   Delete
