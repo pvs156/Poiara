@@ -23,7 +23,7 @@ static void web_page() {
   h += "<label>Nod from (degrees)<input name=nodmin type=number min=70 max=110 value=" + String(S.nod.min) + "></label>";
   h += "<label>Nod to (degrees)<input name=nodmax type=number min=70 max=110 value=" + String(S.nod.max) + "></label>";
   h += "<label>Nod on its own every (seconds, 0 = only on events)<input name=nodevery type=number min=0 max=3600 value=" + String(S.nod.every) + "></label>";
-  h += F("<button>Save settings</button><small>Installing again from Poiara replaces these.</small></form>");
+  h += F("<button>Save settings</button><small>Installing again from Poiara can keep these.</small></form>");
   server.send(200, "text/html", h);
 }
 

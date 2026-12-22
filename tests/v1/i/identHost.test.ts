@@ -77,24 +77,73 @@ describeHost(host, "ident_core.h", () => {
   });
 });
 
-describe("the identity modules", () => {
-  const read = (f: string) => readFileSync(`${FIRMWARE_DIR}/${f}`, "utf8");
-  it("mod_ident.h adds exactly settings.get and settings.set to the link", () => {
-    const rows = /IDENT_COMMANDS\[\] = \{([\s\S]*?)\n\};/.exec(read("mod_ident.h"))![1];
+const modules = hostCpp("tests/v1/i/host/modules_host.cpp", { flags: ["-I", "tests/v1/i/host/stubs"] });
+const lines = (...args: string[]) => {
+  const r = modules.run(...args);
+  expect(r.status, r.stderr).toBe(0);
+  return r.stdout.split("\n");
+};
+
+describeHost(modules, "mod_ident.h, on the running robot", () => {
+  const apply = (features: string[], nods: boolean, args: Record<string, unknown>) => lines("set", JSON.stringify(features), nods ? "1" : "0", set(args));
+  it("answers exactly settings.get and settings.set", () => {
+    const rows = /IDENT_COMMANDS\[\] = \{([\s\S]*?)\n\};/.exec(readFileSync(`${FIRMWARE_DIR}/mod_ident.h`, "utf8"))![1];
     expect([...rows.matchAll(/\{"([^"]+)"/g)].map((m) => m[1])).toEqual(["settings.get", "settings.set"]);
+    expect(lines("set", '["clock"]', "0", formatRequest(1, "settings.get").trimEnd())[0]).toMatch(/^@poi 1 ok .*"name":"Clocky"/);
   });
-  it("mod_wifi.h uses the robot's own names, and shows both on the screen", () => {
-    const wifi = read("mod_wifi.h");
-    expect(wifi).toMatch(/identHost\(ident_suffix\(\)/);
-    expect(wifi).toMatch(/identSetupNetwork\(ident_suffix\(\)/);
-    expect(wifi).not.toMatch(/"Poiara-Setup"|MDNS\.begin\("poiara"\)|http:\/\/poiara\.local/);
-    expect(wifi).toMatch(/wm\.autoConnect\(setupNetwork\)/);
-    expect(wifi).toMatch(/MDNS\.begin\(ownHost\)/);
-    expect(wifi.match(/ui_status\(/g)!.length).toBeGreaterThanOrEqual(3);
+  it("a new time zone is used at once on a robot that tells the time, without a restart", () => {
+    for (const feature of ["clock", "voice"]) expect(apply([feature], false, { tz: LONDON }), feature).toContain(`time zone ${LONDON}`);
+    expect(apply(["face"], false, { tz: LONDON }).join("\n")).not.toContain("time zone");
   });
-  it("mod_web.h shows the suffix and the firmware version on the page", () => {
-    const web = read("mod_web.h");
-    expect(web).toMatch(/String\(ident_suffix\(\)\)/);
-    expect(web).toMatch(/POIARA_VERSION/);
+  it("new nod angles are used from the next nod, inside the safe range", () => {
+    expect(apply(["nod"], true, { nod: { min: 80, max: 100, every: 60 } })).toContain("nod 90 80 100 90");
+    expect(apply(["nod"], true, { nod: { min: 0, max: 180, every: 60 } })).toContain("nod 90 70 110 90");
+  });
+  it("a robot without a nodding head keeps its servo angles alone", () => {
+    expect(apply(["clock"], false, { nod: { min: 80, max: 100, every: 60 } })).toContain("nod 90 70 110 90");
+  });
+  it("a refused change changes nothing on the running robot either", () => {
+    const out = apply(["clock", "nod"], true, { nod: { min: 80, max: 100, every: 60 }, tz: LONDON, features: ["face"] });
+    expect(out[0]).toMatch(/^@poi 1 err not-allowed/);
+    expect(out.slice(1)).toEqual(["nod 90 70 110 90", "saves 0"]);
+  });
+});
+
+describeHost(modules, "mod_wifi.h", () => {
+  it("a robot with no Wi-Fi opens its own setup network, and names it on its screen", () => {
+    expect(lines("wifi", "A0B1C2D3E4F5", "1", "1", "240")).toEqual([
+      "portal timeout 180",
+      "network Poiara-Setup-E4F5",
+      "screen Join the Wi-Fi network Poiara-Setup-E4F5 on your phone to connect me.",
+      "mdns poiara-e4f5",
+      "screen Connected! Open http://poiara-e4f5.local or http://192.168.1.20",
+      "wifi 1",
+    ]);
+  });
+  it("two robots have two names, and the small screen gets the short form", () => {
+    expect(lines("wifi", "A0B1C2D30A1B", "0", "1", "128")).toEqual(["portal timeout 180", "mdns poiara-0a1b", "screen Connected! Open poiara-0a1b.local or 192.168.1.20", "wifi 1"]);
+    expect(lines("wifi", "A0B1C2D30A1B", "0", "1", "0")).toContain("screen Connected! Open http://poiara-0a1b.local or http://192.168.1.20");
+  });
+  it("without a network it claims no address", () => {
+    const out = lines("wifi", "A0B1C2D3E4F5", "1", "0", "240");
+    expect(out.join("\n")).not.toMatch(/mdns|\.local/);
+    expect(out.slice(-2)).toEqual(["screen No Wi-Fi - working offline. Replug me to set up Wi-Fi.", "wifi 0"]);
+  });
+});
+
+describeHost(modules, "mod_web.h", () => {
+  it("the page shows which robot it is and its firmware version", () => {
+    const page = lines("page", "A0B1C2D3E4F5").join("\n");
+    expect(page).toContain("<h1>Clocky</h1><p>Robot <b>E4F5</b> &middot; firmware abc1234</p>");
+    expect(page).toContain("<h2>Reminders</h2>");
+    expect(page).toContain("Installing again from Poiara can keep these.");
+  });
+  it("its settings form still saves, and stays inside the limits", () => {
+    expect(lines("page", "A0B1C2D3E4F5", "post", "name=Rosie", `tz=${LONDON}`, "blink=90", "nodmin=0", "nodmax=100", "nodevery=60")).toEqual([
+      `time zone ${LONDON}`,
+      "Location: /",
+      "status 303",
+      `now Rosie|${LONDON}|60|70-100/60 saves 1`,
+    ]);
   });
 });
