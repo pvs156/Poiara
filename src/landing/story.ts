@@ -2,13 +2,18 @@
 
 export type ChapterId = "hero" | "shape" | "wire" | "code" | "build";
 
-export const CHAPTERS: { id: ChapterId; word: string; n: string; title: string; body: string }[] = [
-  { id: "hero", word: "NOD", n: "", title: "", body: "" },
-  { id: "shape", word: "SHAPE", n: "01", title: "Shape it.", body: "Poiara sizes a printable body around the parts you need, ready to print in PLA." },
+export const CHAPTERS: { id: ChapterId; word: string; n: string; title: string; body: string; /** For a body that can't nod. */ still?: { word?: string; body?: string } }[] = [
+  { id: "hero", word: "NOD", n: "", title: "", body: "", still: { word: "SMILE" } },
+  { id: "shape", word: "SHAPE", n: "01", title: "Shape it.", body: "Poiara sizes a printable body around the parts you need, and checks its pieces against your printer." },
   { id: "wire", word: "WIRE", n: "02", title: "Wire it.", body: "Every wire, pin to pin, shown in 3D before you touch a thing." },
-  { id: "code", word: "CODE", n: "03", title: "Code it.", body: "The code is written for your parts and installed from your browser." },
-  { id: "build", word: "BUILD", n: "04", title: "Build it.", body: "Print it, put it together, and it's yours. It tells the time and nods at you." },
+  { id: "code", word: "CODE", n: "03", title: "Code it.", body: "The code is set up for your parts and installed from your browser." },
+  { id: "build", word: "BUILD", n: "04", title: "Build it.", body: "Print it, put it together, and it's yours. It tells the time and nods at you.", still: { body: "Print it, put it together, and it's yours. It tells the time and smiles at you." } },
 ];
+
+type Chapter = (typeof CHAPTERS)[number];
+/** The big word and the text, for a body that nods or one that can't. */
+export const wordOf = (c: Chapter, nods: boolean): string => (nods ? c.word : (c.still?.word ?? c.word));
+export const bodyOf = (c: Chapter, nods: boolean): string => (nods ? c.body : (c.still?.body ?? c.body));
 
 /** Where each chapter starts, as scroll progress. */
 export const STARTS = [0, 0.12, 0.38, 0.58, 0.78];
@@ -70,7 +75,7 @@ export function restScroll(i: number, trackHeight: number, viewportHeight: numbe
   return REST[i] * Math.max(0, trackHeight - viewportHeight);
 }
 
-export type FactData = { styleName: string; size: [number, number, number]; pieces: number; parts: number; wires: number; solder: string; lines: number; guideSteps: number };
+export type FactData = { styleName: string; size: [number, number, number]; pieces: number; parts: number; wires: number; solder: string; lines: number; guideSteps: number; /** The bed its own pieces need, and its print time. */ bed: string; printTime: string; handsOn: string };
 
 /** The small facts table beside each chapter. Real numbers only. */
 export function factsFor(id: ChapterId, d: FactData): [string, string][] {
@@ -82,7 +87,7 @@ export function factsFor(id: ChapterId, d: FactData): [string, string][] {
     case "code":
       return [["Lines of code", String(d.lines)], ["Board", "ESP32-S3"], ["Install", "From Chrome or Edge"]];
     case "build":
-      return [["Guide steps", String(d.guideSteps)], ["Time", "An afternoon"], ["Printer bed", "220 × 220 mm"]];
+      return [["Guide steps", String(d.guideSteps)], ["Printer bed", `At least ${d.bed}`], ["Print time", `${d.printTime}, estimate`], ["Hands-on time", d.handsOn]];
     default:
       return [];
   }

@@ -1,14 +1,18 @@
 "use client";
 import Link from "next/link";
-import { costLine, solderLine, solderFaq } from "./claims";
+import { BED_CHECK, costLine, needBed, needTime, solderLine, solderFaq } from "./claims";
+import { Example } from "./Example";
+import { startHref } from "./links";
 import { WaitlistForm } from "./WaitlistForm";
-import { startFresh } from "@/ui/state";
 
 const REPO = "https://github.com/pvs156/Poiara";
 
 export function Sections() {
+  const time = needTime();
   return (
     <>
+      <Example />
+
       <section id="makes" className="sec makes">
         <h2>Made with Poiara</h2>
         <div className="honest-card">
@@ -20,11 +24,12 @@ export function Sections() {
       <section id="need" className="sec need">
         <h2>What you need</h2>
         <ul>
-          <li>A 3D printer with a bed of at least 220 × 220 mm</li>
+          <li>A 3D printer. {needBed()}</li>
           <li>The parts on your list. {costLine()}</li>
           <li>A USB-C cable that carries data</li>
           <li>Chrome or Edge on a computer</li>
-          <li>An afternoon</li>
+          <li>{time.print}</li>
+          <li>{time.handsOn}</li>
         </ul>
         <p className="note">{solderLine()}</p>
       </section>
@@ -39,9 +44,11 @@ export function Sections() {
         <h2>Questions</h2>
         <dl>
           <dt>Do I need to know electronics?</dt>
-          <dd>No. Every wire is colour-coded and the guide shows each one. If you can plug in a USB cable, you can follow it.</dd>
+          <dd>You don&apos;t need to start with any. Every wire is colour-coded and the guide shows each one. It&apos;s a preview: there is no finished build behind it yet, so tell us where it loses you.</dd>
           <dt>What printer do I need?</dt>
-          <dd>Any FDM printer with a bed of 220 × 220 mm or more. The pieces print in PLA.</dd>
+          <dd>
+            An FDM printer that takes PLA or PETG. {needBed()} {BED_CHECK}
+          </dd>
           <dt>Is there soldering?</dt>
           <dd>{solderFaq()}</dd>
           <dt>Is it free?</dt>
@@ -53,8 +60,8 @@ export function Sections() {
           <dt>Can I make something other than a desk bot?</dt>
           <dd>Desk bots first. More kinds of makes are coming.</dd>
         </dl>
-        <Link href="/make" className="faq-start" onClick={startFresh}>
-          Start with a sentence
+        <Link href={startHref("new")} className="faq-start">
+          Start a new project
         </Link>
       </section>
 
