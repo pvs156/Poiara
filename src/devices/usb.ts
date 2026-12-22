@@ -60,3 +60,35 @@ export async function sendSettings(link: DeviceLink, mac: string, changes: Parti
   const holds = fitChanges(r.data);
   return { kind: "ok", mac, values: Object.fromEntries((Object.keys(send) as (keyof Editable)[]).map((k) => [k, holds[k] ?? send[k]])) };
 }
+
+export type Inspected = { kind: "ok"; mac: string; fw: string; chip: string; settingsFormat: number } | Other | Failed;
+/** Before an update: which version the robot runs and what it is. Reads nothing else. */
+export async function inspectRobot(link: DeviceLink, mac: string, waits: Waits = {}): Promise<Inspected> {
+  const hello = await link.hello({ tryMs: waits.tryMs, totalMs: waits.totalMs });
+  if (!hello.ok) return { kind: "failed", message: why(hello) };
+  const { fw, chip, settingsFormat } = hello.data;
+  return hello.data.mac === mac ? { kind: "ok", mac, fw, chip, settingsFormat } : { kind: "other", mac: hello.data.mac, fw };
+}
+
+export type VersionReport = { kind: "same" | "different"; version: string; mac: string } | { kind: "other"; mac: string } | { kind: "silent" };
+/**
+ * After an install: what the restarted bot says it runs, against what was written. `open` gives the link, or null or
+ * a failure while the USB port is not back; it is tried after each of `openAfter` (milliseconds). No answer is
+ * "silent": it confirms nothing, and it is not a failure (a bot in its Wi-Fi setup does not answer).
+ */
+export async function versionAfterRestart(open: () => Promise<DeviceLink | null>, expected: { mac: string | null; version: string }, waits: Waits & { openAfter?: number[] } = {}): Promise<VersionReport> {
+  for (const ms of waits.openAfter ?? [700, 1500, 2500, 4000]) {
+    await new Promise((r) => setTimeout(r, ms));
+    const link = await open().catch(() => null);
+    if (!link) continue;
+    const hello = await link.hello({ tryMs: waits.tryMs, totalMs: waits.totalMs });
+    if (hello.ok) {
+      const { fw, mac } = hello.data;
+      if (expected.mac && mac !== expected.mac) return { kind: "other", mac };
+      return { kind: fw === expected.version ? "same" : "different", version: fw, mac };
+    }
+    // The port went away again while the board restarted: wait for it. Anything else will not change by asking more.
+    if (hello.code !== "closed") break;
+  }
+  return { kind: "silent" };
+}

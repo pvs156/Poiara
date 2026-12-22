@@ -59,8 +59,22 @@ export const DeviceRecordSchema = z.object({
 });
 export type DeviceRecord = z.infer<typeof DeviceRecordSchema>;
 
-/** An install that started and has not finished. */
-export const PendingInstallSchema = z.object({ mac: z.string(), version: z.string(), startedAt: z.string() });
+/** An install that started writing and has not finished. Everything a retry needs, after a reload too. */
+export const PendingInstallSchema = z.object({
+  /** "" when the installer could not tell which robot it was. */
+  mac: z.string(),
+  version: z.string(),
+  startedAt: z.string(),
+  designId: soft(z.string()),
+  designName: soft(z.string()),
+  /** The design that was being installed. */
+  snapshot: soft(DesignSnapshotSchema),
+  timeZone: soft(z.string()),
+  /** Whether the bot was to keep its own name, time zone, blink and nod. */
+  keep: soft(z.boolean()),
+  /** The settings found on the bot before the first write. */
+  backup: soft(SettingsAt),
+});
 export type PendingInstall = z.infer<typeof PendingInstallSchema>;
 
 export const MAX_DEVICES = 200;

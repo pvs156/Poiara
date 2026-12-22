@@ -5,7 +5,7 @@
 import type { BotSettings } from "@/firmware/settings";
 import type { DesignSnapshot } from "@/model/v1/revision";
 import { EDITABLE_FIELDS, editableDiff, editableOf, fitChanges, fitName, sameValue, type Editable, type FieldChange } from "./fields";
-import type { DeviceRecord, StoredSettings } from "./types";
+import type { DeviceOverrides, DeviceRecord, StoredSettings } from "./types";
 
 export { fitName };
 
@@ -23,6 +23,14 @@ export const statusText = (r: DeviceRecord, liveMac: string | null): string => (
 export function firmwareOf(r: DeviceRecord): { version: string; source: "robot" | "install" } | null {
   if (r.reportedFirmware) return { version: r.reportedFirmware, source: "robot" };
   return r.installed ? { version: r.installed.firmwareVersion, source: "install" } : null;
+}
+
+export const UNKNOWN_VERSION = "unknown or custom build";
+/** The version the robot runs, and who says so. `said` is what it answered just now over USB, or null. */
+export function installedVersion(r: DeviceRecord, said: string | null): string {
+  if (said) return `${said} (the robot said so)`;
+  const known = firmwareOf(r);
+  return known ? `${known.version} (from this browser's record)` : UNKNOWN_VERSION;
 }
 
 /** Settings as they may be kept in the browser: without the device key and the server. */
@@ -54,14 +62,21 @@ export type InstallFacts = {
   /** The zone the settings' rule came from (IANA). */
   timeZone?: string;
   ownAddress: boolean;
+  /** Which of name, time zone, blink and nod are the robot's own from now on. Without it: the ones it had. */
+  own?: DeviceOverrides;
+  /** The settings found on it before the write. Null: none were found, and an older backup stays. */
+  backup?: StoredSettings | null;
 };
 
 /** After an install that succeeded. What the robot was read as before no longer holds, so it is dropped. */
 export function recordInstall(list: DeviceRecord[], i: InstallFacts): DeviceRecord[] {
   const before = findDevice(list, i.mac) ?? blank(i.mac);
   const settings = storedSettings(i.settings);
+  const overrides = i.own ?? before.overrides;
   return upsertDevice(list, {
     ...before,
+    overrides,
+    backup: i.backup ? { settings: i.backup, at: i.at } : before.backup,
     nickname: settings.name,
     designId: i.designId,
     designName: i.designName,
@@ -69,7 +84,7 @@ export function recordInstall(list: DeviceRecord[], i: InstallFacts): DeviceReco
     lastContactAt: i.at,
     lastRead: null,
     // The robot's own zone keeps its label; otherwise the rule came from this one.
-    zone: before.overrides.tz ? before.zone : i.timeZone,
+    zone: overrides.tz ? before.zone : i.timeZone,
     ownAddress: i.ownAddress,
     reportedFirmware: undefined,
   });
