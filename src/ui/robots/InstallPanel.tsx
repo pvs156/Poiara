@@ -30,7 +30,7 @@ export function InstallPanel() {
   const zone = designTimeZone(useProject((s) => s.project), browserZone());
   const openId = useProject((s) => s.openId);
   const install = useInstall(`guide:${openId}`);
-  const { phase } = install.state;
+  const { phase, otherMac } = install.state;
   const { on: busy, pct, run } = useInstalling();
   const { devices, pending } = useDevices((s) => s.data);
   const blocking = blockingOnly(useChecks());
@@ -94,6 +94,11 @@ export function InstallPanel() {
           {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
           <InstallProgress />
           <InstallOutcome install={install} done="Done. The bot is restarting — go to the next step." />
+          {otherMac && (
+            <button className="secondary" onClick={() => start({ ...target(), mac: otherMac })} disabled={busy || fwState === "missing" || blocking.length > 0}>
+              Install on this robot anyway
+            </button>
+          )}
           {/* Unmounted while installing, so the log lets go of the USB port the installer needs. */}
           {!busy && <BotLog autoOpen={phase === "done"} />}
           {firmware && (

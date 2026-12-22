@@ -47,6 +47,9 @@ export function wrongRobot(list: DeviceRecord[], mac: string, meant: string): st
   const known = findDevice(list, mac);
   return known ? `The robot plugged in is ${known.nickname} (${suffixOf(mac)}), not ${meant}.` : `The robot plugged in (${suffixOf(mac)}) is not ${meant}.`;
 }
+/** The robot that is plugged in was last installed with another design than `designName`, which would replace it. */
+export const otherDesign = (r: DeviceRecord, designName: string): string =>
+  `The robot plugged in is ${r.nickname} (${suffixOf(r.mac)}). This browser last installed another design on it${r.designName ? `: ${r.designName}` : ""}. Installing ${designName} replaces that design, and it only works if the robot is wired for ${designName}. If you meant another robot, plug that one in and install again.`;
 /** Replaces the record with this MAC where it is, or puts a new one first. */
 export const upsertDevice = (list: DeviceRecord[], r: DeviceRecord): DeviceRecord[] => (findDevice(list, r.mac) ? list.map((d) => (d.mac === r.mac ? r : d)) : [r, ...list]);
 export const removeDevice = (list: DeviceRecord[], mac: string): DeviceRecord[] => list.filter((d) => d.mac !== mac);

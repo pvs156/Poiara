@@ -5,7 +5,7 @@
  * goes on when the screen that started it is closed (installing.ts keeps how it went).
  */
 import { useEffect, useMemo } from "react";
-import { findDevice, recordContact, recordInstall, suffixOf, wrongRobot } from "@/devices/logic";
+import { findDevice, otherDesign, recordContact, recordInstall, suffixOf, wrongRobot } from "@/devices/logic";
 import { finishInstall, startInstall, type InstallTarget } from "@/devices/recovery";
 import { tzText } from "@/devices/timezone";
 import { versionAfterRestart } from "@/devices/usb";
@@ -79,7 +79,15 @@ async function install(key: RunKey, target: InstallTarget) {
         name: designName,
         timeZone,
         version: target.version,
-        refuse: (mac) => (target.mac && mac && mac !== target.mac ? wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`) : null),
+        refuse: (mac) => {
+          if (!mac || mac === target.mac) return null;
+          if (target.mac) return wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`);
+          // Whichever is plugged in, but not one that has another design: that takes a yes, which names the robot.
+          const known = record(mac);
+          if (!known?.designId || known.designId === designId) return null;
+          patchRun({ otherMac: mac });
+          return otherDesign(known, designName);
+        },
         overridesFor: (mac) => record(mac)?.overrides ?? {},
         installedFor: (mac) => record(mac)?.installed?.settings ?? null,
         keepBot: (mac) => target.keep ?? !!record(mac),

@@ -20,8 +20,10 @@ export type InstallState = {
   report: VersionReport | "waiting" | null;
   /** The design wants voice or speech, and the bot has no key for the site. */
   needsKey: boolean;
+  /** Nothing was written, because the robot plugged in has another design: its MAC. Installing on it needs a yes. */
+  otherMac: string | null;
 };
-export const START: InstallState = { phase: "idle", board: null, result: null, error: null, report: null, needsKey: false };
+export const START: InstallState = { phase: "idle", board: null, result: null, error: null, report: null, needsKey: false, otherMac: null };
 export type Run = InstallState & {
   key: RunKey;
   /** The design's name. */

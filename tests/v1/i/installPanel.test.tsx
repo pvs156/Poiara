@@ -104,7 +104,7 @@ describe("an install that succeeds", () => {
   it("reinstalling a known robot keeps its own name, zone, blink and nod, and leaves the other robot alone", async () => {
     const other = robot(MAC_B);
     const own = { name: "Rosie", tz: LONDON, blink: 9, nod: { min: 80, max: 100, every: 60 } };
-    await change(() => useDevices.getState().setData({ devices: [robot(MAC_A, POD, { nickname: "Rosie", overrides: own }), other], pending: null }));
+    await change(() => useDevices.getState().setData({ devices: [robot(MAC_A, POD, { nickname: "Rosie", overrides: own, designId: useProject.getState().openId }), other], pending: null }));
     await install();
     expect(settingsWritten()).toMatchObject(own);
     const list = useDevices.getState().data.devices;
@@ -134,7 +134,7 @@ describe("an install that fails or is cancelled", () => {
     ["the board doesn't connect", { main: async () => { throw new Error("Failed to connect"); } }],
     ["the port picker is closed", { main: async () => { throw Object.assign(new Error("No port selected by the user."), { name: "NotFoundError" }); } }],
   ])("%s: nothing is recorded and nothing is announced", async (_what, over) => {
-    const before = { devices: [robot(MAC_A)], pending: null };
+    const before = { devices: [robot(MAC_A, POD, { designId: useProject.getState().openId })], pending: null };
     await change(() => useDevices.getState().setData(before));
     board(over);
     await install();

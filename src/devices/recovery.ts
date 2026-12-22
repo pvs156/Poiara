@@ -25,7 +25,7 @@ export type InstallTarget = {
   designName: string;
   /** IANA zone for the design's settings. */
   timeZone: string;
-  /** Only this robot. Without it: whichever is plugged in. */
+  /** Only this robot. Without it: whichever is plugged in, unless that one has another design. */
   mac?: string;
   /** Whether the bot keeps its own name, time zone, blink and nod. Null: a robot in My robots does. */
   keep: boolean | null;
