@@ -55,7 +55,8 @@ function useExistingDesignNote(name: string) {
   const hasParts = useProject((s) => s.project.parts.length > 0);
   const count = useChat((s) => s.byDesign[openId]?.length ?? 0);
   useEffect(() => {
-    if (!hasParts || count > 0) return;
+    // Read the chat as it is now, not as it was at render: React's development mode runs this effect twice.
+    if (!hasParts || count > 0 || useChat.getState().byDesign[openId]?.length) return;
     useChat.getState().push(openId, { id: crypto.randomUUID(), role: "system", text: `This is *${name}*. Ask me to change it or ask about it.` });
   }, [openId, hasParts, count, name]);
 }
