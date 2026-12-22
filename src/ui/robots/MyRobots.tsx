@@ -16,7 +16,7 @@ export function MyRobots(_: { onClose: () => void }) {
   const notice = usb.notice?.on === ADD ? usb.notice : null;
   return (
     <div className="robot-list">
-      <p className="note">The robots you have installed. Saved in this browser only.</p>
+      <p className="note">The robots you installed or added. Saved in this browser only.</p>
       {writeError && (
         <p className="issue" role="alert">
           {writeError}
