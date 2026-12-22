@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 
 const view = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 const device = vi.hoisted(() => ({ record: null as { mac: string } | null }));
+const firmware = vi.hoisted(() => ({ load: (async () => null) as () => Promise<unknown> }));
 const link = vi.hoisted(() => ({ current: null as unknown, picked: [] as boolean[], supported: true }));
 vi.mock("@/ui/Viewer", () => ({ Viewer: (p: Record<string, unknown>) => ((view.props = p), null) }));
 vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
-vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => ({ manifest: { version: "v7" } }) }));
+vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: () => firmware.load() }));
 vi.mock("@/devices/query", () => ({ deviceForDesign: () => device.record }));
 vi.mock("@/ui/ext/useDeviceLink", () => ({
   useDeviceLink: () => ({
@@ -27,15 +28,20 @@ vi.mock("@/ui/ext/useDeviceLink", () => ({
 import { GuidePlayer } from "@/ui/guide/GuidePlayer";
 import { onInstalled } from "@/ui/guide/designPatch";
 import { ext } from "@/ui/ext/streams/h";
-import { useProject } from "@/model/store";
-import { buildGuide } from "@/guide/steps";
+import { emit } from "@/ui/ext/events";
+import { useAccount } from "@/account/useAccount";
+import { newProject } from "@/model/project";
+import { exportProjectJson, useProject } from "@/model/store";
+import { designSnapshot } from "@/model/v1/revision";
+import { buildGuide, wireLine } from "@/guide/steps";
 import { tick } from "@/guide/progress";
 import { deriveFor } from "@/derive/design";
 import { answerCheck, checksFor, guideTicks, recordFindings, stateOf } from "@/commission/checks";
 import { NOT_ANSWERING } from "@/commission/device";
+import { invalidateFor } from "@/commission/invalidate";
 import { savePosition } from "@/commission/resume";
 import { fakeLink, type FakeHandlers } from "@/flash/fakeDevice";
-import type { ProjectDoc } from "@/model/project";
+import type { PinAssignment, ProjectDoc } from "@/model/project";
 import { designWith } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign, prepareBrowser, texts } from "../_kit/screens";
@@ -54,6 +60,7 @@ beforeEach(() => {
   prepareBrowser();
   narrow = false;
   device.record = null;
+  firmware.load = async () => ({ manifest: { version: "v7" } });
   Object.assign(link, { current: null, picked: [], supported: true });
   window.matchMedia = ((q: string) => ({ matches: narrow && q === "(max-width: 639px)", media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 });
@@ -124,6 +131,29 @@ describe("on a phone", () => {
     await click(button("▶ Replay"));
     expect(view.props.animKey).not.toBe(key);
   });
+  it("every operation that names a wire picks out that very wire, the USB-C input's two included", async () => {
+    const power = buildGuide(cube).find((s) => s.id === "power")!;
+    await open(at(cube, "power"));
+    const named: string[] = [];
+    for (const line of power.instructions) {
+      const wires = view.props.wires as PinAssignment[];
+      const focus = view.props.focusWire as number | undefined;
+      if (/ wire: /.test(line)) {
+        expect(wireLine(wires[focus!])).toBe(line);
+        expect(view.props.anim).toEqual([expect.objectContaining({ kind: "wire", wire: focus, from: 0 })]);
+        named.push(wires[focus!].partId);
+      } else expect(focus, line).toBeUndefined();
+      await click(button(line === power.instructions.at(-1) ? "Next step" : "Next"));
+    }
+    expect(named.filter((id) => id === "usbc-power-in")).toHaveLength(2);
+  });
+  it("puts the operation first: the step's number is in the list above, and the readiness note comes after", async () => {
+    await open(at(cube, WIRE));
+    const panel = m.host.querySelector(".guide-panel")!;
+    expect(panel.querySelector(".eyebrow")).toBeNull();
+    const order = [...panel.querySelectorAll(".gd-op, .readiness-note")].map((e) => e.className.split(" ")[0]);
+    expect(order).toEqual(["gd-op", "readiness-note"]);
+  });
 });
 
 describe("from 640 px up", () => {
@@ -159,6 +189,17 @@ describe("the changed-design note", () => {
     expect(m.host.querySelector("h1")!.textContent).toBe(title);
     await click(button("Got it"));
     expect(m.host.querySelector(".gd-revision")).toBeNull();
+  });
+});
+
+describe("the changed-design note without a changed step", () => {
+  it("says no instruction changed, not that nothing needs doing: a new size means new pieces", async () => {
+    const left = at(ticked(cube, "kit", "prep"), WIRE);
+    await open({ ...left, shell: { ...left.shell, params: { ...left.shell.params, width: left.shell.params.width + 4 } } });
+    const note = m.host.querySelector(".gd-revision")!.textContent!;
+    expect(note).toContain("No step's instructions changed.");
+    expect(note).toContain("If you changed the body or its size, print the pieces again");
+    expect(note).not.toMatch(/None of the steps/);
   });
 });
 
@@ -235,6 +276,55 @@ describe("Run checks", () => {
     // and neither the board nor its address went into the design
     expect(JSON.stringify(doc())).not.toMatch(/A0B1C2D3E4F5|192\.168\.1\.20/);
   });
+  it("shows what the bot said at once, and fills in the version when this app's own has loaded", async () => {
+    let loaded: (v: unknown) => void = () => {};
+    firmware.load = () => new Promise((done) => (loaded = done));
+    device.record = { mac: "A0B1C2D3E4F5" };
+    plug();
+    await open(at(cube, "test"));
+    await press();
+    for (const id of ["device.board", "device.wifi", "device.clock"]) expect(shown(id), id).toBe("Pass");
+    expect(shown("device.firmware")).toBe("Not checked");
+    expect(row("device.firmware").textContent).toContain("Comparing it with this app's version…");
+    expect(m.host.querySelector(".gd-press")).not.toBeNull();
+    await click(button("Skip")); // ends the wait for the button, not the comparison
+    await act(async () => loaded({ manifest: { version: "v7" } }));
+    expect(shown("device.firmware")).toBe("Pass");
+  });
+  it("stops waiting for this app's version, and says so", async () => {
+    firmware.load = () => new Promise(() => {});
+    plug({ "check.run": () => ({ wifi: true }) });
+    await open(at(cube, "test"));
+    vi.useFakeTimers();
+    await click(button("Run checks"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(100)));
+    expect(row("device.firmware").textContent).toContain("Comparing");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    expect(row("device.firmware").textContent).toContain("couldn't be loaded to compare");
+    expect(shown("device.firmware")).toBe("Not checked");
+    expect(shown("device.wifi")).toBe("Pass");
+  });
+  it("no press within the wait takes back an earlier pass of the button", async () => {
+    plug();
+    await open(at({ ...cube, ...recordFindings(cube, { "device.button": { status: "pass" } }, AT) }, "test"));
+    expect(shown("device.button")).toBe("Pass");
+    vi.useFakeTimers();
+    await click(button("Run checks"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(25_000)));
+    expect(m.host.querySelector(".gd-press")).toBeNull();
+    expect(shown("device.button")).toBe("Needs recheck");
+    expect(row("device.button").textContent).toContain("No press reached the bot");
+    expect(row("device.button").textContent).not.toContain("still stands");
+  });
+  it("after a different screen, the right version is not enough: the settings on the bot are the old design's", async () => {
+    device.record = { mac: "A0B1C2D3E4F5" };
+    plug();
+    const built = ticked(cube, "kit", "flash", "wifi");
+    await open(at({ ...built, ...invalidateFor(built, ["ips-2.4-st7789", "ips-1.69-st7789"]) }, "test"));
+    await press();
+    expect(shown("device.firmware")).toBe("Not checked");
+    expect(row("device.firmware").textContent).toContain("Redo “Install the software”");
+  });
   it("flags a different board and leaves the rest not checked", async () => {
     device.record = { mac: "FFFFFFFFFFFF" };
     plug();
@@ -298,8 +388,13 @@ describe("an install", () => {
     expect(state("device.wifi")).toBe("recheck");
     onInstalled({ designId: "gone", at: later });
   });
-  it("is listened for by this stream's extension", () => {
+  it("is listened for by this stream's extension: the app's own event does it", () => {
     expect(ext.on?.["install:succeeded"]).toBe(onInstalled);
+    openDesign(passed(cube));
+    const { openId } = useProject.getState();
+    emit("install:succeeded", { designId: openId, revision: "r", snapshot: designSnapshot(doc()), at: AT, firmwareVersion: "v7", mac: null, timeZone: "UTC" });
+    expect(state("device.wifi")).toBe("recheck");
+    expect([...guideTicks(doc())]).toEqual(["kit"]);
   });
 });
 
@@ -314,6 +409,52 @@ describe("the desktop handoff", () => {
     expect(box.textContent).toContain("The guide picks up at this step on the computer.");
     await change(() => useProject.getState().set(savePosition(doc(), 0)));
     expect(m.host.querySelector(".gd-handoff")).toBeNull();
+  });
+});
+
+describe("the desktop handoff, on the computer", () => {
+  const Open = () => {
+    const Part = ext.slots!["empty.main"]!;
+    return <Part />;
+  };
+  const choose = async (text: string) => {
+    const input = m.host.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File([text], "my-bot.poiara.json")], configurable: true });
+    await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+  };
+  it("a design with nothing in it yet offers to open the project file: there is no Export tab then", async () => {
+    openDesign(newProject(""));
+    m = await mount(<Open />);
+    expect(button("Open project file")).toBeTruthy();
+    await choose(exportProjectJson(at(cube, "flash")));
+    expect(doc().parts.length).toBe(cube.parts.length);
+    expect(doc().commission!.currentId).toBe("flash");
+  });
+  it("a file that is not a project says so and changes nothing", async () => {
+    openDesign(newProject(""));
+    m = await mount(<Open />);
+    const before = doc();
+    await choose("not json");
+    expect(m.host.querySelector("[role='alert']")!.textContent).toMatch(/\w/);
+    expect(doc()).toBe(before);
+  });
+  it("the phone's words lead there", async () => {
+    await open(at(cube, "flash"));
+    expect(m.host.querySelector(".gd-handoff")!.textContent).toContain("There, press New project, then Open project file.");
+  });
+});
+
+describe("the desktop handoff, signed in", () => {
+  it("says so, and where the design is on the computer", async () => {
+    const before = useAccount.getState();
+    useAccount.setState({ status: "signedIn" });
+    await open(at(cube, "flash"));
+    const box = m.host.querySelector(".gd-handoff")!;
+    expect(box.textContent).toContain("You're signed in.");
+    expect(box.textContent).toContain("Sign in on the computer too and open this design from My bots.");
+    expect(box.textContent).not.toContain("Sign in to sync");
+    await act(async () => useAccount.setState(before));
   });
 });
 

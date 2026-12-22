@@ -46,7 +46,7 @@ export function Handoff() {
               <button className="secondary" onClick={saveProjectFile}>
                 Download project file
               </button>
-              <p className="small">Send it to the computer. There, choose Open project file on the Export tab.</p>
+              <p className="small">Send it to the computer. There, press New project, then Open project file.</p>
             </div>
             <div>
               {signedIn ? (

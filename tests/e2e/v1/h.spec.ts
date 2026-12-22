@@ -6,7 +6,8 @@ import type { FeatureId, StyleId } from "../../../src/model/ids";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { buildGuide } from "../../../src/guide/steps";
 import { savePosition } from "../../../src/commission/resume";
-import { KEYS, seedDesign, useFakeDevice } from "./kit";
+import { addAuthenticator, copyCredentials } from "../webauthn";
+import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
 
 function design(features: FeatureId[], style: StyleId): ProjectDoc {
   const start = newProject("a desk bot");
@@ -18,6 +19,38 @@ const nodding = design(NOD, "rounded-cube");
 const at = (doc: ProjectDoc, id: string): ProjectDoc => ({ ...doc, ...savePosition(doc, buildGuide(doc).findIndex((s) => s.id === id), 0) });
 const openGuide = (page: Page) => page.getByRole("button", { name: "Build guide", exact: true }).click();
 const savedDoc = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0].doc as ProjectDoc, KEYS.designs);
+/** The 3D view as pixels, once the model is there and a wire has had time to be drawn. */
+async function picture(page: Page): Promise<string> {
+  await expect(page.locator(".model-status")).toHaveCount(0, { timeout: 90_000 });
+  let last = "";
+  await expect(async () => {
+    const now = await page.locator(".guide-stage canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const still = now === last;
+    last = now;
+    expect(still).toBe(true);
+  }).toPass({ intervals: [1500], timeout: 60_000 });
+  return last;
+}
+/** How many pixels of two pictures clearly differ. */
+const differing = (page: Page, a: string, b: string) =>
+  page.evaluate(async (urls) => {
+    const [x, y] = await Promise.all(
+      urls.map(async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const c = document.createElement("canvas");
+        [c.width, c.height] = [img.width, img.height];
+        const g = c.getContext("2d")!;
+        g.drawImage(img, 0, 0);
+        return g.getImageData(0, 0, c.width, c.height).data;
+      }),
+    );
+    if (x.length !== y.length) return Infinity;
+    let n = 0;
+    for (let i = 0; i < x.length; i += 4) if (Math.max(...[0, 1, 2, 3].map((k) => Math.abs(x[i + k] - y[i + k]))) > 40) n++;
+    return n;
+  }, [a, b]);
 const state = (page: Page, id: string) => page.locator(`[data-check="${id}"] .gd-state`);
 
 for (const [name, doc] of [
@@ -64,6 +97,42 @@ test("on a phone, Next walks the operations of a step and the place survives a r
   await expect(page.locator("ol.instructions li")).toHaveCount(n);
 });
 
+test("on a phone, the wire of the operation is the one that stands out, also when you get there with Next", async ({ page }) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedDesign(page, at(nodding, "wire-ips-2.4-st7789"));
+  await openGuide(page);
+  const next = page.getByRole("button", { name: "Next", exact: true });
+  const all = await picture(page); // the first operation names no wire: all of them are shown
+  await next.click();
+  await expect(page.locator(".gd-op-text")).toHaveText(/ wire: /);
+  const first = await picture(page);
+  await next.click();
+  await expect(page.getByText(/Operation 3 of/)).toBeVisible();
+  const second = await picture(page);
+  // a fresh load of the same operation draws every wire as it should be
+  await page.reload();
+  await expect(page.getByText(/Operation 3 of/)).toBeVisible();
+  const fresh = await picture(page);
+  const wires = await differing(page, all, fresh);
+  expect(wires).toBeGreaterThan(200);
+  expect(await differing(page, second, fresh)).toBeLessThan(wires / 20);
+  expect(await differing(page, first, second)).toBeGreaterThan(50);
+});
+
+test("on the smallest phones the thing to do is on the screen without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await seedDesign(page, at(nodding, "power"));
+  await openGuide(page);
+  for (const id of ["power", "wire-ips-2.4-st7789", "flash", "wifi", "test"]) {
+    await page.getByLabel("Guide step").selectOption(String(buildGuide(nodding).findIndex((s) => s.id === id)));
+    await expect(page.locator(".gd-op-text")).toBeVisible();
+    // clear of the panel's own foot (Back and Next), which covers what is under it
+    const hidden = await page.evaluate(() => document.querySelector(".gd-op-text")!.getBoundingClientRect().bottom - document.querySelector(".panel-nav")!.getBoundingClientRect().top);
+    expect(hidden, id).toBeLessThanOrEqual(0);
+  }
+});
+
 test("without Web Serial, the install step hands over to a computer in three ways", async ({ page, browser }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "serial", { get: () => undefined, configurable: true }));
   await page.setViewportSize({ width: 412, height: 915 });
@@ -77,14 +146,45 @@ test("without Web Serial, the install step hands over to a computer in three way
   await box.getByRole("button", { name: "Download project file" }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe("my-bot.poiara.json");
-  const doc = JSON.parse(await readFile(await file.path(), "utf8")) as ProjectDoc;
-  expect(doc.commission!.currentId).toBe("flash");
-  // on the computer (another browser): the same file opens on the same step
+  expect((JSON.parse(await readFile(await file.path(), "utf8")) as ProjectDoc).commission!.currentId).toBe("flash");
+  // on the computer (another browser): the same file, opened the way the handoff says
   const computer = await browser.newContext({ baseURL: new URL("/", page.url()).href, viewport: { width: 1280, height: 800 } });
   const there = await computer.newPage();
-  await seedDesign(there, doc);
+  await fresh(there);
+  await there.getByRole("button", { name: "New project" }).click();
+  const chooser = there.waitForEvent("filechooser");
+  await there.getByRole("button", { name: "Open project file" }).click();
+  await (await chooser).setFiles(await file.path());
   await openGuide(there);
-  await expect(there.getByRole("heading", { name: buildGuide(doc).find((s) => s.id === "flash")!.title })).toBeVisible();
+  await expect(there.getByRole("heading", { name: buildGuide(nodding).find((s) => s.id === "flash")!.title })).toBeVisible();
+  await computer.close();
+});
+
+test("signing in on the install step brings the design, and the place in it, to the computer", async ({ page, browser }) => {
+  await page.setExtraHTTPHeaders({ "cf-connecting-ip": "10.77.0.1" });
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "serial", { get: () => undefined, configurable: true }));
+  await page.setViewportSize({ width: 412, height: 915 });
+  const passkey = await addAuthenticator(page);
+  await seedDesign(page, at(nodding, "flash"), { name: "My nodder" });
+  await openGuide(page);
+  const box = page.getByRole("region", { name: "Installing needs Chrome or Edge on a computer" });
+  await box.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("dialog", { name: "Sign in to Poiara" }).getByRole("button", { name: "Create a passkey" }).click();
+  await expect(box).toContainText("You're signed in.");
+  await expect.poll(async () => JSON.stringify(await (await page.request.get("/api/designs")).json())).toContain("My nodder");
+
+  const computer = await browser.newContext({ baseURL: new URL("/", page.url()).href, viewport: { width: 1280, height: 800 }, extraHTTPHeaders: { "cf-connecting-ip": "10.77.0.2" } });
+  const there = await computer.newPage();
+  await copyCredentials(passkey, await addAuthenticator(there));
+  await fresh(there);
+  const bar = there.locator("header.topbar");
+  await bar.getByRole("button", { name: "Sign in", exact: true }).click();
+  await there.getByRole("dialog", { name: "Sign in to Poiara" }).getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(bar.getByRole("button", { name: "Account" })).toBeVisible();
+  await bar.getByRole("button", { name: "My bots" }).click();
+  await there.getByRole("dialog", { name: "My bots" }).getByRole("listitem").filter({ hasText: "My nodder" }).getByRole("button", { name: "Open" }).click();
+  await openGuide(there);
+  await expect(there.getByRole("heading", { name: buildGuide(nodding).find((s) => s.id === "flash")!.title })).toBeVisible();
   await computer.close();
 });
 

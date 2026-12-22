@@ -23,6 +23,7 @@
 .gd-handoff ol { margin: 0; padding-left: 20px; line-height: 1.5; }
 .gd-handoff li { margin-bottom: 10px; }
 .gd-address { overflow-wrap: anywhere; }
+.gd-open { position: relative; margin-top: 12px; padding: 8px 14px; max-width: 420px; font-size: 0.88rem; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .gd-ways { display: grid; gap: 8px; margin-top: 8px; }
 .gd-ways p { margin: 4px 0; }
 
