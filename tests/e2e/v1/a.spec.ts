@@ -184,11 +184,15 @@ for (const [what, doc, name] of [
     await seedDesign(page, doc, { name });
     const text = what === "a design that matches" ? "Desk clock v1" : "Modified from Desk clock v1";
     await expect(label(page, text)).toBeVisible();
-    // the bar as it is, then as full as the other streams' buttons make it (they sit in the bar from 1100 px up)
+    // the bar as it is, then with every stream's buttons (they sit in the bar from 1100 px up)
     for (const crowded of [false, true]) {
       if (crowded)
         await page.evaluate(() => {
-          for (const t of ["History", "My robots", "My Workshop"]) document.querySelector(".topbar-ext-items")!.append(Object.assign(document.createElement("button"), { className: "ghost", textContent: t }));
+          // a stand-in for each of the other streams' buttons that is not here yet
+          const items = document.querySelector(".topbar-ext-items")!;
+          const here = [...items.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent);
+          for (const [name, text] of [["Undo", "↶"], ["Redo", "↷"], ["History", "History"], ["My robots", "My robots"], ["My Workshop", "My Workshop"]])
+            if (!here.includes(name)) items.append(Object.assign(document.createElement("button"), { className: "ghost", textContent: text }));
         });
       for (const width of [640, 768, 860, 900, 1024, 1100, 1160, 1280, 1440]) {
         await page.setViewportSize({ width, height: 720 });
