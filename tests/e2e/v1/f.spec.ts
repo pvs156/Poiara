@@ -185,3 +185,20 @@ for (const width of [412, 1024])
       await page.screenshot({ path: `${process.env.CHECK_SHOTS}/check-${width}-c.png` });
     }
   });
+
+test("the note beside the budget wraps as a sentence at every width, not one word a line", async ({ page }) => {
+  await seedDesign(page, full(), { tab: "check" });
+  const note = page.locator("#check-budget-note");
+  // With the chat open, the panel is about 400, 500 and 670 px wide at the last three.
+  for (const width of [412, 660, 760, 1013]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    await expect(note).toBeVisible();
+    const lines = await note.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines, `${width} px`).toBeLessThanOrEqual(2);
+  }
+});

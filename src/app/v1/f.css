@@ -8,10 +8,14 @@
 .check-empty p { margin: 0 0 10px; line-height: 1.45; }
 
 /* the three answers */
-.check-answers { padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.check-answers { container-type: inline-size; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .check-answers h2 { margin: 0; }
 .check-answers > .note { margin: 2px 0 6px; }
 .check-question { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 6px 16px; align-items: center; padding: 8px 0; font-size: 0.9rem; }
+/* By the card's width, not the window's: with the chat open the card is narrow in a wide window too. */
+@container (max-width: 499px) {
+  .check-question { grid-template-columns: minmax(0, 1fr); }
+}
 .check-question small { display: block; margin-top: 4px; color: var(--muted); }
 .check-question .issue { margin-top: 6px; }
 .check-money { display: inline-flex; align-items: center; gap: 6px; }
@@ -43,7 +47,6 @@
 .check-version { display: grid; justify-items: start; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 
 @media (max-width: 639px) {
-  .check-question { grid-template-columns: minmax(0, 1fr); }
   .check-row { grid-template-columns: 78px minmax(0, 1fr); }
   .check-fix { grid-column: 2; max-width: none; text-align: left; }
 }
