@@ -137,6 +137,13 @@ describe("the Behavior tab", () => {
     expect(button(host, "Add a rule")!.disabled).toBe(true);
     expect(host.textContent).toContain("8 rules is the most a bot holds");
   });
+  it("quiet hours switched off and on again keep the times that were set", async () => {
+    const host = await show({ rules: [], quietHours: { from: "21:15", to: "06:45" } });
+    await click(field(host, "Use quiet hours"));
+    expect(behavior()).toBeUndefined();
+    await click(field(host, "Use quiet hours"));
+    expect(behavior()!.quietHours).toEqual({ from: "21:15", to: "06:45" });
+  });
   it("quiet hours: off until ticked, 22:00 to 07:00 to start with, gone when unticked", async () => {
     const host = await show();
     await click(field(host, "Use quiet hours"));

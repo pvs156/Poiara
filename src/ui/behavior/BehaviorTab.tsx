@@ -106,7 +106,7 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
         )
       )}
 
-      <QuietHours value={behavior.quietHours} onChange={(quietHours) => update((b) => ({ ...b, quietHours }))} />
+      <QuietHours design={openId} value={behavior.quietHours} onChange={(quietHours) => update((b) => ({ ...b, quietHours }))} />
       <ZonePicker value={behavior.timeZone} onChange={(timeZone) => update((b) => ({ ...b, timeZone }))} />
     </section>
   );

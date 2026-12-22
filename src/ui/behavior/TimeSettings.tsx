@@ -1,5 +1,6 @@
 "use client";
 /** The settings that apply to every rule: quiet hours and the time zone, and the time field they share with a rule. */
+import { useState } from "react";
 import { QUIET_COPY } from "@/behavior/describe";
 import { TIME_ZONES } from "@/firmware/settings";
 import type { Behavior } from "@/model/v1/behavior";
@@ -11,13 +12,23 @@ export function TimeField({ label, value, onChange }: { label: string; value: st
 
 const NIGHT = { from: "22:00", to: "07:00" };
 
-export function QuietHours({ value, onChange }: { value: Behavior["quietHours"]; onChange: (q: Behavior["quietHours"]) => void }) {
+export function QuietHours({ design, value, onChange }: { design: string | null; value: Behavior["quietHours"]; onChange: (q: Behavior["quietHours"]) => void }) {
+  /** The times from before they were switched off, for when they are switched on again in the same design. */
+  const [last, setLast] = useState({ design, times: NIGHT });
   return (
     <>
       <h2>Quiet hours</h2>
       <div className="beh-fields">
         <label className="beh-switch">
-          <input type="checkbox" aria-label="Use quiet hours" checked={!!value} onChange={(e) => onChange(e.target.checked ? NIGHT : undefined)} />
+          <input
+            type="checkbox"
+            aria-label="Use quiet hours"
+            checked={!!value}
+            onChange={(e) => {
+              if (value) setLast({ design, times: value });
+              onChange(!e.target.checked ? undefined : last.design === design ? last.times : NIGHT);
+            }}
+          />
           Use quiet hours
         </label>
         {value && (
