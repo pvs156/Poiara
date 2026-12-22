@@ -18,8 +18,14 @@ const WARNING = "If you lose this device, you'll lose this account. Add a second
 
 /** Each context counts as its own visitor, so the 10-a-minute auth limit doesn't trip across tests. */
 let visitor = 0;
+/** The browser keeps a context until it is closed, and every page left open goes on drawing its 3D view: enough of them starve the next test's. */
+const opened: BrowserContext[] = [];
+test.afterEach(async () => {
+  await Promise.all(opened.splice(0).map((c) => c.close()));
+});
 async function computer(browser: Browser): Promise<{ context: BrowserContext; page: Page; auth: Authenticator }> {
   const context = await browser.newContext({ extraHTTPHeaders: { "cf-connecting-ip": `10.0.${process.pid % 250}.${++visitor % 250}` } });
+  opened.push(context);
   const page = await context.newPage();
   const auth = await addAuthenticator(page);
   await page.goto("/make");
