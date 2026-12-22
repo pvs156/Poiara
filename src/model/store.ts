@@ -80,9 +80,10 @@ type Store = DesignsState & {
   markInstalled: (id: string, at: string) => void;
 };
 
-/** Patches that don't change the design itself: the build guide's progress, and the firmware status that the Code,
- * Export and guide panels record when they mount. */
-const NON_DESIGN_KEYS: string[] = ["guide", "installedAt", "firmware"];
+/** Patches that don't change the design itself: the build guide's progress, the firmware status that the Code,
+ * Export and guide panels record when they mount, and the V1 fields that describe the builder, the purchase, the
+ * printer and the checks. `template`, `substitutes` and `behavior` are part of the design (src/model/v1/revision.ts). */
+const NON_DESIGN_KEYS: string[] = ["guide", "installedAt", "firmware", "intake", "costs", "sourcing", "printer", "measured", "sim", "commission"];
 
 /** True while taking another tab's list, so it isn't written straight back (each tab keeps its own open design). */
 let fromOtherTab = false;
