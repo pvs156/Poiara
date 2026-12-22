@@ -69,6 +69,9 @@ export function isEmptyDesign(d: Design): boolean {
   return d.parts.length === 0 && !d.features.some((f) => f.enabled);
 }
 
+/** The versions a design still points at: the way back from each part swap. */
+export const versionsInUse = (d: Pick<Design, "substitutes">): string[] => (d.substitutes ?? []).flatMap((s) => s.checkpoint ?? []);
+
 /**
  * The versions to keep, from a newest-first list: every one that isn't automatic, and at most AUTO_LIMIT automatic
  * ones. `inUse` are ids the design still points at (a part swap's way back): the others go before them.

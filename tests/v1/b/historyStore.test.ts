@@ -47,6 +47,18 @@ describe("saving a named version", () => {
     expect(h.saveNamed(design(), "Clock again")).toBeTruthy();
     expect(h.useHistory.getState().writeError).toBeNull();
   });
+  it("a refused one is not in the list, however often it is tried, and is not stored later", async () => {
+    const h = await load();
+    h.saveNamed(design(), "First");
+    browser.failWrites(true);
+    h.saveNamed(design(wide(140)), "Clock");
+    h.saveNamed(design(wide(140)), "Clock");
+    expect(h.versionsOf("d-1").map((v) => v.label)).toEqual(["First"]);
+    browser.failWrites(false);
+    h.saveNamed(design(wide(140)), "Clock");
+    vi.resetModules();
+    expect((await load()).versionsOf("d-1").map((v) => v.label)).toEqual(["Clock", "First"]);
+  });
   it("refuses past the most a design can hold instead of losing an old one on the next load", async () => {
     const h = await load();
     const many: Version[] = Array.from({ length: h.MAX_KEPT }, (_, i) => capture(doc, { id: `v-${i}`, designId: "d-1", createdAt: "2026-01-01T00:00:00.000Z", kind: "named", label: `n${i}`, designName: "x" }));
@@ -93,6 +105,26 @@ describe("automatic versions", () => {
     later(1500);
     h.saveBefore(design(wide(130)), "Before changing the width", true);
     expect(h.versionsOf("d-1")).toHaveLength(1);
+  });
+  it("a drag that starts within 2 s of another version never saves a design from the middle of the drag", async () => {
+    const h = await load();
+    h.saveBefore(design(wide(120)), "Before adding a thing", false);
+    later(1000);
+    for (let i = 0; i < 30; i++, later(100)) h.saveBefore(design(wide(130 + i)), "Before changing the width", true);
+    expect(h.versionsOf("d-1").map((v) => v.snapshot.shell.params.width)).toEqual([120]);
+    later(2001);
+    h.saveBefore(design(wide(160)), "Before changing the width", true);
+    expect(h.versionsOf("d-1").map((v) => v.snapshot.shell.params.width)).toEqual([160, 120]);
+  });
+  it("one asked for by name while the browser refuses to save is tried again, not added again", async () => {
+    const h = await load();
+    browser.failWrites(true);
+    expect([h.saveAuto(design(), "Before a swap"), h.saveAuto(design(), "Before a swap")]).toEqual([null, null]);
+    expect(h.versionsOf("d-1")).toHaveLength(1);
+    browser.failWrites(false);
+    expect(h.saveAuto(design(), "Before a swap")).toBe(h.versionsOf("d-1")[0].id);
+    expect(h.versionsOf("d-1")).toHaveLength(1);
+    expect(browser.values.get(KEY)).toContain("Before a swap");
   });
   it("keep the 20 newest per design; named and pinned ones all stay", async () => {
     const h = await load();
@@ -161,6 +193,14 @@ describe("making room for the designs themselves", () => {
     expect(h.dropAutomatic(5)).toBe(true);
     expect(h.versionsOf("d-1").map((v) => v.label)).toEqual(["auto 9", "auto 8", "auto 7", "auto 6", "auto 5", "Keep"]);
     expect(h.dropAutomatic(5)).toBe(false);
+  });
+  it("never drops one a design still points at", async () => {
+    const h = await load();
+    h.saveBefore(design(wide(100)), "Before swapping a part", false);
+    const id = h.versionsOf("d-1")[0].id;
+    for (let i = 0; i < 8; i++) h.saveBefore(design(wide(120 + i)), `auto ${i}`, false);
+    expect(h.dropAutomatic(0, [id])).toBe(true);
+    expect(h.versionsOf("d-1").map((v) => v.id)).toEqual([id]);
   });
   it("keeps them in memory when the storage takes nothing at all", async () => {
     const h = await load();

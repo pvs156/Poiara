@@ -81,15 +81,15 @@ function copyName(s: DesignsState, name: string): string {
 
 /**
  * A deep copy of design `id` as a new design at the end of the list, not opened. With `version`, the copy has that
- * version's design. It is a bot nobody has built: the guide is empty, nothing is installed, and the checks made on
- * the first bot stay behind. The account doesn't know it yet. Returns `s` when there is no design `id`.
+ * version's design. It is a bot nobody has built: the guide is empty, nothing is installed, and what was ordered,
+ * received, measured and checked for the first bot stays behind. The account doesn't know it yet. Returns `s` when there is no design `id`.
  */
 export function duplicateDesign(s: DesignsState, id: string, newId: string, now: string, version?: Pick<Version, "snapshot" | "designName">): DesignsState {
   const from = s.designs.find((d) => d.id === id);
   if (!from) return s;
   let doc: ProjectDoc = { ...structuredClone(from.doc), guide: { completed: [], current: 0 } };
   delete doc.installedAt;
-  delete doc.commission;
+  for (const k of ["commission", "sourcing", "measured"] as const) delete doc[k];
   if (version) doc = { ...restoreInto(doc, version), layout: version.snapshot.layout ?? doc.layout };
   // The way back from a part swap is a version of the first design: the copy has no history.
   if (doc.substitutes) doc.substitutes = doc.substitutes.map(({ from: old, to, at }) => ({ from: old, to, at }));

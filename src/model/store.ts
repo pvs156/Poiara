@@ -8,9 +8,9 @@ import { defaultCountry, isCountry } from "@/catalog/regions";
 import { useChat } from "@/chat/store";
 import { describeChange } from "@/history/change";
 import type { Version } from "@/history/types";
-import { isEmptyDesign, restoreInto, sameDesign, withDesign } from "@/history/version";
+import { isEmptyDesign, restoreInto, sameDesign, versionsInUse, withDesign } from "@/history/version";
 import { DESIGN_KEYS, designSnapshot, type DesignSnapshot } from "./v1/revision";
-import { dropAutomatic, forgetHistory, moveHistory, saveBefore, versionsOf, within } from "@/stores/history";
+import { forgetHistory, moveHistory, saveBefore, saveMakingRoom, versionsOf, within } from "@/stores/history";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
 export const STORAGE_KEY = "poiara.project.v1";
@@ -66,13 +66,20 @@ const withLayouts = (s: DesignsState): DesignsState =>
 const prepare = (s: DesignsState): DesignsState => withLayouts(withScreens(withRegions(s)));
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
+/** Where a step came from, when it wasn't an edit of the design. */
+type From = {
+  /** Someone else's work replaced the design (the account's copy, another tab): undoing it saves that work under this label. */
+  outside?: string;
+  /** A project file was opened and brought its own guide and install date (or cleared the ones here). Undo leaves those. */
+  file?: true;
+};
 /** One step of undo or redo: the design, and the firmware status that went with it. */
-export type UndoStep = { design: DesignSnapshot; firmware: ProjectDoc["firmware"] };
+export type UndoStep = From & { design: DesignSnapshot; firmware: ProjectDoc["firmware"] };
 type Steps = Record<string, UndoStep[]>;
 /** Undo and redo steps per design, newest last. This session only: never saved. */
 type AllSteps = { past: Steps; future: Steps };
 /** What a change is called and whether it is one step of a burst, where the store knows better than describeChange. */
-type How = { label?: string; drag?: string | null };
+type How = { label?: string; drag?: string | null; from?: From };
 /** The most steps kept per design. */
 const MAX_STEPS = 100;
 
@@ -130,16 +137,17 @@ const designsStorage: PersistStorage<DesignsState> = {
   },
   setItem: (_name, value) => {
     if (fromOtherTab) return;
+    if (!("localStorage" in globalThis)) return;
     const text = JSON.stringify(value);
-    // Full: the design itself matters more than its automatic versions, so they make room, a few at first.
-    for (const makeRoom of [() => dropAutomatic(5), () => dropAutomatic(0), null]) {
+    // Full: the design itself matters more than its automatic versions, so they make room.
+    saveMakingRoom(() => {
       try {
-        return localStorage.setItem(DESIGNS_KEY, text);
+        localStorage.setItem(DESIGNS_KEY, text);
+        return true;
       } catch {
-        // storage full or blocked: with no more room to make, keep working in memory
+        return false; // storage full or blocked: keep working in memory
       }
-      makeRoom?.();
-    }
+    }, value.state.designs.flatMap((d) => versionsInUse(d.doc)));
   },
   removeItem: () => localStorage.removeItem(DESIGNS_KEY),
 };
@@ -159,11 +167,12 @@ export const useProject = create<Store>()(
       /**
        * Every change to a design passes here just before it happens: saves an automatic version and adds an undo step.
        * Returns `steps` with the new one, to store with the change; as they were when the design stays the same (guide ticks, purchases, …).
-       * `label` and `drag` replace what describeChange says.
+       * `label` and `drag` replace what describeChange says; `from` goes on the step.
        */
       const remember = (d: LocalDesign, after: ProjectDoc, how: How = {}, steps: AllSteps = { past: get().past, future: get().future }): AllSteps => {
         if (sameDesign(d.doc, after)) return steps;
-        const change = { ...describeChange(d.doc, after), ...how };
+        const { from, ...words } = how;
+        const change = { ...describeChange(d.doc, after), ...words };
         saveBefore(sourceOf(d), change.label, change.drag !== null);
         // The first message names an empty design before it has anything in it: not a step.
         if (isEmptyDesign(d.doc) && isEmptyDesign(after) && !d.doc.prompt.trim()) return steps;
@@ -172,7 +181,7 @@ export const useProject = create<Store>()(
         burst = change.drag === null ? null : { id: d.id, key: change.drag, at: now };
         const { past, future } = steps;
         return {
-          past: going ? past : { ...past, [d.id]: [...(past[d.id] ?? []), stepOf(d.doc)].slice(-MAX_STEPS) },
+          past: going ? past : { ...past, [d.id]: [...(past[d.id] ?? []), { ...stepOf(d.doc), ...from }].slice(-MAX_STEPS) },
           future: future[d.id]?.length ? { ...future, [d.id]: [] } : future,
         };
       };
@@ -187,8 +196,11 @@ export const useProject = create<Store>()(
         const last = source[id]?.at(-1);
         if (!last) return false;
         burst = null;
-        const doc = { ...withDesign(project, last.design), firmware: last.firmware };
-        const steps = { [from]: { ...source, [id]: source[id].slice(0, -1) }, [to]: { ...target, [id]: [...(target[id] ?? []), stepOf(project)] } };
+        const { design, firmware, ...origin } = last;
+        // The work being undone was done elsewhere and may exist nowhere else once this design is saved over it.
+        if (from === "past" && origin.outside) saveBefore(sourceOf(openNow()), origin.outside, false);
+        const doc = { ...withDesign(project, design), firmware };
+        const steps = { [from]: { ...source, [id]: source[id].slice(0, -1) }, [to]: { ...target, [id]: [...(target[id] ?? []), { ...stepOf(project), ...origin }] } };
         go(updateOpen(cur(), doc, nowIso()), true, steps);
         return true;
       };
@@ -205,13 +217,21 @@ export const useProject = create<Store>()(
         future: {},
         set: (patch) => {
           const keys = Object.keys(patch);
+          const design = keys.filter((k) => (DESIGN_KEYS as readonly string[]).includes(k));
           const bump = !keys.every((k) => NON_DESIGN_KEYS.includes(k));
           const after = { ...get().project, ...patch };
-          if (keys.some((k) => (DESIGN_KEYS as readonly string[]).includes(k))) change(after, bump);
+          // A control being dragged or typed in sets its own key and nothing else. A chat reply sets the whole design at
+          // once, even when only one size differs: always a change of its own.
+          if (design.length) change(after, bump, design.length > 1 ? { drag: null } : undefined);
           else go(updateOpen(cur(), after, nowIso()), bump);
         },
         // The chat's Undo puts fields back into the same doc; a project file brings a guide of its own.
-        replace: (p) => change(p, true, { label: p.guide === get().project.guide ? "Before undoing a chat change" : "Before opening a project file", drag: null }),
+        replace: (p) => {
+          const { project } = get();
+          const started = [project, p].some((d) => d.installedAt || d.guide.completed.length > 0);
+          const file: How = { label: "Before opening a project file", drag: null, from: started ? { file: true } : {} };
+          change(p, true, p.guide === project.guide ? { label: "Before undoing a chat change", drag: null } : file);
+        },
         reset: (prompt = "") => change(newProject(prompt), true, { label: "Before clearing the design", drag: null }),
         undo: () => step("past", "future"),
         redo: () => step("future", "past"),
@@ -249,7 +269,9 @@ export const useProject = create<Store>()(
         apply: (next) => {
           const before = get().project;
           const mine = cur().designs;
-          const outside = fromOtherTab ? { label: "Before a change in another tab", drag: "outside" } : { label: "Before taking the account's copy", drag: null };
+          const outside: How = fromOtherTab
+            ? { label: "Before a change in another tab", drag: "outside", from: { outside: "Before undoing a change from another tab" } }
+            : { label: "Before taking the account's copy", drag: null, from: { outside: "Before undoing the account's copy" } };
           let steps: AllSteps = { past: get().past, future: get().future };
           for (const d of mine) {
             const theirs = next.designs.find((x) => x.id === d.id);

@@ -43,7 +43,8 @@ export async function freshen(d: LocalDesign, api: DesignsApi): Promise<LocalDes
  * (as extras, never over its copies) — except a clean copy of this account's own design that is gone from it, which was
  * deleted on another computer and is dropped here too —
  * save local edits, take the account's newer copies, then add the account's other designs. The open design stays open.
- * Throws (SignedOutError among others) without touching `s`. A design that gets a new id keeps its saved versions.
+ * Throws (SignedOutError among others) without touching `s`. A design that gets a new id keeps its saved versions
+ * and undo steps: once nothing can fail any more, the live store is told the new ids, before the caller applies the result.
  */
 export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => string, owner?: string): Promise<DesignsState & { renamed: Record<string, string> }> {
   const remote = new Map((await api.list()).map((m) => [m.id, m]));

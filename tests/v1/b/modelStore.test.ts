@@ -59,6 +59,40 @@ describe("automatic versions, taken before the change", () => {
     expect(versions()).toHaveLength(1);
     expect(versions()[0].snapshot.shell).toEqual(clock.shell);
   });
+  it("a drag right after a feature change: no version from the middle of the drag, and Undo goes back to before it", async () => {
+    const { s, versions, features, width } = await load();
+    features(["clock", "face", "nod"]);
+    const servo = saved(s().project);
+    later(1000);
+    for (let i = 1; i <= 30; i++, later(100)) width(servo.shell.params.width + i);
+    expect(versions().map((v) => v.label)).toEqual(['Before adding "Nodding head"']);
+    s().undo();
+    expect(saved(s().project)).toEqual(servo);
+  });
+  it("a chat reply that changes the design, each one, even one size right after another change", async () => {
+    const { s, versions } = await load();
+    const { sendChat } = await import("@/chat/send");
+    let edits: unknown[] = [];
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ reply: "Done.", edits })));
+    const start = clock.shell.params.width;
+    const say = async (e: unknown[]) => ((edits = e), await sendChat("please"));
+    await say([{ kind: "set_features", add: ["nod"], remove: [] }]);
+    const servo = s().project.shell.params.width;
+    later(500);
+    await say([{ kind: "set_size", param: "width", value: servo + 5 }]);
+    later(500);
+    await say([{ kind: "set_size", param: "width", value: servo + 9 }]);
+    later(500);
+    await say([]);
+    vi.unstubAllGlobals();
+    expect(versions().map((v) => [v.label, v.snapshot.shell.params.width])).toEqual([
+      ["Before changing the width", servo + 5],
+      ["Before changing the width", servo],
+      ['Before adding "Nodding head"', start],
+    ]);
+    s().undo();
+    expect(s().project.shell.params.width).toBe(servo + 5);
+  });
   it("opening a project file, and a reset", async () => {
     const { s, versions } = await load();
     s().replace(saved(designWith(["reminders"], "pod", "a pod")));
@@ -188,6 +222,26 @@ describe("undo and redo", () => {
     s().set({ prompt: "a clock", ...restyle(s().project, "rounded-cube").patch });
     expect(s().past[s().openId] ?? []).toEqual([]);
   });
+  it("undoing the account's newer copy, or another tab's, keeps it as a version first", async () => {
+    const { s, versions, features } = await load();
+    features(["clock"]); // a step of the person's own, further back
+    const newer = { ...designWith(["clock", "nod"], "pod", "from computer 2"), region: "US" as const };
+    s().apply({ openId: "d-1", designs: s().designs.map((d) => ({ ...d, doc: newer, dirty: false })) });
+    s().undo();
+    expect(s().project.features.map((f) => f.id)).toEqual(["clock"]);
+    expect(versions()[0]).toMatchObject({ kind: "auto", label: "Before undoing the account's copy" });
+    expect(versions()[0].snapshot.prompt).toBe("from computer 2");
+    s().redo();
+    expect(s().project.prompt).toBe("from computer 2");
+    s().undo();
+    s().undo();
+    expect(versions().filter((v) => v.snapshot.prompt === "from computer 2")).toHaveLength(1);
+    later(5000);
+    browser.otherTabWrote("poiara.designs.v1", listOf({ "d-1": { ...clock, prompt: "theirs" } }));
+    s().undo();
+    expect(versions()[0].label).toBe("Before undoing a change from another tab");
+    expect(versions()[0].snapshot.prompt).toBe("theirs");
+  });
   it("is not saved: after a reload there is nothing to undo, and the design is as it was left", async () => {
     const first = await load();
     first.features(["clock"]);
@@ -278,6 +332,16 @@ describe("duplicate", () => {
     expect(copy.commission).toBeUndefined();
     expect(copy.substitutes).toEqual([{ ...GOOD.substitutes[0], checkpoint: undefined }]);
   });
+  it("the copy claims no parts ordered, received or measured: those are the first bot's", async () => {
+    const { s } = await load();
+    s().set({ sourcing: GOOD.sourcing, measured: GOOD.measured, costs: GOOD.costs });
+    const id = s().duplicate("d-1");
+    const copy = s().designs.find((d) => d.id === id)!;
+    expect(copy.doc.sourcing).toBeUndefined();
+    expect(copy.doc.measured).toBeUndefined();
+    expect(copy.doc.costs).toEqual(GOOD.costs);
+    expect(s().project.sourcing).toEqual(GOOD.sourcing);
+  });
   it("a version becomes a new bot with that version's design and layout", async () => {
     const { s, h, versions, features } = await load();
     const id = h.saveNamed({ id: "d-1", name: "a clock", doc: clock }, "Clock")!;
@@ -342,6 +406,46 @@ describe("history and the list of designs", () => {
     expect(browser.values.get("poiara.designs.v1")).toContain("zzz");
     expect(h.versionsOf("d-1").some((v) => v.label === "Keep")).toBe(true);
     expect(h.versionsOf("d-1").length).toBeLessThan(13);
+  });
+});
+
+describe("when the list of designs can't be saved", () => {
+  /** Every write of the designs fails while `full` says so; the history can still be written. */
+  const refuseDesigns = (full: () => boolean) => {
+    const ls = (globalThis as unknown as { localStorage: { setItem: (k: string, v: string) => void } }).localStorage;
+    const real = ls.setItem;
+    ls.setItem = (k, v) => {
+      if (k === "poiara.designs.v1" && full()) throw new DOMException("full", "QuotaExceededError");
+      real(k, v);
+    };
+  };
+  it("dropping versions to make room keeps a part swap's way back, and says that versions were removed", async () => {
+    const { s, h, versions, width } = await load();
+    const { checkpoint, restoreVersion } = await import("@/stores/checkpoint");
+    const id = checkpoint("before-substitution")!;
+    s().set({ substitutes: [{ from: "ips-2.4-st7789", to: "ips-1.69-st7789", at, checkpoint: id }] });
+    for (let i = 0; i < 8; i++, later(3000)) width(120 + i);
+    refuseDesigns(() => versions().length > 1);
+    s().rename("d-1", "New name");
+    expect(browser.values.get("poiara.designs.v1")).toContain("New name");
+    expect(versions().map((v) => v.id)).toEqual([id]);
+    expect(h.useStorageNotice.getState()).toMatchObject({ kind: "removed" });
+    expect(restoreVersion(id)).toBe(true);
+    expect(s().project.substitutes).toBeUndefined();
+  });
+  it("when that doesn't help, every version is put back and the person is told the design isn't saved", async () => {
+    const { s, h, versions, width } = await load();
+    for (let i = 0; i < 12; i++, later(3000)) width(120 + i);
+    const before = versions();
+    let full = true;
+    refuseDesigns(() => full);
+    s().rename("d-1", "New name");
+    expect(versions()).toEqual(before);
+    expect(JSON.parse(browser.values.get("poiara.history.v1")!).byDesign["d-1"]).toHaveLength(12);
+    expect(h.useStorageNotice.getState()).toMatchObject({ kind: "unsaved" });
+    full = false;
+    s().rename("d-1", "Another name");
+    expect(h.useStorageNotice.getState().kind).toBeNull();
   });
 });
 
