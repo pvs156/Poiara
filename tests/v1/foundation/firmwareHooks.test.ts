@@ -1,4 +1,4 @@
-/** The firmware's module hooks: declared once, defined as do-nothing stubs, and called where the contract says. */
+/** The firmware's module hooks: declared once, defined once each by the three modules, and called where the contract says. */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { describeHost, hostCpp, FIRMWARE_DIR } from "../_kit/hostCpp";
@@ -30,19 +30,41 @@ const HOOKS: Record<string, string[]> = {
   "mod_ident.h": ["void setup_ident()", "const char* ident_suffix()"],
 };
 
-describe("hooks.h and the three stub modules", () => {
+describe("hooks.h and the three modules", () => {
   it("hooks.h declares every hook, and the link's three functions", () => {
     const hooks = read("hooks.h");
     for (const sig of Object.values(HOOKS).flat()) expect(hooks, sig).toContain(sig);
     for (const sig of ["void setup_link();", "void loop_link();", "void link_event(const char* name, JsonObjectConst data);"]) expect(hooks).toContain(sig);
   });
-  it.each(Object.entries(HOOKS))("%s defines each of its hooks with a body that does nothing", (file, sigs) => {
+  it.each(Object.entries(HOOKS))("%s defines each of its hooks, once", (file, sigs) => {
     const src = read(file);
     for (const sig of sigs) {
-      const b = body(src, sig).trim();
-      expect(b === "" || /^return (false|"");$/.test(b), `${file}: ${sig} { ${b} }`).toBe(true);
+      body(src, sig);
+      expect(src.split(new RegExp(`^${sig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^;{]*\\{`, "m")), `${file}: ${sig}`).toHaveLength(2);
     }
-    expect(src).not.toMatch(/Serial\.|delay\(|millis\(/);
+  });
+});
+
+describe("the link's command tables", () => {
+  const names = (file: string, table: string) => {
+    const rows = new RegExp(`${table}\\[\\] = \\{([\\s\\S]*?)\\};`).exec(read(file));
+    expect(rows, `${file}: ${table}`).not.toBeNull();
+    return [...rows![1].matchAll(/\{"([^"]+)",/g)].map((m) => m[1]);
+  };
+  it("each module's commands keep to its own prefixes, and no name is used twice", () => {
+    const own: [string, string, RegExp][] = [
+      ["mod_link.h", "CORE_COMMANDS", /^(hello|ping)$/],
+      ["mod_behavior.h", "BEHAVIOR_COMMANDS", /^(beh|sim)\./],
+      ["mod_check.h", "CHECK_COMMANDS", /^check\./],
+      ["mod_ident.h", "IDENT_COMMANDS", /^(ident|settings)\./],
+    ];
+    const all = own.flatMap(([file, table, prefix]) => {
+      const list = names(file, table);
+      for (const n of list) expect(n, file).toMatch(prefix);
+      return list;
+    });
+    expect(all).toEqual(expect.arrayContaining(["hello", "ping", "sim.time", "check.run", "settings.get", "settings.set"]));
+    expect(new Set(all).size).toBe(all.length);
   });
 });
 
@@ -135,7 +157,7 @@ describe("mod_button.h", () => {
 
   const stubs = hostCpp("tests/v1/foundation/host/hooks_host.cpp");
   const recording = hostCpp("tests/v1/foundation/host/hooks_host.cpp", { flags: ["-DRECORDING"] });
-  describeHost(stubs, "a short press, with the stub modules as shipped", () => {
+  describeHost(stubs, "a short press, with modules that have nothing to do", () => {
     it("beeps and gestures, exactly as before", () => {
       expect(stubs.run("0").stdout).toBe("beep gesture | alerting=0");
     });

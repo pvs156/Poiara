@@ -101,7 +101,8 @@ static void speech_request(const char* text) { note(std::string("fetch speech ")
 #include "mod_reminders.h"
 #include "mod_button.h"
 #include "mod_behavior.h"
-#include "mod_check.h"
+// The device checks only count the press; the module itself needs Wi-Fi and is tested by its own stream.
+void check_note_button() {}
 #include "ino_alerts.h"
 
 void link_event(const char* name, JsonObjectConst data) {

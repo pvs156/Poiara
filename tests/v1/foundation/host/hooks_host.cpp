@@ -1,6 +1,6 @@
 // Host-side test of the hooks the frozen firmware files call (firmware/poiara/hooks.h), around the real
 // mod_button.h. Built two ways:
-//   default        with the three stub modules as shipped: the button must behave exactly as it did before them
+//   default        with hooks that give the neutral answers: the button must behave exactly as it did before them
 //   -DRECORDING    with hooks that record their calls and can claim the press: proves where each hook is called
 // Usage: hooks_host <alerting 0|1> [claim]   → the calls a short press makes, in order, space-separated
 #include <cstdio>
@@ -46,9 +46,9 @@ void check_note_button() { note("check_note_button"); }
 void setup_ident() {}
 const char* ident_suffix() { return ""; }
 #else
-#include "mod_behavior.h"
-#include "mod_check.h"
-#include "mod_ident.h"
+// What each module answers when it has nothing to do. The streams test their own modules.
+bool behavior_on_button() { return false; }
+void check_note_button() {}
 #endif
 
 #include "mod_button.h"
@@ -58,10 +58,6 @@ int main(int argc, char** argv) {
   g.alerting = argv[1][0] == '1';
 #ifdef RECORDING
   claim = argc > 2 && !strcmp(argv[2], "claim");
-#else
-  // The stubs give the neutral answers.
-  if (behavior_on_boot() || behavior_on_button() || behavior_quiet_now() || strcmp(ident_suffix(), "") != 0) return 3;
-  if (BEHAVIOR_COMMANDS[0].name || CHECK_COMMANDS[0].name || IDENT_COMMANDS[0].name) return 4;
 #endif
   setup_button();
   on_button();
