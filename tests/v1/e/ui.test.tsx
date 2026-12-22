@@ -81,7 +81,8 @@ describe("the Your printer card", () => {
     expect(field("Printer").value).toBe("");
     const t = card().textContent!;
     expect(t).toMatch(/Until you pick one, we assume a generic 220 × 220 × 220 mm printer/);
-    expect(t).toMatch(/Every piece fits/);
+    expect(t).toMatch(/Every piece fits a printer this size/);
+    expect(t).not.toMatch(/✓|Saved with this design/); // no tick, and nothing saved, for a printer nobody picked
     expect(t).toMatch(/plate/);
     expect(t).toMatch(/\d+ g of PLA/);
     expect(t).toContain("estimate, not sliced; your slicer's numbers are the real ones");
@@ -173,6 +174,20 @@ describe("the Your printer card", () => {
     expect(printer()).toBeUndefined();
     expect(useWorkshop.getState().data.printer!.presetId).toBe("bambu-a1");
     expect(field("Printer").value).toBe("bambu-a1");
+    // The design holds nothing yet, so the card doesn't say it was saved with it.
+    expect(card().textContent).not.toMatch(/Saved with this design/);
+    expect(card().textContent).toMatch(/Saved in this browser only/);
+  });
+  it("sizes typed for a custom printer are still there after trying a listed one", async () => {
+    open(bot("pod"));
+    ui = await mount(<Tab />);
+    await put(field("Printer"), "custom");
+    await put(field("Bed width"), "310");
+    await put(field("Name"), "Garage printer");
+    await put(field("Printer"), "prusa-mk4s");
+    await put(field("Material"), "PETG");
+    await put(field("Printer"), "custom");
+    expect(printer()).toMatchObject({ presetId: "custom", name: "Garage printer", bed: { x: 310, y: 220, z: 220 }, material: "PETG" });
   });
   it("shows it when the browser couldn't save the choice", async () => {
     open(bot("pod"));
@@ -229,6 +244,12 @@ describe("the pack list", () => {
     expect(ui.host.textContent).not.toMatch(/\d print plate/);
     expect(ui.host.textContent).toMatch(/counted once the model is built/);
   });
+  it("doesn't promise plates for a printer a piece is too big for", async () => {
+    open({ ...bot("pod"), printer: { ...GENERIC_FDM, presetId: "custom", name: "Little printer", bed: { x: 120, y: 120, z: 220 } } });
+    ui = await mount(<ul><Slot name="export.packList" /></ul>);
+    expect(ui.host.textContent).not.toMatch(/laid out for/);
+    expect(ui.host.textContent).toMatch(/the body and the back are too big for Little printer/);
+  });
 });
 
 describe("Download fit-test pieces", () => {
@@ -266,6 +287,7 @@ describe("Download fit-test pieces", () => {
     await click(button());
     expect(button().disabled).toBe(true);
     expect(button().textContent).toMatch(/Cutting/);
+    expect(q(".print-coupons [role=status]").textContent).toMatch(/can take a minute/);
     await change(() => fail(new Error("no solid")));
     expect(q(".print-coupons [role=alert]").textContent).toMatch(/couldn't be made.*no solid/i);
     expect(button().disabled).toBe(false);

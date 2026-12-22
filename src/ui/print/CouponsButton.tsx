@@ -52,6 +52,11 @@ export function CouponsButton() {
         {state.is === "busy" ? "Cutting the pieces…" : "Download fit-test pieces"}
       </button>
       {off && <p className="note">{off}</p>}
+      {state.is === "busy" && (
+        <p className="note" role="status">
+          This can take a minute.
+        </p>
+      )}
       {state.is === "saved" && (
         <p className="note" role="status">
           Saved {state.name}. FIT-TEST.txt inside says what to try in each piece.

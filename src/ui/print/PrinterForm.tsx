@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { BED_MM, CUSTOM_ID, MATERIALS, NOZZLES_MM, PRESET_NOTE, PRINTERS, SLICERS, customPrinter, isCustom, printerFrom } from "@/catalog/printers";
 import type { PrinterProfile } from "@/model/v1/printer";
 import { GENERIC_FDM } from "@/print/profile";
@@ -66,13 +66,20 @@ function PrinterName({ value, onChange }: { value: string; onChange: (v: string)
 export function PrinterForm({ value, onChange }: { value: PrinterProfile | null; onChange: (p: PrinterProfile) => void }) {
   const p = value ?? GENERIC_FDM;
   const custom = value !== null && isCustom(value);
+  /** The custom printer last left for a listed one, so trying one doesn't lose the sizes typed in. */
+  const typed = useRef<PrinterProfile | null>(null);
+  const pick = (id: string) => {
+    if (id === CUSTOM_ID) return onChange(typed.current ? { ...typed.current, material: p.material } : customPrinter(p));
+    if (custom) typed.current = p;
+    onChange(printerFrom(id, p));
+  };
   const nozzles = NOZZLES_MM.includes(p.nozzleMm) ? NOZZLES_MM : [...NOZZLES_MM, p.nozzleMm].sort((a, b) => a - b);
   return (
     <div className="print-form">
       <div className="print-fields">
         <label className="print-field print-wide">
           <span>Printer</span>
-          <select value={value === null ? "" : custom ? CUSTOM_ID : p.presetId} onChange={(e) => onChange(e.target.value === CUSTOM_ID ? customPrinter(p) : printerFrom(e.target.value, p))}>
+          <select value={value === null ? "" : custom ? CUSTOM_ID : p.presetId} onChange={(e) => pick(e.target.value)}>
             {value === null && (
               <option value="" disabled>
                 Pick your printer…

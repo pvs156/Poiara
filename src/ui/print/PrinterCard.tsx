@@ -1,4 +1,5 @@
 "use client";
+import { useProject } from "@/model/store";
 import { useWorkshop } from "@/stores/workshop";
 import { ESTIMATE_LABEL, formatGrams, formatTime } from "@/print/estimate";
 import { formatSize, type Prep } from "@/print/prep";
@@ -12,7 +13,8 @@ const WHY = {
   error: "The model couldn't be built, so its pieces can't be measured.",
 };
 
-function Result({ prep }: { prep: Prep }) {
+/** `assumed`: no printer was picked, so the sizes are the generic one's. */
+function Result({ prep, assumed }: { prep: Prep; assumed: boolean }) {
   const { pieces, tooBig, plates, total, printer } = prep;
   return (
     <>
@@ -22,7 +24,7 @@ function Result({ prep }: { prep: Prep }) {
         </p>
       ) : (
         <p className="print-fits">
-          <span className="ok">✓ Every piece fits.</span> {plates.length} {plates.length === 1 ? "plate" : "plates"}, {formatGrams(total.grams)} of {printer.material}, {formatTime(total.minutes)}.
+          {assumed ? "Every piece fits a printer this size." : <span className="ok">✓ Every piece fits.</span>} {plates.length} {plates.length === 1 ? "plate" : "plates"}, {formatGrams(total.grams)} of {printer.material}, {formatTime(total.minutes)}.
         </p>
       )}
       <p className="note">Weight and time: {ESTIMATE_LABEL}.</p>
@@ -50,6 +52,10 @@ export function PrinterCard() {
   const picked = usePickedPrinter();
   const state = usePrep();
   const writeError = useWorkshop((s) => s.writeError);
+  const hasParts = useProject((s) => s.project.parts.length > 0);
+  const saved = !hasParts
+    ? "Saved in this browser only, as the printer for your next designs."
+    : `${picked ? "Saved" : "Your pick is saved"} with this design, and in this browser only as the printer for your next ones.`;
   const usual = useWorkshop((s) => s.data.printer);
   return (
     <section className="print-card" aria-labelledby="print-card-title">
@@ -63,13 +69,13 @@ export function PrinterCard() {
           </button>
         </p>
       )}
-      <div role="status">{state.prep ? <Result prep={state.prep} /> : <p className="note">{WHY[state.why]}</p>}</div>
+      <div role="status">{state.prep ? <Result prep={state.prep} assumed={!picked} /> : <p className="note">{WHY[state.why]}</p>}</div>
       {writeError ? (
         <p className="issue" role="alert">
           {writeError}
         </p>
       ) : (
-        <p className="note">Saved with this design, and in this browser only as the printer for your next ones.</p>
+        <p className="note">{saved}</p>
       )}
     </section>
   );
