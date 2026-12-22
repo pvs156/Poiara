@@ -1,6 +1,6 @@
 # Stream I handoff
 
-Item 13, "Device management": built. Item 14, "Firmware updates and recovery": not started; notes for it are at the end.
+Item 13, "Device management": built. Item 14, "Firmware updates and recovery": built.
 
 Nothing here has run on a physical robot. Every test uses fake ports, fake loaders or a host build of the firmware's pure code.
 
@@ -56,36 +56,80 @@ Three frozen tests in `tests/v1/foundation/firmwareHooks.test.ts` fail on this b
 - `settings.set` and restart behaviour on a real robot. It saves to flash inside the command handler; how long that takes on a board has not been measured.
 - Owner decision 2 for device records. Until then the dialog says "Saved in this browser only".
 
-## Starting item 14
+## Item 14: each numbered behaviour and the test that proves it
 
-- `src/flash/flasher.ts`: `LoaderLike.mac?()` exists. `flashBytes?()` and `md5?()` do not. The chip description from `main()` is still thrown away. `FlashIO.mac()` never throws and gives null when unknown.
-- `src/firmware/install.ts`: `installFirmware` takes `name` and `overridesFor(mac)`, and returns `{ device, mac, settings, firmwareVersion, ownAddress }`. The plan callback runs before any write, so the compatibility check, the backup and `mergeSettings` belong there, before `requestDeviceKey`.
-- `src/devices/types.ts`: `backup` on a record and `pending` in the store are defined and persisted, but nothing fills them yet. "Download settings backup" uses `lastRead`, not `backup`.
-- `src/devices/usb.ts`: `checkRobot(link, mac)` already does `hello` with a MAC check, for the version comparison after a restart.
-- `src/devices/logic.ts`: `firmwareOf(record)` gives the installed version and where it came from.
-- `src/ui/robots/RobotCard.tsx`: "Update or reinstall" goes in `.robot-foot`. `.fw-` selectors in `src/app/v1/i.css` are free.
-- Do not run `npm run firmware:build` while vitest runs: `tests/firmware/universal.test.ts` compiles the same sketch, and it failed once when the two overlapped (it passed alone).
+`updateUi` is `updateUi.test.tsx`, `update` is `update.test.ts`, `compat` is `compat.test.ts`, `merge` is `merge.test.ts`, `records` is `devices.update.test.ts`, all in `tests/v1/i/`.
 
-## Checks
+| # | Behaviour | Proved by |
+|---|---|---|
+| 1 | Manifest fields, all optional when reading; chip id checked in the images by the build and the download | `compat` "the manifest" (whole block); `update` "an image built for another chip is refused, whatever the manifest says" |
+| 2 | `checkCompatibility`, inside the plan, before any write and before any key request | `compat` "checkCompatibility" (whole block); `update` "a board that can't run this firmware is refused before any write" (three cases), "does not stop the install, and is given back as not identified"; `updateUi` "is named after the press, and what can't be told reads not identified" |
+| 3 | Optional `mac()`, `flashBytes()`, `md5()`; the chip description is used | `update` "a board it can report is given back", "a loader that can't, or fails to, still installs, but nothing says it was checked" |
+| 4 | Installed version: the robot's answer, else the record, else "unknown or custom build" | `records` "is the bot's word, else this browser's record, else unknown"; `updateUi` "a robot that doesn't answer: the version is this browser's record, and it can still be installed" |
+| 5 | Replaced and Kept lists follow the keep box; the old sentence stays | `updateUi` "two lists that follow the keep box, and the old sentence stays" |
+| 6 | "Update or reinstall": look, board, both versions, notes, Confirm | `updateUi` "shows the board, both versions and the notes, and writes only after Confirm"; e2e "a robot's card updates it after a look and a Confirm; leaving the page while it writes asks first" |
+| 7 | Backup without the key; `mergeSettings`; the keep box is ticked for a known device | `merge` (whole file); `update` "are handed over without the key before the first write, and kept when asked"; `records` "is stored as pending, with the backup also on the robot's record"; `updateUi` "the box is ticked for a design whose robot is known, and the bot's own values stay", "unticked, the design's values go on, and the browser forgets the robot's own" |
+| 8 | MD5 read back; then the version from `hello`; two lines | `update` "compares every written region before the restart"; `records` "after the restart"; `updateUi` "after the write" (whole block) |
+| 9 | Pending before the first write, cleared on success; warning on leaving; steps and Retry in the panel and My robots | `records` "an install that starts"; `updateUi` "an install that is interrupted" (whole block); e2e "an interrupted install is still there after a reload, and Retry puts the robot's settings back" |
+| 10 | `install:succeeded` after every successful install | `updateUi` "is still pending after a reload…" (fires once, on the retry), "shows the board, both versions and the notes…" (from the card) |
+| 11 | Earlier releases only from the manifest; reinstalling the current version from the card | `compat` "earlier releases come only from the manifest, never the current one; this version names none"; `updateUi` "shows the version, what is new, and that there is no earlier version"; `records` "a reinstall from the card is the installed design, not the edited draft, on that robot only" |
+| Seam 5 | The button is off while a blocking check fails, and lists it | `updateUi` "a blocking check turns the button off and is listed; one that doesn't block is not", "a blocking check turns Confirm off and is listed" |
 
-Run once at commit 61de7eb, on a machine with a load average of 75 to 103 on 10 cores.
+### "Software must prove", item 14
+
+| Statement | Test |
+|---|---|
+| ESP32-C3 or 4 MB: refused before any write, no request to `/api/bots` | `update` "a board that can't run…"; e2e "another board is refused with its reason, nothing is written, and no key is asked for" (the C3 case) |
+| Write throws: pending survives a reload, steps show, Retry writes the backed-up values and clears it | `updateUi` "is still pending after a reload…"; e2e "an interrupted install…" |
+| `mergeSettings` rules | `merge` |
+| An MD5 mismatch is an error, not "Done" | `updateUi` "a mismatch ends in an error, not Done, and stays pending" |
+| Another version shows the mismatch; no answer shows "not confirmed" | `updateUi` "another version is shown as a mismatch", "another robot, or no answer, is not confirmed; asking again can confirm it" |
+| The install never writes the NVS range | frozen `tests/firmware/install.test.ts` "refuses a manifest that would write over nvs, before connecting" and `tests/e2e/guide.spec.ts` "install writes the three firmware images and the settings, never nvs" |
+| Today's manifest file is accepted unchanged | `compat` "accepts a manifest from before the new fields, unchanged" |
+| A newer settings format is refused | `update` "a newer settings format on the bot…"; `updateUi` "newer settings on the robot are refused before Confirm" |
+
+### Not built in item 14
+
+- Installing an earlier release. The panel lists releases a manifest names, with no button (decision 14). The build names none.
+
+### Choices a reviewer should know, item 14
+
+- "Update or reinstall" installs the design as it was last installed on that robot, not the current draft: a newer draft can need other parts or wires. The panel says so. A robot not installed from this browser can't be reinstalled from its card; the card points to the build guide.
+- The keep box works on the whole of name, time zone, blink and nod. While it is ticked, a new design name or time zone does not reach the robot.
+- In the guide the robot is not known before the press. With the box untouched and unticked, a robot that turns out to be in My robots still keeps its own values (item 13, scope 4), and a line under the box says so.
+- On a retry the stored backup wins over what the robot holds.
+- An unfinished first install adds no robot record; its backup and design are kept with `pending` (new optional fields on `PendingInstall`).
+- Only one unfinished install is stored. A finished install on another robot leaves it in place. A second install that also breaks replaces it.
+- If the MD5 can't be read (an error, not a mismatch), the install finishes and says it was not checked.
+- Not in the spec: "Dismiss" on the recovery notice, for a robot repaired another way. It asks first.
+- If the installer can't read a board's MAC, "Update or reinstall" and "Retry" can't tell that it is another robot, and go on.
+- While one tab installs, another open tab shows "The last install did not finish" until it ends.
+- An interruption during the settings write (the last region) loses the robot's key, which is never stored in the browser. A design that speaks or listens gets a new one on the retry.
+- Item 13 files changed: the write-failure case in `installPanel.test.tsx` now expects `pending` to be set (item 14 requires it), and the Pending note in `src/devices/pending.ts` no longer says that the next install always brings those settings.
+
+## Open for item 14: needs hardware or the owner
+
+- Interrupt an update on a test board, recover over USB, restore the settings, run the checks again.
+- Refuse another chip and a 4 MB board on real hardware.
+- esptool-js reporting chip, flash size and MD5 on real boards, and the board coming back in time for `hello`. The page tries for about 9 seconds before an open port, then up to 8 seconds for an answer.
+- Web Serial on the desktop Chrome and Edge versions the owner names.
+- Real rollback: two published releases and decision 14.
+
+## Checks at hand-off (both items)
+
+The machine was shared with other builds; the load average was between 75 and 130.
 
 | Check | Result |
 |---|---|
-| `npx tsx scripts/v1-ownership.ts i` | clean |
-| `POIARA_REQUIRE_HOST=1 npx vitest run` | 1408 passed, 5 failed, 1 skipped |
-| `npx tsc --noEmit` | clean (it needs the types Next generates on a first dev-server run) |
-| `npx tsc -p worker/tsconfig.json` | clean |
-| `npm run lint` | 18 errors outside generated files, the baseline; 84 more are in `worker/.wrangler/tmp`, which is generated |
-| `npm run firmware:build` | built, app 1557040 bytes |
-| Playwright, whole suite, `--workers=2` | 115 passed, 3 failed |
+| `npx tsx scripts/v1-ownership.ts i` | clean, 55 changed paths |
+| `npx tsc --noEmit`, `npx tsc -p worker/tsconfig.json` | clean |
+| `npx eslint .` without `worker/.wrangler` | 18 errors, 13 warnings (baseline 18 and 14). Plain `npm run lint` also reads generated files in `worker/.wrangler` and reports 186 errors, 3621 warnings |
+| `npm run firmware:build` | builds; app 1,557,040 bytes; the manifest has the new fields |
+| `POIARA_REQUIRE_HOST=1 npx vitest run` | 1491 passed, 5 failed, 1 skipped |
+| `POIARA_STREAM=i npx playwright test -c playwright.v1.config.ts --workers=2` | 119 passed, 2 failed |
 
 The failures:
 
-- vitest, 3: the frozen stub tests of `requests/i-01.md`. Real, and red until the foundation changes.
-- vitest, `tests/geometry/fit.test.ts` "fitScale on the full Classic takes under 50 ms": a speed limit. Rerun alone five times: 2 passed, 3 failed (58 to 120 ms).
-- vitest, `tests/landing/meshes.test.ts` "prebuilt mesh pod > matches what the CAD pipeline builds today": hit its 60 s limit in the full run and once alone. It passed, unedited, with `--testTimeout=400000`.
-- Playwright, `account.spec.ts` "signing in keeps this browser's designs…" and "a session that ends while editing…": both passed when rerun with only the failed tests.
-- Playwright, `landing.spec.ts` "the 3D stops drawing while the story is scrolled out of view": one extra frame drawn. Rerun alone: 1 failed, then 2 of 4 passed.
-
-This stream changed nothing under `src/geometry`, `src/landing`, `src/derive`, `src/catalog` or `src/model`. The geometry and landing tests should still be run once on a quiet machine.
+- Three in `firmwareHooks.test.ts`: the known red tests above.
+- `fit.test.ts` "fitScale on the full Classic takes under 50 ms" (measured 59 ms) and `meshes.test.ts` "matches what the CAD pipeline builds today" (60 s time limit): both files pass when run alone.
+- `landing.spec.ts` "start with a sentence opens the chat and keeps the project" (time limit) and "the 3D stops drawing while the story is scrolled out of view" (one extra frame): both pass when run alone.
