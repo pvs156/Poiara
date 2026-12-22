@@ -235,12 +235,16 @@ export function buildSolids(project: ProjectDoc): Solids {
   return Object.fromEntries(pieceMakers(project).map(([name, make]) => [name, make()]));
 }
 
+/** How closely a print file follows the solid: 0.01 mm, well under what a printer can lay down. replicad's own default
+ * (0.001 mm) makes over a million triangles of a Pod's curved skin. */
+const STL_PRECISION = { tolerance: 0.01, angularTolerance: 0.1 };
+
 export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltPiece[]; solids: Solids }> {
   const solids: Solids = {};
   const pieces: BuiltPiece[] = [];
   for (const [name, make] of pieceMakers(project)) {
     const shape = (solids[name] = make());
-    const blob = shape.blobSTL({ binary: true });
+    const blob = shape.blobSTL({ binary: true, ...STL_PRECISION });
     pieces.push({ name, mesh: toMesh(shape), stl: new Uint8Array(await blob.arrayBuffer()), volume: measureVolume(shape) });
   }
   return { pieces, solids };
