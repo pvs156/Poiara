@@ -1,12 +1,14 @@
 "use client";
 /** The Behavior tab: the bot's rules, its quiet hours and its time zone. Every change is saved with the design. */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { INSTALL_COPY } from "@/behavior/describe";
-import { hasPreset, hydrationReminder, newRule, newRuleId, PRESET_NAME, whyNotPreset } from "@/behavior/preset";
+import { hydrationReminder, newRule, newRuleId, PRESET_NAME } from "@/behavior/preset";
 import { validateBehavior } from "@/behavior/validate";
 import { useProject } from "@/model/store";
 import { MAX_RULES, type Behavior, type Rule } from "@/model/v1/behavior";
 import type { TabId } from "@/model/v1/tabs";
+import { useUi } from "../state";
+import { allowedPart, cantDo, cantWhen } from "./exclusions";
 import { RuleRow } from "./RuleRow";
 import { QuietHours, ZonePicker } from "./TimeSettings";
 
@@ -25,6 +27,16 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
   const update = (change: (b: Behavior) => Behavior) => useProject.getState().set({ behavior: tidy(change(useProject.getState().project.behavior ?? NONE)) });
   const add = (make: (id: string) => Rule) => update((b) => (b.rules.length < MAX_RULES ? { ...b, rules: [...b.rules, make(newRuleId(b))] } : b));
 
+  // "Edit schedule" in the chat, or on the Bot tab: to that rule, with the cursor where its time is.
+  const { jump, setJump } = useUi();
+  useEffect(() => {
+    if (jump?.to !== "edit-rule") return;
+    setJump(null);
+    const row = document.getElementById(`rule-${jump.ruleId}`);
+    row?.scrollIntoView?.({ block: "center" });
+    (row?.querySelector<HTMLElement>(".beh-time") ?? row?.querySelector<HTMLElement>(".beh-select"))?.focus({ preventScroll: true });
+  }, [jump, setJump]);
+
   if (!doc.parts.length && !rules.length)
     return (
       <section>
@@ -37,9 +49,13 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
     );
 
   const full = rules.length >= MAX_RULES;
-  const noPreset = whyNotPreset(doc);
+  // The ready-made reminder without what was ruled out: a silent bot gets it as a message alone.
+  const preset = (id: string) => allowedPart(doc, hydrationReminder(id));
+  const noPreset = cantWhen(doc, "every") ?? preset("").do.map((a) => cantDo(doc, a.kind)).find((why) => why !== null) ?? null;
+  const hasPreset = rules.some((r) => JSON.stringify([r.when, r.do]) === JSON.stringify([preset("").when, preset("").do]));
   // Not once the design history's Undo has brought the rule back.
-  const undo = deleted && deleted.openId === openId && !full && !rules.some((r) => r.id === deleted.rule.id) ? deleted : null;
+  const back = deleted && allowedPart(doc, deleted.rule);
+  const undo = deleted && back?.do.length && deleted.openId === openId && !full && !rules.some((r) => r.id === back.id) ? { rule: back, at: deleted.at } : null;
   return (
     <section>
       <h1>Behavior</h1>
@@ -93,7 +109,7 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
         <button className="primary" disabled={full} onClick={() => add((id) => newRule(doc, id))}>
           Add a rule
         </button>
-        <button className="secondary" disabled={full || !!noPreset || hasPreset(behavior)} onClick={() => add(hydrationReminder)}>
+        <button className="secondary" disabled={full || !!noPreset || hasPreset} onClick={() => add(preset)}>
           {PRESET_NAME}
         </button>
       </div>
