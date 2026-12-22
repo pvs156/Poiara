@@ -2,7 +2,8 @@
 import { describe, it, expect } from "vitest";
 import { TEMPLATES, getTemplate } from "@/catalog/templates";
 import { instantiateTemplate } from "@/templates/instantiate";
-import { labelAgainst, statusAgainst, templateLabel, templateStatus } from "@/templates/status";
+import { labelAgainst, statusAgainst } from "@/templates/compare";
+import { templateLabel, templateStatus } from "@/templates/status";
 import { deriveFor, restyle } from "@/derive/design";
 import type { ProjectDoc } from "@/model/project";
 import { LEGACY_DOC, designWith, saved } from "../_kit/docs";
