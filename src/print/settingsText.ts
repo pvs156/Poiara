@@ -70,8 +70,8 @@ ${plateLines}
 ${many ? "poiara.3mf holds every piece, with the plates side by side. Open one plate file at a time to print." : "poiara.3mf holds every piece, laid out on the plate."}
 ${big ? `\nWarning: ${big}.\n` : ""}
 Filament and time (${ESTIMATE_LABEL})
-${pieces.map((p) => `- ${p.name}: ${formatSize(p.size)}, about ${formatGrams(p.estimate.grams)}, ${formatTime(p.estimate.minutes)}`).join("\n")}
-- total: about ${formatGrams(total.grams)}, ${formatTime(total.minutes)}
+${pieces.map((p) => `- ${p.name}: ${formatSize(p.size)}, ${formatGrams(p.estimate.grams)}, ${formatTime(p.estimate.minutes)}`).join("\n")}
+- total: ${formatGrams(total.grams)}, ${formatTime(total.minutes)}
 
 What these numbers assume
 - Weight is each piece's volume as solid plastic at ${MATERIAL_DENSITY_G_CM3[printer.material]} g/cm³ (from datasheet figures). With ${s.infillPercent} % infill the thick parts use less.

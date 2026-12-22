@@ -22,7 +22,7 @@ function Result({ prep }: { prep: Prep }) {
         </p>
       ) : (
         <p className="print-fits">
-          <span className="ok">✓ Every piece fits.</span> {plates.length} {plates.length === 1 ? "plate" : "plates"}, about {formatGrams(total.grams)} of {printer.material}, {formatTime(total.minutes)}.
+          <span className="ok">✓ Every piece fits.</span> {plates.length} {plates.length === 1 ? "plate" : "plates"}, {formatGrams(total.grams)} of {printer.material}, {formatTime(total.minutes)}.
         </p>
       )}
       <p className="note">Weight and time: {ESTIMATE_LABEL}.</p>
@@ -34,9 +34,9 @@ function Result({ prep }: { prep: Prep }) {
               <strong>{p.name}</strong>
               <span>{formatSize(p.size)}</span>
               <span>
-                about {formatGrams(p.estimate.grams)}, {formatTime(p.estimate.minutes)}
+                {formatGrams(p.estimate.grams)}, {formatTime(p.estimate.minutes)}
               </span>
-              <small>{p.lay}</small>
+              <small>{p.lay.replace(/^as exported, /, "")}</small>
             </li>
           ))}
         </ul>

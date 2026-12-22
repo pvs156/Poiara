@@ -86,6 +86,7 @@ describe("the Your printer card", () => {
     expect(t).toMatch(/\d+ g of PLA/);
     expect(t).toContain("estimate, not sliced; your slicer's numbers are the real ones");
     expect(t).not.toMatch(/head|neck|\bpin/i);
+    expect(t).not.toMatch(/as exported|about under/);
     expect(printer()).toBeUndefined();
   });
   it("picking one writes the design and the browser default, leaves chat Undo alone, and says where the sizes come from", async () => {

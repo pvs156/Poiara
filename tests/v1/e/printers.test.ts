@@ -68,8 +68,8 @@ describe("estimates", () => {
   });
   it("reads as plain, rounded words", () => {
     expect(formatGrams(0.2)).toBe("under 1 g");
-    expect(formatGrams(123.6)).toBe("124 g");
-    expect(formatTime([0.3, 0.8])).toBe("about 1 min");
+    expect(formatGrams(123.6)).toBe("about 124 g");
+    expect(formatTime([0.3, 0.8])).toBe("1 min or less");
     expect(formatTime([12.4, 33.2])).toBe("12–34 min");
     expect(formatTime([100, 310])).toBe("1.5–5.5 h");
     expect(formatTime([10, 125])).toBe("10 min–2.5 h");

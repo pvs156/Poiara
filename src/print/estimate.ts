@@ -31,12 +31,12 @@ export function estimate(volumeMm3: number, p: Pick<PrinterProfile, "nozzleMm" |
 export const addEstimates = (all: Estimate[]): Estimate =>
   all.reduce<Estimate>((a, b) => ({ grams: a.grams + b.grams, minutes: [a.minutes[0] + b.minutes[0], a.minutes[1] + b.minutes[1]] }), { grams: 0, minutes: [0, 0] });
 
-export const formatGrams = (g: number): string => (g < 1 ? "under 1 g" : `${Math.round(g)} g`);
+export const formatGrams = (g: number): string => (g < 1 ? "under 1 g" : `about ${Math.round(g)} g`);
 
 /** The range, rounded outward: minutes for short prints, half hours for long ones. */
 export function formatTime([fast, slow]: [number, number]): string {
   const min = (v: number) => Math.max(1, v);
-  if (slow <= 1) return "about 1 min";
+  if (slow <= 1) return "1 min or less";
   if (slow < 120) return `${min(Math.floor(fast))}–${Math.ceil(slow)} min`;
   const hours = Math.ceil(slow / 30) / 2;
   return fast < 60 ? `${min(Math.floor(fast))} min–${hours} h` : `${Math.floor(fast / 30) / 2}–${hours} h`;
