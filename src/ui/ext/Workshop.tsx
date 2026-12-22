@@ -2,7 +2,7 @@
 import { create } from "zustand";
 import { slotFilled } from "./index";
 import { Slot } from "./Slot";
-import { TopbarDialogButton } from "./TopbarDialogButton";
+import { Sheet } from "./TopbarDialogButton";
 
 type WorkshopDialog = { open: boolean; request: string | null };
 const useWorkshopDialog = create<WorkshopDialog>()(() => ({ open: false, request: null }));
@@ -25,9 +25,22 @@ function Sections() {
   return <Slot name="workshop.section" />;
 }
 
-/** The "My Workshop" top-bar item: one dialog holding every stream's workshop section. Hidden while no stream fills it. */
+/** The "My Workshop" top-bar button. Hidden while no stream fills the workshop. The dialog itself is WorkshopDialog. */
 export function Workshop() {
-  const open = useWorkshopDialog((s) => s.open);
   if (!slotFilled("workshop.section")) return null;
-  return <TopbarDialogButton label="My Workshop" Dialog={Sections} open={open} onOpenChange={(next) => useWorkshopDialog.setState(next ? { open: true } : { open: false, request: null })} />;
+  return (
+    <button className="ghost" onClick={() => useWorkshopDialog.setState({ open: true })}>
+      My Workshop
+    </button>
+  );
+}
+
+/**
+ * The one "My Workshop" dialog, holding every stream's workshop section. Studio mounts it once, outside the top bar,
+ * so openWorkshop() shows it on whichever screen is up (the design or the build guide).
+ */
+export function WorkshopDialog() {
+  const open = useWorkshopDialog((s) => s.open);
+  if (!open || !slotFilled("workshop.section")) return null;
+  return <Sheet title="My Workshop" Dialog={Sections} onClose={() => useWorkshopDialog.setState({ open: false, request: null })} />;
 }

@@ -204,6 +204,26 @@ describe("My Workshop", () => {
     expect(dialog.querySelector("h2")!.textContent).toBe("My Workshop");
     expect(marks(dialog)).toEqual(["d1:workshop:none", "e:workshop"]);
   });
+  it("openWorkshop() from the build guide shows the dialog there and then, not later back in the design", async () => {
+    openDesign(doc);
+    useUi.getState().setMode("guide");
+    m = await mount(<Studio />);
+    expect(m.host.querySelector(".guide")).not.toBeNull();
+    expect(m.host.textContent).not.toContain("My Workshop"); // the guide's bar has no button for it
+    await change(() => openWorkshop("parts:servo-sg90"));
+    const dialog = document.querySelector("dialog.sheet")!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expect(dialog.querySelector("h2")!.textContent).toBe("My Workshop");
+    expect(marks(dialog, "d1:workshop")).toEqual(["d1:workshop:parts:servo-sg90"]);
+    // it stays open across the switch back to the design, as one dialog, and closing it clears the request
+    await change(() => useUi.getState().setMode("design"));
+    expect(document.querySelectorAll("dialog.sheet")).toHaveLength(1);
+    await click(document.querySelector('dialog button[aria-label="Close"]'));
+    expect(document.querySelector("dialog.sheet")).toBeNull();
+    await change(() => useUi.getState().setMode("guide"));
+    expect(document.querySelector("dialog.sheet")).toBeNull();
+  });
   it("openWorkshop(request) opens it from anywhere and hands the request to the sections; closing clears it", async () => {
     openDesign(doc);
     m = await mount(<Studio />);

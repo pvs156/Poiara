@@ -13,8 +13,8 @@ type Props = {
   onOpenChange?: (open: boolean) => void;
 };
 
-/** The heading, the ✕ and the body in a native modal dialog, the same pattern as "My bots". */
-function Sheet({ title, Dialog, onClose }: { title: string; Dialog: Props["Dialog"]; onClose: () => void }) {
+/** The heading, the ✕ and the body in a native modal dialog, the same pattern as "My bots". Shown while it is mounted. */
+export function Sheet({ title, Dialog, onClose }: { title: string; Dialog: Props["Dialog"]; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => {

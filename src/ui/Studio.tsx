@@ -15,7 +15,7 @@ import { ReadinessBadge } from "./Readiness";
 import { EmptyState } from "./workspace/EmptyState";
 import { mounts, slotFilled, topbarItems } from "./ext";
 import { ExtBoundary, Slot } from "./ext/Slot";
-import { Workshop } from "./ext/Workshop";
+import { Workshop, WorkshopDialog } from "./ext/Workshop";
 
 /** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
 function useModelBuilder() {
@@ -232,6 +232,7 @@ export function Studio() {
   return (
     <>
       <Mounts />
+      <WorkshopDialog />
       {mode === "guide" ? <GuidePlayer onExit={() => setMode("design")} /> : <Workspace />}
     </>
   );
