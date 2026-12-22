@@ -5,6 +5,7 @@ import { freshen } from "@/account/sync";
 import { useAccount } from "@/account/useAccount";
 import { displayName, upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
+import { InstalledOn } from "./shell/ProjectDevices";
 import { useModel, useUi } from "./state";
 
 /** Open the design on its Bot tab with nothing built yet. */
@@ -38,11 +39,12 @@ async function removeRemote(id: string) {
   }
 }
 
-/** "My bots": every design kept in this browser (and, signed in, the account). */
+/** "Projects": every design kept in this browser (and, signed in, the account). */
 export function MyBots({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const designs = useProject((s) => s.designs);
   const openId = useProject((s) => s.openId);
+  const signedIn = useAccount((s) => s.status === "signedIn");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
 
@@ -64,7 +66,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="mybots-title" onClose={onClose} onCancel={onClose}>
       <div className="sheet-head">
-        <h2 id="mybots-title">My bots</h2>
+        <h2 id="mybots-title">Projects</h2>
         <button
           className="primary"
           onClick={() => {
@@ -79,6 +81,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
           ✕
         </button>
       </div>
+      <p className="note">{signedIn ? "Your bot designs, saved in this browser and in your account." : "Your bot designs, saved in this browser only. Sign in to have them on your other computers."} Their saved versions stay in this browser.</p>
       <ul className="bots">
         {sorted.map((d) => {
           const name = displayName(d);
@@ -136,6 +139,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                   Delete
                 </button>
               </span>
+              <InstalledOn design={d} />
             </li>
           );
         })}

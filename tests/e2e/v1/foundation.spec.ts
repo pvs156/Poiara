@@ -36,7 +36,8 @@ test("seedDesign() opens a saved design, with the app's own tabs and top bar aro
   expect(tabs.filter((t) => ["Bot", "Parts", "Wiring", "Code", "Export"].includes(t))).toEqual(["Bot", "Parts", "Wiring", "Code", "Export"]);
   expect(tabs.filter((t) => !["Bot", "Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export"].includes(t))).toEqual([]);
   await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
-  for (const name of ["Build guide", "My bots", "New project"]) await expect(page.locator(".topbar-right").getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.locator(".tabbar").getByRole("button", { name: "Build guide", exact: true })).toBeVisible();
+  for (const name of ["Projects", "New project"]) await expect(page.locator(".topbar-right").getByRole("button", { name, exact: true })).toBeVisible();
   await expect(page.getByTestId("readiness-badge")).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/\bVerified\b|\bQualified\b|\bSynced\b/);
 });

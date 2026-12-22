@@ -44,7 +44,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("My bots, Open: a design with the same shape as the one on show gets its model (a-01)", async () => {
+it("Projects, Open: a design with the same shape as the one on show gets its model (a-01)", async () => {
   openDesign(clock());
   await change(() => void store().duplicate(store().openId));
   const other = store().designs.find((d) => d.id !== store().openId)!.id;

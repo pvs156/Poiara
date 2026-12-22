@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 
-const myBots = (page: Page) => page.getByRole("dialog", { name: "My bots" });
+const myBots = (page: Page) => page.getByRole("dialog", { name: "Projects" });
 const items = (page: Page) => myBots(page).getByRole("listitem");
 const item = (page: Page, name: string) => items(page).filter({ hasText: name });
 const designName = (page: Page) => page.getByTestId("design-name");
@@ -14,7 +14,7 @@ async function say(page: Page, text: string) {
 }
 
 async function openMyBots(page: Page) {
-  await page.getByRole("button", { name: "My bots" }).click();
+  await page.getByRole("button", { name: "Projects" }).click();
   await expect(myBots(page)).toBeVisible();
 }
 async function closeMyBots(page: Page) {
@@ -22,7 +22,7 @@ async function closeMyBots(page: Page) {
   await expect(myBots(page)).toBeHidden();
 }
 
-test("an old saved project becomes the first of my bots", async ({ page }) => {
+test("an old saved project becomes the first project", async ({ page }) => {
   await page.goto("/make");
   await page.evaluate((proj) => {
     localStorage.clear();

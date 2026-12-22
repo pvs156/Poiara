@@ -5,17 +5,18 @@ import { useChat } from "@/chat/store";
 import { useDerived } from "./derive";
 import { useUi, useModel, modelKey } from "./state";
 import { buildInWorker } from "@/geometry/client";
-import { GuidePlayer } from "./guide/GuidePlayer";
-import { MyBots } from "./MyBots";
-import { AccountButton, SyncStatus } from "@/account/AccountButton";
+import { displayName } from "@/model/designs";
 import { useAccountSync } from "@/account/useAccountSync";
+import { GuidePlayer } from "./guide/GuidePlayer";
 import { ChatPanel } from "./workspace/ChatPanel";
 import { BotTabs } from "./workspace/BotTabs";
-import { ReadinessBadge } from "./Readiness";
 import { EmptyState } from "./workspace/EmptyState";
-import { mounts, slotFilled, topbarItems } from "./ext";
-import { ExtBoundary, Slot } from "./ext/Slot";
-import { Workshop, WorkshopDialog } from "./ext/Workshop";
+import { mounts } from "./ext";
+import { ExtBoundary } from "./ext/Slot";
+import { WorkshopDialog } from "./ext/Workshop";
+import { PhoneBar } from "./shell/TabNav";
+import { Topbar } from "./shell/Topbar";
+import { useNarrow } from "./shell/useNarrow";
 
 /** Rebuild the printable model whenever the shape or parts change, or another design opens, and the shape is valid. */
 function useModelBuilder() {
@@ -53,7 +54,7 @@ function useModelBuilder() {
 function useDesignName(): string {
   return useProject((s) => {
     const d = s.designs.find((x) => x.id === s.openId);
-    return (d?.name || d?.doc.prompt.trim() || "Untitled bot").replace(/\*/g, "");
+    return (d ? displayName(d) : "Untitled bot").replace(/\*/g, "");
   });
 }
 
@@ -67,65 +68,6 @@ function useExistingDesignNote(name: string) {
     if (!hasParts || count > 0 || useChat.getState().byDesign[openId]?.length) return;
     useChat.getState().push(openId, { id: crypto.randomUUID(), role: "system", text: `This is *${name}*. Ask me to change it or ask about it.` });
   }, [openId, hasParts, count, name]);
-}
-
-/** Below 640 px (phones) the workspace shows one side at a time. */
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
-  useEffect(() => {
-    const q = window.matchMedia("(max-width: 639px)");
-    const on = () => setNarrow(q.matches);
-    on();
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, []);
-  return narrow;
-}
-
-/**
- * The streams' top-bar items, then "My Workshop". From 1280 px up they sit in the bar; below that they move into one
- * "More" menu. Renders nothing while no stream has an item, so the bar is as it always was.
- */
-function TopbarExt() {
-  const [open, setOpen] = useState(false);
-  const [at, setAt] = useState({ top: 0, right: 0 });
-  const ref = useRef<HTMLDivElement>(null);
-  const items = topbarItems();
-  const workshop = slotFilled("workshop.section");
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
-  if (!items.length && !workshop) return null;
-  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // The menu is fixed to the viewport so the narrow bar's own scrolling can't clip it.
-    const r = e.currentTarget.getBoundingClientRect();
-    setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
-    setOpen(!open);
-  };
-  return (
-    <div className="topbar-ext" ref={ref} data-open={open}>
-      <button className="ghost topbar-more" aria-expanded={open} aria-controls="topbar-ext-items" onClick={toggle}>
-        More
-      </button>
-      <div className="topbar-ext-items" id="topbar-ext-items" style={{ "--more-top": `${at.top}px`, "--more-right": `${at.right}px` } as React.CSSProperties}>
-        {items.map(({ key, Item }) => (
-          <ExtBoundary key={key} label={`top-bar item ${key}`}>
-            <Item />
-          </ExtBoundary>
-        ))}
-        <Workshop />
-      </div>
-    </div>
-  );
 }
 
 /** Every stream's mount component, once, whichever screen is showing. They render nothing. */
@@ -144,67 +86,19 @@ function Mounts() {
 function Workspace() {
   const narrow = useNarrow();
   const d = useDerived();
-  const { chatOpen, setChatOpen, narrowView, setNarrowView, setMode, setTab } = useUi();
-  const [showBots, setShowBots] = useState(false);
+  const { chatOpen, setChatOpen, narrowView, setMode } = useUi();
   const openId = useProject((s) => s.openId);
   const chatCount = useChat((s) => s.byDesign[openId]?.length ?? 0);
   const name = useDesignName();
   useExistingDesignNote(name);
-  const empty = d.project.parts.length === 0 && chatCount === 0;
+  const hasParts = d.project.parts.length > 0;
+  const empty = !hasParts && chatCount === 0;
+  const startGuide = () => setMode("guide");
 
   return (
     <div className="studio ws" data-chat={chatOpen || narrow ? "open" : "closed"} data-view={narrowView}>
-      <header className="topbar">
-        <div className="topbar-left">
-          <a className="brand" href="/" aria-label="Poiara home">
-            <span className="logo" aria-hidden>
-              ◐
-            </span>
-            <span className="brand-word">Poiara</span>
-          </a>
-          <span className="design-sep" aria-hidden>
-            /
-          </span>
-          <button className="design-name" onClick={() => setShowBots(true)} title={`${name} · open My bots`}>
-            <span data-testid="design-name">{name}</span>
-            <span aria-hidden className="caret">
-              ▾
-            </span>
-          </button>
-          {d.project.parts.length > 0 && <ReadinessBadge />}
-          <Slot name="topbar.afterBadge" />
-        </div>
-        <div className="topbar-right">
-          <SyncStatus />
-          <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
-            Build guide
-          </button>
-          <TopbarExt />
-          <button className="ghost" onClick={() => setShowBots(true)}>
-            My bots
-          </button>
-          <button
-            className="ghost"
-            onClick={() => {
-              useProject.getState().newDesign();
-              useModel.getState().set({ pieces: null, status: "idle" });
-              setTab("bot");
-              setNarrowView("chat");
-            }}
-          >
-            New project
-          </button>
-          <AccountButton />
-        </div>
-      </header>
-      {showBots && <MyBots onClose={() => setShowBots(false)} />}
-      <div className="view-switch" role="group" aria-label="View">
-        {(["chat", "bot"] as const).map((v) => (
-          <button key={v} className={narrowView === v ? "seg on" : "seg"} aria-pressed={narrowView === v} onClick={() => setNarrowView(v)}>
-            {v === "chat" ? "Chat" : "Bot"}
-          </button>
-        ))}
-      </div>
+      <Topbar name={name} hasParts={hasParts} narrow={narrow} />
+      {narrow && <PhoneBar empty={empty} hasParts={hasParts} onStartGuide={startGuide} />}
       <aside className="chat-pane" aria-label="Chat with Poiara">
         {chatOpen || narrow ? (
           <ChatPanel empty={empty} />
@@ -224,7 +118,7 @@ function Workspace() {
           </div>
         )}
       </aside>
-      <main className="bot-pane">{empty ? <EmptyState styleId={d.project.shell.styleId} /> : <BotTabs onStartGuide={() => setMode("guide")} />}</main>
+      <main className="bot-pane">{empty ? <EmptyState styleId={d.project.shell.styleId} /> : <BotTabs narrow={narrow} onStartGuide={startGuide} />}</main>
     </div>
   );
 }

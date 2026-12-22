@@ -40,7 +40,7 @@ function ItemRow({ item, onEdit, onDelete }: { item: OwnedItem; onEdit: () => vo
   );
 }
 
-/** "Parts I have" in My Workshop: the one list of owned parts, shared by every design in this browser. */
+/** "Parts I have" in Workshop: the one list of owned parts, shared by every design in this browser. */
 export function WorkshopParts() {
   const request = useWorkshopRequest();
   // A new request while the dialog is up starts the section over.

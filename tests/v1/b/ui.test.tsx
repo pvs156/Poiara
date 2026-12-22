@@ -363,7 +363,7 @@ describe("the note on the Parts and Export tabs and in the guide", () => {
   });
 });
 
-describe("My bots", () => {
+describe("Projects", () => {
   it("Duplicate adds a copy to the list and stays on it", async () => {
     m = await mount(<MyBots onClose={() => {}} />);
     await click(button("Duplicate"));

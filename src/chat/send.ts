@@ -337,7 +337,7 @@ export async function startChat(text: string): Promise<void> {
   const unnamed = !prompt || earlier.has(prompt);
 
   if (!intent.features.length && !intent.blocked.length) {
-    // Something Poiara can't build is kept as the description, so the bot can be found again in My bots; an ambiguous
+    // Something Poiara can't build is kept as the description, so the bot can be found again in Projects; an ambiguous
     // one is named once it is chosen, and words that ask for nothing name nothing.
     // The set also saves a design that has never been changed: without it a reload would lose the card with its design.
     // What it rules out and the printer it names are kept too: whatever is chosen on the card has to respect them.

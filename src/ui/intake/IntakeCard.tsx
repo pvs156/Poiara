@@ -105,7 +105,7 @@ function QuestionRow({ q, value, onAnswer }: { q: Question; value: Answers[Answe
         </button>
         {q.key === "ownsParts" && value === "yes" && slotFilled("workshop.section") && (
           <button className="msg-btn intake-wide" onClick={() => openWorkshop("intake:owned")}>
-            List them in My Workshop
+            List them in Workshop
           </button>
         )}
       </li>

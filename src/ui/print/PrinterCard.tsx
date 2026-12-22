@@ -72,7 +72,7 @@ export function PrinterCard() {
       )}
       {usual && (!picked || differs) && (
         <p className="print-usual">
-          Your printer in My Workshop: {usual.name}.{" "}
+          Your printer in Workshop: {usual.name}.{" "}
           <button className="secondary" onClick={() => choosePrinter(usual)}>
             Use it for this bot
           </button>

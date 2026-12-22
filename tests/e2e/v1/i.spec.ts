@@ -1,10 +1,11 @@
-/** Stream I in a real browser: installing records the robot, and My robots reads and changes one robot at a time. */
+/** Stream I in a real browser: installing records the robot, and Devices reads and changes one robot at a time. */
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { decodeSettings, encodeSettings, type BotSettings } from "../../../src/firmware/settings";
 import { KEYS, seedDesign, useFakeDevice as plugInRobots } from "./kit";
+import { openGuide } from "../panel";
 
 const SHOTS = process.env.POIARA_SHOTS;
 const MAC_A = "A0B1C2D3E4F5";
@@ -48,8 +49,8 @@ async function twoRobots(page: Page) {
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { __sent: unknown[][] }).__sent);
 const store = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), KEYS.devices);
 const openRobots = async (page: Page) => {
-  await page.getByRole("button", { name: "My robots", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "My robots" });
+  await page.getByRole("button", { name: "Devices", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Devices" });
   await expect(dialog).toBeVisible();
   return dialog;
 };
@@ -83,18 +84,18 @@ const goToStep = async (page: Page, title: string) => {
   await select.selectOption({ label: option! });
 };
 const openInstall = async (page: Page) => {
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await goToStep(page, "Install the software");
 };
 
-test("an install puts the robot in My robots, and it is still there after a reload", async ({ page }) => {
+test("an install puts the robot in Devices, and it is still there after a reload", async ({ page }) => {
   await fakeInstaller(page, { mac: MAC_A });
   await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "abc1234" } });
   await seedDesign(page, clock(), { name: "Desk clock" });
   await openInstall(page);
   await page.getByRole("button", { name: "Install to my bot" }).click();
   await expect(page.getByText("Done. The bot is restarting — go to the next step.")).toBeVisible();
-  await expect(page.getByText("Saved in My robots as Desk clock (E4F5).")).toBeVisible();
+  await expect(page.getByText("Saved in Devices as Desk clock (E4F5).")).toBeVisible();
   const saved = await store(page);
   expect(saved.devices).toHaveLength(1);
   expect(saved.devices[0]).toMatchObject({ mac: MAC_A, nickname: "Desk clock", designId: "seeded-design" });
@@ -123,7 +124,7 @@ test("two robots: each is added, checked and renamed on its own", async ({ page 
   await twoRobots(page);
   await seedDesign(page, clock());
   const dialog = await openRobots(page);
-  await expect(dialog).toContainText("No robots yet");
+  await expect(dialog).toContainText("No devices yet");
   // the picker gives the second robot
   await dialog.getByRole("button", { name: "Add a robot over USB" }).click();
   const rosie = dialog.getByRole("article", { name: "Rosie 0A1B" });
@@ -140,7 +141,7 @@ test("two robots: each is added, checked and renamed on its own", async ({ page 
   });
   await rosie.getByRole("button", { name: "Check over USB" }).click();
   await expect(rosie.getByRole("alert")).toContainText("is not Rosie (0A1B). Nothing was changed.");
-  await rosie.getByRole("button", { name: "Add it to My robots" }).click();
+  await rosie.getByRole("button", { name: "Add it to Devices" }).click();
   const clocky = dialog.getByRole("article", { name: "Clocky E4F5" });
   await expect(clocky).toBeVisible();
   const before = (await store(page)).devices.find((d: { mac: string }) => d.mac === MAC_B);
@@ -207,8 +208,8 @@ test("on a phone-width screen the cards fit, and removing one asks first", async
     expect(d.message()).toContain("The robot itself is unchanged");
     void d.accept();
   });
-  await card.getByRole("button", { name: "Remove from My robots" }).click();
-  await expect(dialog).toContainText("No robots yet");
+  await card.getByRole("button", { name: "Remove from Devices" }).click();
+  await expect(dialog).toContainText("No devices yet");
   expect((await store(page)).devices).toEqual([]);
 });
 
@@ -272,7 +273,7 @@ test("an interrupted install is still there after a reload, and Retry puts the r
   await expect(box.getByRole("listitem")).toHaveCount(4);
   await expect(box).toContainText("hold BOOT, tap RESET, then release BOOT");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/recovery.png` });
-  // My robots shows the same
+  // Devices shows the same
   await page.getByRole("button", { name: "Back to design" }).click();
   const dialog = await openRobots(page);
   await expect(dialog.getByRole("region", { name: "The last install did not finish" })).toBeVisible();
@@ -346,7 +347,7 @@ test("a robot's card updates it after a look and a Confirm; leaving the page whi
 });
 
 for (const width of [1280, 1024, 412]) {
-  test(`at ${width} px: My robots closed while it writes, the page still says so and then has the result`, async ({ page }) => {
+  test(`at ${width} px: Devices closed while it writes, the page still says so and then has the result`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await realisticInstaller(page, { hold: true });
     await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "abc1234" } });
@@ -371,7 +372,7 @@ for (const width of [1280, 1024, 412]) {
     expect(a.y + a.height).toBeLessThanOrEqual(b.y);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-${width}.png` });
     await status.getByRole("button", { name: "Details" }).click();
-    const dialog = page.getByRole("dialog", { name: "My robots" });
+    const dialog = page.getByRole("dialog", { name: "Devices" });
     await expect(dialog.getByRole("progressbar", { name: "Installing" })).toBeVisible();
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(status).toBeVisible();

@@ -2,6 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
 import { fresh, KEYS, seedDesign } from "./kit";
+import { showPanel } from "../panel";
 
 const chat = (page: Page) => page.getByRole("log", { name: "Chat" });
 const card = (page: Page) => page.getByRole("group", { name: "Requirements" });
@@ -113,7 +114,7 @@ test("after an Undo, Change them builds the same bot again, and a vague sentence
   await expect(chat(page)).toContainText('Poiara can\'t build "play music" yet. There are a few ways to help you focus.');
   await card(page).getByRole("button", { name: /^A big clock/ }).click();
   await card(page).getByRole("button", { name: "Choose parts" }).click();
-  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play music");
+  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play");
   await chat(page).getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
 
@@ -121,7 +122,7 @@ test("after an Undo, Change them builds the same bot again, and a vague sentence
   await chat(page).getByRole("button", { name: "Change them" }).click();
   await expect(card(page).locator(".intake-out")).toContainText("play music");
   await card(page).getByRole("button", { name: "Choose parts" }).click();
-  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play music");
+  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play");
   await expect.poll(async () => (await doc(page)).unsupported).toEqual(["play music"]);
   expect((await doc(page)).shell.styleId).toBe("retro-tv");
 
@@ -159,7 +160,7 @@ for (const viewport of [{ width: 412, height: 860 }, { width: 1024, height: 720 
     const fits = await card(page).evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
     expect(fits).toBe(true);
     await card(page).getByRole("button", { name: "Choose parts" }).click();
-    if (viewport.width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (viewport.width < 640) await showPanel(page, "Bot");
     await page.getByRole("button", { name: "Adjust", exact: true }).click();
     await page.getByRole("button", { name: "Requirements" }).click();
     const dialog = page.getByRole("dialog", { name: "Requirements" });

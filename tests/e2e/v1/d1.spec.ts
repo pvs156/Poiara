@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { KEYS, seedDesign, seedStore } from "./kit";
+import { showPanel } from "../panel";
 
 function clock(): ProjectDoc {
   const start = newProject("a clock for my desk");
@@ -13,15 +14,15 @@ function clock(): ProjectDoc {
 }
 const BOARD = "ESP32-S3 DevKitC-1 board";
 const row = (page: Page, name: string) => page.locator("table.bom tbody tr").filter({ hasText: name });
-const workshop = (page: Page) => page.getByRole("dialog", { name: "My Workshop" });
+const workshop = (page: Page) => page.getByRole("dialog", { name: "Workshop" });
 const boardItem = (over: Record<string, unknown> = {}) => ({ id: "b-1", partId: "esp32s3-devkitc1", variant: { memory: "N8R8", usb: "usb-c-two" }, qty: 1, checked: true, addedAt: "2026-12-21T10:00:00.000Z", updatedAt: "2026-12-21T10:00:00.000Z", ...over });
 const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test("add a board in My Workshop: the Parts tab shows You have this and nothing to buy, and a reload keeps it", async ({ page }) => {
+test("add a board in Workshop: the Parts tab shows You have this and nothing to buy, and a reload keeps it", async ({ page }) => {
   await seedDesign(page, clock(), { tab: "parts" });
   await expect(row(page, BOARD)).toContainText("Need 1 · Have 0 · To buy 1");
 
-  await page.getByRole("button", { name: "My Workshop" }).click();
+  await page.getByRole("button", { name: "Workshop", exact: true }).click();
   await expect(workshop(page)).toContainText("Nothing here yet");
   await expect(workshop(page)).toContainText("Saved in this browser only");
   await workshop(page).getByRole("button", { name: "Add a part" }).click();
@@ -76,7 +77,7 @@ test("a corrupt entry is dropped, the good ones stay, and deleting the last one 
   await seedDesign(page, clock(), { tab: "parts" });
   await seedStore(page, KEYS.inventory, { items: ["junk", boardItem({ id: "bad", qty: -3 }), boardItem()] });
   await expect(row(page, BOARD)).toContainText("You have this");
-  await page.getByRole("button", { name: "My Workshop" }).click();
+  await page.getByRole("button", { name: "Workshop", exact: true }).click();
   await expect(workshop(page).getByRole("listitem")).toHaveCount(1);
   page.once("dialog", (d) => void d.accept());
   await workshop(page).getByRole("button", { name: `Delete your ${BOARD}` }).click();
@@ -89,7 +90,7 @@ test("on a phone the rows and the form fit the screen", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await seedStore(page, KEYS.inventory, { items: [boardItem({ checked: false, variant: { memory: "N8R2", usb: "micro-usb" }, note: "x".repeat(200) })] });
   await seedDesign(page, clock(), { tab: "parts" });
-  await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+  await showPanel(page, "Parts");
   await expect(row(page, BOARD)).toContainText("Might be yours — check it");
   expect(await noPageScroll(page)).toBe(true);
   const panel = page.getByRole("tabpanel", { name: "Parts" });
@@ -223,7 +224,7 @@ test("the Export line and the build pack carry the same two totals as the Parts 
 test("on a phone the cost panel fits the screen, and a wrong amount says why", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await seedDesign(page, { ...clock(), region: "IN" }, { tab: "parts" });
-  await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+  await showPanel(page, "Parts");
   for (const g of ["Electronics", "Wires and screws"]) await costs(page).getByRole("heading", { name: g }).click();
   await costs(page).getByLabel("Tax", { exact: true }).fill("abc");
   await expect(costs(page).getByRole("alert")).toContainText("like 4.99");

@@ -1,11 +1,13 @@
 "use client";
-import { createElement, useRef, useState, type KeyboardEvent } from "react";
+import { createElement, useState } from "react";
 import { Viewer, type CameraView } from "../Viewer";
 import { useDerived } from "../derive";
-import { TAB_LABEL, useGrowthNote, useModel, useUi, type Tab } from "../state";
-import { tabPanel, visibleTabs } from "../ext";
+import { useGrowthNote, useModel, useUi, type Tab } from "../state";
+import { tabPanel } from "../ext";
 import { ExtBoundary } from "../ext/Slot";
 import { useChecks } from "../ext/useChecks";
+import { DeviceNote } from "../shell/ProjectDevices";
+import { TabStrip, useShownTab } from "../shell/TabNav";
 import { GrowToFit } from "../steps/GrowToFit";
 import { PartsStep } from "../steps/Parts";
 import { WireStep } from "../steps/Wire";
@@ -131,62 +133,28 @@ function ExtTabPanel({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
 }
 
 /**
- * The bot side of the workspace: real tabs (arrow keys move between them), each panel one of the old steps.
- * A stream-owned tab (Check, Behavior, Simulate) shows only once its owner has registered a panel; a saved tab that
- * is not showing falls back to Bot.
+ * The bot side of the workspace: the tabs, and the panel of the open one (each one of the old steps). On a phone the
+ * tabs are in the bar under the top bar instead (PhoneBar). A stream-owned tab shows only once its owner has
+ * registered a panel; a saved tab that is not showing falls back to Bot.
  */
-export function BotTabs({ onStartGuide }: { onStartGuide: () => void }) {
-  const { tab: savedTab, setTab } = useUi();
-  const d = useDerived();
-  const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
-  const blockers = exportBlockers(d, useChecks());
-  const TABS = visibleTabs();
-  const tab: Tab = TABS.includes(savedTab) ? savedTab : "bot";
+export function BotTabs({ onStartGuide, narrow = false }: { onStartGuide: () => void; narrow?: boolean }) {
+  const setTab = useUi((s) => s.setTab);
+  const tab = useShownTab();
+  const blockers = exportBlockers(useDerived(), useChecks());
   // kept here so the drawer stays open across tab switches
   const [adjust, setAdjust] = useState(false);
 
-  const select = (t: Tab, focus = false) => {
-    setTab(t);
-    if (focus) refs.current[t]?.focus();
-  };
-  const onKey = (e: KeyboardEvent) => {
-    const i = TABS.indexOf(tab);
-    const to =
-      e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(i - 1 + TABS.length) % TABS.length] : e.key === "Home" ? TABS[0] : e.key === "End" ? TABS[TABS.length - 1] : null;
-    if (!to) return;
-    e.preventDefault();
-    select(to, true);
-  };
-
   return (
     <div className="bot-tabs">
-      <div className="tabbar" role="tablist" aria-label="Your bot" onKeyDown={onKey}>
-        {TABS.map((t) => (
-          <button
-            key={t}
-            ref={(el) => {
-              refs.current[t] = el;
-            }}
-            role="tab"
-            id={`tab-${t}`}
-            aria-selected={tab === t}
-            aria-controls={`panel-${t}`}
-            tabIndex={tab === t ? 0 : -1}
-            className={tab === t ? "tab on" : "tab"}
-            onClick={() => select(t)}
-          >
-            {TAB_LABEL[t]}
-            {t === "export" && blockers.length > 0 && <span className="tab-dot" aria-hidden title="Something to fix before export" />}
-          </button>
-        ))}
-      </div>
+      {!narrow && <TabStrip onStartGuide={onStartGuide} />}
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className={tab === "bot" ? "tabpanel bot" : "tabpanel page"} tabIndex={tab === "bot" ? -1 : 0} key={tab}>
-        {tab === "bot" && <BotPanel onGo={select} adjust={adjust} setAdjust={setAdjust} />}
+        {(tab === "behavior" || tab === "export") && <DeviceNote />}
+        {tab === "bot" && <BotPanel onGo={setTab} adjust={adjust} setAdjust={setAdjust} />}
         {tab === "parts" && <PartsStep />}
         {tab === "wiring" && <WireStep />}
         {tab === "code" && <CodeStep />}
-        {tab === "export" && <ExportStep blockers={blockers} onGo={select} onStartGuide={onStartGuide} />}
-        <ExtTabPanel tab={tab} onGo={select} />
+        {tab === "export" && <ExportStep blockers={blockers} onGo={setTab} onStartGuide={onStartGuide} />}
+        <ExtTabPanel tab={tab} onGo={setTab} />
       </div>
     </div>
   );

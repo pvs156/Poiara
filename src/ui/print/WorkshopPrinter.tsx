@@ -3,7 +3,7 @@ import { useWorkshop } from "@/stores/workshop";
 import { PrinterForm } from "./PrinterForm";
 import { makeDefault } from "./usePrinter";
 
-/** "My printer" in My Workshop: the default for new projects. */
+/** "My printer" in Workshop: the default for new projects. */
 export function WorkshopPrinter() {
   const printer = useWorkshop((s) => s.data.printer);
   const writeError = useWorkshop((s) => s.writeError);

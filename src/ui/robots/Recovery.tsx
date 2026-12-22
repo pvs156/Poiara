@@ -46,6 +46,7 @@ export function Recovery({ onRetry, blocked = false, focus = false }: { onRetry:
         <li>On the board, hold BOOT, tap RESET, then release BOOT.</li>
         <li>{onRetry ? "Press Retry." : "Open its design, go to Install the software in the build guide, and install again."}</li>
       </ol>
+      <p className="note">What it needs for the retry is saved in this browser only. In another browser or on another computer, open the project and install it from its build guide: that repairs the robot too.</p>
       <div className="row">
         {onRetry && (
           <button className="primary" disabled={blocked} onClick={() => onRetry(pending)}>
@@ -62,5 +63,20 @@ export function Recovery({ onRetry, blocked = false, focus = false }: { onRetry:
         </button>
       </div>
     </section>
+  );
+}
+
+/** This list is in one browser: how to get a device back in another one. */
+export function Elsewhere() {
+  return (
+    <details className="fw-about">
+      <summary>Using another browser or computer?</summary>
+      <ol className="device-steps">
+        <li>Get the project there: sign in to your account on both, or save a project file on the Export tab here and open it there.</li>
+        <li>Open Devices there, plug in the robot and press Add a robot over USB. Its name, features and rules are read from the robot itself.</li>
+        <li>Link it to its project. The other browser can&apos;t know which revision is on it, so install the project once from there: after that it shows the changes that are waiting.</li>
+      </ol>
+      <p>Wi-Fi details and the reminders you added on the robot stay on the robot.</p>
+    </details>
   );
 }

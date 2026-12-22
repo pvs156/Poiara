@@ -138,14 +138,14 @@ describe("the questions", () => {
     await click(button("None yet", row()));
     expect(card()!.textContent).toContain("None yet");
   });
-  it("owning parts links to My Workshop, only when there is one", async () => {
+  it("owning parts links to Workshop, only when there is one", async () => {
     await open("a clock");
     await click(button("Yes, some", group(question("ownsParts").ask)));
-    expect(button("List them in My Workshop")).toBeUndefined();
+    expect(button("List them in Workshop")).toBeUndefined();
     await m!.unmount();
     workshop.filled = true;
     m = await mount(<ChatPanel empty={false} />);
-    await click(button("List them in My Workshop"));
+    await click(button("List them in Workshop"));
     expect(workshop.opened).toEqual(["intake:owned"]);
   });
   it("Not now puts the card away and keeps what was answered", async () => {

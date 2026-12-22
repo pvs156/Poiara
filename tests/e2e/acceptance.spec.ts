@@ -26,7 +26,7 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   await expect(page.locator(".wiring svg .wire")).toHaveCount(20); // screen 8, buzzer 2, button 2, servo 3, power hub to board 3, USB-C power input 2
   await tab("Code").click();
 
-  if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Ready to install", { timeout: 30_000 });
+  if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Firmware available", { timeout: 30_000 });
   await tab("Export").click();
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);

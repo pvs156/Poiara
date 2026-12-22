@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Choosing a printer: the Export card, My Workshop, the copy onto a design, the pack lines and the fit-test button. */
+/** Choosing a printer: the Export card, Workshop, the copy onto a design, the pack lines and the fit-test button. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import type { BuiltCoupon } from "@/geometry/coupons";
@@ -196,7 +196,7 @@ describe("the Your printer card", () => {
   });
 });
 
-describe("My Workshop's printer", () => {
+describe("Workshop's printer", () => {
   it("shows the browser default, and picking one leaves the open design alone", async () => {
     open(bot("pod"));
     ui = await mount(<Slot name="workshop.section" />);

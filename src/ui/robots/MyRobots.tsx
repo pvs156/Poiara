@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { canFlash } from "@/flash/flasher";
+import { useAccount } from "@/account/useAccount";
 import { useProject } from "@/model/store";
 import { useDevices } from "@/stores/devices";
 import { retryOf } from "@/devices/recovery";
@@ -10,7 +11,7 @@ import { blockingChecks } from "./blocking";
 import { browserZone } from "./files";
 import { InstallBlockers, InstallOutcome, InstallProgress } from "./InstallParts";
 import { clearRun, isNews, setRobotsOpen, START, useInstalling } from "./installing";
-import { Recovery } from "./Recovery";
+import { Elsewhere, Recovery } from "./Recovery";
 import { RobotCard } from "./RobotCard";
 import { useInstall } from "./useInstall";
 import { ADD, useRobotUsb } from "./useRobotUsb";
@@ -50,19 +51,20 @@ function Unfinished() {
   );
 }
 
-/** "My robots": the physical bots this browser has installed or read. The dialog's body; the USB port is let go when it closes. */
+/** "Devices": the physical bots this browser has installed or read. The dialog's body; the USB port is let go when it closes. */
 export function MyRobots(_: { onClose: () => void }) {
   void _;
   const devices = useDevices((s) => s.data.devices);
   const writeError = useDevices((s) => s.writeError);
   const designs = useProject((s) => s.designs);
+  const signedIn = useAccount((s) => s.status === "signedIn");
   const usb = useRobotUsb();
   const { on: installing, run, pct } = useInstalling();
   const busy = usb.busy?.on === ADD;
   const notice = usb.notice?.on === ADD ? usb.notice : null;
   return (
     <div className="robot-list">
-      <p className="note">The robots you installed or added. Saved in this browser only.</p>
+      <p className="note">The robots you installed or added. Saved in this browser only{signedIn ? ": your account keeps your projects, not this list" : ""}.</p>
       {writeError && (
         <p className="issue" role="alert">
           {writeError}
@@ -74,15 +76,16 @@ export function MyRobots(_: { onClose: () => void }) {
       {devices.length === 0 && (
         <div className="robot-empty">
           <p>
-            <strong>No robots yet.</strong>
+            <strong>No devices yet.</strong>
           </p>
           <p>Install a design from its build guide, and the robot appears here. A robot you installed from another browser can be added over USB.</p>
-          <p>Looking for a design you saved? Those are under My bots.</p>
+          <p>Looking for a design you saved? Those are under Projects.</p>
         </div>
       )}
       {devices.map((d) => (
         <RobotCard key={d.mac} record={d} design={designs.find((x) => x.id === d.designId) ?? null} usb={usb} />
       ))}
+      <Elsewhere />
       <div className="robot-add">
         <button className="secondary" disabled={!usb.supported || !!usb.busy || installing} onClick={() => void usb.add(ADD, true)}>
           Add a robot over USB
@@ -102,12 +105,12 @@ export function MyRobots(_: { onClose: () => void }) {
   );
 }
 
-/** The top bar's "My robots". While an install runs it says so. The dialog itself is in InstallMount, so the guide can open it too. */
+/** The top bar's "Devices". While an install runs it says so. The dialog itself is in InstallMount, so the guide can open it too. */
 export function MyRobotsButton() {
   const { on, pct } = useInstalling();
   return (
     <button className="ghost" onClick={() => setRobotsOpen(true)}>
-      {on ? `My robots: installing ${pct}%` : "My robots"}
+      {on ? `Devices: installing ${pct}%` : "Devices"}
     </button>
   );
 }

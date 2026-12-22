@@ -14,7 +14,7 @@
 .inv-detail { margin: 8px 0; }
 .inv-mine { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
 
-/* the section in My Workshop */
+/* the section in Workshop */
 .inv-section > h3 { margin: 0 0 4px; font-size: 1rem; }
 .inv-section .note { margin: 0 0 6px; }
 .inv-said:empty { display: none; }

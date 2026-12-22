@@ -8,6 +8,7 @@ import type { FeatureId, StyleId } from "../../../src/model/ids";
 import { readStl } from "../../../src/print/stl";
 import { boundsOf, meshFaults } from "../../v1/e/measure";
 import { fresh, seedDesign, seedStore, KEYS } from "./kit";
+import { showPanel } from "../panel";
 
 function design(styleId: StyleId, features: FeatureId[]): ProjectDoc {
   const start = newProject("a bot for my desk");
@@ -31,10 +32,10 @@ test("picking a printer is saved with this project; made the default, new ones s
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await expect(card(page).getByLabel("Material")).toHaveValue("PETG");
   await expect(page.locator(".pack-list")).toContainText(/\d print plates?, laid out for Prusa MK4S/);
-  // It is this project's alone until it is made the default; then My Workshop shows it and a new design with parts takes it.
+  // It is this project's alone until it is made the default; then Workshop shows it and a new design with parts takes it.
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").printer ?? null, KEYS.workshop)).toBeNull();
   await card(page).getByRole("button", { name: "Make this my default" }).click();
-  await page.getByRole("button", { name: "My Workshop" }).click();
+  await page.getByRole("button", { name: "Workshop", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "My printer" }).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await seedDesign(page, cube(), { tab: "export" });
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
@@ -118,7 +119,7 @@ test("a design saved to an account and not edited here isn't touched by the defa
     [KEYS, design] as const,
   );
   await page.goto("/make");
-  await expect(card(page)).toContainText("Your printer in My Workshop: Prusa MK4S.");
+  await expect(card(page)).toContainText("Your printer in Workshop: Prusa MK4S.");
   await expect(packButton(page)).toBeEnabled({ timeout: 60_000 });
   expect(await entry()).toMatchObject({ updatedAt: at, dirty: false });
   if (process.env.SHOTS) await card(page).screenshot({ path: `${process.env.SHOTS}/card-usual.png` });
@@ -128,10 +129,10 @@ test("a design saved to an account and not edited here isn't touched by the defa
 });
 
 for (const width of [412, 1024])
-  test(`the card and My Workshop fit a ${width} px screen`, async ({ page }) => {
+  test(`the card and Workshop fit a ${width} px screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
     await seedDesign(page, { ...cube(), printer: { presetId: "custom", name: "A printer with quite a long name of its own", bed: { x: 220, y: 220, z: 220 }, nozzleMm: 0.4, material: "PLA", slicer: "Cura" } }, { tab: "export" });
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Export");
     await expect(card(page)).toContainText("Every piece fits", { timeout: 60_000 });
     await card(page).getByText("Piece by piece").click();
     if (process.env.SHOTS) await card(page).screenshot({ path: `${process.env.SHOTS}/card-${width}.png` });
@@ -141,7 +142,7 @@ for (const width of [412, 1024])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     if (process.env.SHOTS) await page.locator(".print-coupons").screenshot({ path: `${process.env.SHOTS}/coupons-${width}.png` });
     await page.getByRole("button", { name: "More" }).click();
-    await page.getByRole("button", { name: "My Workshop" }).click();
+    await page.getByRole("button", { name: "Workshop", exact: true }).click();
     await inside("dialog.sheet");
     if (process.env.SHOTS) await page.getByRole("dialog").screenshot({ path: `${process.env.SHOTS}/workshop-${width}.png` });
   });

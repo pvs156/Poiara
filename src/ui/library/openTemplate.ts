@@ -13,7 +13,7 @@ function openDesignIsEmpty(): boolean {
 }
 
 /**
- * What the open design is called as this template. Two designs from one template would look the same in My bots: the
+ * What the open design is called as this template. Two designs from one template would look the same in Projects: the
  * later one is "Desk clock 2". It goes in the description, so Undo takes it away with the rest of the template.
  */
 function numberedName(t: Template): string {

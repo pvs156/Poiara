@@ -136,14 +136,15 @@ afterEach(async () => {
 });
 
 describe("the top bar", () => {
-  it("stream items come after Build guide and before My bots, in stream order, then My Workshop, behind one More button", async () => {
+  it("stream items come before Projects, in stream order, then Workshop, behind one More button; Build guide is with the tabs", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
     const right = [...m.host.querySelector(".topbar-right")!.children];
-    expect(right.map((e) => (e.className === "topbar-ext" ? "[ext]" : e.textContent))).toEqual(["Build guide", "[ext]", "My bots", "New project"]);
+    expect(right.map((e) => (e.className === "topbar-ext" ? "[ext]" : e.textContent))).toEqual(["[ext]", "Projects", "New project"]);
+    expect(m.host.querySelector(".tabbar > button")!.textContent).toBe("Build guide");
     const ext = m.host.querySelector(".topbar-ext")!;
     expect(texts(ext.querySelectorAll(":scope > .topbar-more"))).toEqual(["More"]);
-    expect(texts(ext.querySelectorAll(".topbar-ext-items > *"))).toEqual(["Library", "Undo", "History", "My Workshop"]);
+    expect(texts(ext.querySelectorAll(".topbar-ext-items > *"))).toEqual(["Library", "Undo", "History", "Workshop"]);
   });
   it("More opens and closes the menu the narrow layout shows", async () => {
     openDesign(doc);
@@ -195,13 +196,13 @@ describe("the top bar", () => {
   });
 });
 
-describe("My Workshop", () => {
+describe("Workshop", () => {
   it("opens one dialog holding each stream's section, in stream order", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
-    await click([...m.host.querySelectorAll(".topbar-ext-items button")].find((b) => b.textContent === "My Workshop"));
+    await click([...m.host.querySelectorAll(".topbar-ext-items button")].find((b) => b.textContent === "Workshop"));
     const dialog = document.querySelector("dialog.sheet")!;
-    expect(dialog.querySelector("h2")!.textContent).toBe("My Workshop");
+    expect(dialog.querySelector("h2")!.textContent).toBe("Workshop");
     expect(marks(dialog)).toEqual(["d1:workshop:none", "e:workshop"]);
   });
   it("openWorkshop() from the build guide shows the dialog there and then, not later back in the design", async () => {
@@ -209,12 +210,12 @@ describe("My Workshop", () => {
     useUi.getState().setMode("guide");
     m = await mount(<Studio />);
     expect(m.host.querySelector(".guide")).not.toBeNull();
-    expect(m.host.textContent).not.toContain("My Workshop"); // the guide's bar has no button for it
+    expect(m.host.textContent).not.toContain("Workshop"); // the guide's bar has no button for it
     await change(() => openWorkshop("parts:servo-sg90"));
     const dialog = document.querySelector("dialog.sheet")!;
     expect(dialog).not.toBeNull();
     expect(dialog.hasAttribute("open")).toBe(true);
-    expect(dialog.querySelector("h2")!.textContent).toBe("My Workshop");
+    expect(dialog.querySelector("h2")!.textContent).toBe("Workshop");
     expect(marks(dialog, "d1:workshop")).toEqual(["d1:workshop:parts:servo-sg90"]);
     // it stays open across the switch back to the design, as one dialog, and closing it clears the request
     await change(() => useUi.getState().setMode("design"));
@@ -231,7 +232,7 @@ describe("My Workshop", () => {
     expect(marks(document.querySelector("dialog.sheet")!, "d1:workshop")).toEqual(["d1:workshop:parts:esp32s3-devkitc1"]);
     await click(document.querySelector('dialog button[aria-label="Close"]'));
     expect(document.querySelector("dialog.sheet")).toBeNull();
-    await click([...m.host.querySelectorAll(".topbar-ext-items button")].find((b) => b.textContent === "My Workshop"));
+    await click([...m.host.querySelectorAll(".topbar-ext-items button")].find((b) => b.textContent === "Workshop"));
     expect(marks(document.querySelector("dialog.sheet")!, "d1:workshop")).toEqual(["d1:workshop:none"]);
   });
 });
@@ -239,20 +240,20 @@ describe("My Workshop", () => {
 describe("the tabs", () => {
   const key = async (k: string) => act(async () => void m!.host.querySelector('[role="tablist"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
   const selected = () => m!.host.querySelector('[role="tab"][aria-selected="true"]')!.textContent;
-  it("Check comes after Wiring, then Behavior and Simulate, then Code and Export", async () => {
+  it("Preview has Bot, Behavior and Simulate, Prepare has Parts, Wiring and Check, Build has Code and Export", async () => {
     openDesign(doc);
     m = await mount(<BotTabs onStartGuide={() => {}} />);
-    expect(texts(m.host.querySelectorAll('[role="tab"]'))).toEqual(["Bot", "Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export"]);
+    expect(texts(m.host.querySelectorAll('[role="tab"]'))).toEqual(["Bot", "Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export"]);
   });
-  it("Bot → Parts and End → Export still hold; the arrows now also stop on the new tabs", async () => {
+  it("the arrows go through the steps in order, and End → Export and Home → Bot still hold", async () => {
     openDesign(doc);
     m = await mount(<BotTabs onStartGuide={() => {}} />);
     await key("ArrowRight");
-    expect(selected()).toBe("Parts");
+    expect(selected()).toBe("Behavior");
     await key("End");
     expect(selected()).toBe("Export");
     await key("Home");
-    for (const want of ["Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export", "Bot"]) {
+    for (const want of ["Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export", "Bot"]) {
       await key("ArrowRight");
       expect(selected()).toBe(want);
     }

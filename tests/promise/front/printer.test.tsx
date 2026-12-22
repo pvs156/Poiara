@@ -68,7 +68,7 @@ describe("the printer card", () => {
 });
 
 describe("the default", () => {
-  it("changed in My Workshop, leaves every project that has a printer alone", async () => {
+  it("changed in Workshop, leaves every project that has a printer alone", async () => {
     openDesign({ ...designWith(["clock"], "pod"), printer: A1 });
     ui = await mount(<><Mount /><Slot name="workshop.section" /></>);
     await pick("prusa-mk4s");

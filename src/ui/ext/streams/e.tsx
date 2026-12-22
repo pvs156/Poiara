@@ -1,5 +1,5 @@
 "use client";
-/** Stream E's extensions: the printer card and the fit-test pieces on Export, "My printer" in My Workshop. Owner: stream E. */
+/** Stream E's extensions: the printer card and the fit-test pieces on Export, "My printer" in Workshop. Owner: stream E. */
 import { CouponsButton } from "../../print/CouponsButton";
 import { PackLines } from "../../print/PackLines";
 import { PrinterCard } from "../../print/PrinterCard";

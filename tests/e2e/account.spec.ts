@@ -13,7 +13,7 @@ async function say(page: Page, text: string) {
 const header = (page: Page) => page.locator("header.topbar");
 const signInDialog = (page: Page) => page.getByRole("dialog", { name: "Sign in to Poiara" });
 const accountPanel = (page: Page) => page.getByRole("dialog", { name: "Your account" });
-const myBots = (page: Page) => page.getByRole("dialog", { name: "My bots" });
+const myBots = (page: Page) => page.getByRole("dialog", { name: "Projects" });
 const WARNING = "If you lose this device, you'll lose this account. Add a second passkey.";
 
 /** Each context counts as its own visitor, so the 10-a-minute auth limit doesn't trip across tests. */
@@ -46,7 +46,7 @@ async function signIn(page: Page) {
   await expect(header(page).getByRole("button", { name: "Account" })).toBeVisible();
 }
 async function botNames(page: Page): Promise<string[]> {
-  await header(page).getByRole("button", { name: "My bots" }).click();
+  await header(page).getByRole("button", { name: "Projects" }).click();
   const names = await myBots(page).locator(".bot-name").allTextContents();
   await myBots(page).getByRole("button", { name: "Close" }).click();
   return names;
@@ -64,7 +64,7 @@ test("a design follows a passkey to another computer", async ({ browser }) => {
   const b = await computer(browser);
   await copyCredentials(a.auth, b.auth);
   await signIn(b.page);
-  await b.page.getByRole("button", { name: "My bots" }).click();
+  await b.page.getByRole("button", { name: "Projects" }).click();
   const lamp = myBots(b.page).getByRole("listitem").filter({ hasText: "a lamp that nods" });
   await expect(lamp).toBeVisible();
   await lamp.getByRole("button", { name: "Open" }).click();

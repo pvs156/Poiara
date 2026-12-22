@@ -94,7 +94,7 @@ describe("the Parts tab's rows", () => {
     expect(badge(BOARD).textContent).toContain("To buy 1");
     await click(button(badge(BOARD), "Edit"));
     const dialog = document.querySelector("dialog")!;
-    expect(dialog.textContent).toContain("My Workshop");
+    expect(dialog.textContent).toContain("Workshop");
     expect(dialog.querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("3");
   });
   it("checked but the wrong variant: Yours does not fit, with the reason", async () => {

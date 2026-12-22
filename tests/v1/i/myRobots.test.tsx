@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** "My robots": the cards, what they may claim, and changing one robot over USB without touching another. */
+/** "Devices": the cards, what they may claim, and changing one robot over USB without touching another. */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import { readFileSync, readdirSync } from "node:fs";
@@ -73,9 +73,9 @@ describe("the dialog", () => {
   });
   it("with no robots it says how one gets here, and that this is saved in this browser only", async () => {
     await show([]);
-    expect(m!.host.textContent).toContain("No robots yet");
+    expect(m!.host.textContent).toContain("No devices yet");
     expect(m!.host.textContent).toContain("Saved in this browser only");
-    expect(m!.host.textContent).toContain("Looking for a design you saved? Those are under My bots.");
+    expect(m!.host.textContent).toContain("Looking for a design you saved? Those are under Projects.");
   });
   it("without Web Serial it says why the USB buttons are off, and still shows the cards", async () => {
     await show([robot()]);
@@ -135,10 +135,10 @@ describe("a card", () => {
     const asked: string[] = [];
     vi.stubGlobal("confirm", (t: string) => (asked.push(t), asked.length > 1));
     await show([robot(MAC_A), robot(MAC_B)]);
-    await click(button(card("E4F5"), "Remove from My robots"));
+    await click(button(card("E4F5"), "Remove from Devices"));
     expect(asked[0]).toMatch(/Remove Clocky \(E4F5\).*The robot itself is unchanged/);
     expect(useDevices.getState().data.devices).toHaveLength(2);
-    await click(button(card("E4F5"), "Remove from My robots"));
+    await click(button(card("E4F5"), "Remove from Devices"));
     expect(useDevices.getState().data.devices.map((d) => d.mac)).toEqual([MAC_B]);
   });
 });
@@ -163,14 +163,14 @@ describe("Check over USB", () => {
     const before = JSON.stringify(useDevices.getState().data);
     await check("E4F5", "The robot plugged in is Rosie (0A1B), not Clocky (E4F5).");
     expect(JSON.stringify(useDevices.getState().data)).toBe(before);
-    expect(button(card("E4F5"), "Add it to My robots")).toBeUndefined();
+    expect(button(card("E4F5"), "Add it to Devices")).toBeUndefined();
   });
   it("a robot that is not in the list is refused, with an offer to add it", async () => {
     plug([bot(MAC_B, { name: "Stranger" })]);
     await show([robot(MAC_A)]);
-    await check("E4F5", "isn't in My robots");
+    await check("E4F5", "isn't in Devices");
     expect(useDevices.getState().data.devices).toHaveLength(1);
-    await click(button(card("E4F5"), "Add it to My robots"));
+    await click(button(card("E4F5"), "Add it to Devices"));
     await until(() => card("0A1B"));
     expect(card("0A1B").querySelector("h3")!.textContent).toBe("Stranger");
     expect(stored(MAC_B)).toMatchObject({ installed: null, designId: null });

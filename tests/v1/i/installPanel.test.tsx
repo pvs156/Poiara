@@ -78,7 +78,7 @@ describe("an install that succeeds", () => {
     const { project, openId } = useProject.getState();
     await install();
     expect(text()).toContain("Done. The bot is restarting — go to the next step.");
-    expect(text()).toContain("Saved in My robots as Clocky (E4F5).");
+    expect(text()).toContain("Saved in Devices as Clocky (E4F5).");
     const [r, ...rest] = useDevices.getState().data.devices;
     expect(rest).toEqual([]);
     expect(r).toMatchObject({ mac: MAC_A, nickname: "Clocky", designId: openId, installed: { revision: revisionOf(project), snapshot: designSnapshot(project), firmwareVersion: "abc1234" } });
@@ -122,7 +122,7 @@ describe("an install that succeeds", () => {
     board({ mac: undefined });
     await install();
     expect(text()).toContain("Done.");
-    expect(text()).toContain("its ID couldn't be read, so it isn't in My robots yet");
+    expect(text()).toContain("its ID couldn't be read, so it isn't in Devices yet");
     expect(useDevices.getState().data.devices).toEqual([]);
     expect(events).toMatchObject([{ mac: null }]);
   });
