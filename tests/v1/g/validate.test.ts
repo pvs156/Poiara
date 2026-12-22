@@ -4,6 +4,7 @@ import { validateBehavior } from "@/behavior/validate";
 import { ruleMoments } from "@/behavior/schedule";
 import { rulesFiring } from "@/behavior/eval";
 import { hydrationReminder } from "@/behavior/preset";
+import { behaviorSettings } from "@/behavior/settings";
 import { deriveFor, restyle } from "@/derive/design";
 import type { Action, Behavior, Rule, When } from "@/model/v1/behavior";
 import type { FeatureId, StyleId } from "@/model/ids";
@@ -87,6 +88,18 @@ describe("validateBehavior", () => {
     expect(errors(withRules(["clock"], "pod", [a, { ...b, when: at("12:05", [3]) }]))).toEqual([]);
     // a shared minute that quiet hours skip is not a clash
     expect(errors(withRules(["clock"], "pod", [a, { ...b, when: { kind: "every", everyMin: 240, from: "12:00", to: "20:00", days: [3] } }], { quietHours: { from: "11:30", to: "12:30" } })).map((x) => x.message).join()).toContain("16:00");
+  });
+  it("a rule that can't run keeps no minute from the others: the rule that can run reaches the bot", () => {
+    const nod = { ...rule(at("09:00"), { kind: "nod" }), id: "nod" };
+    const good = { ...rule(at("09:00"), message("Stand up")), id: "good" };
+    const doc = withRules(["clock"], "pod", [nod, good]);
+    expect(errors(doc).map((e) => e.ruleId)).toEqual(["nod"]);
+    expect(behaviorSettings(doc).beh!.r.map((r) => r.i)).toEqual(["good"]);
+    // nor does one that is left out because it clashes itself: rule 3 only meets rule 2
+    const first = { ...rule(at("12:00", [3]), message("Lunch")), id: "first" };
+    const clashes = { ...rule({ kind: "every", everyMin: 60, from: "12:00", to: "14:00", days: [3] }, message("Hour")), id: "clashes" };
+    const third = { ...rule(at("13:00", [3]), message("Walk")), id: "third" };
+    expect(errors(withRules(["clock"], "pod", [first, clashes, third])).map((e) => e.ruleId)).toEqual(["clashes"]);
   });
   it("a rule that is off is not checked", () => {
     expect(validateBehavior(withRules(["clock"], "pod", [{ ...rule({ kind: "button" }, { kind: "nod" }), on: false }]))).toEqual([]);

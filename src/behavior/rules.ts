@@ -48,7 +48,8 @@ export type RuleError = { ruleId: string; message: string };
 
 /**
  * Every reason a rule that is on cannot run, in rule order. Rules that are off are not checked. When two rules run on
- * the same day and minute, the later one carries the error, so the earlier one still reaches the bot.
+ * the same day and minute, the later one carries the error, so the earlier one still reaches the bot. A rule with an
+ * error is left out of the bot, so it is in nobody's way.
  */
 export function ruleErrors(doc: ProjectDoc): RuleError[] {
   const { rules = [], quietHours } = doc.behavior ?? {};
@@ -56,7 +57,9 @@ export function ruleErrors(doc: ProjectDoc): RuleError[] {
   const taken = new Map<number, number>(); // minute of the week → position of the rule that has it
   rules.forEach((rule: Rule, i) => {
     if (!rule.on) return;
+    let ok = true;
     const say = (message: string) => {
+      ok = false;
       if (!out.some((e) => e.ruleId === rule.id && e.message === message)) out.push({ ruleId: rule.id, message });
     };
     const trigger = whyNotWhen(doc, rule.when.kind);
@@ -74,7 +77,7 @@ export function ruleErrors(doc: ProjectDoc): RuleError[] {
     const clash = moments.find((m) => taken.has(m));
     if (clash !== undefined)
       say(`Runs at the same time as rule ${taken.get(clash)! + 1} (${DAY_NAMES[Math.floor(clash / DAY_MINUTES)]} at ${toHhMm(clash % DAY_MINUTES)}). Change the time or the days of one of them.`);
-    for (const m of moments) if (!taken.has(m)) taken.set(m, i);
+    if (ok) for (const m of moments) taken.set(m, i);
   });
   return out;
 }
