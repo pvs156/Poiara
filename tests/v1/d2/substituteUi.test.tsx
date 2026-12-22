@@ -101,6 +101,15 @@ describe("Seller has a different one?", () => {
     await openPanel();
     expect(panel()!.textContent).toContain("You will need to reprint these pieces and reinstall.");
   });
+  it("says that the old screen was already ordered, before the swap", async () => {
+    await open();
+    await openPanel();
+    expect(panel()!.textContent).not.toContain("You marked");
+    await m.unmount();
+    await open({ ...designWith(["clock", "face", "nod"]), sourcing: { lines: { [BIG]: { status: "ordered", qty: 1, specRev: 1, updatedAt: "x" } } } });
+    await openPanel();
+    expect(panel()!.textContent).toContain("You marked the 2.4-inch screen as “Ordered”. This design won't use it after the swap: cancel or return it, or keep it for another bot.");
+  });
   it("a swap that can't be made says why and can only be closed", async () => {
     await open({ ...designWith(["clock", "face", "nod"]), layout: "legacy" });
     await openPanel();

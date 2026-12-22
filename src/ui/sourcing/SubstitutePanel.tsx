@@ -6,6 +6,8 @@ import { formatUsd } from "@/cost/estimate";
 import { isBuilt } from "@/model/built";
 import type { PartId } from "@/model/ids";
 import { useProject } from "@/model/store";
+import { acquiredQty } from "@/model/v1/sourcing";
+import { STATUS_LABEL, statusOf } from "@/sourcing/status";
 import { piecesText } from "@/substitution/pieces";
 import { previewSubstitute, type SubstitutePreview } from "@/substitution/preview";
 import { makeSwap } from "./substituteActions";
@@ -112,6 +114,11 @@ export function SubstitutePanel({ partId, onClose }: { partId: PartId; onClose: 
       ) : (
         <>
           <Changes p={p} />
+          {acquiredQty(project.sourcing, partId) > 0 && (
+            <p className="sub-bought">
+              You marked the {partWord(partId)} as “{STATUS_LABEL[statusOf(project.sourcing, partId)]}”. This design won&apos;t use it after the swap: cancel or return it, or keep it for another bot.
+            </p>
+          )}
           {isBuilt(project) && <p className="sub-built">You will need to reprint these pieces and reinstall.</p>}
         </>
       )}
