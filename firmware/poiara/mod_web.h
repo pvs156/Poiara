@@ -1,5 +1,5 @@
 #pragma once
-// The bot's own page at http://poiara.local, on whenever Wi-Fi is connected.
+// The bot's own page at http://poiara-<suffix>.local (mod_wifi.h), on whenever Wi-Fi is connected.
 // Settings: always. Reminders: only when that feature is on. Features and pins aren't editable here: they follow the wiring.
 #include <WebServer.h>
 
@@ -13,6 +13,8 @@ static void web_page() {
                "form{display:grid;gap:8px;background:#fff;padding:14px;border-radius:12px}input,select,button{font:inherit;padding:8px;border-radius:8px;border:1px solid #ddd}"
                "button{background:#c2502b;color:#fff;border:0}a{color:#c2502b}label{display:grid;gap:4px}</style>");
   h += "<h1>" + esc(S.name) + "</h1>";
+  // The same four characters as on the robot's card in Poiara, so you know which robot this page changes.
+  h += "<p>Robot <b>" + String(ident_suffix()) + "</b> &middot; firmware " + esc(POIARA_VERSION) + "</p>";
   if (S.has(F_REMINDERS) || S.has(F_VOICE)) h += reminders_html();
   h += F("<h2>Settings</h2><form method=post action=/settings>");
   h += "<label>Name<input name=name maxlength=24 value=\"" + esc(S.name) + "\"></label>";
