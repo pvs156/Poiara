@@ -1,0 +1,4 @@
+The V1 foundation ends at the last commit that changed this file. The ten streams start from that commit, and
+scripts/v1-ownership.ts compares a stream's branch against it. Only the foundation changes this file.
+
+foundation: 1
