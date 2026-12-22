@@ -169,6 +169,20 @@ function CameraRig({ view, center, radius }: { view: CameraView; center: THREE.V
   return null;
 }
 
+/** The parts move this far apart at most in the exploded view (with the slides of the guide), in mm. */
+const APART = 70;
+/**
+ * The light that casts shadows, sized to the bot. The default shadow area is 10 mm wide and has no bias: its edge and
+ * its stripes showed as a dark hatched patch on a round body. The direction is the same for every size.
+ */
+export function shadowFor(size: ViewerProps["size"]) {
+  const half = Math.hypot(size.width / 2, size.depth / 2, size.top) + APART;
+  const position = new THREE.Vector3(120, -160, 260).setLength(2 * half);
+  const mapSize = 2048;
+  // One and a half shadow pixels off the surface, in mm.
+  return { half, near: half * 0.9, far: half * 3.1, mapSize, normalBias: (1.5 * 2 * half) / mapSize, position: position.toArray() as [number, number, number] };
+}
+
 function Scene(props: ViewerProps) {
   const {
     pieces,
@@ -188,6 +202,8 @@ function Scene(props: ViewerProps) {
     anim = [],
     animKey,
   } = props;
+  const { width, depth, height, top } = size;
+  const shadow = useMemo(() => shadowFor({ width, depth, height, top }), [width, depth, height, top]);
   const head = useRef<THREE.Group>(null);
   const animated = useRef<Map<string, THREE.Group>>(new Map());
   const t0 = useRef(0);
@@ -240,7 +256,9 @@ function Scene(props: ViewerProps) {
   return (
     <>
       <ambientLight intensity={0.55} />
-      <directionalLight position={[120, -160, 260]} intensity={1.6} castShadow />
+      <directionalLight position={shadow.position} intensity={1.6} castShadow shadow-mapSize={[shadow.mapSize, shadow.mapSize]} shadow-bias={-0.0005} shadow-normalBias={shadow.normalBias}>
+        <orthographicCamera attach="shadow-camera" args={[-shadow.half, shadow.half, shadow.half, -shadow.half, shadow.near, shadow.far]} />
+      </directionalLight>
       <directionalLight position={[-150, 120, 80]} intensity={0.5} />
       <group position={[0, 0, 0]}>
         <group ref={reg("body")}>
