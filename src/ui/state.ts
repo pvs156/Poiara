@@ -12,6 +12,14 @@ export const TABS = TAB_IDS;
 export type Tab = TabId;
 export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
 
+/** The three steps the tabs are shown under. The ids and what each tab holds are unchanged. */
+export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; tabs: Tab[] }[] = [
+  { id: "preview", label: "Preview", tabs: ["bot", "behavior", "simulate"] },
+  { id: "prepare", label: "Prepare", tabs: ["parts", "wiring", "check"] },
+  { id: "build", label: "Build", tabs: ["code", "export"] },
+];
+export const groupOf = (t: Tab) => TAB_GROUPS.find((g) => g.tabs.includes(t))!;
+
 export type Mode = "design" | "guide";
 export type NarrowView = "chat" | "bot";
 

@@ -58,12 +58,13 @@ afterEach(async () => {
 });
 
 describe("the workspace top bar", () => {
-  it("has the buttons it always had, no More menu, no Workshop, and nothing beside the badge", async () => {
+  it("has Projects and New project, with Build guide beside the tabs, no More menu, no Workshop, and nothing beside the badge", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
-    expect(texts(m.host.querySelectorAll(".topbar-right > *"))).toEqual(["Build guide", "My bots", "New project"]);
+    expect(texts(m.host.querySelectorAll(".topbar-right > *"))).toEqual(["Projects", "New project"]);
+    expect(m.host.querySelector(".tabbar > button")!.textContent).toBe("Build guide");
     expect(m.host.querySelector(".topbar-ext")).toBeNull();
-    expect(m.host.textContent).not.toContain("My Workshop");
+    expect(m.host.textContent).not.toContain("Workshop");
     expect(m.host.textContent).not.toContain("More");
     const left = [...m.host.querySelector(".topbar-left")!.children];
     expect(left.map((e) => e.className)).toEqual(["brand", "design-sep", "design-name", "readiness readiness-experimental"]);

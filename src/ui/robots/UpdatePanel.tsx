@@ -1,11 +1,13 @@
 "use client";
 import { useMemo, useState } from "react";
 import { installedVersion, suffixOf } from "@/devices/logic";
-import { reinstallOf, retryOf } from "@/devices/recovery";
+import type { ProjectInstall } from "@/devices/installs";
+import { currentOf, earlierOf, reinstallOf, retryOf } from "@/devices/recovery";
 import type { DeviceRecord } from "@/devices/types";
 import { checkCompatibility, chipFamily } from "@/firmware/compat";
 import { versionText } from "@/firmware/releases";
 import { useFirmware } from "@/firmware/useFirmware";
+import type { LocalDesign } from "@/model/designs";
 import { useDevices } from "@/stores/devices";
 import { useInventory } from "@/stores/inventory";
 import { blockingChecks } from "./blocking";
@@ -13,15 +15,17 @@ import { browserZone } from "./files";
 import { FirmwareNotes, InstallBlockers, InstallOutcome, InstallProgress, WhatChanges } from "./InstallParts";
 import { useInstalling } from "./installing";
 import { Recovery } from "./Recovery";
+import { ChoiceNote, UpdateChoice, type Choice, type Targets } from "./UpdateChoice";
 import { useInstall } from "./useInstall";
 import type { Look, RobotUsb } from "./useRobotUsb";
 
 /**
  * "Update or reinstall" on a robot's card: what is plugged in, what it runs, what would be installed, and only then a
- * Confirm. It installs the design the robot already has, so nothing needs to be rewired. `look` is what the robot
+ * Confirm. Every choice has the parts, wiring and body the robot already has, so nothing needs to be rewired. `look` is what the robot
  * answered when the panel opened: null while that is unknown.
  */
-export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: DeviceRecord; usb: RobotUsb; look: Look | null; onLook: () => void; onClose: () => void }) {
+type Props = { record: DeviceRecord; design: LocalDesign | null; install: ProjectInstall | null; first: Choice; usb: RobotUsb; look: Look | null; onLook: () => void; onClose: () => void };
+export function UpdatePanel({ record, design, install: has, first, usb, look, onLook, onClose }: Props) {
   const { firmware, state: fwState } = useFirmware();
   const install = useInstall(`card:${record.mac}`);
   const { phase } = install.state;
@@ -31,7 +35,14 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
   const pending = useDevices((s) => s.data.pending);
   /** The write broke: the steps and Retry come here, where the builder is looking, in place of Confirm. */
   const broke = phase === "error" && pending && (!pending.mac || pending.mac === record.mac) ? pending : null;
-  const target = useMemo(() => (broke ? retryOf(broke, browserZone()) : null) ?? reinstallOf(record, browserZone()), [record, broke]);
+  const [wanted, setWanted] = useState<Choice>(first);
+  const targets = useMemo<Targets>(() => {
+    const zone = browserZone();
+    return { current: design && currentOf(design, record, zone), again: reinstallOf(record, zone), earlier: earlierOf(record, zone) };
+  }, [design, record]);
+  // The project can change while the panel is open: a choice that is gone falls back to what the device has.
+  const choice: Choice = targets[wanted] ? wanted : "again";
+  const target = useMemo(() => (broke ? retryOf(broke, browserZone()) : null) ?? targets[choice], [broke, targets, choice]);
   const blocking = useMemo(() => (target ? blockingChecks(target.doc, target.designName, inventory) : []), [target, inventory]);
 
   if (!target)
@@ -65,7 +76,7 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
                 <dt>Available</dt>
                 <dd>{manifest ? versionText(manifest) : fwState === "loading" ? "loading…" : "not available right now"}</dd>
               </dl>
-              {same && <p className="note">The robot already has this version. Installing it again puts the same firmware and design back.</p>}
+              {same && <p className="note">The robot already has this version. {choice === "again" ? "Installing it again puts the same firmware and design back." : "Only the design changes."}</p>}
               {manifest && <FirmwareNotes manifest={manifest} />}
               {refused ? (
                 <p className="issue" role="alert">
@@ -73,8 +84,9 @@ export function UpdatePanel({ record, usb, look, onLook, onClose }: { record: De
                 </p>
               ) : (
                 <>
+                  <UpdateChoice record={record} install={has} targets={targets} choice={choice} onChoose={setWanted} />
                   <WhatChanges keep={keep} onKeep={setKeep} />
-                  <p className="note">This installs {target.designName} as it was last installed on this robot. To put newer changes on it, use the design&apos;s build guide.</p>
+                  <ChoiceNote choice={choice} name={target.designName} />
                   <InstallBlockers checks={blocking} stored />
                 </>
               )}

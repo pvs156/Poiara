@@ -407,7 +407,7 @@ describe("an install outlives the screen it was started from", () => {
     bot();
     slow(onBot());
     await show(page(false));
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     await click(inPage("Update or reinstall"));
     await until(() => inPage("Confirm and install"));
     await click(inPage("Confirm and install"));
@@ -420,11 +420,11 @@ describe("an install outlives the screen it was started from", () => {
     expect(status()).toBeNull(); // the open dialog shows it
     await closeDialog();
     expect(dialog()).toBeNull();
-    expect(inPage("My robots: installing 40%")).toBeDefined();
+    expect(inPage("Devices: installing 40%")).toBeDefined();
     expect(status()!.textContent).toContain("Installing Clocky: 40%");
     expect(status()!.textContent).toContain("Keep the bot plugged in");
     // opened again, the card still shows it
-    await click(inPage("My robots: installing 40%"));
+    await click(inPage("Devices: installing 40%"));
     expect(dialog()!.querySelector(".fw-panel")!.textContent).toContain("Installing… 40%");
     go();
     await until(() => dialog()!.querySelector(".fw-panel")?.textContent!.includes("The bot reported version abc1234."));
@@ -444,7 +444,7 @@ describe("an install outlives the screen it was started from", () => {
     // seen now: closing it does not bring the notice back
     await closeDialog();
     expect(status()).toBeNull();
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     expect(dialog()!.querySelector(".fw-panel")).toBeNull();
   });
   it("broken while closed: the page says so, and Details leads to the steps and Retry", async () => {
@@ -492,7 +492,7 @@ describe("an install outlives the screen it was started from", () => {
     await install();
     await m.rerender(page(false));
     expect(status()).toBeNull();
-    await click(inPage("My robots"));
+    await click(inPage("Devices"));
     expect(dialog()!.textContent).not.toContain("Done.");
   });
   it("another design's step does not show this design's result", async () => {
@@ -505,7 +505,7 @@ describe("an install outlives the screen it was started from", () => {
   it("while it writes, the card's Update and Remove are off, and so is Apply over USB", async () => {
     await fromCard();
     expect(inPage("Update or reinstall").disabled).toBe(true);
-    expect(inPage("Remove from My robots").disabled).toBe(true);
+    expect(inPage("Remove from Devices").disabled).toBe(true);
     await click(inPage("Change settings"));
     const name = dialog()!.querySelector('form input[type="text"]') as HTMLInputElement;
     await change(() => {
@@ -515,7 +515,7 @@ describe("an install outlives the screen it was started from", () => {
     expect(inPage("Apply over USB").disabled).toBe(true);
     go();
     await until(() => body().includes("Done."));
-    expect(inPage("Remove from My robots").disabled).toBe(false);
+    expect(inPage("Remove from Devices").disabled).toBe(false);
   });
 });
 

@@ -1,5 +1,5 @@
 "use client";
-/** Everything "My robots" does over USB: find out who is plugged in, read it, and change it. Records what came back. */
+/** Everything "Devices" does over USB: find out who is plugged in, read it, and change it. Records what came back. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
@@ -78,7 +78,7 @@ export function useRobotUsb(): RobotUsb {
   /** Refuses the robot that answered in place of `r`, and says which one it is. */
   const notThisOne = (r: DeviceRecord, mac: string): Notice => {
     const known = !!findDevice(records(), mac);
-    return { on: r.mac, ok: false, ...(!known && { canAdd: true }), text: `${wrongRobot(records(), mac, label(r))} Nothing was changed.${known ? "" : " It isn't in My robots yet."}` };
+    return { on: r.mac, ok: false, ...(!known && { canAdd: true }), text: `${wrongRobot(records(), mac, label(r))} Nothing was changed.${known ? "" : " It isn't in Devices yet."}` };
   };
 
   const check = async (r: DeviceRecord, pick = false) => {
@@ -131,7 +131,7 @@ export function useRobotUsb(): RobotUsb {
       setLive({ link: open, mac: c.mac });
       if (c.kind === "ok") save((list) => addRobot(list, { mac: c.mac, at: new Date().toISOString(), fw: c.fw, settings: c.settings }));
       const now = findDevice(records(), c.mac);
-      const text = `${now ? label(now) : suffixOf(c.mac)} ${known ? "is already in My robots. Read just now." : "was added."}`;
+      const text = `${now ? label(now) : suffixOf(c.mac)} ${known ? "is already in Devices. Read just now." : "was added."}`;
       return { on, ok: c.kind === "ok" && !c.note, text: c.kind === "ok" && c.note ? `${text} ${c.note}` : text };
     });
   };
