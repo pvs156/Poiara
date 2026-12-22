@@ -9,7 +9,8 @@ import { CommissionSchema } from "@/model/v1/commission";
 import type { ProjectDoc } from "@/model/project";
 import type { PartId } from "@/model/ids";
 import { answerCheck, checksFor, guideTicks, orphanFails, recordFindings, settleChecks, stateOf, testBlocked, type CheckState } from "@/commission/checks";
-import { invalidateAfterInstall, invalidateFor } from "@/commission/invalidate";
+import { invalidateAfterInstall } from "@/commission/afterInstall";
+import { invalidateFor } from "@/commission/invalidate";
 import { judge, linkProblem, NOT_ANSWERING, parseRun, type Findings } from "@/commission/device";
 import { designWith, saved, LEGACY_DOC } from "../_kit/docs";
 

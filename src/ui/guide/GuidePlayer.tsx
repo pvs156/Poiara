@@ -2,20 +2,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { buildGuide, type GuideStep } from "@/guide/steps";
-import { testsFor } from "@/guide/troubleshoot";
-import { shownTicks, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
-import { Viewer } from "../Viewer";
+import { staleSteps, tick } from "@/guide/progress";
+import { checksFor, guideTicks, settleChecks, testBlocked } from "@/commission/checks";
+import { operationsFor } from "@/commission/operations";
+import { acceptRevision, resumeIndex, revisionNote, savePosition, settlePosition } from "@/commission/resume";
+import { otherNeeds, toolsFor } from "@/commission/tools";
+import { Viewer, type AnimSpec } from "../Viewer";
 import { useDerived } from "../derive";
 import { useModel } from "../state";
 import { ReadinessNote } from "../Readiness";
-import { BotLog } from "./BotLog";
 import { Slot } from "../ext/Slot";
+import { Checks } from "./Checks";
+import { Handoff } from "./Handoff";
+import { Operations } from "./Operations";
+import { ReplacedPart } from "./ReplacedPart";
+import { RevisionNote } from "./RevisionNote";
+import { StepSelect } from "./StepSelect";
+import { useNarrow } from "./useNarrow";
+
+/** When a step's animation has ended, in ms from its start. */
+const animEnd = (anim: AnimSpec[]) => Math.max(0, ...anim.map((a) => a.ms + (a.kind === "wire" && typeof a.from === "number" ? a.from : 0)));
 
 function WifiPanel() {
   return (
     <div className="phone" aria-label="What you'll see on your phone">
       <div className="phone-row">Wi-Fi</div>
-      <div className="phone-row on">Poiara-Setup</div>
+      <div className="phone-row on">Poiara-Setup…</div>
       <div className="phone-page">
         <strong>WiFiManager</strong>
         <span className="phone-btn">Configure WiFi</span>
@@ -25,62 +37,63 @@ function WifiPanel() {
   );
 }
 
-function TestPanel({ steps }: { steps: GuideStep[] }) {
-  const project = useProject((s) => s.project);
-  const tests = useMemo(() => testsFor(project, steps), [project, steps]);
-  const set = useProject((s) => s.set);
-  const answers = testAnswers(project, tests);
-  const allYes = tests.length > 0 && tests.every((t) => answers[t.id] === "yes");
-  return (
-    <div className="tests">
-      {tests.map((t) => (
-        <div key={t.id} className="test">
-          <p>{t.question}</p>
-          <div className="yn">
-            <button className={answers[t.id] === "yes" ? "chip on" : "chip"} onClick={() => set(setAnswer(project, t, "yes"))}>
-              Yes
-            </button>
-            <button className={answers[t.id] === "no" ? "chip bad" : "chip"} onClick={() => set(setAnswer(project, t, "no"))}>
-              No
-            </button>
-          </div>
-          {answers[t.id] === "no" && (
-            <ul className="fixes">
-              {t.onNo.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      ))}
-      {allYes && <p className="ok celebrate">Your bot works. Enjoy it on your desk!</p>}
-      <BotLog />
-    </div>
-  );
-}
-
 export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const { project, placements, style } = useDerived();
   const set = useProject((s) => s.set);
   const model = useModel();
   const steps = useMemo(() => buildGuide(project), [project]);
-  const idx = Math.min(project.guide.current, steps.length - 1);
+  const idx = resumeIndex(project, steps);
   const step: GuideStep = steps[idx];
+  const narrow = useNarrow();
+  const [showAll, setShowAll] = useState(false);
   const [replay, setReplay] = useState(0);
+  const panelRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
   const top = style.topZ(p);
-  const tests = useMemo(() => testsFor(project, steps), [project, steps]);
-  const done = useMemo(() => shownTicks(project, steps, tests), [project, steps, tests]);
+  const checks = useMemo(() => checksFor(project, steps), [project, steps]);
+  const done = useMemo(() => guideTicks(project, steps, checks), [project, steps, checks]);
   const stale = useMemo(() => staleSteps(project, steps), [project, steps]);
-  const testBlocked = step.action === "test" && doneBlocked(project, tests);
+  const changed = useMemo(() => revisionNote(project, steps), [project, steps]);
+  const blocked = step.action === "test" && testBlocked(project, checks);
 
-  const go = (i: number) => set({ guide: { ...project.guide, current: Math.max(0, Math.min(steps.length - 1, i)) } });
+  // On a phone the step is shown one operation at a time, and Back and Next move through them.
+  const operations = useMemo(() => operationsFor(step), [step]);
+  const one = narrow && !showAll ? Math.min(project.commission?.op ?? 0, operations.length - 1) : null;
+  const wire = one === null ? undefined : operations[one].wire;
+  const anim = useMemo<AnimSpec[]>(() => {
+    if (one === null) return step.scene.anim;
+    return wire === undefined ? step.scene.anim.filter((a) => a.kind !== "wire") : step.scene.anim.filter((a) => a.wire === wire).map((a) => ({ ...a, from: 0, ms: 900 }));
+  }, [step, one, wire]);
+
+  const go = (i: number, op = 0) => set(savePosition(project, i, op, steps));
   const toggleDone = (on: boolean) => set(tick(project, step, on));
+  const back = () => {
+    if (one) return go(idx, one - 1);
+    go(idx - 1, one === null ? 0 : steps[idx - 1].instructions.length - 1);
+  };
+  const next = () => {
+    if (one !== null && one < operations.length - 1) return go(idx, one + 1);
+    const t = blocked ? {} : tick(project, step, true);
+    set(savePosition({ ...project, ...t }, idx + 1, 0, steps));
+  };
+  const atEnd = idx === steps.length - 1 && (one === null || one === operations.length - 1);
+
+  // Bring the saved record up to date with the design (both write nothing once it is).
+  useEffect(() => {
+    const fixed = settleChecks(project, new Date().toISOString());
+    const patch = { ...fixed, ...settlePosition({ ...project, ...fixed }, steps) };
+    if (Object.keys(patch).length) set(patch);
+  }, [project, steps, set]);
+
+  // A new step starts at its top.
+  useEffect(() => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }, [step.id, one]);
 
   // Keep a still of each step for the printable guide, once its animation has settled.
   useEffect(() => {
-    if (!model.pieces) return;
+    if (!model.pieces || wire !== undefined) return; // with one wire picked out, the others are faint
     const t = setTimeout(() => {
       const c = canvasRef.current;
       if (!c) return;
@@ -90,9 +103,9 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
       } catch {
         /* canvas not readable; the printable guide falls back to text */
       }
-    }, 2600);
+    }, Math.max(2600, animEnd(anim) + 600));
     return () => clearTimeout(t);
-  }, [step.id, model.pieces]);
+  }, [step.id, model.pieces, wire, anim]);
 
   if (!project.parts.length)
     return (
@@ -119,18 +132,22 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           </button>
         </div>
       </header>
-      <nav className="rail" aria-label="Guide steps">
-        <ol>
-          {steps.map((s, i) => (
-            <li key={s.id}>
-              <button className={i === idx ? "rail-item active" : done.has(s.id) ? "rail-item done" : "rail-item"} onClick={() => go(i)} aria-current={i === idx ? "step" : undefined}>
-                <span className="rail-num">{done.has(s.id) ? "✓" : s.section}</span>
-                {s.title}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {narrow ? (
+        <StepSelect steps={steps} index={idx} done={done} onGo={(i) => go(i)} />
+      ) : (
+        <nav className="rail" aria-label="Guide steps">
+          <ol>
+            {steps.map((s, i) => (
+              <li key={s.id}>
+                <button className={i === idx ? "rail-item active" : done.has(s.id) ? "rail-item done" : "rail-item"} onClick={() => go(i)} aria-current={i === idx ? "step" : undefined}>
+                  <span className="rail-num">{done.has(s.id) ? "✓" : s.section}</span>
+                  {s.title}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <section className="stage guide-stage" aria-label="Step animation">
         <Viewer
           key={step.id}
@@ -147,25 +164,27 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           nodDeg={step.scene.nodDeg}
           camera={step.scene.camera}
           wires={step.scene.highlightPins}
-          anim={step.scene.anim}
-          animKey={`${step.id}-${replay}`}
+          focusWire={wire}
+          anim={anim}
+          animKey={`${step.id}-${wire ?? "all"}-${replay}`}
           onReady={(c) => (canvasRef.current = c)}
         />
         <div className="stage-tools">
-          <button className="chip" onClick={() => setReplay(replay + 1)} disabled={!step.scene.anim.length}>
+          <button className="chip" onClick={() => setReplay(replay + 1)} disabled={!anim.length}>
             ▶ Replay
           </button>
           <span className="hint">Drag to rotate · scroll to zoom</span>
         </div>
         {model.status !== "ready" && <div className="model-status">Building model…</div>}
       </section>
-      <main className="panel guide-panel">
+      <main className="panel guide-panel" ref={panelRef}>
         <p className="eyebrow">
           Step {idx + 1} of {steps.length}
         </p>
         <ReadinessNote />
         <Slot name="guide.top" step={step} />
         <h1>{step.title}</h1>
+        {changed && <RevisionNote steps={changed.steps} onGo={(id) => go(steps.findIndex((s) => s.id === id))} onAccept={() => set(acceptRevision(project, steps))} />}
         {/* A half-built design moved to the new screen: say so wherever the guide is picked up again. */}
         {project.screenUpgradedAt && (
           <p className="note" role="status">
@@ -177,19 +196,22 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
             This step changed since you ticked it.
           </p>
         )}
-        <ol className="instructions">
-          {step.instructions.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ol>
+        <Operations operations={operations} one={one} showAll={showAll} onShowAll={narrow ? setShowAll : null} />
         {step.warning && (
           <p className="warn" role="note">
             ⚠ {step.warning}
           </p>
         )}
-        <p className="needs">
-          <strong>You&apos;ll need:</strong> {step.needs.join(" · ")}
-        </p>
+        {otherNeeds(step).length > 0 && (
+          <p className="needs">
+            <strong>You&apos;ll need:</strong> {otherNeeds(step).join(" · ")}
+          </p>
+        )}
+        {toolsFor(step).length > 0 && (
+          <p className="needs gd-tools">
+            <strong>Tools:</strong> {toolsFor(step).join(" · ")}
+          </p>
+        )}
         {step.buy && step.buy.length > 0 && (
           <ul className="buy-list" aria-label="Where to buy">
             {step.buy.map((b) => (
@@ -209,25 +231,20 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           </ul>
         )}
         {/* The install panel is stream I's (src/ui/robots/InstallPanel.tsx), registered in this slot. */}
+        {step.action === "flash" && <Handoff />}
         {step.action === "flash" && <Slot name="guide.install" />}
         {step.action === "wifi" && <WifiPanel />}
-        {step.action === "test" && <TestPanel steps={steps} />}
+        {step.action === "test" && <Checks steps={steps} />}
+        <ReplacedPart key={step.id} step={step} />
         <label className="done-box">
-          <input type="checkbox" checked={done.has(step.id)} disabled={testBlocked} onChange={(e) => toggleDone(e.target.checked)} /> Done
+          <input type="checkbox" checked={done.has(step.id)} disabled={blocked} onChange={(e) => toggleDone(e.target.checked)} /> Done
         </label>
         <div className="panel-nav">
-          <button className="secondary" onClick={() => go(idx - 1)} disabled={idx === 0}>
+          <button className="secondary" onClick={back} disabled={idx === 0 && !one}>
             Back
           </button>
-          <button
-            className="primary"
-            onClick={() => {
-              const t = testBlocked ? {} : tick(project, step, true);
-              set({ guide: { ...(t.guide ?? project.guide), current: Math.min(steps.length - 1, idx + 1) } });
-            }}
-            disabled={idx === steps.length - 1}
-          >
-            Next
+          <button className="primary" onClick={next} disabled={atEnd}>
+            {one !== null && one === operations.length - 1 && !atEnd ? "Next step" : "Next"}
           </button>
         </div>
       </main>
