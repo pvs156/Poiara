@@ -34,8 +34,30 @@
 .src-solder { display: inline-block; padding: 1px 8px; margin-right: 4px; font-weight: 600; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; }
 .src-solder-may-need { border-color: var(--accent); }
 .src-solder-needs { border-color: var(--bad); color: var(--bad); }
-.sub-option { display: grid; gap: 4px; }
-.sub-option p { margin: 0; }
+
+/* the approved alternative, and what the swap would change */
+.sub-option { display: grid; gap: 6px; justify-items: start; }
+.sub-option p, .sub-none { margin: 0; color: var(--muted); }
+.src-detail > .sub-option, .src-detail > .sub-none { grid-column: 1 / -1; order: 3; }
+.sub-none strong, .sub-option strong { color: var(--ink); }
+.sub-label { font-weight: 600; color: var(--ink); }
+.sub-panel { width: 100%; min-width: 0; display: grid; gap: 8px; padding: 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.sub-panel p { color: var(--ink); }
+.sub-panel .sub-panel-title { font-weight: 600; font-size: 0.95rem; }
+.sub-panel .sub-panel-title::first-letter { text-transform: uppercase; }
+.sub-table { table-layout: fixed; font-size: 0.8rem; line-height: 1.4; }
+.sub-table th, .sub-table td { padding: 6px; overflow-wrap: anywhere; }
+.sub-table tr > :first-child { width: 5.5rem; }
+.sub-table ul { margin: 0; padding-left: 16px; }
+.sub-panel .sub-built { font-weight: 600; font-size: 0.85rem; }
+.sub-refused, .sub-row .sub-refused, .sub-panel .sub-refused, .sub-panel .sub-refused p { margin: 0; color: var(--bad); font-size: 0.85rem; }
+
+/* above the list, while a swap is in it */
+.sub-row { display: grid; gap: 8px; justify-items: start; margin: 0 0 16px; padding: 12px 14px; font-size: 0.88rem; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); }
+.sub-row p { margin: 0; }
+.sub-row small { display: block; color: var(--muted); }
+.sub-ask { display: grid; gap: 8px; }
+.sub-done { margin: 0 0 12px; font-size: 0.88rem; font-weight: 600; color: var(--ok); }
 
 /* above and below the list */
 .src-summary { margin: 0 0 12px; font-size: 0.88rem; color: var(--muted); }
@@ -59,4 +81,10 @@
   .src-drawing { order: 0; max-width: 320px; }
   .src-receive li { flex-direction: column; align-items: flex-start; gap: 6px; }
   .src-changes li { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .sub-panel { padding: 10px; }
+  .sub-table thead { display: none; }
+  .sub-table tr { display: block; padding: 6px 0; border-top: 1px solid var(--line); }
+  .sub-table th, .sub-table td { display: block; width: auto; padding: 1px 0; border: 0; }
+  .sub-table tr > :first-child { width: auto; }
+  .sub-table td[data-col]::before { content: attr(data-col) ": "; color: var(--muted); }
 }

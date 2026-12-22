@@ -36,8 +36,8 @@ export function RowDetail({ row }: { row: BomRow }) {
         <p>
           <SearchLinks links={row.links} />
         </p>
-        <SubstituteEntry partId={row.partId} />
       </div>
+      <SubstituteEntry partId={row.partId} />
     </div>
   );
 }
