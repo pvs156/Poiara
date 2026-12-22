@@ -3,6 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
+import { decodeSettings, encodeSettings, type BotSettings } from "../../../src/firmware/settings";
 import { KEYS, seedDesign, useFakeDevice as plugInRobots } from "./kit";
 
 const SHOTS = process.env.POIARA_SHOTS;
@@ -202,4 +203,133 @@ test("on a phone-width screen the cards fit, and removing one asks first", async
   await card.getByRole("button", { name: "Remove from My robots" }).click();
   await expect(dialog).toContainText("No robots yet");
   expect((await store(page)).devices).toEqual([]);
+});
+
+/**
+ * An installer that keeps what it writes across a reload (sessionStorage), with the robot's own settings already on
+ * it. `breaks`: the first write stops halfway, with the settings area erased. `chip`: what the loader reports.
+ */
+async function realisticInstaller(page: Page, opts: { breaks?: boolean; chip?: string; hold?: boolean } = {}) {
+  await fakeInstaller(page, { mac: MAC_A });
+  await page.route("**/firmware/manifest.json", async (r) => {
+    const bin = Buffer.from([1, 2, 3, 4]);
+    const { createHash } = await import("node:crypto");
+    const sha256 = createHash("sha256").update(bin).digest("hex");
+    const images = [["bootloader", 0], ["partitions", 0x8000], ["app", 0x10000]].map(([name, offset]) => ({ name, offset, file: `v/${name}.bin`, sha256 }));
+    await r.fulfill({ json: { version: "abc1234", coreVersion: "3", builtAt: "2026-12-21", settingsOffset: 0x310000, sourceFiles: ["ident_core.h"], images, notes: ["Each robot has its own address."] } });
+  });
+  const own = [...encodeSettings({ ...(SETTINGS as unknown as BotSettings), name: "Rosie", blink: 9, nod: { min: 80, max: 100, every: 60 } })];
+  await page.addInitScript(
+    ([o, start]) => {
+      const w = window as unknown as { __poiaraTestLoader: unknown; __release?: () => void };
+      const get = (): Record<string, number[]> => JSON.parse(sessionStorage.getItem("flash") ?? "null") ?? { [0x310000]: start };
+      const put = (f: Record<string, number[]>) => sessionStorage.setItem("flash", JSON.stringify(f));
+      w.__poiaraTestLoader = () => ({
+        main: async () => o.chip ?? "ESP32-S3 (QFN56) (revision v0.2)",
+        readFlash: async (a: number, n: number) => new Uint8Array(get()[a] ?? new Array(n).fill(0xff)),
+        writeFlash: async (x: { fileArray: { data: Uint8Array; address: number }[] }) => {
+          if (o.breaks && !sessionStorage.getItem("broke")) {
+            sessionStorage.setItem("broke", "1");
+            put({ [0x310000]: new Array(4096).fill(0xff) });
+            throw new Error("The device has been lost.");
+          }
+          if (o.hold) await new Promise<void>((done) => (w.__release = done));
+          put({ ...get(), ...Object.fromEntries(x.fileArray.map((f) => [f.address, [...f.data]])) });
+        },
+        after: async () => {},
+        disconnect: async () => {},
+        mac: async () => "a0:b1:c2:d3:e4:f5",
+        flashBytes: async () => 8 * 1024 * 1024,
+      });
+    },
+    [opts, own] as const,
+  );
+}
+const onRobot = async (page: Page) => decodeSettings(Uint8Array.from(await page.evaluate((at) => JSON.parse(sessionStorage.getItem("flash")!)[at] as number[], 0x310000)))!;
+
+test("an interrupted install is still there after a reload, and Retry puts the robot's settings back", async ({ page }) => {
+  await realisticInstaller(page, { breaks: true });
+  await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "abc1234" } });
+  await seedDesign(page, clock(), { name: "Desk clock" });
+  await openInstall(page);
+  await page.getByLabel("Keep the settings I changed on the bot").check();
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  await expect(page.locator(".action-panel").getByRole("alert")).toBeVisible();
+  await page.reload();
+  const box = page.getByRole("region", { name: "The last install did not finish" });
+  await expect(box).toContainText("Desk clock (E4F5)");
+  await expect(box.getByRole("listitem")).toHaveCount(4);
+  await expect(box).toContainText("hold BOOT, tap RESET, then release BOOT");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/recovery.png` });
+  // My robots shows the same
+  await page.getByRole("button", { name: "Back to design" }).click();
+  const dialog = await openRobots(page);
+  await expect(dialog.getByRole("region", { name: "The last install did not finish" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: "Build guide" }).click();
+  await box.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByText("Done. The bot is restarting — go to the next step.")).toBeVisible();
+  await expect(page.getByText("The bot reported version abc1234.")).toBeVisible();
+  await expect(box).toHaveCount(0);
+  expect(await onRobot(page)).toMatchObject({ name: "Rosie", tz: SETTINGS.tz, blink: 9, nod: { min: 80, max: 100, every: 60 }, features: ["clock", "face"] });
+  const saved = await store(page);
+  expect(saved.pending).toBeNull();
+  expect(saved.devices).toHaveLength(1);
+  if (SHOTS) await page.locator(".action-panel").screenshot({ path: `${SHOTS}/installed.png` });
+});
+
+test("another board is refused with its reason, nothing is written, and no key is asked for", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => void (new URL(r.url()).pathname === "/api/bots" && asked.push(r.url())));
+  await realisticInstaller(page, { chip: "ESP32-C3 (QFN32) (revision v0.4)" });
+  await plugInRobots(page);
+  const talker = { ...clock(), features: [...clock().features, { id: "speech" as const, enabled: true }] };
+  await seedDesign(page, talker);
+  await openInstall(page);
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  await expect(page.locator(".action-panel").getByRole("alert")).toContainText("This board has an ESP32-C3 chip.");
+  await expect(page.locator(".action-panel").getByRole("alert")).toContainText("Nothing was written.");
+  expect(await page.evaluate(() => sessionStorage.getItem("flash"))).toBeNull();
+  expect((await store(page))?.pending ?? null).toBeNull();
+  expect(asked).toEqual([]);
+});
+
+test("a robot's card updates it after a look and a Confirm; leaving the page while it writes asks first", async ({ page }) => {
+  await realisticInstaller(page, { hold: true });
+  await plugInRobots(page, {}, { hello: { mac: MAC_A, fw: "0ld0ld0" } });
+  await seedDesign(page, clock(), { name: "Desk clock" });
+  await openInstall(page);
+  await page.getByRole("button", { name: "Install to my bot" }).click();
+  const release = () => page.waitForFunction(() => { const w = window as unknown as { __release?: () => void }; if (!w.__release) return false; w.__release(); w.__release = undefined; return true; });
+  await release();
+  await expect(page.getByText("The bot reported version 0ld0ld0, not abc1234.")).toBeVisible();
+  await page.getByRole("button", { name: "Back to design" }).click();
+  await page.setViewportSize({ width: 412, height: 900 });
+  await page.getByRole("button", { name: /^More/ }).click();
+  const dialog = await openRobots(page);
+  const card = dialog.getByRole("article", { name: "Desk clock E4F5" });
+  await card.getByRole("button", { name: "Update or reinstall" }).click();
+  const panel = card.getByRole("group", { name: "Update or reinstall Desk clock" });
+  await expect(panel).toContainText("0ld0ld0 (the robot said so)");
+  await expect(panel).toContainText("ESP32-S3 (E4F5)");
+  await expect(panel).toContainText("Each robot has its own address.");
+  await expect(panel).toContainText("No earlier version available yet.");
+  await expect(panel.getByLabel("Keep the settings I changed on the bot")).toBeChecked();
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
+  if (SHOTS) {
+    await panel.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SHOTS}/update-narrow.png` });
+  }
+  await panel.getByRole("button", { name: "Confirm and install" }).click();
+  await expect(panel.getByText("Installing…")).toBeVisible();
+  await page.waitForFunction(() => !!(window as unknown as { __release?: () => void }).__release);
+  const asks = page.waitForEvent("dialog");
+  void page.close({ runBeforeUnload: true });
+  const d = await asks;
+  expect(d.type()).toBe("beforeunload");
+  await d.dismiss();
+  await release();
+  await expect(panel).toContainText("Done. The bot is restarting.");
+  expect((await store(page)).pending).toBeNull();
+  expect((await onRobot(page)).name).toBe("Desk clock");
 });

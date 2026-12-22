@@ -16,7 +16,7 @@ import type { DeviceRecord } from "./types";
 export type PendingKind = "settings" | "install" | "rebuild";
 export type PendingChange = { field: string; label: string; from: string; to: string; kind: PendingKind };
 export const PENDING_NOTE: Record<PendingKind, string> = {
-  settings: "comes with the next install, or change it below",
+  settings: "comes with an install that does not keep the robot's own settings, or change it below",
   install: "needs a full install",
   rebuild: "needs rewiring or reprinting, then a full install",
 };

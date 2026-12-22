@@ -137,7 +137,9 @@ describe("an install that fails or is cancelled", () => {
     board(over);
     await install();
     expect(m.host.querySelector('[role="alert"]')).not.toBeNull();
-    expect(useDevices.getState().data).toEqual(before);
+    expect(useDevices.getState().data.devices).toEqual(before.devices);
+    // Only one that had begun to write leaves something: the note that it did not finish.
+    expect(!!useDevices.getState().data.pending).toBe("writeFlash" in over);
     expect(events).toEqual([]);
     expect(useProject.getState().project.installedAt).toBeUndefined();
   });

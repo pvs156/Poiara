@@ -4,15 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
 import type { Editable } from "@/devices/fields";
-import { addRobot, findDevice, recordApplied, recordContact, suffixOf } from "@/devices/logic";
+import { addRobot, findDevice, recordApplied, recordContact, suffixOf, wrongRobot } from "@/devices/logic";
 import type { DeviceRecord } from "@/devices/types";
-import { checkRobot, sendSettings } from "@/devices/usb";
+import { checkRobot, inspectRobot, sendSettings } from "@/devices/usb";
 import { useDevices } from "@/stores/devices";
 import { useDeviceLink } from "../ext/useDeviceLink";
 
 /** Where a message belongs: a robot's card (its MAC), or the "add a robot" button. */
 export const ADD = "add";
 export type Notice = { on: string; ok: boolean; text: string; /** The plugged-in robot is not in the list and can be added. */ canAdd?: boolean };
+/** What a robot said before an update. Not answering is an answer too: it can still be installed. */
+export type Look = { answered: true; fw: string; chip: string; settingsFormat: number } | { answered: false; why: string };
 export type RobotUsb = {
   supported: boolean;
   /** The robot that answered on the link that is open right now, or null. */
@@ -22,6 +24,8 @@ export type RobotUsb = {
   notice: Notice | null;
   /** Reads the plugged-in robot if it is this one. `pick` opens the browser's port picker first. */
   check: (r: DeviceRecord, pick?: boolean) => Promise<void>;
+  /** Asks this robot what it runs. Null when another robot answered, or no port was opened: the card says which. */
+  inspect: (r: DeviceRecord) => Promise<Look | null>;
   /** Sends these settings to this robot. True when the robot confirmed them. */
   apply: (r: DeviceRecord, values: Partial<Editable>, zone?: string) => Promise<boolean>;
   /** Adds a robot: the one on the open link, or with `pick` one chosen in the browser's port picker. */
@@ -46,7 +50,7 @@ export function useRobotUsb(): RobotUsb {
 
   /** Opens the link and runs `fn` on it, one at a time, with the port's own problems in plain words. */
   const over = useCallback(
-    async (on: string, text: string, pick: boolean, fn: (link: DeviceLink) => Promise<Notice>): Promise<Notice | null> => {
+    async (on: string, text: string, pick: boolean, fn: (link: DeviceLink) => Promise<Notice | null>): Promise<Notice | null> => {
       if (running.current) return null;
       running.current = true;
       setBusy({ on, text });
@@ -73,10 +77,8 @@ export function useRobotUsb(): RobotUsb {
 
   /** Refuses the robot that answered in place of `r`, and says which one it is. */
   const notThisOne = (r: DeviceRecord, mac: string): Notice => {
-    const known = findDevice(records(), mac);
-    return known
-      ? { on: r.mac, ok: false, text: `The robot plugged in is ${label(known)}, not ${label(r)}. Nothing was changed.` }
-      : { on: r.mac, ok: false, canAdd: true, text: `The robot plugged in (${suffixOf(mac)}) is not ${label(r)}. Nothing was changed. It isn't in My robots yet.` };
+    const known = !!findDevice(records(), mac);
+    return { on: r.mac, ok: false, ...(!known && { canAdd: true }), text: `${wrongRobot(records(), mac, label(r))} Nothing was changed.${known ? "" : " It isn't in My robots yet."}` };
   };
 
   const check = async (r: DeviceRecord, pick = false) => {
@@ -88,6 +90,25 @@ export function useRobotUsb(): RobotUsb {
       save((list) => recordContact(list, { mac: c.mac, at: new Date().toISOString(), fw: c.fw, settings: c.settings }));
       return c.note ? { on: r.mac, ok: false, text: c.note } : { on: r.mac, ok: true, text: "Read just now." };
     });
+  };
+
+  const inspect = async (r: DeviceRecord) => {
+    let look: Look | null = null;
+    // The open link is another robot's: only the port picker can reach this one.
+    const pick = !!live && live.link === link && live.mac !== r.mac;
+    await over(r.mac, "Looking for the robot…", pick, async (open) => {
+      const i = await inspectRobot(open, r.mac);
+      if (i.kind === "failed") {
+        look = { answered: false, why: i.message };
+        return null;
+      }
+      setLive({ link: open, mac: i.mac });
+      if (i.kind === "other") return notThisOne(r, i.mac);
+      save((list) => recordContact(list, { mac: i.mac, at: new Date().toISOString(), fw: i.fw, settings: null }));
+      look = { answered: true, fw: i.fw, chip: i.chip, settingsFormat: i.settingsFormat };
+      return null;
+    });
+    return look;
   };
 
   const apply = async (r: DeviceRecord, values: Partial<Editable>, zone?: string) => {
@@ -115,5 +136,5 @@ export function useRobotUsb(): RobotUsb {
     });
   };
 
-  return { supported, liveMac: live && link === live.link ? live.mac : null, busy, notice, check, apply, add };
+  return { supported, liveMac: live && link === live.link ? live.mac : null, busy, notice, check, inspect, apply, add };
 }

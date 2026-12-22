@@ -2,13 +2,15 @@
 import { useState } from "react";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
-import { addressOf, changedOnRobot, firmwareOf, keepRobotValues, replaceValues, statusText, suffixOf, removeDevice, upsertDevice } from "@/devices/logic";
+import { addressOf, changedOnRobot, firmwareOf, keepRobotValues, replaceValues, statusText, suffixOf, removeDevice, UNKNOWN_VERSION, upsertDevice } from "@/devices/logic";
 import { PENDING_NOTE, pendingFor, type PendingKind } from "@/devices/pending";
 import type { DeviceRecord } from "@/devices/types";
 import { displayName, type LocalDesign } from "@/model/designs";
 import { useDevices } from "@/stores/devices";
 import { ApplyOverUsb } from "./ApplyOverUsb";
-import type { RobotUsb } from "./useRobotUsb";
+import { useInstalling } from "./installing";
+import { UpdatePanel } from "./UpdatePanel";
+import type { Look, RobotUsb } from "./useRobotUsb";
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -32,6 +34,9 @@ function Changes({ list }: { list: { field: string; label: string; from: string;
 /** A robot: who it is, what was last known about it, and its saved, installed and pending states kept apart. */
 export function RobotCard({ record, design, usb }: { record: DeviceRecord; design: LocalDesign | null; usb: RobotUsb }) {
   const [editing, setEditing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [look, setLook] = useState<Look | null>(null);
+  const installing = useInstalling((s) => s.on);
   const { mac, installed, nickname } = record;
   const suffix = suffixOf(mac);
   const address = addressOf(record);
@@ -42,7 +47,13 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
   const changed = changedOnRobot(record);
   const pending = design ? pendingFor(design.doc, record, { name: displayName(design), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : [];
   const save = (fn: (list: DeviceRecord[]) => DeviceRecord[]) => useDevices.getState().setData((s) => ({ ...s, devices: fn(s.devices) }));
-  const off = !usb.supported || !!usb.busy;
+  const off = !usb.supported || !!usb.busy || installing;
+  /** Opens the update panel and asks the robot what it runs, in the press itself: the port picker needs one. */
+  const inspect = async () => {
+    setUpdating(true);
+    setLook(null);
+    if (installed) setLook(await usb.inspect(record));
+  };
 
   return (
     <article className="robot-card" aria-label={`${nickname} ${suffix}`}>
@@ -58,7 +69,7 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
       </p>
       <dl className="robot-facts">
         <dt>Firmware</dt>
-        <dd>{firmware ? `${firmware.version} (${firmware.source === "robot" ? "the robot said so" : "installed from here"})` : "unknown"}</dd>
+        <dd>{firmware ? `${firmware.version} (${firmware.source === "robot" ? "the robot said so" : "installed from here"})` : UNKNOWN_VERSION}</dd>
         <dt>Installed</dt>
         <dd>{installed ? when(installed.at) : "Not installed from this browser"}</dd>
         <dt>Last contact</dt>
@@ -168,9 +179,14 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
       </p>
 
       <div className="robot-foot">
-        <button className="msg-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
-          Change settings
-        </button>
+        <div className="row">
+          <button className="msg-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+            Change settings
+          </button>
+          <button className="msg-btn" aria-expanded={updating} disabled={off && !updating} onClick={() => (updating ? setUpdating(false) : void inspect())}>
+            Update or reinstall
+          </button>
+        </div>
         <button
           className="ghost"
           onClick={() => {
@@ -180,6 +196,7 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
           Remove from My robots
         </button>
       </div>
+      {updating && <UpdatePanel record={record} usb={usb} look={look} onLook={() => void inspect()} onClose={() => setUpdating(false)} />}
       {editing && <ApplyOverUsb record={record} usb={usb} />}
     </article>
   );

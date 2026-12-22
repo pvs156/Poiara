@@ -42,6 +42,11 @@ export function storedSettings(s: BotSettings | StoredSettings): StoredSettings 
 }
 
 export const findDevice = (list: DeviceRecord[], mac: string): DeviceRecord | null => list.find((d) => d.mac === mac) ?? null;
+/** The robot that is plugged in is not the one that was meant. `meant` is that one's name and suffix. */
+export function wrongRobot(list: DeviceRecord[], mac: string, meant: string): string {
+  const known = findDevice(list, mac);
+  return known ? `The robot plugged in is ${known.nickname} (${suffixOf(mac)}), not ${meant}.` : `The robot plugged in (${suffixOf(mac)}) is not ${meant}.`;
+}
 /** Replaces the record with this MAC where it is, or puts a new one first. */
 export const upsertDevice = (list: DeviceRecord[], r: DeviceRecord): DeviceRecord[] => (findDevice(list, r.mac) ? list.map((d) => (d.mac === r.mac ? r : d)) : [r, ...list]);
 export const removeDevice = (list: DeviceRecord[], mac: string): DeviceRecord[] => list.filter((d) => d.mac !== mac);

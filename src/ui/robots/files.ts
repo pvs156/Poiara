@@ -7,3 +7,5 @@ export function downloadBlob(data: BlobPart, name: string, type = "application/o
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
+export const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
