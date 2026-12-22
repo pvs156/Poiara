@@ -62,21 +62,22 @@ const SPECS: Record<PartId, PartSpec> = {
   "esp32s3-devkitc1": {
     mustMatch: [
       "Board: ESP32-S3-DevKitC-1",
-      "Memory variant: N8R8, written in the listing's name",
+      "Memory variant: N8R8 or N16R8, written in the listing's name",
       "USB connector: USB-C, two ports side by side on one short end",
       "Two rows of header pins, one along each long edge, already attached",
       size("esp32s3-devkitc1"),
     ],
     rejectIf: [
       "The ports are Micro-USB: the opening in the back and the cable in the guide are for USB-C. Look at the photo, not only the name",
-      "The memory is less than N8R8, or the listing doesn't say",
+      "The memory is anything other than N8R8 or N16R8, or the listing doesn't say",
       "It is only the chip, without the board around it",
     ],
     solder: "may-need",
+    // Still 1: N16R8 was added later, so every board that matched before still does.
     specRev: 1,
     checks: [
       { id: "usb-c", text: "It has two USB-C ports on one end (the oval kind that fits either way up)" },
-      { id: "memory", text: "The board, the bag or the order says N8R8" },
+      { id: "memory", text: "The board, the bag or the order says N8R8 or N16R8" },
       { id: "headers", text: "Both long edges have pins, already attached" },
       { id: "size", text: "It measures about 69 × 26 mm" },
     ],
