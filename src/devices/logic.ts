@@ -49,7 +49,7 @@ export function wrongRobot(list: DeviceRecord[], mac: string, meant: string): st
 }
 /** The robot that is plugged in was last installed with another design than `designName`, which would replace it. */
 export const otherDesign = (r: DeviceRecord, designName: string): string =>
-  `The robot plugged in is ${r.nickname} (${suffixOf(r.mac)}). This browser last installed another design on it${r.designName ? `: ${r.designName}` : ""}. Installing ${designName} replaces that design, and it only works if the robot is wired for ${designName}. If you meant another robot, plug that one in and install again.`;
+  `The robot plugged in is ${r.nickname} (${suffixOf(r.mac)}). ${r.installed ? "This browser last installed another design on it" : "It is linked to another project in this browser"}${r.designName ? `: ${r.designName}` : ""}. Installing ${designName} replaces that design, and it only works if the robot is wired for ${designName}. If you meant another robot, plug that one in and install again.`;
 /** Replaces the record with this MAC where it is, or puts a new one first. */
 export const upsertDevice = (list: DeviceRecord[], r: DeviceRecord): DeviceRecord[] => (findDevice(list, r.mac) ? list.map((d) => (d.mac === r.mac ? r : d)) : [r, ...list]);
 export const removeDevice = (list: DeviceRecord[], mac: string): DeviceRecord[] => list.filter((d) => d.mac !== mac);
@@ -81,8 +81,11 @@ export function recordInstall(list: DeviceRecord[], i: InstallFacts): DeviceReco
   const before = findDevice(list, i.mac) ?? blank(i.mac);
   const settings = storedSettings(i.settings);
   const overrides = i.own ?? before.overrides;
+  const was = before.installed;
+  const previous = before.designId !== i.designId ? undefined : was && was.revision !== i.revision ? was : before.previous;
   return upsertDevice(list, {
     ...before,
+    previous,
     overrides,
     backup: i.backup ? { settings: i.backup, at: i.at } : before.backup,
     nickname: settings.name,
@@ -117,8 +120,14 @@ const contacted = (r: DeviceRecord, c: Contact): DeviceRecord => {
 
 /** After a USB check of a robot in the list. A robot that is not in the list is never added by this. */
 export const recordContact = (list: DeviceRecord[], c: Contact): DeviceRecord[] => update(list, c.mac, (r) => contacted(r, c));
-/** "Add it to My robots": a robot installed elsewhere. Nothing is claimed about what is installed on it. */
+/** "Add it to Devices": a robot installed elsewhere. Nothing is claimed about what is installed on it. */
 export const addRobot = (list: DeviceRecord[], c: Contact): DeviceRecord[] => (findDevice(list, c.mac) ? recordContact(list, c) : upsertDevice(list, contacted(blank(c.mac), c)));
+
+/**
+ * The person says which project a device from another browser belongs to. Nothing is claimed about the version on it,
+ * and a device installed from here keeps the project it was installed with.
+ */
+export const linkDevice = (list: DeviceRecord[], mac: string, designId: string, designName: string): DeviceRecord[] => update(list, mac, (r) => (r.installed ? r : { ...r, designId, designName }));
 
 /** What the robot should hold as far as this browser knows: what was installed, with its own values on top. */
 export function expectedSettings(r: DeviceRecord): Editable | null {

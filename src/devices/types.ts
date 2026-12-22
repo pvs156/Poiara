@@ -35,12 +35,16 @@ export type DeviceOverrides = z.infer<typeof DeviceOverridesSchema>;
 
 const SettingsAt = z.object({ settings: StoredSettingsSchema, at: z.string() });
 
+const Installed = z.object({ revision: z.string(), snapshot: DesignSnapshotSchema, settings: StoredSettingsSchema, firmwareVersion: z.string(), at: z.string() });
+
 export const DeviceRecordSchema = z.object({
   mac: MacSchema,
   nickname: z.string(),
   /** The design last installed on it, if it is still known. Deleting a design does not delete its robot. */
   designId: z.string().nullable(),
-  installed: z.object({ revision: z.string(), snapshot: DesignSnapshotSchema, settings: StoredSettingsSchema, firmwareVersion: z.string(), at: z.string() }).nullable(),
+  installed: Installed.nullable(),
+  /** The version of the same project it had before `installed`: the way back after an update. */
+  previous: soft(Installed),
   /** What the builder changed on this robot, kept across reinstalls. */
   overrides: DeviceOverridesSchema,
   /** The settings found on the bot before the last install. */
