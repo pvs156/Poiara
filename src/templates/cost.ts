@@ -17,5 +17,5 @@ export function partsCost(t: Template, estimate: (input: CostInput) => CostEstim
   const missing = parts.filter((l) => l.fullCents === null).map((l) => l.name);
   if (!priced.length) return `parts price not known yet — ${LEFT_OUT}`;
   const total = formatUsd(priced.reduce((a, l) => a + (l.fullCents ?? 0), 0));
-  return `about ${total} in parts${missing.length ? `, not counting ${missing.join(", ")} (no price)` : ""} — ${est.basis}; ${LEFT_OUT}`;
+  return `about ${total} in parts — ${est.basis}; ${LEFT_OUT}${missing.length ? `. Not counted, no price yet: ${missing.join(", ")}` : ""}`;
 }
