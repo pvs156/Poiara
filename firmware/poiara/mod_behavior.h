@@ -28,8 +28,31 @@ static struct {
   const char* page[BEH_MAX_RULES * BEH_MAX_ACTIONS + 1];
 } behAlert;
 
-/** The local time. While the clock is not set it asks only once a second: each try waits for up to 10 ms. */
+// ---- The test clock: sim.time over the link (src/ui/sim/CompareWithBot.tsx) ----
+// To compare a bot with the simulator without waiting for the hours to pass. It moves the clock that the rules, quiet
+// hours and reminders go by, in memory only: a restart clears it. The screen says TEST CLOCK while it is on, and what
+// runs meanwhile is not stored, so it neither uses up a reminder nor counts as a rule's last run.
+static bool behTestOn = false;
+static uint32_t behTestSetAt = 0;
+static uint32_t behTestFrom = 0;  // seconds since Sunday 00:00
+static const int BEH_TEST_DAY = 400;  // days of the year no real clock has
+
+/** The test clock's time, or false while it is off. */
+bool behavior_test_clock(struct tm* t) {
+  if (!behTestOn) return false;
+  const uint32_t s = behTestFrom + (millis() - behTestSetAt) / 1000;
+  memset(t, 0, sizeof(*t));
+  t->tm_wday = s / 86400 % 7;
+  t->tm_hour = s / 3600 % 24;
+  t->tm_min = s / 60 % 60;
+  t->tm_sec = s % 60;
+  t->tm_yday = BEH_TEST_DAY + s / 86400;
+  return true;
+}
+
+/** The time the rules go by. While the clock is not set it asks only once a second: each try waits for up to 10 ms. */
 static bool beh_clock(struct tm* t) {
+  if (behavior_test_clock(t)) return true;
   if (!behClockSet && behClockTried && millis() - behClockTried < 1000) return false;
   behClockTried = millis();
   return behClockSet = time_now(t);
@@ -85,6 +108,7 @@ static void beh_stamps_load() {
   behStampsLoad(behStamps, bytes, n);
 }
 static void beh_stamps_save() {
+  if (behTestOn) return;
   Preferences p;
   if (!p.begin("beh", false)) return;
   p.putBytes("fired", &behStamps, sizeof(behStamps));
@@ -173,8 +197,9 @@ AlertView behavior_alert_view() {
 /** A smile a rule asked for, on a bot without the animated face: the screen draws one for a moment. */
 bool behavior_smiling() { return behSmileUntil && (int32_t)(behSmileUntil - millis()) > 0; }
 
-/** One short line for the top of the screen, or "". */
+/** One short line for the screen, or "". */
 const char* behavior_status() {
+  if (behTestOn) return "TEST CLOCK";
   if (behClockSet || !S.beh) return "";
   for (int i = 0; i < S.beh->count; i++)
     if (S.beh->rules[i].when == BEH_AT || S.beh->rules[i].when == BEH_EVERY) return "time not set";
@@ -244,7 +269,43 @@ void loop_behavior() {
   if (S.beh) beh_run(BEH_TICK);
 }
 
+/** "HH:MM" or "HH:MM:SS" as seconds since midnight, or -1. */
+static int32_t beh_seconds(const char* s) {
+  const size_t n = s ? strlen(s) : 0;
+  if (n != 5 && n != 8) return -1;
+  int v[3] = {0, 0, 0};
+  for (size_t i = 0; i < n; i++) {
+    if (i % 3 == 2 ? s[i] != ':' : (s[i] < '0' || s[i] > '9')) return -1;
+    if (i % 3 != 2) v[i / 3] = v[i / 3] * 10 + (s[i] - '0');
+  }
+  return v[0] > 23 || v[1] > 59 || v[2] > 59 ? -1 : v[0] * 3600 + v[1] * 60 + v[2];
+}
+
+/** sim.time {"d": 0-6, "t": "HH:MM[:SS]"} starts the test clock there; {"off": true} goes back to the real one. */
+static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
+  if (args["off"].is<bool>() && args["off"].as<bool>()) {
+    behTestOn = false;
+    reminders_after_test();
+    beh_stamps_load();
+    reply.out["test"] = false;
+    return;
+  }
+  const int day = args["d"].is<int>() ? args["d"].as<int>() : -1;
+  const int32_t s = beh_seconds(args["t"].is<const char*>() ? args["t"].as<const char*>() : nullptr);
+  if (day < 0 || day > 6 || s < 0) return linkFail(reply, "bad-request", "send a day, d 0-6, and a time, t HH:MM");
+  behTestFrom = day * 86400 + s;
+  behTestSetAt = millis();
+  behTestOn = true;
+  // A clean slate, so the same minute can be played again.
+  behStampsLoad(behStamps, nullptr, 0);
+  reminders_after_test();
+  reply.out["test"] = true;
+  reply.out["d"] = day;
+  reply.out["t"] = String(args["t"].as<const char*>());
+}
+
 // Add a command with one row: {"beh.name", handler}. The table ends with {nullptr, nullptr}.
 static const LinkCommand BEHAVIOR_COMMANDS[] = {
+  {"sim.time", beh_sim_time},
   {nullptr, nullptr}
 };

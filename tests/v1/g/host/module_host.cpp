@@ -1,4 +1,4 @@
-// Host-side test of mod_behavior.h with the real mod_button.h, mod_buzzer.h and alert_start()/alert_stop() around it
+// Host-side test of mod_behavior.h with the real mod_button.h, mod_buzzer.h, mod_reminders.h and alert_start()/alert_stop() around it
 // (the last two are cut out of poiara.ino by the test, into ino_alerts.h). Pins, sound, clock and storage are fakes.
 // Usage: module_host <settings json> <nvs file> <step>...   Every step prints "<step> | <what the bot did>".
 //   boot              setup(), as far as behavior goes: the greeting it skips, then setup_behavior()
@@ -8,6 +8,11 @@
 //   wait:<ms>         that much time passes in loop passes of 50 ms
 //   press             a short press of the button
 //   remind:<text>     an on-bot reminder goes off
+//   run:<weekday>:<HH>:<MM>   sets the clock, and it runs on from there
+//   add:<HH>:<MM>:<text>      someone adds a reminder on the bot's page
+//   reminders         the reminders in memory, and how many are stored
+//   cmd:<command> [<json>]    a request over the link; prints the reply
+//   page              the reminders part of the bot's own page is drawn (it must not crash)
 //   look              what the screen shows: "<title>/<text>/<face>", the status line, and whether it is quiet
 #include <cstdio>
 #include <cstdlib>
@@ -70,12 +75,27 @@ static void talk_stop() {}
 
 static bool clockSet = false;
 static struct tm wall;
+/** While the clock runs: when it was set, and to which second of the week. */
+static bool clockRuns = false;
+static unsigned long runsFrom = 0, setAt = 0;
 bool time_now(struct tm* t) {
+  if (clockSet && clockRuns) {
+    const unsigned long s = runsFrom + (now_ms - setAt) / 1000;
+    wall.tm_wday = s / 86400 % 7;
+    wall.tm_hour = s / 3600 % 24;
+    wall.tm_min = s / 60 % 60;
+    wall.tm_sec = s % 60;
+    wall.tm_yday = 100 + s / 86400;
+    wall.tm_year = 126;
+  }
   if (clockSet) *t = wall;
   return clockSet;
 }
+static bool getLocalTime(struct tm* t, uint32_t) { return time_now(t); }
+static void speech_request(const char* text) { note(std::string("fetch speech ") + text); }
 
 #include "mod_buzzer.h"
+#include "mod_reminders.h"
 #include "mod_button.h"
 #include "mod_behavior.h"
 #include "mod_check.h"
@@ -89,6 +109,7 @@ void link_event(const char* name, JsonObjectConst data) {
 
 static void pass() {
   loop_alert_sound(g.alerting && behavior_quiet_now());
+  loop_reminders();
   loop_behavior();
 }
 
@@ -112,6 +133,7 @@ int main(int argc, char** argv) {
       if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
       nodOn = S.has(F_NOD) && S.pins.servo >= 0;
       if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
+      if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
       setup_behavior();
     } else if (step.rfind("clock:", 0) == 0) {
       int day = 100;
@@ -119,6 +141,28 @@ int main(int argc, char** argv) {
       wall.tm_yday = day;
       wall.tm_year = 126;
       clockSet = true;
+      clockRuns = false;
+    } else if (step.rfind("run:", 0) == 0) {
+      int d = 0, h = 0, m = 0;
+      sscanf(step.c_str(), "run:%d:%d:%d", &d, &h, &m);
+      runsFrom = d * 86400ul + h * 3600ul + m * 60ul;
+      setAt = now_ms;
+      clockSet = clockRuns = true;
+    } else if (step.rfind("add:", 0) == 0) {
+      note(reminder_add(atoi(step.c_str() + 4), atoi(step.c_str() + 7), step.c_str() + 10, false) ? "added" : "refused");
+    } else if (step == "reminders") {
+      for (int k = 0; k < remCount; k++) note(rems[k].text);
+      Preferences p;
+      p.begin("rem", true);
+      note("stored " + std::to_string(p.getUChar("n", 0)));
+    } else if (step.rfind("cmd:", 0) == 0) {
+      const LinkCommand* const tables[] = {BEHAVIOR_COMMANDS, nullptr};
+      LinkRequest req;
+      static char out[LINK_MAX_REPLY + 2];
+      if (!linkParse(("@poi 1 " + step.substr(4)).c_str(), &req) || !linkDispatch(tables, req, out, sizeof(out))) return 4;
+      note(out);
+    } else if (step == "page") {
+      note(reminders_html().empty() ? "empty" : "drawn");
     } else if (step == "noclock") {
       clockSet = false;
     } else if (step == "loop") {
@@ -143,5 +187,8 @@ int main(int argc, char** argv) {
     printf("%s | %s\n", step.c_str(), did.c_str());
   }
   (void)loop_button;
+  (void)reminder_cancel_last;
+  (void)reminder_next;
+  (void)reminders_routes;
   return 0;
 }

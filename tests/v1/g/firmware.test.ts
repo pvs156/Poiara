@@ -1,19 +1,18 @@
 /** The rules on the bot: the C++ evaluator against the TypeScript one, the settings image there and back, and mod_behavior.h. */
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { behaviorImage } from "@/behavior/image";
 import { rulesFiring, type FiredState, type FiringMoment } from "@/behavior/eval";
 import { ruleMoments } from "@/behavior/schedule";
 import { hydrationReminder } from "@/behavior/preset";
 import { decodeSettings, encodeSettings, settingsFor } from "@/firmware/settings";
 import type { Action, Behavior, Rule } from "@/model/v1/behavior";
-import type { FeatureId, StyleId } from "@/model/ids";
+import type { FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { describeHost, hostCpp, FIRMWARE_DIR } from "../_kit/hostCpp";
 import { designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
+import { bot, mod } from "./moduleHost";
 import vectors from "./vectors.json";
 
 type Vector = { name: string; behavior: Behavior; at: FiringMoment; fired: FiredState; expect: string[] };
@@ -97,31 +96,6 @@ describeHost(core, "the rules in settings_core.h", () => {
   });
 });
 
-/** alert_start() and alert_stop() exactly as poiara.ino has them. */
-function inoAlerts(): string {
-  const ino = src("poiara.ino");
-  const from = ino.indexOf("void alert_start(const char* text) {");
-  const stop = ino.indexOf("void alert_stop() {");
-  const to = ino.indexOf("\n}", stop) + 2;
-  if (from < 0 || stop < from) throw new Error("alert_start/alert_stop moved in poiara.ino");
-  const dir = mkdtempSync(join(tmpdir(), "poiara-ino-"));
-  writeFileSync(join(dir, "ino_alerts.h"), ino.slice(from, to));
-  return dir;
-}
-const mod = hostCpp("tests/v1/g/host/module_host.cpp", { flags: ["-I", "tests/v1/g/host/shim", "-I", inoAlerts()] });
-
-type Bot = { run: (...steps: string[]) => string[]; all: (...steps: string[]) => string };
-/** A bot with this design installed. Each run() is a power-up: only its stored bytes carry over. */
-function bot(behavior: Behavior | undefined, features: FeatureId[] = REMINDER_POD, styleId: StyleId = "pod"): Bot {
-  const file = mod.file(JSON.stringify(settingsFor({ ...designWith(features, styleId), behavior })), "settings.json");
-  const nvs = mod.file("", "nvs");
-  const run = (...steps: string[]) => {
-    const r = mod.run(file, nvs, ...steps);
-    if (r.status !== 0) throw new Error(`${r.status}: ${r.stderr}`);
-    return lines(r.stdout).map((l) => l.slice(l.indexOf(" |") + 2).trim());
-  };
-  return { run, all: (...steps) => run(...steps).join("\n") };
-}
 const QUIET = { from: "22:00", to: "07:00" };
 const one = (when: Rule["when"], ...does: Action[]): Rule => ({ id: "r1", on: true, when, do: does });
 const say = (text: string): Action => ({ kind: "message", text });

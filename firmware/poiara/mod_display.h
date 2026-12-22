@@ -56,6 +56,7 @@ void draw_time(int y0);
 AlertView behavior_alert_view();
 const char* behavior_status();
 bool behavior_smiling();
+bool behavior_test_clock(struct tm* t);
 
 /** Text wrapped to the screen's width, small unless `size` says otherwise. A word wider than the screen is cut. */
 static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
@@ -113,11 +114,23 @@ void setup_display() {
   ui_status("Hello! Poiara is waking up...");
 }
 
-/** The time, or in its place that the clock is not set while rules are waiting for it. */
+/** The time: the test clock's while that is on, or "syncing time..." until the clock is set. */
 static void draw_clock(int y0) {
-  const char* status = behavior_status();
-  if (status[0]) screen->text((screen->w() - screen->textWidth(status, 1)) / 2, y0, status, 1);
-  else draw_time(y0);
+  struct tm t;
+  if (!behavior_test_clock(&t)) return draw_time(y0);
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%02d:%02d", t.tm_hour, t.tm_min);
+  screen->text((screen->w() - screen->textWidth(buf, 3)) / 2, y0, buf, 3);
+}
+
+/** The rules' one short line ("time not set", "TEST CLOCK"), centred on its own black strip. */
+static void draw_note(int y) {
+  const char* note = behavior_status();
+  if (!note[0]) return;
+  const bool big = screen->h() > 64;
+  const int w = screen->textWidth(note, 1), x = (screen->w() - w) / 2;
+  screen->fillRect(x - 3, y - (big ? 14 : 8), w + 6, big ? 18 : 10, C_BLACK);
+  screen->text(x, y, note, 1);
 }
 
 /** A reminder: its title and words in small text. A rule's message: large, or small under a smiling face. */
@@ -158,5 +171,10 @@ void loop_display() {
   } else if (S.has(F_CLOCK)) {
     draw_clock(H * 44 / 64);
   }
+  // At the top, over the face or the time. Words start up there, so with those on the screen only the test clock's
+  // line shows, at the bottom.
+  struct tm t;
+  if (!g.alerting && !S.unset && millis() >= statusUntil) draw_note(H > 64 ? 18 : 9);
+  else if (behavior_test_clock(&t)) draw_note(H > 64 ? H - 6 : H - 2);
   screen->flush();
 }

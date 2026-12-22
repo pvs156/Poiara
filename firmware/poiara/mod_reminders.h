@@ -113,6 +113,15 @@ void reminders_routes(WebServer& server) {
   });
 }
 
+/** The bot's test clock, when it is on (mod_behavior.h). */
+bool behavior_test_clock(struct tm* t);
+
+/** Forgets what went off on the test clock, so nothing of it is left when that is set again or turned off. */
+void reminders_after_test() {
+  for (int i = 0; i < remCount; i++)
+    if (rems[i].lastDay > 365) rems[i].lastDay = -1;
+}
+
 void setup_reminders() {
   rem_load();
   remindersOn = true;
@@ -124,12 +133,14 @@ void loop_reminders() {
   if (millis() - lastCheck < 1000) return;
   lastCheck = millis();
   struct tm t;
-  if (!getLocalTime(&t, 5)) return;
+  const bool test = behavior_test_clock(&t);
+  if (!test && !getLocalTime(&t, 5)) return;
   for (int i = 0; i < remCount; i++) {
     Reminder& r = rems[i];
     if (r.h == t.tm_hour && r.m == t.tm_min && r.lastDay != t.tm_yday) {
       r.lastDay = t.tm_yday;
       alert_start(r.text);
+      if (test) break;  // a test must not use up someone's reminder, or store anything
       if (!r.repeat) {
         for (int k = i; k < remCount - 1; k++) rems[k] = rems[k + 1];
         remCount--;

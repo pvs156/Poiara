@@ -23,6 +23,11 @@ class Preferences {
     fclose(f);
     return n;
   }
+  unsigned char getUChar(const char* key, unsigned char other) {
+    unsigned char v;
+    return getBytes(key, &v, 1) == 1 ? v : other;
+  }
+  void putUChar(const char* key, unsigned char v) { putBytes(key, &v, 1); }
   size_t putBytes(const char* key, const void* in, size_t n) {
     nvsWrites++;
     FILE* f = nvsPath.empty() ? nullptr : fopen(file(ns, key).c_str(), "wb");
