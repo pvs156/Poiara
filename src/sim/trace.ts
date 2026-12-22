@@ -79,6 +79,12 @@ function what(t: Timeline, e: TraceEvent): string {
       return "the button is pressed";
   }
 }
+/** What the bot had on it before the comparison can make it differ, though it does nothing wrong. "" when it can't be that. */
+function ownCause(want: TraceEvent | null, got: TraceEvent): string {
+  if (got.name === "alert.start" && got.from === "reminder") return " If that is a reminder saved on the bot, the bot is right: delete it on the bot's page and start over. You can add it again afterwards.";
+  if (got.name === "alert.stop" && want?.name === "button") return " If a message was already showing on the bot, that press only dismissed it: start over.";
+  return "";
+}
 const timed = (t: Timeline, id: string) => t.behavior.rules.some((r) => r.id === id && (r.when.kind === "at" || r.when.kind === "every"));
 
 /** Why a rule should not have run at all, or null. */
@@ -92,7 +98,7 @@ function shouldNotRun(t: Timeline, got: TraceEvent): string | null {
 function difference(t: Timeline, want: TraceEvent, got: TraceEvent): string | null {
   const stray = got.name === "beh.fire" && want.name === "beh.fire" && want.rule === got.rule && want.d === got.d && want.t === got.t ? null : shouldNotRun(t, got);
   if (stray) return stray;
-  const other = `In the simulation, ${what(t, want)}${when(want)}. On your bot, ${what(t, got)}${when(got)} instead.`;
+  const other = `In the simulation, ${what(t, want)}${when(want)}. On your bot, ${what(t, got)}${when(got)} instead.${ownCause(want, got)}`;
   if (want.name !== got.name) return other;
   if (want.name === "boot" && got.name === "boot" && want.rules !== got.rules)
     return `Your bot has ${got.rules} rule${got.rules === 1 ? "" : "s"} and this design sends ${want.rules}. Install the design again, then compare.`;
@@ -331,7 +337,7 @@ export function follow(t: Timeline, session: Session): Following {
   const open = todo < 0 ? ahead : todo;
   if (open < 0 || result.kind === "differs") return { result, step: null, quiet };
   if (result.kind === "match" && extra) {
-    return { result: { ...result, kind: "differs", message: shouldNotRun(t, extra) ?? `Your bot did something that isn't in the script: ${what(t, extra)}${when(extra)}.` }, step: null, quiet };
+    return { result: { ...result, kind: "differs", message: shouldNotRun(t, extra) ?? `Your bot did something that isn't in the script: ${what(t, extra)}${when(extra)}.${ownCause(null, extra)}` }, step: null, quiet };
   }
   const { id, text, confirm, start, reminder } = items[open];
   const step: Step = { id, text, confirm, clock: open < behind ? null : clockFor(t, items, open), ...(start === undefined ? {} : { start }), ...(reminder ? { reminder } : {}) };

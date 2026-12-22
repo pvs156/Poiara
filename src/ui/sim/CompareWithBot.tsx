@@ -217,6 +217,7 @@ function Live({ t }: { t: Timeline }) {
         <button className="secondary" disabled={busy} onClick={() => void start()}>
           Connect my bot
         </button>
+        <p className="small">If a message is showing on the bot, dismiss it first. Reminders saved on the bot go off during the comparison too, and count as a difference.</p>
         {error && (
           <p className="issue" role="alert">
             {error}
