@@ -89,13 +89,15 @@ describe("asking the CAD worker from the page", () => {
     );
     return import("@/geometry/client");
   }
-  it("each answer goes to the request it belongs to", async () => {
+  it("one request at a time, in order, and each answer goes to the request it belongs to", async () => {
     const c = await client();
     const pieces = c.buildInWorker(bot("pod"));
     const coupons = c.buildCouponsInWorker(bot("pod"));
+    expect(sent.map((m) => m.want)).toEqual([undefined]);
+    answer({ id: sent[0].id + 1, ok: true, pieces: ["someone else's"] });
+    answer({ id: sent[0].id, ok: true, pieces: ["p"] });
     expect(sent.map((m) => m.want)).toEqual([undefined, "coupons"]);
     answer({ id: sent[1].id, ok: true, coupons: ["c"] });
-    answer({ id: sent[0].id, ok: true, pieces: ["p"] });
     expect(await coupons).toEqual(["c"]);
     expect(await pieces).toEqual(["p"]);
   });
