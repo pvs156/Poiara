@@ -5,6 +5,11 @@ export function openTab(tab: Tab): void {
   const ui = useUi.getState();
   ui.setTab(tab);
   ui.setNarrowView("bot");
+  // The button that was pressed may be gone: the focus goes to the tab, unless the tab has put it somewhere itself.
+  setTimeout(() => {
+    const panel = document.getElementById(`panel-${tab}`);
+    if (!panel?.contains(document.activeElement)) panel?.focus({ preventScroll: true });
+  });
 }
 export function openRule(to: Jump["to"], ruleId: string): void {
   useUi.getState().setJump({ to, ruleId });
