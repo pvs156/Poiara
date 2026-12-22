@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { installedVersion, suffixOf } from "@/devices/logic";
-import type { ProjectInstall } from "@/devices/installs";
+import { stateOf, type ProjectInstall } from "@/devices/installs";
 import { currentOf, earlierOf, reinstallOf, retryOf } from "@/devices/recovery";
 import type { DeviceRecord } from "@/devices/types";
 import { checkCompatibility, chipFamily } from "@/firmware/compat";
@@ -33,6 +33,7 @@ export function UpdatePanel({ record, design, install: has, first, usb, look, on
   const inventory = useInventory((s) => s.data.items);
   const [keep, setKeep] = useState(true);
   const pending = useDevices((s) => s.data.pending);
+  const state = stateOf(record, busy ? null : pending);
   /** The write broke: the steps and Retry come here, where the builder is looking, in place of Confirm. */
   const broke = phase === "error" && pending && (!pending.mac || pending.mac === record.mac) ? pending : null;
   const [wanted, setWanted] = useState<Choice>(first);
@@ -72,7 +73,7 @@ export function UpdatePanel({ record, design, install: has, first, usb, look, on
                 <dt>Board</dt>
                 <dd>{look.answered && chipFamily(look.chip) ? `${chipFamily(look.chip)} (${suffixOf(record.mac)})` : "not identified yet. It is checked before anything is written."}</dd>
                 <dt>On the robot</dt>
-                <dd>{installedVersion(record, look.answered ? look.fw : null)}</dd>
+                <dd>{state === "unfinished" && !look.answered ? "not known: the last install did not finish" : installedVersion(record, look.answered ? look.fw : null)}</dd>
                 <dt>Available</dt>
                 <dd>{manifest ? versionText(manifest) : fwState === "loading" ? "loading…" : "not available right now"}</dd>
               </dl>
@@ -84,9 +85,9 @@ export function UpdatePanel({ record, design, install: has, first, usb, look, on
                 </p>
               ) : (
                 <>
-                  <UpdateChoice record={record} install={has} targets={targets} choice={choice} onChoose={setWanted} />
+                  <UpdateChoice record={record} state={state} install={has} targets={targets} choice={choice} onChoose={setWanted} />
                   <WhatChanges keep={keep} onKeep={setKeep} />
-                  <ChoiceNote choice={choice} name={target.designName} />
+                  <ChoiceNote choice={choice} name={target.designName} state={state} />
                   <InstallBlockers checks={blocking} stored />
                 </>
               )}

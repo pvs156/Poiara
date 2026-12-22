@@ -5,9 +5,11 @@
  */
 import { useEffect } from "react";
 import { create } from "zustand";
+import type { PendingInstall } from "@/devices/types";
 import type { VersionReport } from "@/devices/usb";
 import type { Board, InstallResult } from "@/firmware/install";
 import type { FlashError } from "@/flash/flasher";
+import { useDevices } from "@/stores/devices";
 
 /** Where an install was started: a design's guide, a robot's card, or the retry in Devices. */
 export type RunKey = `guide:${string}` | `card:${string}` | "retry";
@@ -74,4 +76,11 @@ export function useWatches(key: RunKey) {
   useEffect(() => {
     if (news) markSeen();
   }, [news]);
+}
+
+/** The install that did not finish, or null. One that is still running has not failed to finish. */
+export function useUnfinished(): PendingInstall | null {
+  const pending = useDevices((s) => s.data.pending);
+  const busy = useInstalling((s) => s.on);
+  return busy ? null : pending;
 }

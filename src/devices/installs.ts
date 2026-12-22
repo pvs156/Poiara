@@ -11,13 +11,20 @@ import type { Rule } from "@/model/v1/behavior";
 import { designSnapshot } from "@/model/v1/revision";
 import { sameHardware } from "./hardware";
 import { pendingFor, type PendingChange } from "./pending";
-import type { DeviceRecord } from "./types";
+import type { DeviceRecord, PendingInstall, StoredSettings } from "./types";
 
 export { sameHardware };
 
+/**
+ * What may be said about the version on a device. installed: the one this browser put there. unfinished: the last
+ * install broke, so nobody knows. other: the device's own reading says it is not the recorded one. unknown: nothing
+ * was installed from here.
+ */
+export type InstallState = "installed" | "unfinished" | "other" | "unknown";
 export type ProjectInstall = {
   record: DeviceRecord;
-  /** What was last installed from this browser. Null when it was installed somewhere else. */
+  state: InstallState;
+  /** What was last installed from this browser. Null unless `state` is "installed". */
   revision: string | null;
   at: string | null;
   changes: PendingChange[];
@@ -71,16 +78,53 @@ function summaryOf(changes: PendingChange[], hardwareSame: boolean): string {
   return k ? `${n}, ${k} ${k === 1 ? "needs" : "need"} rewiring or reprinting` : `${n}, check the build guide first`;
 }
 
-/** Every device this project is on, the latest install first. */
-export function installsOf(design: LocalDesign, devices: DeviceRecord[], timeZone: string): ProjectInstall[] {
+export type Differing = "features" | "pins" | "screen settings" | "rules";
+type Compared = Pick<StoredSettings, "features" | "pins" | "display" | "beh">;
+/** The pins of what is fitted: the bot leaves out a screen, amplifier or microphone without pins. */
+const fittedPins = ({ tft, amp, mic, ...pins }: StoredSettings["pins"]) => canonical({ ...pins, ...(tft && tft.sck >= 0 && { tft }), ...(amp && amp.bclk >= 0 && { amp }), ...(mic && mic.sck >= 0 && { mic }) });
+
+/**
+ * What a device's own reading has different from the settings it should have. The first firmware that could be read
+ * did not report rules, so without any in the reading they are not compared; nor is a screen that isn't named.
+ */
+export function readingDiffers(wants: Compared, has: Compared): Differing[] {
+  const out: Differing[] = [];
+  if (canonical([...wants.features].sort()) !== canonical([...has.features].sort())) out.push("features");
+  if (fittedPins(wants.pins) !== fittedPins(has.pins)) out.push("pins");
+  if (wants.display && has.display && wants.display !== has.display) out.push("screen settings");
+  if (has.beh && behaviorHash(wants.beh) !== behaviorHash(has.beh)) out.push("rules");
+  return out;
+}
+
+/** What the last reading contradicts in the install recorded here. A reading from before that install says nothing about it. */
+export function contradicted({ installed, lastRead }: DeviceRecord): Differing[] {
+  return installed && lastRead && lastRead.at >= installed.at ? readingDiffers(installed.settings, lastRead.settings) : [];
+}
+
+/** `pending`: the install that did not finish, if any. With mac "" it could have been on any device. */
+export function stateOf(record: DeviceRecord, pending: PendingInstall | null): InstallState {
+  if (pending && (!pending.mac || pending.mac === record.mac)) return "unfinished";
+  if (!record.installed) return "unknown";
+  return contradicted(record).length ? "other" : "installed";
+}
+
+export const STATE_TEXT: Record<Exclude<InstallState, "installed">, string> = {
+  unfinished: "Last install did not finish. What is on it is not known",
+  other: "It has another version than the one this browser installed",
+  unknown: "Installed version not known in this browser",
+};
+
+/** Every device this project is on, the latest install first. `unfinished`: the install that did not finish, if any. */
+export function installsOf(design: LocalDesign, devices: DeviceRecord[], timeZone: string, unfinished: PendingInstall | null = null): ProjectInstall[] {
   return devices
     .filter((d) => d.designId === design.id)
     .map((record): ProjectInstall => {
       const { installed } = record;
-      if (!installed) return { record, revision: null, at: null, changes: [], hardwareSame: false, summary: "Installed version not known in this browser" };
+      const state = stateOf(record, unfinished);
+      if (state !== "installed" || !installed) return { record, state, revision: null, at: null, changes: [], hardwareSame: false, summary: STATE_TEXT[state === "installed" ? "unknown" : state] };
       const changes = changesFor(design.doc, record, { name: displayName(design), timeZone });
       const hardwareSame = sameHardware(installed.snapshot, design.doc);
-      return { record, revision: installed.revision, at: installed.at, changes, hardwareSame, summary: summaryOf(changes, hardwareSame) };
+      return { record, state, revision: installed.revision, at: installed.at, changes, hardwareSame, summary: summaryOf(changes, hardwareSame) };
     })
     .sort((a, b) => ((a.at ?? "") < (b.at ?? "") ? 1 : -1));
 }
@@ -96,3 +140,12 @@ export function matchesDevice(doc: ProjectDoc, record: DeviceRecord): boolean {
   const facts = (s: Pick<typeof wants, "features" | "pins" | "display" | "beh">) => canonical([[...s.features].sort(), s.pins, s.display, behaviorHash(s.beh)]);
   return facts(wants) === facts(has);
 }
+
+/** What the last reading shows the device has different from this project. Empty when it was never read. */
+export function differsFromProject(doc: ProjectDoc, record: DeviceRecord): Differing[] {
+  const has = record.lastRead?.settings;
+  return has ? readingDiffers(settingsFor(doc, { name: has.name, tz: has.tz }), has) : [];
+}
+
+/** "features and rules" */
+export const listOf = (d: Differing[]): string => (d.length < 2 ? d.join("") : `${d.slice(0, -1).join(", ")} and ${d[d.length - 1]}`);
