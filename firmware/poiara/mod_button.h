@@ -11,7 +11,9 @@ void setup_button() {
 }
 
 void on_button() {
+  check_note_button();
   if (g.alerting) { alert_stop(); return; }
+  if (behavior_on_button()) return;
   beep(40, 2000);
   gesture();
 }

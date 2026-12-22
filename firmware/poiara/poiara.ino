@@ -3,6 +3,8 @@
 // written by the browser at install time. See settings.h and src/firmware/settings.ts.
 #include <Arduino.h>
 #include "settings.h"
+#include "hooks.h"
+#include "link_core.h"
 
 #ifndef POIARA_VERSION
 #define POIARA_VERSION "dev"
@@ -27,19 +29,29 @@ void alert_stop();
 #include "mod_voice.h"
 #include "mod_button.h"
 #include "mod_web.h"
+// Behavior rules, the bot's own checks, its identity, and the link to the browser over USB (see hooks.h).
+#include "mod_behavior.h"
+#include "mod_check.h"
+#include "mod_ident.h"
+#include "mod_link.h"
 
 void alert_start(const char* text) {
   strncpy(g.alertText, text, sizeof(g.alertText) - 1);
   g.alerting = true;
   g.alertSince = millis();
   Serial.printf("Reminder: %s\n", text);
-  gesture();
-  if (S.has(F_SPEECH)) speech_play(text);
+  // In quiet hours an alert shows its text only: no gesture, no speech.
+  if (!behavior_quiet_now()) {
+    gesture();
+    if (S.has(F_SPEECH)) speech_play(text);
+  }
+  behavior_on_alert_start(text);
 }
 
 void alert_stop() {
   g.alerting = false;
   buzzer_off();
+  behavior_on_alert_stop();
 }
 
 void setup() {
@@ -55,7 +67,7 @@ void setup() {
   if (S.display != D_NONE) setup_display();
   if (S.amp.bclk >= 0) {
     setup_audio();
-    chime();
+    if (!behavior_on_boot()) chime();
   }
   if (S.has(F_SPEECH) && audioOn) setup_speech();
   if (S.has(F_VOICE) && S.mic.sck >= 0) setup_mic();
@@ -64,21 +76,28 @@ void setup() {
   if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
   if (S.has(F_NOD) && S.pins.servo >= 0) setup_nod();
   if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
+  setup_ident();
   setup_wifi();
   // Voice reads the clock and adds reminders, so it switches both on.
   if (S.has(F_CLOCK) || S.has(F_VOICE)) setup_clock();
   if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
   if (wifiUp) setup_web();
+  setup_behavior();
+  setup_check();
+  setup_link();
 }
 
 void loop() {
+  loop_link();
   loop_display();
-  loop_buzzer();
+  if (!(g.alerting && behavior_quiet_now())) loop_buzzer();
   loop_nod();
   loop_reminders();
   loop_button();
   loop_mic();
   loop_speech();
   loop_web();
+  loop_behavior();
+  loop_check();
   delay(5);
 }
