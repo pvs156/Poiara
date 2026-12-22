@@ -13,16 +13,27 @@ import { ChatPanel } from "./workspace/ChatPanel";
 import { BotTabs } from "./workspace/BotTabs";
 import { ReadinessBadge } from "./Readiness";
 import { EmptyState } from "./workspace/EmptyState";
+import { mounts, slotFilled, topbarItems } from "./ext";
+import { ExtBoundary, Slot } from "./ext/Slot";
+import { Workshop, WorkshopDialog } from "./ext/Workshop";
 
-/** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
+/** Rebuild the printable model whenever the shape or parts change, or another design opens, and the shape is valid. */
 function useModelBuilder() {
   const { project, issues } = useDerived();
   const set = useModel((s) => s.set);
   const latest = useRef(0);
   const key = modelKey(project);
+  // Two designs can have the same key: opening the other one clears the model, so it must start a build too.
+  const openId = useProject((s) => s.openId);
   useEffect(() => {
     if (!project.parts.length || issues.length) return;
     const id = ++latest.current;
+    // The model on show can already be this design's (the same template opened again): keep it.
+    const shown = useModel.getState();
+    if (shown.pieces && shown.builtKey === key) {
+      if (shown.status !== "ready") set({ status: "ready", error: undefined });
+      return;
+    }
     const t = setTimeout(() => {
       set({ status: "building" });
       buildInWorker(project)
@@ -35,7 +46,7 @@ function useModelBuilder() {
     }, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, issues.length]);
+  }, [key, issues.length, openId]);
 }
 
 /** What the header and the existing-design note call the open design. */
@@ -52,7 +63,8 @@ function useExistingDesignNote(name: string) {
   const hasParts = useProject((s) => s.project.parts.length > 0);
   const count = useChat((s) => s.byDesign[openId]?.length ?? 0);
   useEffect(() => {
-    if (!hasParts || count > 0) return;
+    // Read the chat as it is now, not as it was at render: React's development mode runs this effect twice.
+    if (!hasParts || count > 0 || useChat.getState().byDesign[openId]?.length) return;
     useChat.getState().push(openId, { id: crypto.randomUUID(), role: "system", text: `This is *${name}*. Ask me to change it or ask about it.` });
   }, [openId, hasParts, count, name]);
 }
@@ -68,6 +80,65 @@ function useNarrow(): boolean {
     return () => q.removeEventListener("change", on);
   }, []);
   return narrow;
+}
+
+/**
+ * The streams' top-bar items, then "My Workshop". From 1280 px up they sit in the bar; below that they move into one
+ * "More" menu. Renders nothing while no stream has an item, so the bar is as it always was.
+ */
+function TopbarExt() {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState({ top: 0, right: 0 });
+  const ref = useRef<HTMLDivElement>(null);
+  const items = topbarItems();
+  const workshop = slotFilled("workshop.section");
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+  if (!items.length && !workshop) return null;
+  const toggle = (e: React.MouseEvent<HTMLButtonElement>) => {
+    // The menu is fixed to the viewport so the narrow bar's own scrolling can't clip it.
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt({ top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) });
+    setOpen(!open);
+  };
+  return (
+    <div className="topbar-ext" ref={ref} data-open={open}>
+      <button className="ghost topbar-more" aria-expanded={open} aria-controls="topbar-ext-items" onClick={toggle}>
+        More
+      </button>
+      <div className="topbar-ext-items" id="topbar-ext-items" style={{ "--more-top": `${at.top}px`, "--more-right": `${at.right}px` } as React.CSSProperties}>
+        {items.map(({ key, Item }) => (
+          <ExtBoundary key={key} label={`top-bar item ${key}`}>
+            <Item />
+          </ExtBoundary>
+        ))}
+        <Workshop />
+      </div>
+    </div>
+  );
+}
+
+/** Every stream's mount component, once, whichever screen is showing. They render nothing. */
+function Mounts() {
+  return (
+    <>
+      {mounts().map(({ id, Mount }) => (
+        <ExtBoundary key={id} label={`stream ${id}'s mount`}>
+          <Mount />
+        </ExtBoundary>
+      ))}
+    </>
+  );
 }
 
 function Workspace() {
@@ -101,12 +172,14 @@ function Workspace() {
             </span>
           </button>
           {d.project.parts.length > 0 && <ReadinessBadge />}
+          <Slot name="topbar.afterBadge" />
         </div>
         <div className="topbar-right">
           <SyncStatus />
           <button className="ghost" onClick={() => setMode("guide")} disabled={!d.project.parts.length}>
             Build guide
           </button>
+          <TopbarExt />
           <button className="ghost" onClick={() => setShowBots(true)}>
             My bots
           </button>
@@ -165,6 +238,11 @@ export function Studio() {
     setHydrated(true);
   }, []);
   if (!hydrated) return <div className="boot">Loading Poiara…</div>;
-  if (mode === "guide") return <GuidePlayer onExit={() => setMode("design")} />;
-  return <Workspace />;
+  return (
+    <>
+      <Mounts />
+      <WorkshopDialog />
+      {mode === "guide" ? <GuidePlayer onExit={() => setMode("design")} /> : <Workspace />}
+    </>
+  );
 }

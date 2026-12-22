@@ -1,6 +1,8 @@
 /** Chat history per design: this browser only (never synced), the last 50 messages, deleted with its design. */
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
+import type { IntakeDraft } from "@/intake/draft";
+import type { Wants } from "@/intake/summary";
 import type { Edit } from "./edits";
 
 export const CHAT_KEY = "poiara.chat.v1";
@@ -16,8 +18,12 @@ export type ChatMessage = {
   refused?: string[];
   /** Set when the reply changed the design; see `canUndo` in ./send. */
   undoId?: string;
-  /** Edits waiting for the person's yes (a built design). */
-  pending?: { edits: Edit[] };
+  /** Edits waiting for the person's yes (a built design). `wants`: they come from the requirements card. */
+  pending?: { edits: Edit[]; wants?: Wants };
+  /** Claude said this while the design had no parts, so the next message may be an answer to it (see `isFirstMessage`). */
+  talk?: boolean;
+  /** The requirements card under this message, as far as it has been filled in (read it with IntakeDraftSchema). */
+  intake?: IntakeDraft;
 };
 
 type ChatState = {
@@ -25,6 +31,8 @@ type ChatState = {
   push: (designId: string, m: ChatMessage) => void;
   update: (designId: string, id: string, patch: Partial<ChatMessage>) => void;
   clear: (designId: string) => void;
+  /** The design's id changed: its messages go with it. */
+  move: (from: string, to: string) => void;
 };
 
 type Persisted = { byDesign: Record<string, ChatMessage[]> };
@@ -72,6 +80,12 @@ export const useChat = create<ChatState>()(
           if (!(designId in s.byDesign)) return s;
           const { [designId]: _gone, ...rest } = s.byDesign;
           return { byDesign: rest };
+        }),
+      move: (from, to) =>
+        setState((s) => {
+          if (from === to || !(from in s.byDesign)) return s;
+          const { [from]: messages, ...rest } = s.byDesign;
+          return { byDesign: { ...rest, [to]: messages } };
         }),
     }),
     { name: CHAT_KEY, storage: chatStorage, partialize: (s) => ({ byDesign: s.byDesign }) },

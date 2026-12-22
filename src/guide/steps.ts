@@ -19,6 +19,8 @@ export type GuideStep = {
     parts: PartId[] | "all" | "none";
     highlight?: PartId[];
     highlightPins?: PinAssignment[];
+    /** Wires the text names that are not in `highlightPins`, which a tick's fingerprint covers: these it does not. */
+    moreWires?: PinAssignment[];
     ghost?: boolean;
     exploded?: number;
     nodDeg?: number;
@@ -26,8 +28,10 @@ export type GuideStep = {
     camera: CameraView;
   };
   action?: "flash" | "wifi" | "test";
+  /** The step as it was worded before, when only the wording changed: a tick made then still counts. */
+  was?: { instructions: string[]; needs?: string[] };
   /** The kit step: where to buy each part, in the project's country. */
-  buy?: { name: string; links: { label: string; url: string }[] }[];
+  buy?: { partId: PartId; name: string; links: { label: string; url: string }[] }[];
 };
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
@@ -52,11 +56,27 @@ function source(partId: PartId, partPin: string): string {
   return `${getPart(partId).name.split(" (")[0]} ${partPin}`;
 }
 
-function wireLines(p: ProjectDoc, partId: PartId): string[] {
-  return p.pins
-    .filter((x) => x.partId === partId)
-    .map((x) => `${WIRE_NAME[x.color] ?? x.color} wire: ${source(partId, x.partPin)} → ${destination(x.boardPin)}`);
+/** The instruction line for one wire. */
+export function wireLine(x: PinAssignment): string {
+  return `${WIRE_NAME[x.color] ?? x.color} wire: ${source(x.partId, x.partPin)} → ${destination(x.boardPin)}`;
 }
+
+function wireLines(p: ProjectDoc, partId: PartId): string[] {
+  return p.pins.filter((x) => x.partId === partId).map(wireLine);
+}
+
+/** Every wire the step shows, in the order its text names them. */
+export const sceneWires = (step: GuideStep): PinAssignment[] => [...(step.scene.highlightPins ?? []), ...(step.scene.moreWires ?? [])];
+
+/** The step's wires drawn one after the other, from `after` ms. `wire` is the wire's place in `sceneWires`. */
+const drawWires = (partId: PartId, pins: PinAssignment[], after = 0): AnimSpec[] =>
+  pins.map((_, wire) => ({ target: partId, kind: "wire", wire, from: after + wire * 400, ms: 700 }));
+
+/** A bot with a screen shows its address there; one without prints it in its log. */
+export const hasScreen = (p: ProjectDoc): boolean => (["oled-1.3-sh1106", "ips-2.4-st7789", "ips-1.69-st7789"] as const).some((id) => has(p, id));
+export const botAddress = (p: ProjectDoc): string => (hasScreen(p) ? "the address on the bot's screen" : "the address in the bot's log");
+
+const CONFIGURE_WIFI = "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.";
 
 export function buildGuide(p: ProjectDoc): GuideStep[] {
   const steps: GuideStep[] = [];
@@ -66,7 +86,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const servo = has(p, "servo-sg90");
   // The colour screen: the 2.4" on every new design, the 1.69" on bots already built with it.
   const tftPart: PartId | undefined = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => has(p, id));
-  const tft = tftPart !== undefined;
+  const screen = hasScreen(p);
   const amp = has(p, "amp-max98357a");
   const mic = has(p, "mic-inmp441");
   const style = STYLES[p.shell.styleId];
@@ -87,7 +107,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
     buy: p.parts.map((x) => {
       const part = getPart(x.partId);
-      return { name: part.name, links: buyLinks(part, p.region ?? "US") };
+      return { partId: x.partId, name: part.name, links: buyLinks(part, p.region ?? "US") };
     }),
   });
 
@@ -152,7 +172,9 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   if (hub) {
     const usbc = has(p, "usbc-power-in");
     const hubPins = p.pins.filter((x) => x.partId === "power-hub");
-    steps.push({
+    const inputPins = p.pins.filter((x) => x.partId === "usbc-power-in");
+    const needs = [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : []), "Hot glue or double-sided tape"];
+    const powerStep: GuideStep = {
       id: "power",
       section: 4,
       title: "Mount the power hub",
@@ -176,18 +198,21 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
           : []),
         "Leave the board's own USB-C port for installing the software; the bot runs from the adapter.",
       ],
-      needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : []), "Hot glue or double-sided tape"],
+      needs: [...needs, ...(usbc ? ["Wire stripper"] : [])],
       warning: "Only a 5V 3A wall adapter goes in the USB-C power input — not a laptop port. Use the adapter or the board's own USB cable, one at a time, never both.",
       scene: {
         pieces: ["body"],
         parts: ["esp32s3-devkitc1", "power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
         highlight: ["power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
         highlightPins: hubPins,
+        moreWires: inputPins,
         ghost: true,
-        anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }],
+        anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }, ...drawWires("power-hub", [...hubPins, ...inputPins], 1600)],
         camera: "iso",
       },
-    });
+    };
+    // The wire stripper was not listed before.
+    steps.push(usbc ? { ...powerStep, was: { instructions: powerStep.instructions, needs } } : powerStep);
   }
 
   const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({
@@ -206,10 +231,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       highlight: [partId],
       highlightPins: p.pins.filter((x) => x.partId === partId),
       ghost: true,
-      anim: [],
+      anim: drawWires(partId, p.pins.filter((x) => x.partId === partId)),
       camera: "iso",
     },
     ...extra,
+  });
+
+  /** The step with a line on where the part goes and what holds it, before its last line. It once had neither. */
+  const withPlace = (step: GuideStep, line: string): GuideStep => ({
+    ...step,
+    instructions: [...step.instructions.slice(0, -1), line, ...step.instructions.slice(-1)],
+    needs: [...step.needs, "Hot glue or double-sided tape"],
+    was: { instructions: step.instructions, needs: step.needs },
   });
 
   if (oled)
@@ -232,15 +265,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     );
   if (amp)
     steps.push(
-      wireStep("amp-max98357a", 6, "Wire the speaker", {
-        instructions: [
-          ...wireLines(p, "amp-max98357a"),
-          "Screw the speaker's two wires into the amplifier's + and − terminals.",
-          "Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.",
-          "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
-        ],
-        warning: "VIN goes to 5V; the speaker sounds weak on 3V3.",
-      }),
+      withPlace(
+        wireStep("amp-max98357a", 6, "Wire the speaker", {
+          instructions: [
+            ...wireLines(p, "amp-max98357a"),
+            "Screw the speaker's two wires into the amplifier's + and − terminals.",
+            "Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.",
+            "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+          ],
+          warning: "VIN goes to 5V; the speaker sounds weak on 3V3.",
+        }),
+        "Hold the amplifier board against the inside of the right wall, next to the speaker, with a dab of hot glue or a square of double-sided tape. Its screw terminals face into the body.",
+      ),
     );
   if (mic)
     steps.push(
@@ -252,7 +288,13 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         ],
       }),
     );
-  if (buzzer) steps.push(wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }));
+  if (buzzer)
+    steps.push(
+      withPlace(
+        wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }),
+        "Fit the buzzer against the inside of the left wall, behind the nine small holes, with its sound hole facing them. Hold it by its edge with a dab of hot glue or a strip of double-sided tape, and keep the sound hole clear.",
+      ),
+    );
   if (button)
     steps.push(
       wireStep("button-tact-12mm", 6, "Wire the button", {
@@ -293,7 +335,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         highlight: ["servo-sg90"],
         highlightPins: p.pins.filter((x) => x.partId === "servo-sg90"),
         ghost: true,
-        anim: [{ target: "servo-sg90", kind: "slide", from: [0, 60, 0], ms: 1600 }],
+        anim: [{ target: "servo-sg90", kind: "slide", from: [0, 60, 0], ms: 1600 }, ...drawWires("servo-sg90", p.pins.filter((x) => x.partId === "servo-sg90"), 1600)],
         camera: "iso",
       },
     });
@@ -319,11 +361,22 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     section: 9,
     title: "Connect to Wi-Fi",
     instructions: [
-      oled || tft ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
-      "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
-      "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.",
-      "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
+      screen ? "The screen says to join the Wi-Fi network whose name starts with Poiara-Setup." : "The bot is now waiting on the Wi-Fi network whose name starts with Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join it. A setup page opens (if not, tap your phone's “Sign in to network” message).",
+      CONFIGURE_WIFI,
+      screen
+        ? "The bot restarts and shows “Connected”, with its address. Write down the address on the bot's screen: it shows for a few seconds, each time the bot starts."
+        : "The bot restarts and prints “Connected” with its address in its log. Write down the address in the bot's log: it is printed each time the bot starts.",
     ],
+    // Reworded when bots got their own names: no fixed network name or address any more. Ticks made before still count.
+    was: {
+      instructions: [
+        screen ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
+        "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
+        CONFIGURE_WIFI,
+        "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
+      ],
+    },
     needs: ["Your phone", "Your Wi-Fi name and password"],
     action: "wifi",
     scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : [], anim: [], camera: "front" },
@@ -352,6 +405,26 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         camera: "left",
       },
     });
+
+  // Without a servo there is no hinge post, horn or pin: the printed pieces have nothing that holds the neck.
+  if (style.nods && !servo) {
+    const gap = `${+p.shell.params.neckGap.toFixed(1)} mm`;
+    steps.push({
+      id: "fixed-head",
+      section: 10,
+      title: "Glue the head to the body",
+      instructions: [
+        "Unplug the bot.",
+        "Lower the neck through the opening in the top of the body, with the head facing straight forward. Guide the wires in so none is pinched.",
+        `Put a support ${gap} high under the head on each side, so the head sits level ${gap} above the body.`,
+        "Run hot glue along both sides of the neck where it passes through the opening: from above, then from below through the open back.",
+        "Leave it until the glue is cold and hard. Then take the supports out and check that the head does not move.",
+      ],
+      needs: ["Hot glue", `2 supports, each ${gap} high: stacked coins or folded card`],
+      warning: "This design has no servo, so only the glue holds the head up. Pick the bot up by its body, not its head.",
+      scene: { pieces: ["body", "head", "neck"], parts: "none", anim: [{ target: "head", kind: "slide", from: [0, 0, 45], ms: 1800 }], camera: "left" },
+    });
+  }
 
   steps.push({
     id: "close",

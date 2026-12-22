@@ -2,6 +2,8 @@
 #include <WebServer.h>
 #include <Preferences.h>
 
+// The reminders people add on the bot's own page or by voice. They are not the behavior rules (mod_behavior.h), which
+// come with the settings. In quiet hours alert_start() keeps them silent, by behavior_quiet_now().
 // Reminders live in nvs ("rem"), so reinstalling from Poiara keeps them.
 #define MAX_REMINDERS 20
 struct Reminder { uint8_t h, m, repeat; int16_t lastDay; char text[48]; };
@@ -44,6 +46,12 @@ String reminders_html() {
          "</span><a href='/del?i=" + String(i) + "'>delete</a></li>";
   }
   if (!remCount) h += F("<li>No reminders yet.</li>");
+  if (S.beh && S.beh->hasQuiet) {
+    char q[120];
+    snprintf(q, sizeof(q), "<li><small>Quiet hours: %02d:%02d to %02d:%02d. Reminders show without sound or motion then.</small></li>",
+             S.beh->quietFrom / 60, S.beh->quietFrom % 60, S.beh->quietTo / 60, S.beh->quietTo % 60);
+    h += q;
+  }
   h += F("</ul><form method=post action=/add><b>Add a reminder</b><input name=time type=time required>"
          "<input name=text maxlength=47 placeholder='What should I remind you about?' required>"
          "<select name=repeat><option value=0>Once</option><option value=1>Every day</option></select><button>Add</button></form>");
@@ -105,6 +113,15 @@ void reminders_routes(WebServer& server) {
   });
 }
 
+/** The bot's test clock, when it is on (mod_behavior.h). */
+bool behavior_test_clock(struct tm* t);
+
+/** Forgets what went off on the test clock, so nothing of it is left when that is set again or turned off. */
+void reminders_after_test() {
+  for (int i = 0; i < remCount; i++)
+    if (rems[i].lastDay > 365) rems[i].lastDay = -1;
+}
+
 void setup_reminders() {
   rem_load();
   remindersOn = true;
@@ -116,12 +133,16 @@ void loop_reminders() {
   if (millis() - lastCheck < 1000) return;
   lastCheck = millis();
   struct tm t;
-  if (!getLocalTime(&t, 5)) return;
+  const bool test = behavior_test_clock(&t);
+  if (!test && !getLocalTime(&t, 5)) return;
   for (int i = 0; i < remCount; i++) {
     Reminder& r = rems[i];
+    // On the test clock a one-time reminder is kept, so it has to be told that it has had its turn.
+    if (test && !r.repeat && r.lastDay > 365) continue;
     if (r.h == t.tm_hour && r.m == t.tm_min && r.lastDay != t.tm_yday) {
       r.lastDay = t.tm_yday;
       alert_start(r.text);
+      if (test) break;  // a test must not use up someone's reminder, or store anything
       if (!r.repeat) {
         for (int k = i; k < remCount - 1; k++) rems[k] = rems[k + 1];
         remCount--;

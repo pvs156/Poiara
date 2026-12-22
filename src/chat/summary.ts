@@ -1,6 +1,7 @@
 /** A compact plain-text summary of a design, sent with each chat message so the AI can answer questions about it. */
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
+import { shownDone } from "@/guide/progress";
 import { buildGuide } from "@/guide/steps";
 import { STYLES } from "@/geometry/styles";
 import { roundMm } from "@/geometry/fit";
@@ -30,8 +31,10 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const parts = doc.parts.map((l) => `- ${getPart(l.partId).name} × ${l.qty}`);
   const pins = doc.pins.map((pin) => `- ${getPart(pin.partId).name}.${pin.partPin} → ${pin.boardPin}`);
   const fit = issues.map((i) => `- ${i.message}`);
-  const titles = new Map(buildGuide(doc).map((s) => [s.id, s.title]));
-  const done = doc.guide.completed.map((id) => titles.get(id) ?? id);
+  // The guide's own rule: a step that has to be done again is still in `completed`, but it is not done.
+  const steps = buildGuide(doc);
+  const shown = shownDone(doc, steps);
+  const done = steps.filter((s) => shown.has(s.id)).map((s) => s.title);
 
   const head = [
     `Name: ${capped}`,

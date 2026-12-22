@@ -1,14 +1,16 @@
 /** Unbuilt designs saved before the power hub move to it: the USB-C power input, the hub and a 5V 3A adapter. */
 import type { ProjectDoc } from "./project";
 import { isBuilt } from "./built";
-import { upgradeScreen } from "./upgradeScreen";
+import { keepsItsParts, upgradeScreen } from "./upgradeScreen";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins, hasHub } from "@/derive/assignPins";
 import { allowedFeatures } from "@/geometry/styles";
+import { applySubstitutes } from "@/substitution/apply";
 
-/** Unbuilt, placed by zones, with parts and no power hub. Built bots keep their power as they were wired. */
+/** Unbuilt, placed by zones, with parts and no power hub. Built bots keep their power as they were wired, and so do
+ * designs that keep their parts (purchases, or a substitute that chose an old screen). */
 function needsPower(doc: ProjectDoc): boolean {
-  return !isBuilt(doc) && doc.layout !== "legacy" && doc.parts.length > 0 && !hasHub(doc.parts);
+  return !isBuilt(doc) && doc.layout !== "legacy" && doc.parts.length > 0 && !hasHub(doc.parts) && !keepsItsParts(doc);
 }
 
 /**
@@ -18,7 +20,7 @@ function needsPower(doc: ProjectDoc): boolean {
 export function upgradePower(doc: ProjectDoc, now: string): ProjectDoc {
   if (!needsPower(doc)) return doc;
   const { styleId } = doc.shell;
-  const parts = selectParts(allowedFeatures(styleId, doc.features.filter((f) => f.enabled).map((f) => f.id)), styleId);
+  const parts = applySubstitutes(selectParts(allowedFeatures(styleId, doc.features.filter((f) => f.enabled).map((f) => f.id)), styleId), doc.substitutes);
   let pins: ProjectDoc["pins"];
   try {
     pins = assignPins(parts);

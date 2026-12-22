@@ -1,0 +1,69 @@
+/* Stream I's styles. Every selector starts with .robot- or .fw-. Use the tokens in globals.css: no new colours, no new fonts. */
+.robot-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.robot-list > p { margin: 0; }
+.robot-empty { padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.robot-empty p { margin: 0 0 4px; line-height: 1.45; }
+.robot-add { display: grid; justify-items: start; gap: 6px; }
+.robot-add p { margin: 0; }
+
+.robot-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.robot-card p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.robot-card h4 { margin: 0 0 4px; font-size: 0.85rem; }
+.robot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.robot-head h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.robot-suffix { padding: 1px 8px; font-family: var(--font-geist-mono), monospace; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 999px; }
+.robot-design { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.robot-status { color: var(--muted); font-size: 0.85rem; }
+.robot-status.live { color: var(--ok); font-weight: 600; }
+.robot-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; margin: 0; font-size: 0.88rem; }
+.robot-facts dt { color: var(--muted); }
+.robot-facts dd { margin: 0; overflow-wrap: anywhere; }
+.robot-notice { font-size: 0.88rem; }
+.robot-notice .msg-btn { margin-top: 6px; }
+.robot-changed { padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; }
+.robot-changes { margin: 0 0 6px; padding-left: 18px; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
+.robot-states { display: grid; gap: 10px; padding: 10px 12px; font-size: 0.88rem; background: var(--bg); border-radius: 10px; }
+.robot-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.robot-settings { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.robot-settings form { display: grid; gap: 10px; }
+.robot-settings label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; }
+.robot-settings input, .robot-settings select { width: 100%; min-width: 0; padding: 8px 10px; font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.robot-before { display: grid; gap: 6px; padding: 10px 12px; font-size: 0.88rem; background: var(--bg); border-radius: 10px; }
+.robot-nod { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; }
+.robot-nod .note { grid-column: 1 / -1; }
+@media (max-width: 639px) {
+  .robot-nod { grid-template-columns: minmax(0, 1fr); }
+}
+
+.fw-changes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 10px 0; padding: 12px; font-size: 0.88rem; background: var(--bg); border-radius: 10px; }
+.fw-changes ul, .fw-list { margin: 0; padding-left: 18px; line-height: 1.45; }
+.fw-changes .note { grid-column: 1 / -1; margin: 0; }
+.fw-title { margin: 0 0 4px; font-size: 0.85rem; font-weight: 600; }
+.fw-keep { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); cursor: pointer; }
+.fw-keep input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.fw-result { margin: 6px 0; padding-left: 18px; font-size: 0.9rem; line-height: 1.5; }
+.fw-differs { color: var(--bad); font-weight: 600; }
+.fw-ask { display: grid; justify-items: start; gap: 6px; margin: 6px 0; }
+.fw-ask p { margin: 0; }
+.fw-off { color: var(--muted); }
+.fw-about { margin: 12px 0; font-size: 0.88rem; }
+.fw-about > summary { cursor: pointer; color: var(--muted); }
+.fw-about > p, .fw-about > ul { margin: 8px 0 0; }
+.fw-recovery { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px 14px; font-size: 0.9rem; border: 1px solid var(--bad); border-radius: var(--radius); }
+.fw-recovery p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.fw-recovery ol { margin: 0; padding-left: 20px; line-height: 1.6; }
+/* Above the chat box and the viewer's controls, so it never covers a button. */
+.fw-status { position: fixed; bottom: 84px; left: 50%; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px; font-size: 0.9rem; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 8px 30px rgb(31 27 22 / 0.12); transform: translateX(-50%); }
+/* In the guide the buttons are under the instructions: it goes over the 3D view, or below the top bar on a narrow screen. */
+.fw-status[data-mode="guide"] { bottom: 64px; left: 252px; max-width: 340px; transform: none; }
+@media (max-width: 899px) {
+  .fw-status[data-mode="guide"] { top: 64px; bottom: auto; left: 12px; max-width: calc(100vw - 24px); }
+}
+.fw-status p { flex: 1 1 200px; margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.fw-unfinished { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.fw-unfinished .fw-recovery, .fw-unfinished > p, .fw-unfinished > .fw-result, .fw-unfinished > .fw-ask { margin: 0; }
+.fw-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 12px; font-size: 0.88rem; border-top: 1px solid var(--line); }
+.fw-panel .fw-title, .fw-panel .fw-changes, .fw-panel .fw-result, .fw-panel .fw-ask { margin: 0; }
+@media (max-width: 639px) {
+  .fw-changes { grid-template-columns: minmax(0, 1fr); }
+}

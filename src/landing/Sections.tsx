@@ -12,7 +12,7 @@ export function Sections() {
       <section id="makes" className="sec makes">
         <h2>Made with Poiara</h2>
         <div className="honest-card">
-          <p>The first builds are happening now. Want to be one of them?</p>
+          <p>There is no finished build to show yet. Want yours to be one of the first?</p>
           <a href="#kit">Join the kit list</a>
         </div>
       </section>

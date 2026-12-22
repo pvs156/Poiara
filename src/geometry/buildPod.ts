@@ -1,6 +1,6 @@
 /**
- * The Pod's two print pieces: a front shell (`body`) printed face-down, so it needs no supports,
- * and a flat back plate screwed into it.
+ * The Pod's two print pieces: a front shell (`body`) printed face-down, whose board posts then need supports
+ * (src/print/settingsText.ts says so), and a flat back plate screwed into it.
  */
 import { drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";

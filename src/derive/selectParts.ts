@@ -58,14 +58,14 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
   return [...lines.values()].filter((l) => getPart(l.partId).approved);
 }
 
-export type BomRow = { name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };
+export type BomRow = { partId: PartId; name: string; qty: number; unitPrice: number; total: number; links: { label: string; url: string }[]; role: string };
 
 /** Roles of fixed parts come from ROLE, not the saved line, so older projects pick up copy fixes. Prices are the catalog's US numbers whatever the country; only the store links change. */
 export function bomRows(parts: PartLine[], country: Country): BomRow[] {
   return parts.map((l) => {
     const p = getPart(l.partId);
     const name = l.partId === "adapter-usbc-5v3a" ? ADAPTER_LINE : p.name;
-    return { name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
+    return { partId: l.partId, name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
   });
 }
 

@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { FEATURE_IDS, PART_IDS, STYLE_IDS } from "./ids";
 import { COUNTRY_CODES } from "@/catalog/regions";
+import { soft } from "./v1/soft";
+import { TemplateRefSchema } from "./v1/template";
+import { IntakeSchema } from "./v1/intake";
+import { CostsSchema } from "./v1/costs";
+import { SourcingSchema } from "./v1/sourcing";
+import { SubstitutesSchema } from "./v1/substitutes";
+import { PrinterProfileSchema } from "./v1/printer";
+import { MeasuredSchema } from "./v1/measured";
+import { BehaviorSchema } from "./v1/behavior";
+import { SimSchema } from "./v1/sim";
+import { CommissionSchema } from "./v1/commission";
 
 export const ShellParamsSchema = z.object({
   width: z.number(),
@@ -56,8 +67,22 @@ export const ProjectDocSchema = z.object({
    * when the design is created or first loaded, and never changed. Older saved designs have none (see layoutOf).
    */
   layout: z.enum(["legacy", "zones"]).optional(),
+  // The V1 fields, one schema file each under ./v1/. All are soft: a bad value is dropped and the design still loads
+  // (one failed field would reject every saved design: see readSaved). No other persisted field is added in V1.
+  template: soft(TemplateRefSchema),
+  intake: soft(IntakeSchema),
+  costs: soft(CostsSchema),
+  sourcing: soft(SourcingSchema),
+  substitutes: soft(SubstitutesSchema),
+  printer: soft(PrinterProfileSchema),
+  measured: soft(MeasuredSchema),
+  behavior: soft(BehaviorSchema),
+  sim: soft(SimSchema),
+  commission: soft(CommissionSchema),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
+/** One line of the parts list. */
+export type PartLine = ProjectDoc["parts"][number];
 
 /** Neutral defaults; the style module (geometry/styles) supplies real defaults when a style is chosen. */
 export const DEFAULT_SHELL_PARAMS: ShellParams = {

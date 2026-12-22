@@ -6,6 +6,8 @@
 import type { ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import { NOD_RANGE } from "@/geometry/checks";
+import { behaviorSettings, designTimeZone } from "@/behavior/settings";
+import type { BehaviorImage } from "@/behavior/image";
 
 export const SETTINGS_SIZE = 4096;
 /** The `poiara` data partition in firmware/poiara/partitions.csv. */
@@ -43,6 +45,8 @@ export type BotSettings = {
   blink: number;
   body?: StyleId;
   display?: DisplayKind;
+  /** Behavior rules and quiet hours, in the short form of src/behavior/image.ts. */
+  beh?: BehaviorImage;
   /** The site's origin, for voice and speech. */
   server?: string;
   /** The bot's device key. It lives only in the bot's settings partition: never print or store it elsewhere. */
@@ -68,9 +72,10 @@ const TZ: Record<string, string> = {
   "Asia/Singapore": "<+08>-8",
   "Asia/Tokyo": "JST-9",
   "Australia/Sydney": "AEST-10AEDT,M10.1.0,M4.1.0/3",
-  "America/Vancouver": "PST8PDT,M3.2.0,M11.1.0",
-  "America/Edmonton": "MST7MDT,M3.2.0,M11.1.0",
-  "America/Winnipeg": "CST6CDT,M3.2.0,M11.1.0",
+  // These three stopped changing their clocks in 2026 and stay on summer time (tz database 2026b, 2026c and 2026e).
+  "America/Vancouver": "MST7",
+  "America/Edmonton": "CST6",
+  "America/Winnipeg": "EST5",
   "America/Halifax": "AST4ADT,M3.2.0,M11.1.0",
   "America/St_Johns": "NST3:30NDT,M3.2.0,M11.1.0",
   "America/Anchorage": "AKST9AKDT,M3.2.0,M11.1.0",
@@ -129,6 +134,14 @@ const TZ: Record<string, string> = {
   "Etc/UTC": "UTC0",
 };
 
+/** The zones the bot's clock knows with their daylight-saving rules, by name. Older names for the same place are left out. */
+const OLD_NAMES = ["Asia/Calcutta", "America/Buenos_Aires", "Europe/Kiev", "Asia/Saigon", "Etc/UTC"];
+export const TIME_ZONES: string[] = Object.keys(TZ)
+  .filter((z) => !OLD_NAMES.includes(z))
+  .sort();
+/** Whether the bot's clock knows this zone's daylight-saving rule (or that it has none). */
+export const hasTimeZoneRule = (iana: string): boolean => Object.hasOwn(TZ, iana);
+
 /** The zone's offset from UTC right now, in minutes (east positive), or null if the zone is unknown to Intl. */
 function offsetMinutes(iana: string, now: Date): number | null {
   try {
@@ -168,7 +181,27 @@ export function timeZoneNote(iana: string | undefined, now: Date = new Date()): 
   return `Your time zone (${iana}) isn't in our list yet, so the bot's clock uses ${label} without daylight saving. You can set the exact rule on the bot's own page after it connects to Wi-Fi.`;
 }
 
-export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; server?: string; device?: string } = {}): BotSettings {
+export type SettingsOptions = {
+  /** The browser's IANA zone, turned into a POSIX string. A zone chosen in the design's behavior wins over it. */
+  timeZone?: string;
+  /** A POSIX TZ string as it is: wins over `timeZone` and the design's zone. */
+  tz?: string;
+  /** The bot's name: wins over the design's prompt. */
+  name?: string;
+  blink?: number;
+  /** Clamped to the safe servo range. */
+  nod?: { min: number; max: number; every: number };
+  server?: string;
+  device?: string;
+};
+
+/**
+ * This design's settings image. `name`, `tz`, `blink` and `nod` carry what a builder changed on one robot; without
+ * them the image is what it always was. behaviorSettings(project) is merged in before the server and the device key,
+ * so only the install can set those two. The build pack passes the browser's zone and cannot know the design's, so the
+ * design's zone is applied here.
+ */
+export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): BotSettings {
   const on = new Set(project.features.filter((f) => f.enabled).map((f) => f.id));
   const fitted = new Set(project.parts.map((l) => l.partId));
   const pin = (partId: string, partPin: string) => {
@@ -184,10 +217,10 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; serv
       button: pin("button-tact-12mm", "A"),
       servo: pin("servo-sg90", "Signal"),
     },
-    tz: posixTz(opts.timeZone),
-    name: project.prompt.trim().slice(0, 24).trim() || "Poiara",
-    nod: clampNod({ min: 70, max: 110, every: 0 }),
-    blink: 5,
+    tz: opts.tz ?? posixTz(designTimeZone(project, opts.timeZone ?? "")),
+    name: (opts.name ?? project.prompt).trim().slice(0, 24).trim() || "Poiara",
+    nod: clampNod(opts.nod ?? { min: 70, max: 110, every: 0 }),
+    blink: opts.blink ?? 5,
     body: project.shell.styleId,
   };
   const tft = fitted.has("ips-2.4-st7789") ? "ips-2.4-st7789" : fitted.has("ips-1.69-st7789") ? "ips-1.69-st7789" : null;
@@ -198,6 +231,10 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; serv
   if (fitted.has("amp-max98357a"))
     s.pins.amp = { bclk: pin("amp-max98357a", "BCLK"), lrc: pin("amp-max98357a", "LRC"), din: pin("amp-max98357a", "DIN") };
   if (fitted.has("mic-inmp441")) s.pins.mic = { sck: pin("mic-inmp441", "SCK"), ws: pin("mic-inmp441", "WS"), sd: pin("mic-inmp441", "SD") };
+  const behavior = { ...behaviorSettings(project) };
+  delete behavior.server;
+  delete behavior.device;
+  Object.assign(s, behavior);
   if (opts.server) s.server = opts.server;
   if (opts.device) s.device = opts.device;
   return s;

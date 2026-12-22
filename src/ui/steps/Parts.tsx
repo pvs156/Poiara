@@ -5,6 +5,8 @@ import { COUNTRIES, OTHER_NOTE, isCountry } from "@/catalog/regions";
 import { solderLine } from "@/landing/claims";
 import { useProject } from "@/model/store";
 import { useDerived } from "../derive";
+import { slotFilled } from "../ext";
+import { Slot } from "../ext/Slot";
 
 export function PartsStep() {
   const { project } = useDerived();
@@ -12,6 +14,7 @@ export function PartsStep() {
   const region = project.region ?? "US";
   const rows = bomRows(project.parts, region);
   const total = rows.reduce((a, r) => a + r.total, 0);
+  const hasDetails = slotFilled("parts.rowDetail");
   return (
     <section>
       <h1>Parts</h1>
@@ -36,6 +39,7 @@ export function PartsStep() {
           ))}
         </select>
       </label>
+      <Slot name="parts.top" />
       <table className="bom">
         <thead>
           <tr>
@@ -55,6 +59,13 @@ export function PartsStep() {
                   {r.links[1].label}
                 </a>
                 <small>{r.role}</small>
+                <Slot name="parts.rowBadge" row={r} />
+                {hasDetails && (
+                  <details className="row-details">
+                    <summary>Details</summary>
+                    <Slot name="parts.rowDetail" row={r} />
+                  </details>
+                )}
               </td>
               <td>{r.qty}</td>
               <td>${r.total.toFixed(2)}</td>
@@ -62,11 +73,16 @@ export function PartsStep() {
           ))}
         </tbody>
         <tfoot>
-          <tr>
-            <td>Estimated total</td>
-            <td />
-            <td>${total.toFixed(2)}</td>
-          </tr>
+          <Slot
+            name="parts.total"
+            fallback={
+              <tr>
+                <td>Estimated total</td>
+                <td />
+                <td>${total.toFixed(2)}</td>
+              </tr>
+            }
+          />
         </tfoot>
       </table>
       <p className="note" data-testid="draw-line">
@@ -78,7 +94,8 @@ export function PartsStep() {
         </p>
       )}
       {region === "other" && <p className="note">{OTHER_NOTE}</p>}
-      <p className="note">Sizes come from datasheets. Measure your parts with calipers before printing.</p>
+      <p className="note">Part sizes are from Poiara&apos;s catalogue, not a datasheet. Measure your parts with calipers before printing.</p>
+      <Slot name="parts.bottom" />
     </section>
   );
 }

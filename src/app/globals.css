@@ -331,3 +331,45 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
 .readiness-tested { background: #e6f4ec; color: var(--ok); border-color: var(--ok); }
 .readiness-draft { background: #f4f0e8; color: var(--muted); }
 .readiness-note { padding: 8px 12px; border-radius: 8px; margin: 0 0 1rem; font-size: 0.9rem; border: 1px solid var(--line); }
+
+/* V1 extension points (src/ui/ext). Each stream's own styles are in src/app/v1/<id>.css. */
+.topbar-ext { position: relative; display: flex; align-items: center; }
+.topbar-ext-items { display: flex; align-items: center; gap: 8px; }
+.topbar-more { display: none; }
+/* With every stream's buttons in it the bar needs 1280 px: below that they are in "More" (.hist- in v1/b.css follows). */
+@media (max-width: 1279px) {
+  .topbar-more { display: inline-block; }
+  .topbar-ext-items { display: none; position: fixed; top: var(--more-top, 56px); right: var(--more-right, 8px); z-index: 40; flex-direction: column; align-items: stretch; gap: 2px; min-width: 180px; max-width: calc(100vw - 16px); padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 30px rgb(31 27 22 / 0.12); }
+  .topbar-ext[data-open="true"] .topbar-ext-items { display: flex; }
+  .topbar-ext-items .ghost { text-align: left; }
+}
+/* The buttons keep their words on one line; the design's name gives way first, then the template label. */
+@media (min-width: 640px) {
+  .ws .topbar { gap: 12px; }
+  .ws .topbar-left { flex: 1 1 0; }
+  .ws .topbar-right { flex: none; align-items: center; }
+  .ws .topbar-right .ghost { white-space: nowrap; }
+  .ws .sync-status { max-width: 130px; font-size: 0.75rem; line-height: 1.2; }
+}
+/* the two tightest ranges: a tablet, and the narrowest screen with every button in the bar */
+@media (min-width: 640px) and (max-width: 767px) {
+  .ws .sync-status { display: none; }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .ws .topbar { padding: 0 10px; }
+  .ws .topbar-right { gap: 0; }
+  .ws .topbar-right .ghost { padding: 6px 7px; font-size: 0.82rem; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .ws .topbar-right, .ws .topbar-ext-items { gap: 2px; }
+  .ws .topbar-right .ghost { padding: 6px 7px; }
+}
+.row-details { margin-top: 6px; font-size: 0.85rem; }
+
+/* The empty chat's way to the ready designs: only where the Bot side is hidden. */
+.starters-library { display: none; justify-self: start; padding: 8px 14px; }
+@media (max-width: 639px) {
+  .starters-library { display: inline-block; }
+}
+.row-details > summary { cursor: pointer; color: var(--muted); }
+button.readiness-button { font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }

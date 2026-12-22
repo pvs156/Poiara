@@ -8,9 +8,17 @@ import { buildGuide } from "@/guide/steps";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { exportProjectJson } from "@/model/store";
 import { encodeSettings, settingsFor, SETTINGS_OFFSET } from "@/firmware/settings";
+import { sha256Hex } from "@/firmware/manifest";
+import { buildRevisionOf, revisionOf } from "@/model/v1/revision";
+import { templateLabel, templateStatus } from "@/templates/status";
+import type { Check } from "@/feasibility/types";
+import type { OwnedItem } from "@/inventory/types";
+import { CONTRIBUTORS } from "./contrib";
+import { addContributions } from "./contrib/run";
+import type { PackContext } from "./contrib/types";
 
-/** The universal firmware as downloaded from the site: three images at their offsets, plus the sketch source. */
-export type PackFirmware = { images: { name: string; data: Uint8Array; address: number }[]; source: Record<string, string> };
+/** The universal firmware as downloaded from the site: three images at their offsets, plus the sketch source. `version` is the manifest's, when known. */
+export type PackFirmware = { images: { name: string; data: Uint8Array; address: number }[]; source: Record<string, string>; version?: string };
 
 const hex = (n: number) => `0x${n.toString(16)}`;
 
@@ -63,7 +71,7 @@ Orientation
 ${ORIENTATION_ORDER.filter((n) => pieceNames.includes(n)).map((n) => ORIENTATION[n]).join("\n")}
 
 Check before printing: every piece fits a 220 × 220 × 220 mm bed.
-Part sizes come from datasheets — measure your parts with calipers and adjust the shape in Poiara if anything is off.
+Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers and adjust the shape in Poiara if anything is off.
 `;
 
 const csv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n");
@@ -108,7 +116,46 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
 }
 
-export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: PackFirmware | null, stills: Record<string, string>, timeZone?: string, readiness?: Readiness): Promise<Blob> {
+/** What the Export tab knows beyond the positional arguments. All optional: older callers pass none. */
+export type PackExtra = { designName?: string; checks?: Check[]; inventory?: OwnedItem[]; createdAt?: string };
+
+/** MANIFEST.json: what this pack is of, and a SHA-256 for every other file in it. Written last. */
+async function manifest(zip: JSZip, ctx: PackContext): Promise<string> {
+  const files: { path: string; sha256: string }[] = [];
+  for (const path of Object.keys(zip.files).sort()) {
+    const entry = zip.files[path];
+    if (!entry.dir) files.push({ path, sha256: await sha256Hex(await entry.async("uint8array")) });
+  }
+  const t = ctx.doc.template;
+  return JSON.stringify(
+    {
+      manifest: 1,
+      designName: ctx.designName,
+      revision: revisionOf(ctx.doc),
+      buildRevision: buildRevisionOf(ctx.doc),
+      template: t ? { id: t.id, version: t.version, status: templateStatus(ctx.doc).kind, label: templateLabel(ctx.doc) } : null,
+      firmwareVersion: ctx.firmware?.version ?? null,
+      createdAt: ctx.createdAt,
+      files,
+    },
+    null,
+    2,
+  );
+}
+
+/**
+ * The build pack. Its core files first, then each stream's contributions in stream order (src/export/contrib: a
+ * contributor may replace a core file it owns), then PACK-ERRORS.txt if a contributor was left out, then MANIFEST.json.
+ */
+export async function buildPack(
+  p: ProjectDoc,
+  pieces: BuiltPiece[],
+  firmware: PackFirmware | null,
+  stills: Record<string, string>,
+  timeZone?: string,
+  readiness?: Readiness,
+  extra: PackExtra = {},
+): Promise<Blob> {
   const zip = new JSZip();
   for (const piece of pieces) zip.file(`print/${piece.name}.stl`, piece.stl);
   zip.file("print/poiara.3mf", await threeMf(pieces));
@@ -119,7 +166,22 @@ export async function buildPack(p: ProjectDoc, pieces: BuiltPiece[], firmware: P
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${READINESS_COPY[readiness]}\n`);
-  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness));
+  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware));
   zip.file("project.poiara.json", exportProjectJson(p));
+  const ctx: PackContext = {
+    doc: p,
+    designName: extra.designName ?? (p.prompt.trim().slice(0, 40).trim() || "Untitled bot"),
+    pieces,
+    firmware,
+    stills,
+    timeZone,
+    readiness,
+    checks: extra.checks ?? [],
+    inventory: extra.inventory ?? [],
+    createdAt: extra.createdAt ?? new Date().toISOString(),
+  };
+  const errors = await addContributions(zip, ctx, CONTRIBUTORS);
+  if (errors.length) zip.file("PACK-ERRORS.txt", `Some extra files could not be made and were left out of this pack:\n\n${errors.map((e) => `- ${e}`).join("\n")}\n`);
+  zip.file("MANIFEST.json", await manifest(zip, ctx));
   return zip.generateAsync({ type: "blob", compression: "DEFLATE" });
 }

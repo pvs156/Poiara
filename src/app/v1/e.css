@@ -1,0 +1,29 @@
+/* Stream E's styles. Every selector starts with .print-. Use the tokens in globals.css: no new colours, no new fonts. */
+.print-card { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.print-card h2, .print-coupons h2 { margin-top: 0; }
+.print-card p, .print-workshop p { margin: 8px 0 0; line-height: 1.45; }
+.print-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+.print-field { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: 0.85rem; }
+.print-field > span { color: var(--muted); }
+.print-field select, .print-field input { width: 100%; min-width: 0; padding: 8px 10px; font: inherit; font-size: 0.9rem; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.print-field input[aria-invalid="true"] { border-color: var(--bad); }
+.print-wide { grid-column: 1 / -1; }
+.print-bad { color: var(--bad); }
+.print-fits { font-size: 0.95rem; }
+.print-pieces { margin-top: 8px; font-size: 0.88rem; }
+.print-pieces > summary { cursor: pointer; color: var(--muted); }
+.print-pieces ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.print-pieces li { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.print-pieces small { grid-column: 2 / -1; color: var(--muted); }
+.print-coupons { margin-top: 24px; }
+.print-coupons > .note { margin: 0 0 10px; line-height: 1.45; }
+.print-coupons > button + p { margin: 10px 0 0; }
+.print-workshop { margin-top: 16px; }
+.print-workshop h3 { margin: 0; font-size: 1rem; }
+.print-workshop .print-form { margin-top: 10px; }
+@media (max-width: 639px) {
+  .print-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .print-pieces li { grid-template-columns: 48px minmax(0, 1fr); }
+  .print-pieces li > * { grid-column: 2; }
+  .print-pieces li > strong { grid-column: 1; }
+}

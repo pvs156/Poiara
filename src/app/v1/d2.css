@@ -1,0 +1,93 @@
+/* Stream D2's styles. Every selector starts with .src- or .sub-. Use the tokens in globals.css: no new colours, no new fonts. */
+
+/* the status under a part's name */
+.src-status { margin-top: 6px; display: grid; gap: 8px; justify-items: start; }
+.src-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.src-line select { max-width: 100%; font: inherit; font-size: 0.8rem; padding: 4px 8px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; }
+.src-is-ordered .src-line select, .src-is-received .src-line select { border-color: var(--ink); }
+.src-is-verified .src-line select { border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.src-is-mismatch .src-line select { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.src-hint { font-size: 0.8rem; color: var(--muted); }
+.src-links { font-size: 0.8rem; color: var(--muted); }
+.src-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* checking what arrived */
+.src-receive { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.src-receive ul { list-style: none; margin: 0; padding: 0; }
+.src-receive li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 0.85rem; }
+.src-receive .yn { flex: none; }
+.src-receive p { margin: 8px 0; }
+.src-receive .src-receive-title { margin: 0 0 6px; font-weight: 600; font-size: 0.85rem; }
+
+/* a delivery that did not match, and what its replacement has to get right */
+.src-bad, .src-replace { width: 100%; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; font-size: 0.85rem; }
+.src-replace { border-left-color: var(--accent); }
+.src-ask { width: 100%; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 0.85rem; }
+.src-ask p { margin: 0; }
+.src-bad ul, .src-replace ul { margin: 0; padding-left: 18px; }
+
+/* a row's Details */
+.src-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; margin-top: 8px; align-items: start; }
+.src-drawing { order: 2; }
+.src-drawing svg { display: block; width: 100%; height: auto; }
+.src-spec h3 { margin: 0 0 4px; font-size: 0.85rem; }
+.src-spec ul { margin: 0 0 10px; padding-left: 18px; line-height: 1.45; }
+.src-spec p { margin: 0 0 8px; color: var(--muted); }
+.src-solder { display: inline-block; padding: 1px 8px; margin-right: 4px; font-weight: 600; color: var(--ink); border: 1px solid var(--line); border-radius: 999px; }
+.src-solder-may-need { border-color: var(--accent); }
+.src-solder-needs { border-color: var(--bad); color: var(--bad); }
+
+/* the approved alternative, and what the swap would change */
+.sub-option { display: grid; gap: 6px; justify-items: start; }
+.sub-option p, .sub-none { margin: 0; color: var(--muted); }
+.src-detail > .sub-option, .src-detail > .sub-none { grid-column: 1 / -1; order: 3; }
+.sub-none strong, .sub-option strong { color: var(--ink); }
+.sub-label { font-weight: 600; color: var(--ink); }
+.sub-panel { width: 100%; min-width: 0; display: grid; gap: 8px; padding: 12px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.sub-panel p { color: var(--ink); }
+.sub-panel .sub-panel-title { font-weight: 600; font-size: 0.95rem; }
+.sub-panel .sub-panel-title::first-letter { text-transform: uppercase; }
+.sub-table { table-layout: fixed; font-size: 0.8rem; line-height: 1.4; }
+.sub-table th, .sub-table td { padding: 6px; overflow-wrap: anywhere; }
+.sub-table tr > :first-child { width: 5.5rem; }
+.sub-table ul { margin: 0; padding-left: 16px; }
+.sub-panel .sub-built { font-weight: 600; font-size: 0.85rem; }
+.sub-panel .sub-bought { margin: 0; font-size: 0.85rem; }
+.sub-refused, .sub-row .sub-refused, .sub-panel .sub-refused, .sub-panel .sub-refused p { margin: 0; color: var(--bad); font-size: 0.85rem; }
+
+/* above the list, while a swap is in it */
+.sub-row { display: grid; gap: 8px; justify-items: start; margin: 0 0 16px; padding: 12px 14px; font-size: 0.88rem; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); }
+.sub-row p { margin: 0; }
+.sub-row small { display: block; color: var(--muted); }
+.sub-ask { display: grid; gap: 8px; }
+.sub-done { margin: 0 0 12px; font-size: 0.88rem; font-weight: 600; color: var(--ok); }
+
+/* above and below the list */
+.src-summary { margin: 0 0 12px; font-size: 0.88rem; color: var(--muted); }
+.src-summary strong { color: var(--ink); }
+.src-changes { margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--bg); }
+.src-changes h2 { margin: 0 0 6px; font-size: 0.95rem; }
+.src-changes ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.src-changes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.88rem; }
+.src-changes li .msg-btn { flex: none; }
+.src-changes small { display: block; color: var(--muted); }
+.src-checklist { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 16px; }
+.src-checklist .src-hint { flex: 1 1 220px; }
+
+/* the kit step */
+.src-kit { display: inline-block; margin-left: 6px; padding: 0 8px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--line); border-radius: 999px; }
+.src-kit.src-is-verified { border-color: var(--ok); color: var(--ok); }
+.src-kit.src-is-mismatch { border-color: var(--bad); color: var(--bad); border-radius: 8px; }
+
+@media (max-width: 639px) {
+  .src-detail { grid-template-columns: minmax(0, 1fr); }
+  .src-drawing { order: 0; max-width: 320px; }
+  .src-receive li { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .src-changes li { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .sub-panel { padding: 10px; }
+  .sub-table thead { display: none; }
+  .sub-table tr { display: block; padding: 6px 0; border-top: 1px solid var(--line); }
+  .sub-table th, .sub-table td { display: block; width: auto; padding: 1px 0; border: 0; }
+  .sub-table tr > :first-child { width: auto; }
+  .sub-table td[data-col]::before { content: attr(data-col) ": "; color: var(--muted); }
+}

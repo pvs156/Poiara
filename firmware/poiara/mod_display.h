@@ -52,27 +52,39 @@ void draw_face(Screen& s, int y0, int h, bool happy);
 bool face_happy();
 void draw_time(int y0);
 
-/** Small text, wrapped to the screen's width. */
-static void draw_wrapped(const char* str, int y, int lineH) {
-  char buf[96];
+// What the behavior rules put on the screen (mod_behavior.h).
+AlertView behavior_alert_view();
+const char* behavior_status();
+bool behavior_smiling();
+bool behavior_test_clock(struct tm* t);
+
+/** Text wrapped to the screen's width, small unless `size` says otherwise. A word wider than the screen is cut. */
+static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
+  char buf[160];
   strncpy(buf, str, sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = 0;
   char line[64] = "";
-  int x = screen->w() > 128 ? 8 : 0;
+  const int x = screen->w() > 128 ? 8 : 0, room = screen->w() - 2 * x;
   for (char* word = strtok(buf, " "); word; word = strtok(nullptr, " ")) {
     char next[64];
     snprintf(next, sizeof(next), "%s%s%s", line, line[0] ? " " : "", word);
-    if (line[0] && screen->textWidth(next, 1) > screen->w() - 2 * x) {
-      screen->text(x, y, line, 1);
+    if (line[0] && screen->textWidth(next, size) > room) {
+      screen->text(x, y, line, size);
       y += lineH;
-      strncpy(line, word, sizeof(line) - 1);
-      line[sizeof(line) - 1] = 0;
-    } else {
-      strncpy(line, next, sizeof(line) - 1);
-      line[sizeof(line) - 1] = 0;
+      snprintf(next, sizeof(next), "%s", word);
     }
+    while (strlen(next) > 1 && screen->textWidth(next, size) > room) {
+      char cut[64];
+      strcpy(cut, next);
+      size_t n = strlen(cut);
+      while (n > 1 && screen->textWidth(cut, size) > room) cut[--n] = 0;
+      screen->text(x, y, cut, size);
+      y += lineH;
+      memmove(next, next + n, strlen(next + n) + 1);
+    }
+    snprintf(line, sizeof(line), "%s", next);
   }
-  if (line[0]) screen->text(x, y, line, 1);
+  if (line[0]) screen->text(x, y, line, size);
 }
 
 /** Line height for small text on this screen. */
@@ -102,8 +114,45 @@ void setup_display() {
   ui_status("Hello! Poiara is waking up...");
 }
 
+/** The time: the test clock's while that is on, or "syncing time..." until the clock is set. */
+static void draw_clock(int y0) {
+  struct tm t;
+  if (!behavior_test_clock(&t)) return draw_time(y0);
+  char buf[8];
+  snprintf(buf, sizeof(buf), "%02d:%02d", t.tm_hour, t.tm_min);
+  screen->text((screen->w() - screen->textWidth(buf, 3)) / 2, y0, buf, 3);
+}
+
+/** The rules' one short line ("time not set", "TEST CLOCK"), centred on its own black strip. */
+static void draw_note(int y) {
+  const char* note = behavior_status();
+  if (!note[0]) return;
+  const bool big = screen->h() > 64;
+  const int w = screen->textWidth(note, 1), x = (screen->w() - w) / 2;
+  screen->fillRect(x - 3, y - (big ? 14 : 8), w + 6, big ? 18 : 10, C_BLACK);
+  screen->text(x, y, note, 1);
+}
+
+/** A reminder: its title and words in small text. A rule's message: large, or small under a smiling face. */
+static void draw_alert(const AlertView& a) {
+  const int H = screen->h();
+  const bool big = H > 64;
+  if (a.face) {
+    draw_face(*screen, 0, H * 24 / 64, true);
+    draw_wrapped(a.text, H * 24 / 64 + (big ? 34 : 12), big ? 22 : 12);
+  } else if (a.title[0]) {
+    screen->text(screen->w() > 128 ? 8 : 0, big ? 30 : 14, a.title, 2);
+    draw_wrapped(a.text, big ? 62 : 30, big ? 22 : 12);
+  } else {
+    draw_wrapped(a.text, big ? 34 : 14, big ? 32 : 15, 2);
+  }
+}
+
 void loop_display() {
   if (!displayOn) return;
+  // setup() ends with the bot's address, or that it has no Wi-Fi, on the screen, and only a restart shows it again. A
+  // start-up rule's message waits until that has had its time. Nothing else waits, and no later status line counts.
+  static const uint32_t setupStatus = statusUntil;
   // While recording, the microphone gets the loop: a full-screen redraw can take longer than its buffer lasts.
   if (g.listening) return;
   static uint32_t last = 0;
@@ -111,18 +160,26 @@ void loop_display() {
   last = millis();
   const int H = screen->h();
   screen->clear();
-  if (g.alerting) {
-    screen->text(screen->w() > 128 ? 8 : 0, H > 64 ? 30 : 14, "Reminder", 2);
-    draw_wrapped(g.alertText, H > 64 ? 62 : 30, H > 64 ? 22 : 12);
+  const AlertView alert = behavior_alert_view();
+  const bool waits = alert.startup && statusUntil == setupStatus && millis() < statusUntil;
+  if (g.alerting && !waits) {
+    draw_alert(alert);
   } else if (S.unset || millis() < statusUntil) {
     draw_wrapped(S.unset ? "Not set up yet: install again from Poiara" : statusLine, lineH() + 1, lineH());
+  } else if (behavior_smiling()) {
+    draw_face(*screen, H / 16, H * 56 / 64, true);
   } else if (S.has(F_FACE) && S.has(F_CLOCK)) {
     draw_face(*screen, 0, H * 40 / 64, face_happy());
-    draw_time(H * 62 / 64);
+    draw_clock(H * 62 / 64);
   } else if (S.has(F_FACE)) {
     draw_face(*screen, H / 16, H * 56 / 64, face_happy());
   } else if (S.has(F_CLOCK)) {
-    draw_time(H * 44 / 64);
+    draw_clock(H * 44 / 64);
   }
+  // At the top, over the face or the time. Words start up there, so with those on the screen only the test clock's
+  // line shows, at the bottom.
+  struct tm t;
+  if (!g.alerting && !S.unset && millis() >= statusUntil) draw_note(H > 64 ? 18 : 9);
+  else if (behavior_test_clock(&t)) draw_note(H > 64 ? H - 6 : H - 2);
   screen->flush();
 }

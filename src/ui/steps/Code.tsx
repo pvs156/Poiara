@@ -1,5 +1,6 @@
 "use client";
 import { useMemo } from "react";
+import { designTimeZone } from "@/behavior/settings";
 import { settingsFor, settingsSummary, timeZoneNote } from "@/firmware/settings";
 import { useFirmware } from "@/firmware/useFirmware";
 import { useDerived } from "../derive";
@@ -11,13 +12,13 @@ const LABEL = { loading: "Checking the firmware…", ready: "Ready to install", 
 export function CodeStep() {
   const { project } = useDerived();
   const { state } = useFirmware();
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const timeZone = designTimeZone(project, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const settings = useMemo(() => settingsFor(project, { timeZone }), [project, timeZone]);
   const tzNote = timeZoneNote(timeZone);
   return (
     <section>
       <h1>Code</h1>
-      <p className="lede">Every Poiara bot runs the same tested firmware. Your design only changes its settings.</p>
+      <p className="lede">Every Poiara bot runs the same firmware. Your design only changes its settings.</p>
       <div className="compile-row">
         <span className={`badge status-${state === "ready" ? "ok" : state === "missing" ? "not-compiled" : "none"}`} data-testid="firmware-status">
           {LABEL[state]}
@@ -25,6 +26,9 @@ export function CodeStep() {
       </div>
       <h2>Your bot&apos;s settings</h2>
       <p data-testid="settings-summary">{settingsSummary(settings)}</p>
+      <p className="small" data-testid="install-zone">
+        Time zone to install: {timeZone}, {project.behavior?.timeZone ? "set on the Behavior tab" : "from this browser"}.
+      </p>
       {tzNote && (
         <p className="issue" role="note">
           {tzNote}

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { build } from "esbuild";
 import path from "node:path";
 
-/** workerd forbids random values and timers at load, so browser-only modules (the store, the UI) must stay out of the Worker. */
+/** workerd forbids random values and timers at load, so browser-only modules (the stores, the UI) must stay out of the Worker. */
 describe("the Worker bundle", () => {
   it("pulls in no browser store or UI code", async () => {
     const root = path.resolve(__dirname, "../..");
@@ -20,6 +20,7 @@ describe("the Worker bundle", () => {
     });
     const inputs = Object.keys(r.metafile!.inputs);
     expect(inputs.some((p) => p.includes("src/chat/"))).toBe(true);
-    expect(inputs.filter((p) => /(^|\/)src\/model\/store\b|(^|\/)src\/ui\/|node_modules\/zustand\//.test(p))).toEqual([]);
+    // src/stores/ holds the V1 browser stores (history, inventory, workshop, devices): never in the Worker either.
+    expect(inputs.filter((p) => /(^|\/)src\/model\/store\b|(^|\/)src\/stores\/|(^|\/)src\/ui\/|node_modules\/zustand\//.test(p))).toEqual([]);
   }, 30_000);
 });

@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useModel, pieceCountPrefix, modelIsCurrent, modelKey } from "../state";
 import { useDerived } from "../derive";
+import { recordedWith } from "@/history/recorded";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
 import { buildPack, packName } from "@/export/buildPack";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
@@ -10,6 +11,12 @@ import type { Tab } from "../state";
 import type { Blocker } from "../workspace/blockers";
 import { ReadinessNote, useReadiness } from "../Readiness";
 import { ExportBlockers } from "../workspace/ExportBlockers";
+import { Slot } from "../ext/Slot";
+import { emit } from "../ext/events";
+import { useChecks } from "../ext/useChecks";
+import { displayName } from "@/model/designs";
+import { designSnapshot, revisionOf } from "@/model/v1/revision";
+import { useInventory } from "@/stores/inventory";
 
 function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -31,13 +38,19 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   const readiness = useReadiness();
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
+  const checks = useChecks();
 
   const download = async () => {
     setBusy("Packing…");
     try {
-      const p = useProject.getState().project;
+      // The design as it is at the press: the pack, its manifest and the event all describe this one.
+      const { project: p, designs, openId } = useProject.getState();
+      const design = designs.find((x) => x.id === openId) ?? designs[0];
+      const at = new Date().toISOString();
       const f = await loadFirmware();
-      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness), packName(p));
+      const extra = { designName: displayName(design), checks, inventory: useInventory.getState().data.items, createdAt: at };
+      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness, extra), packName(p));
+      emit("pack:downloaded", { designId: design.id, revision: revisionOf(p), snapshot: designSnapshot(p), at });
     } finally {
       setBusy(null);
     }
@@ -49,15 +62,19 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
       <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
+      <Slot name="export.top" />
       <ul className="pack-list">
         <li>🖨 {pieceCountPrefix(model, modelKey(project), issues.length)}printable pieces (STL + 3MF) and print settings</li>
-        <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
+        <li>
+          🧾 Parts list with buy links — <Slot name="export.costLine" fallback={<>about ${total.toFixed(0)}</>} />
+        </li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>
           💾 Firmware —{" "}
           {fwState === "ready" ? <span className="ok">ready, with your bot&apos;s settings</span> : fwState === "missing" ? <span className="bad-text">not available right now</span> : "checking…"}
         </li>
         <li>📖 A printable copy of the build guide</li>
+        <Slot name="export.packList" />
       </ul>
       <button className="primary big" disabled={!ready || !!busy} onClick={download}>
         {busy ?? "Download build pack"}
@@ -80,10 +97,18 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
           accept=".json,application/json"
           hidden
           onChange={async (e) => {
-            const f = e.target.files?.[0];
+            const input = e.target;
+            const f = input.files?.[0];
             if (!f) return;
             try {
-              useProject.getState().replace(importProjectJson(await f.text()));
+              const doc = importProjectJson(await f.text());
+              input.value = ""; // the same file can be chosen again
+              const open = useProject.getState().project;
+              const lost = recordedWith(open);
+              const started = !!open.installedAt || open.guide.completed.length > 0;
+              const question = `This replaces the open design${started ? " and its build progress" : ""}. Undo brings back the design, but not: ${lost.join("; ")}. To keep everything, cancel, press New project and open the file there. Go ahead?`;
+              if (lost.length && !confirm(question)) return;
+              useProject.getState().replace(doc);
               setMsg("Project opened.");
             } catch (err) {
               setMsg(err instanceof Error ? err.message : String(err));
@@ -92,6 +117,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
         />
       </div>
       {msg && <p className="note">{msg}</p>}
+      <Slot name="export.bottom" />
     </section>
   );
 }

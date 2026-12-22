@@ -15,14 +15,14 @@ export const FEATURES: Record<FeatureId, Feature> = {
     description: "Keeps time over Wi-Fi and shows it on the screen.",
     needs: ["ips-2.4-st7789"],
     module: "clock",
-    keywords: ["time", "clock", "hour", "minute", "date", "watch"],
+    keywords: ["time", "clock", "hour", "minute", "date", "watch", "hourly", "timepiece", "timekeeper"],
   },
   reminders: {
     name: "Reminders",
     description: "Add reminders on the bot's own web page; it shows them and alerts you.",
     needs: ["ips-2.4-st7789"],
     module: "reminders",
-    keywords: ["remind", "reminder", "reminders", "todo", "to-do", "schedule", "task", "meeting", "appointment"],
+    keywords: ["remind", "reminder", "reminders", "todo", "to-do", "schedule", "task", "scheduler", "meeting", "appointment"],
     dependsOn: ["clock", "dismiss-button", "alarm-sound"],
   },
   face: {
@@ -30,14 +30,14 @@ export const FEATURES: Record<FeatureId, Feature> = {
     description: "Blinking eyes on the screen give it personality.",
     needs: ["ips-2.4-st7789"],
     module: "face",
-    keywords: ["face", "eyes", "eye", "cute", "expression", "emotion", "blink", "smile", "personality"],
+    keywords: ["face", "eyes", "eye", "cute", "expression", "emotion", "blink", "smile", "smiley", "emotional", "personality"],
   },
   "alarm-sound": {
     name: "Alarm sound",
     description: "Beeps when a reminder fires.",
     needs: ["buzzer-passive-12mm"],
     module: "buzzer",
-    keywords: ["alarm", "beep", "sound", "buzz", "ring", "noise", "chime", "alert"],
+    keywords: ["alarm", "beep", "sound", "buzz", "ring", "noise", "chime", "alert", "beeper", "buzzer"],
   },
   "dismiss-button": {
     name: "Dismiss button",
@@ -51,7 +51,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
     description: "The head nods on a small servo when something happens.",
     needs: ["servo-sg90"],
     module: "nod",
-    keywords: ["nod", "nods", "nodding", "tilt", "head", "move", "moves", "moving", "motion", "wave"],
+    keywords: ["nod", "nods", "nodding", "tilt", "head", "move", "moves", "moving", "motion", "movement", "wave"],
   },
   speech: {
     name: "Speaks out loud",
@@ -59,7 +59,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
       "Says your reminders and answers out loud through a small speaker. Reminder text is sent to Poiara's server and the AI services it uses (Cloudflare) to be turned into speech. Poiara doesn't keep it.",
     needs: ["amp-max98357a", "speaker-28mm"],
     module: "speech",
-    keywords: ["speak", "speaks", "speaking", "talk", "talks", "loud", "speaker", "say", "says"],
+    keywords: ["speak", "speaks", "speaking", "talk", "talks", "loud", "speaker", "say", "says", "loudly", "talkative"],
   },
   voice: {
     name: "Voice commands",
@@ -67,7 +67,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
       "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare and Anthropic) to be understood. Poiara doesn't keep it.",
     needs: ["mic-inmp441", "button-tact-12mm"],
     module: "voice",
-    keywords: ["voice", "listen", "listens", "ask", "command", "commands", "hear", "microphone", "mic"],
+    keywords: ["voice", "listen", "listens", "ask", "command", "commands", "hear", "microphone", "mic", "voice-controlled", "voice-activated"],
     dependsOn: ["speech", "reminders"],
   },
 };

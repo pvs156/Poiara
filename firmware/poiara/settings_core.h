@@ -6,7 +6,9 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <new>
 #include <ArduinoJson.h>
+#include "behavior_core.h"
 
 static const size_t SETTINGS_SIZE = 4096;
 static const size_t SETTINGS_HEADER = 11;
@@ -53,6 +55,11 @@ struct Settings {
   char device[48];
   /** True when the partition was empty or broken and these are the safe defaults. */
   bool unset;
+  /**
+   * The behavior rules and quiet hours, or nullptr when the image has none. On the heap: they are about 6 KB, more
+   * than the stack has room for. A copy of these settings shares them. They are read once per start and never freed.
+   */
+  BehRules* beh;
   bool has(Feature f) const { return features[f]; }
 };
 
@@ -85,8 +92,7 @@ static void copyStr(char* dst, const char* src, size_t cap) {
 }
 
 /** Display only, standard pins: what a bot with no (or broken) settings runs. */
-static Settings defaults() {
-  Settings s;
+static void setDefaults(Settings& s) {
   memset(&s, 0, sizeof(s));
   s.pins = {8, 9, -1, -1, -1};
   copyStr(s.tz, "UTC0", sizeof(s.tz));
@@ -98,14 +104,94 @@ static Settings defaults() {
   s.amp = {-1, -1, -1};
   s.mic = {-1, -1, -1};
   s.unset = false;
-  return s;
+}
+
+// ---- The behavior rules, as src/behavior/image.ts writes them ----
+//   "beh": { "q": [from, to], "r": [ { "i": id, "w": s|a|e|b|r, "t": from, "u": to, "n": every, "d": day bits, "x": [actions] } ] }
+//   an action is "m" and its text, or h (happy), c (chime), a (alarm), n (nod)
+static const char BEH_WHENS[] = "saebr";  // in BehWhen's order
+static const char BEH_DOS[] = "mhcan";    // in BehDo's order
+
+/** A minute of the day from JSON, or -1. */
+static int behMinute(JsonVariantConst v) {
+  int m = v | -1;
+  return m >= 0 && m < BEH_DAY ? m : -1;
+}
+
+/** One rule; false when it makes no sense on this firmware, and it is then left out alone. */
+static bool behRuleFromJson(JsonObjectConst o, BehRule& r) {
+  const char* id = o["i"] | "";
+  const char* w = o["w"] | "";
+  const char* when = w[0] && !w[1] ? strchr(BEH_WHENS, w[0]) : nullptr;
+  if (!id[0] || !when) return false;
+  memset(&r, 0, sizeof(r));
+  copyStr(r.id, id, sizeof(r.id));
+  r.when = (uint8_t)(when - BEH_WHENS);
+  if (r.when == BEH_AT || r.when == BEH_EVERY) {
+    int from = behMinute(o["t"]), to = r.when == BEH_EVERY ? behMinute(o["u"]) : 0, every = r.when == BEH_EVERY ? (o["n"] | 0) : 0;
+    if (from < 0 || to < 0 || (r.when == BEH_EVERY && (every < 1 || every > BEH_DAY))) return false;
+    r.from = from, r.to = to, r.every = every;
+    r.days = (uint8_t)((o["d"] | 0) & 0x7F);
+  }
+  for (JsonVariantConst v : o["x"].as<JsonArrayConst>()) {
+    const char* x = v | "";
+    const char* kind = x[0] ? strchr(BEH_DOS, x[0]) : nullptr;
+    if (!kind || r.actionCount >= BEH_MAX_ACTIONS) continue;
+    BehAction& a = r.actions[r.actionCount++];
+    a.kind = (uint8_t)(kind - BEH_DOS);
+    if (a.kind == BEH_MESSAGE) copyStr(a.text, x + 1, sizeof(a.text));
+  }
+  return r.actionCount > 0;
+}
+
+/** The rules in these settings, on the heap, or nullptr when there are none (or no memory for them). */
+static BehRules* behFromJson(JsonObjectConst o) {
+  JsonArrayConst q = o["q"].as<JsonArrayConst>(), list = o["r"].as<JsonArrayConst>();
+  if (q.isNull() && list.isNull()) return nullptr;
+  BehRules* b = new (std::nothrow) BehRules();
+  if (!b) return nullptr;
+  memset(b, 0, sizeof(*b));
+  int from = behMinute(q[0]), to = behMinute(q[1]);
+  if (from >= 0 && to >= 0) b->hasQuiet = true, b->quietFrom = from, b->quietTo = to;
+  for (JsonVariantConst v : list)
+    if (b->count < BEH_MAX_RULES && behRuleFromJson(v.as<JsonObjectConst>(), b->rules[b->count])) b->count++;
+  if (b->hasQuiet || b->count) return b;
+  delete b;
+  return nullptr;
+}
+
+/** Writes the rules back exactly as they came, so saving the bot's own Settings page does not erase them. */
+static void behToJson(const BehRules& b, JsonObject o) {
+  if (b.hasQuiet) {
+    JsonArray q = o["q"].to<JsonArray>();
+    q.add(b.quietFrom), q.add(b.quietTo);
+  }
+  JsonArray list = o["r"].to<JsonArray>();
+  for (int i = 0; i < b.count; i++) {
+    const BehRule& r = b.rules[i];
+    JsonObject out = list.add<JsonObject>();
+    char w[2] = {BEH_WHENS[r.when], 0};  // not const: ArduinoJson keeps a const array by address, not by value
+    out["i"] = r.id;
+    out["w"] = w;
+    if (r.when == BEH_AT || r.when == BEH_EVERY) out["t"] = r.from;
+    if (r.when == BEH_EVERY) out["u"] = r.to, out["n"] = r.every;
+    if (r.when == BEH_AT || r.when == BEH_EVERY) out["d"] = r.days;
+    JsonArray x = out["x"].to<JsonArray>();
+    for (int a = 0; a < r.actionCount; a++) {
+      char text[BEH_TEXT + 1] = {BEH_DOS[r.actions[a].kind], 0};
+      if (r.actions[a].kind == BEH_MESSAGE) copyStr(text + 1, r.actions[a].text, sizeof(text) - 1);
+      x.add(text);
+    }
+  }
 }
 
 /** Reads the settings JSON into *out (starting from defaults with nothing fitted). False if it isn't JSON. */
 static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   JsonDocument doc;
   if (deserializeJson(doc, json, len)) return false;
-  Settings s = defaults();
+  // Straight into *out: nothing can fail from here on, and a second Settings would not be worth its stack.
+  Settings& s = *out;
+  setDefaults(s);
   for (JsonVariantConst f : doc["features"].as<JsonArrayConst>()) {
     const char* name = f.as<const char*>();
     for (int i = 0; i < F_COUNT; i++)
@@ -134,10 +220,10 @@ static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   else if (strcmp(d, "oled-1.3") == 0) s.display = D_OLED;
   else if (!*d && s.pins.sda >= 0) s.display = D_OLED;  // older images: I²C pins mean the OLED
   else s.display = D_NONE;
+  s.beh = behFromJson(doc["beh"].as<JsonObjectConst>());
   copyStr(s.server, doc["server"] | "", sizeof(s.server));
   copyStr(s.device, doc["device"] | "", sizeof(s.device));
   s.unset = false;
-  *out = s;
   return true;
 }
 
@@ -175,6 +261,7 @@ static size_t settingsToJson(const Settings& s, char* out, size_t cap) {
   if (s.display == D_IPS24) doc["display"] = "ips-2.4";
   else if (s.display == D_IPS) doc["display"] = "ips-1.69";
   else if (s.display == D_OLED && s.pins.sda >= 0) doc["display"] = "oled-1.3";
+  if (s.beh) behToJson(*s.beh, doc["beh"].to<JsonObject>());
   if (s.server[0]) doc["server"] = s.server;
   if (s.device[0]) doc["device"] = s.device;
   size_t len = serializeJson(doc, out, cap);

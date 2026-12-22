@@ -7,6 +7,7 @@ import { newProject } from "@/model/project";
 import type { StyleId } from "@/model/ids";
 import { deriveFor } from "@/derive/design";
 import { Viewer } from "../Viewer";
+import { Slot } from "../ext/Slot";
 
 export const EMPTY_COPY = "Describe your bot on the left to start";
 const GREY = "#d9d3c8";
@@ -50,6 +51,7 @@ export function EmptyState({ styleId }: { styleId: StyleId }) {
         <p className="empty-title">{EMPTY_COPY}</p>
         <p className="empty-sub">Say what it should do, in your own words. Poiara picks the parts, the wiring and a body you can print.</p>
       </div>
+      <Slot name="empty.main" />
     </div>
   );
 }

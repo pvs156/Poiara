@@ -1,5 +1,6 @@
 /** Keeps this browser's designs and the account's in step. Never overwrites silently: a stale save keeps both copies. */
 import { displayName, removeDesign, upsertDesigns, type DesignsState, type LocalDesign } from "@/model/designs";
+import { useProject } from "@/model/store";
 import type { DesignsApi, RemoteDesign } from "./api";
 
 const fromRemote = (r: RemoteDesign, owner?: string | null): LocalDesign => ({
@@ -42,7 +43,8 @@ export async function freshen(d: LocalDesign, api: DesignsApi): Promise<LocalDes
  * (as extras, never over its copies) — except a clean copy of this account's own design that is gone from it, which was
  * deleted on another computer and is dropped here too —
  * save local edits, take the account's newer copies, then add the account's other designs. The open design stays open.
- * Throws (SignedOutError among others) without touching `s`.
+ * Throws (SignedOutError among others) without touching `s`. A design that gets a new id keeps its saved versions
+ * and undo steps: once nothing can fail any more, the live store is told the new ids, before the caller applies the result.
  */
 export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => string, owner?: string): Promise<DesignsState & { renamed: Record<string, string> }> {
   const remote = new Map((await api.list()).map((m) => [m.id, m]));
@@ -75,5 +77,6 @@ export async function syncAll(s: DesignsState, api: DesignsApi, newId: () => str
   let merged = upsertDesigns(s, out, renamed);
   const now = new Date().toISOString();
   for (const id of dropped) merged = removeDesign(merged, id, newId(), now);
+  for (const [from, to] of Object.entries(renamed)) useProject.getState().followId(from, to);
   return { ...merged, renamed };
 }

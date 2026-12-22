@@ -5,7 +5,7 @@ import type { ProjectDoc } from "./project";
  * The guide's install step and every step after it (src/guide/steps.ts). Designs saved before installedAt existed
  * count as built once any of these is ticked: the "test" step alone is rarely ticked, as it has no Next button.
  */
-const BUILT_STEPS = ["flash", "wifi", "head", "close", "test"];
+const BUILT_STEPS = ["flash", "wifi", "head", "fixed-head", "close", "test"];
 
 /** Built: installed from the app, or the guide reached the install step. A built design is never changed. */
 export function isBuilt(doc: ProjectDoc): boolean {

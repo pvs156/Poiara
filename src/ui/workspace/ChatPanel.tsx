@@ -1,9 +1,10 @@
 "use client";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProject } from "@/model/store";
 import { useChat, type ChatMessage } from "@/chat/store";
-import { canUndo, confirmPending, sendChat, undo } from "@/chat/send";
-import { restyle } from "@/derive/design";
+import { canUndo, confirmPending, isFirstMessage, sendChat, startChat, undo } from "@/chat/send";
+import { IntakeDraftSchema } from "@/intake/draft";
+import { ChatIntake } from "../intake/IntakeCard";
 import { useUi } from "../state";
 
 /** The starter chips: the old Describe step's example sentences. */
@@ -23,15 +24,11 @@ export function withEmphasis(text: string): ReactNode {
   );
 }
 
-/** The person's message. The first one on an empty design (no parts, no chat) starts it from its body's own sizes,
- * as Describe did, and becomes its description (and so its name) unless it already has one. */
+/** The person's message. The first one on an empty design starts it, or opens the requirements card (startChat). */
 export async function send(text: string): Promise<void> {
   const message = text.trim();
   if (!message) return;
-  const s = useProject.getState();
-  const first = !s.project.parts.length && !(useChat.getState().byDesign[s.openId]?.length ?? 0);
-  if (first) s.set({ ...(s.project.prompt.trim() ? {} : { prompt: message }), ...restyle(s.project, s.project.shell.styleId).patch });
-  await sendChat(message);
+  await (isFirstMessage(message) ? startChat(message) : sendChat(message));
 }
 
 function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
@@ -109,6 +106,13 @@ function Message({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
   );
 }
 
+/** The requirements card under a message. A stored card this build can't read is left out. */
+function CardOf({ m, designId, onDescribe }: { m: ChatMessage; designId: string; onDescribe: () => void }) {
+  const draft = useMemo(() => (m.intake ? IntakeDraftSchema.safeParse(m.intake).data : undefined), [m.intake]);
+  if (!draft) return null;
+  return <ChatIntake draft={draft} onChange={(intake) => useChat.getState().update(designId, m.id, { intake })} onDescribe={onDescribe} />;
+}
+
 export function ChatPanel({ empty }: { empty: boolean }) {
   const openId = useProject((s) => s.openId);
   const messages = useChat((s) => s.byDesign[openId] ?? NO_MESSAGES);
@@ -161,7 +165,10 @@ export function ChatPanel({ empty }: { empty: boolean }) {
         <ul className="msgs">
           {empty && messages.length === 0 && <li className="msg assistant intro">Tell me what your bot should do. I&apos;ll pick its parts and a body you can print.</li>}
           {messages.map((m) => (
-            <Message key={m.id} m={m} onSeeIt={seeIt} />
+            <Fragment key={m.id}>
+              <Message m={m} onSeeIt={seeIt} />
+              <CardOf m={m} designId={openId} onDescribe={() => box.current?.focus()} />
+            </Fragment>
           ))}
           {busy && (
             <li className="msg assistant thinking" aria-label="Poiara is thinking">
@@ -180,6 +187,10 @@ export function ChatPanel({ empty }: { empty: boolean }) {
                 {s}
               </button>
             ))}
+            {/* On a phone the ready designs are on the other side of the view switch; wider screens show both sides. */}
+            <button className="msg-btn starters-library" onClick={() => setNarrowView("bot")}>
+              Or start from a ready design
+            </button>
           </div>
         )}
       </div>

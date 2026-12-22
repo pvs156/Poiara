@@ -1,6 +1,9 @@
 import { FEATURES } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
+import { askWhich, clarify, explainUnsupported } from "@/intake/clarify";
+import { answerFor, readMessage } from "@/intake/message";
+import { featuresNamed } from "@/intake/words";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Edit, SizeParam } from "@/chat/edits";
@@ -60,10 +63,6 @@ function colorIn(clause: string[]): string | undefined {
   return clause.join(" ").match(COLOR_SWITCH)?.[1];
 }
 
-function featuresIn(clause: string[]): FeatureId[] {
-  return FEATURE_IDS.filter((id) => FEATURES[id].keywords.some((k) => clause.some((x) => x === k || x.startsWith(k))));
-}
-
 const list = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Simple commands for when no AI is available: same word-matching style as mapPromptRules. */
@@ -71,8 +70,12 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
   const offline = { reply: OFFLINE_ANSWER, edits: [] as Edit[], source: "rules" as const };
 
   if (doc.parts.length === 0) {
-    const m = mapPromptRules(message);
-    if (m.features.length === 0 && m.unsupported.length > 0) return offline;
+    const said = readMessage(message);
+    if (said.kind !== "request") return { ...offline, reply: answerFor(said) };
+    const m = mapPromptRules(said.text);
+    const unclear = clarify(said.text);
+    if (unclear) return { ...offline, reply: askWhich(unclear) };
+    if (m.features.length === 0 && m.unsupported.length > 0) return { ...offline, reply: explainUnsupported(m.unsupported) };
     const names = m.features.map((f) => FEATURES[f].name.toLowerCase());
     const reply = `Started a ${STYLES[m.styleId].name} body${names.length ? ` with: ${list(names)}` : ""}.${m.unsupported.length ? ` I couldn't do: ${list(m.unsupported)}.` : ""}`;
     const edits: Edit[] = [{ kind: "set_body", styleId: m.styleId }, ...(m.features.length ? [{ kind: "set_features" as const, add: m.features, remove: [] }] : [])];
@@ -101,7 +104,7 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
   for (const clause of clauses) {
     if (clause.some((x) => NEGATIVE.has(x))) mode = "remove";
     else if (clause.some((x) => POSITIVE.has(x))) mode = "add";
-    const ids = featuresIn(clause);
+    const ids = featuresNamed(clause.join(" "));
     if (!ids.length || !mode) continue;
     if (mode === "remove") ids.forEach((id) => remove.add(id));
     else withDependencies(ids).forEach((id) => add.add(id));

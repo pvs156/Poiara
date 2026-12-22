@@ -14,7 +14,7 @@ npm run dev                    # http://localhost:3000
 
 Optional: Poiara uses Claude to read your description when credentials are available (`ant auth login`, or `ANTHROPIC_API_KEY` in `.env.local`). Without them, a built-in keyword matcher does the same job for the supported features.
 
-Flashing from the browser needs **Chrome or Edge** on a computer (Web Serial). Other browsers can download `poiara.bin` instead.
+Flashing from the browser needs **Chrome or Edge** on a computer (Web Serial). In other browsers, download the firmware files instead and follow the `FLASH.txt` that comes with them.
 
 ## Tests
 
@@ -27,7 +27,7 @@ npm run e2e       # Playwright: design flow, build guide, full acceptance
 
 Verified by tests: feature mapping, part selection, pin assignment (no strapping/USB/flash pins), shell fit and ±20° nod clearance checks, real CAD geometry for both styles, firmware that compiles for the ESP32-S3 (full desk bot and a no-screen build), the build pack contents, and the guide.
 
-Not verified yet: a real print and assembly. Part sizes come from datasheets — measure your parts with calipers before printing. Firmware behaviour on real hardware (display, servo, Wi-Fi setup, reminders) has not been bench-tested.
+Not verified yet: a real print and assembly. Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers before printing. Firmware behaviour on real hardware (display, servo, Wi-Fi setup, reminders) has not been bench-tested.
 
 ## Layout
 

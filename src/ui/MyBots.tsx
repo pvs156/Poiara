@@ -107,7 +107,7 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                 <span className="bot-name">{name}</span>
               )}
               {d.id === openId && <span className="bot-badge">Open now</span>}
-              <span className="bot-actions">
+              <span className="bot-actions hist-bot-actions">
                 <button className="secondary" onClick={() => open(d.id)}>
                   Open
                 </button>
@@ -120,10 +120,13 @@ export function MyBots({ onClose }: { onClose: () => void }) {
                 >
                   Rename
                 </button>
+                <button className="ghost" onClick={() => useProject.getState().duplicate(d.id)}>
+                  Duplicate
+                </button>
                 <button
                   className="ghost"
                   onClick={() => {
-                    if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
+                    if (!confirm(`Delete "${name}" and its saved versions? This can't be undone.`)) return;
                     const wasOpen = d.id === useProject.getState().openId;
                     useProject.getState().remove(d.id);
                     if (d.baseUpdatedAt !== null) void removeRemote(d.id);
