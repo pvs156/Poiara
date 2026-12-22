@@ -118,6 +118,8 @@ test("a downloaded pack pins a version; a later change shows a note with Compare
   await tickNod(page);
   await page.getByRole("tab", { name: "Export" }).click();
   await expect(note).toBeVisible();
+  await page.getByRole("tab", { name: "Parts" }).click();
+  await expect(note).toBeVisible();
   await page.getByRole("button", { name: "Build guide", exact: true }).click();
   await expect(note).toBeVisible();
   await page.getByRole("button", { name: "Compare with the version you exported" }).click();
@@ -175,8 +177,31 @@ test("when the browser refuses to save, the dialog and the top bar say so", asyn
   await sheet(page).getByRole("button", { name: "Save version" }).click();
   await expect(sheet(page).getByRole("alert")).toContainText("Couldn't save");
   await expect(sheet(page).getByRole("status")).toHaveCount(0);
+  await sheet(page).getByRole("button", { name: "Save version" }).click();
+  await expect(sheet(page).getByText("Saved by you")).toHaveCount(0);
+  await expect(sheet(page).getByRole("listitem")).toHaveCount(0);
   await closeSheet(page);
   await expect(page.getByText("History not saved")).toBeVisible();
+});
+
+test("undo after opening a built bot's file says the guide stays the file's, and the old design can still be its own unbuilt bot", async ({ page }) => {
+  await seedDesign(page, { ...clock(), guide: { completed: ["kit"], current: 1 } }, { tab: "export" });
+  const file = { ...designWith(["reminders"], "pod", "from a file"), guide: { completed: ["kit", "flash"], current: 2 }, installedAt: "2026-12-01T00:00:00.000Z" };
+  await page.locator('input[type="file"]').setInputFiles({ name: "bot.poiara.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await expect(page.getByText("Project opened.")).toBeVisible();
+  let asked = "";
+  page.once("dialog", (d) => ((asked = d.message()), void d.dismiss()));
+  await topbar(page, "Undo");
+  expect(asked).toContain("ticked steps and install date");
+  expect(asked).not.toContain("already built");
+  await openHistory(page);
+  await row(page, "Before opening a project file").getByRole("button", { name: "Duplicate as new bot" }).click();
+  await expect(page.getByTestId("design-name")).toHaveText("a clock copy");
+  const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state, KEYS.designs);
+  const copy = saved.designs.find((d: { id: string }) => d.id === saved.openId).doc;
+  expect(copy.guide).toEqual({ completed: [], current: 0 });
+  expect(copy.installedAt).toBeUndefined();
+  expect(copy.features.map((f: { id: string }) => f.id)).toEqual(["clock", "face"]);
 });
 
 for (const width of [412, 1024, 1280])
@@ -195,6 +220,11 @@ for (const width of [412, 1024, 1280])
         return d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= window.innerWidth;
       });
     expect(await fits()).toBe(true);
+    if (width < 640) {
+      // one scroll, not a small list inside the dialog, and buttons a finger can hit
+      expect(await sheet(page).locator(".hist-list").evaluate((e) => e.scrollHeight <= e.clientHeight + 1)).toBe(true);
+      expect((await sheet(page).getByRole("button", { name: "Rename" }).first().boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    }
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/history-${width}.png` });
     await sheet(page).getByRole("button", { name: "Compare with current" }).first().click();
     expect(await fits()).toBe(true);
