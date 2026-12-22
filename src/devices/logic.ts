@@ -1,0 +1,151 @@
+/**
+ * Robot records: what happens to them on an install, a USB check, a change and a removal, and what may be said about
+ * them. Pure. Every function returns a new list and never changes a record in place.
+ */
+import type { BotSettings } from "@/firmware/settings";
+import type { DesignSnapshot } from "@/model/v1/revision";
+import { EDITABLE_FIELDS, editableDiff, editableOf, fitChanges, fitName, sameValue, type Editable, type FieldChange } from "./fields";
+import type { DeviceRecord, StoredSettings } from "./types";
+
+export { fitName };
+
+/** The last four characters of the MAC: also on the robot's screen, its page and in its address. */
+export const suffixOf = (mac: string): string => mac.slice(-4);
+/** The robot's own address on the network, or null when its firmware does not have one. */
+export const addressOf = (r: DeviceRecord): string | null => (r.ownAddress ? `poiara-${suffixOf(r.mac).toLowerCase()}.local` : null);
+
+export const CONNECTED = "Connected over USB right now.";
+export const NOT_CONNECTED = "Not connected. Showing what was last installed or read.";
+/** `liveMac` is the robot that answered on the open USB link, or null. A connection is never inferred from anything else. */
+export const statusText = (r: DeviceRecord, liveMac: string | null): string => (liveMac === r.mac ? CONNECTED : NOT_CONNECTED);
+
+/** The robot's own word when it has given it since the last install, else what was installed from here. */
+export function firmwareOf(r: DeviceRecord): { version: string; source: "robot" | "install" } | null {
+  if (r.reportedFirmware) return { version: r.reportedFirmware, source: "robot" };
+  return r.installed ? { version: r.installed.firmwareVersion, source: "install" } : null;
+}
+
+/** Settings as they may be kept in the browser: without the device key and the server. */
+export function storedSettings(s: BotSettings | StoredSettings): StoredSettings {
+  const out: Record<string, unknown> = { ...s };
+  delete out.device;
+  delete out.server;
+  return out as StoredSettings;
+}
+
+export const findDevice = (list: DeviceRecord[], mac: string): DeviceRecord | null => list.find((d) => d.mac === mac) ?? null;
+/** Replaces the record with this MAC where it is, or puts a new one first. */
+export const upsertDevice = (list: DeviceRecord[], r: DeviceRecord): DeviceRecord[] => (findDevice(list, r.mac) ? list.map((d) => (d.mac === r.mac ? r : d)) : [r, ...list]);
+export const removeDevice = (list: DeviceRecord[], mac: string): DeviceRecord[] => list.filter((d) => d.mac !== mac);
+const update = (list: DeviceRecord[], mac: string, fn: (r: DeviceRecord) => DeviceRecord): DeviceRecord[] => list.map((d) => (d.mac === mac ? fn(d) : d));
+
+const blank = (mac: string): DeviceRecord => ({ mac, nickname: `Robot ${suffixOf(mac)}`, designId: null, installed: null, overrides: {}, backup: null, lastContactAt: null, lastRead: null });
+
+export type InstallFacts = {
+  mac: string;
+  designId: string;
+  designName: string;
+  revision: string;
+  /** The design as it was when Install was pressed. */
+  snapshot: DesignSnapshot;
+  settings: BotSettings | StoredSettings;
+  firmwareVersion: string;
+  at: string;
+  /** The zone the settings' rule came from (IANA). */
+  timeZone?: string;
+  ownAddress: boolean;
+};
+
+/** After an install that succeeded. What the robot was read as before no longer holds, so it is dropped. */
+export function recordInstall(list: DeviceRecord[], i: InstallFacts): DeviceRecord[] {
+  const before = findDevice(list, i.mac) ?? blank(i.mac);
+  const settings = storedSettings(i.settings);
+  return upsertDevice(list, {
+    ...before,
+    nickname: settings.name,
+    designId: i.designId,
+    designName: i.designName,
+    installed: { revision: i.revision, snapshot: i.snapshot, settings, firmwareVersion: i.firmwareVersion, at: i.at },
+    lastContactAt: i.at,
+    lastRead: null,
+    // The robot's own zone keeps its label; otherwise the rule came from this one.
+    zone: before.overrides.tz ? before.zone : i.timeZone,
+    ownAddress: i.ownAddress,
+    reportedFirmware: undefined,
+  });
+}
+
+/** What a robot said over USB. `settings` is null when it answered hello but could not give its settings. */
+export type Contact = { mac: string; at: string; fw: string; settings: BotSettings | StoredSettings | null };
+
+const contacted = (r: DeviceRecord, c: Contact): DeviceRecord => {
+  const settings = c.settings && storedSettings(c.settings);
+  return {
+    ...r,
+    // With nothing installed from here and no name given here, the robot's own name is the only one there is.
+    nickname: settings && !r.installed && !r.overrides.name ? settings.name : r.nickname,
+    lastContactAt: c.at,
+    lastRead: settings ? { settings, at: c.at } : r.lastRead,
+    reportedFirmware: c.fw,
+    // The same firmware brought settings.get and the robot's own address.
+    ownAddress: settings ? true : r.ownAddress,
+  };
+};
+
+/** After a USB check of a robot in the list. A robot that is not in the list is never added by this. */
+export const recordContact = (list: DeviceRecord[], c: Contact): DeviceRecord[] => update(list, c.mac, (r) => contacted(r, c));
+/** "Add it to My robots": a robot installed elsewhere. Nothing is claimed about what is installed on it. */
+export const addRobot = (list: DeviceRecord[], c: Contact): DeviceRecord[] => (findDevice(list, c.mac) ? recordContact(list, c) : upsertDevice(list, contacted(blank(c.mac), c)));
+
+/** What the robot should hold as far as this browser knows: what was installed, with its own values on top. */
+export function expectedSettings(r: DeviceRecord): Editable | null {
+  if (!r.installed) return null;
+  const { name, tz, blink, nod } = r.overrides;
+  const base = editableOf(r.installed.settings);
+  return { name: name ?? base.name, tz: tz ?? base.tz, blink: blink ?? base.blink, nod: nod ?? base.nod };
+}
+
+/** "Changed on the robot since install": the last reading against what this browser put there, field by field. */
+export function changedOnRobot(r: DeviceRecord): FieldChange[] {
+  const expected = expectedSettings(r);
+  return expected && r.lastRead ? editableDiff(expected, editableOf(r.lastRead.settings), { from: r.zone, to: r.zone }) : [];
+}
+
+const pick = (from: Editable, fields: string[]): Partial<Editable> => Object.fromEntries(EDITABLE_FIELDS.filter((f) => fields.includes(f)).map((f) => [f, from[f]]));
+
+/** "Keep the robot's values": they become its own, so the next install keeps them. Nothing is sent. */
+export function keepRobotValues(r: DeviceRecord): DeviceRecord {
+  if (!r.lastRead) return r;
+  const kept = pick(editableOf(r.lastRead.settings), changedOnRobot(r).map((c) => c.field));
+  return { ...r, overrides: { ...r.overrides, ...kept }, nickname: kept.name ?? r.nickname };
+}
+
+/** "Replace them": what to send to the robot to undo its changes. */
+export function replaceValues(r: DeviceRecord): Partial<Editable> {
+  const expected = expectedSettings(r);
+  return expected ? pick(expected, changedOnRobot(r).map((c) => c.field)) : {};
+}
+
+/** After the robot confirmed new settings. They are its own from now on; what was installed stays as it was. */
+export function recordApplied(list: DeviceRecord[], mac: string, values: Partial<Editable>, at: string, zone?: string): DeviceRecord[] {
+  return update(list, mac, (r) => {
+    const v = fitChanges(values);
+    const overrides: Partial<Editable> = { ...r.overrides };
+    const base = r.installed && editableOf(r.installed.settings);
+    for (const f of EDITABLE_FIELDS) {
+      const value = v[f];
+      if (value === undefined) continue;
+      // Putting an installed value back is not a choice to pin, unless this field was already the robot's own.
+      if (r.overrides[f] === undefined && base && sameValue(f, value, base[f])) continue;
+      Object.assign(overrides, { [f]: value });
+    }
+    return {
+      ...r,
+      overrides,
+      nickname: v.name ?? r.nickname,
+      zone: v.tz !== undefined && zone ? zone : r.zone,
+      lastContactAt: at,
+      lastRead: r.lastRead ? { settings: { ...r.lastRead.settings, ...v }, at } : null,
+    };
+  });
+}
