@@ -5,7 +5,7 @@
 import type { SimEvent } from "@/model/v1/sim";
 import { clockAt, EMPTY, HOLD_MS, MINUTE_MS, PRESS_MS, stateAt, TALK_MS } from "./engine";
 import { whyNotEvent } from "./script";
-import type { Timeline, TraceEvent } from "./types";
+import type { BotKit, Timeline, TraceEvent } from "./types";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 type TimelineEvent = { ms: number; event: TraceEvent };
@@ -62,7 +62,8 @@ export type Comparison =
 
 const ruleName = (t: Timeline, id: string) => (t.ruleNumbers[id] ? `rule ${t.ruleNumbers[id]}` : "a rule that isn't in this design");
 const upper = (s: string) => s[0].toUpperCase() + s.slice(1);
-const when = (e: TraceEvent) => (e.d !== undefined && e.t !== undefined ? ` (${DAYS[e.d] ?? "?"} ${e.t})` : "");
+const stampOf = (e: TraceEvent) => (e.d !== undefined && e.t !== undefined ? `${DAYS[e.d] ?? "?"} ${e.t}` : "");
+const when = (e: TraceEvent) => (stampOf(e) ? ` (${stampOf(e)})` : "");
 
 /** "rule 1 runs", "the alert is dismissed": one event in plain words. */
 function what(t: Timeline, e: TraceEvent): string {
@@ -138,7 +139,7 @@ function expected(t: Timeline, missed: number[]): TimelineEvent[] {
   return eventsOf(t).filter((e) => !gone.includes(e.ms));
 }
 
-function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[] }): { result: Comparison; missed: number[]; /** The bot did more than was compared. */ extra: TraceEvent | null } {
+function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[] }): { result: Comparison; missed: number[]; /** The bot did more than was compared. */ extra: TraceEvent | null; want: TimelineEvent[]; got: TraceEvent[] } {
   const starts = startsOf(t).length;
   const seen = sent.flatMap((e, i) => (e.name === "boot" ? [i] : []));
   let missed = opts.missed?.length ? opts.missed : seen.length > 0 || (!!opts.live && !sent.length) ? [] : [0];
@@ -149,7 +150,7 @@ function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed
   const got = seen.length && starts && sawStart ? sent.slice(seen[Math.max(0, seen.length - (starts - missed.length))]) : sent;
   const want = expected(t, missed);
   const total = want.length;
-  const say = (result: Comparison) => ({ result, missed, extra: got[total] ?? null });
+  const say = (result: Comparison) => ({ result, missed, extra: got[total] ?? null, want, got });
   if (!got.length && !opts.live) return say({ kind: "empty" });
   for (let i = 0; i < total; i++) {
     if (i >= got.length)
@@ -167,6 +168,36 @@ function compare(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed
  * was on during quiet hours: only follow() can tell that they were really played.
  */
 export const compareTrace = (t: Timeline, sent: TraceEvent[], opts: { live?: boolean } = {}): Comparison => compare(t, sent, opts).result;
+
+export type EventRow = {
+  /** "Rule 1 runs" */
+  text: string;
+  /** "Mon 15:00", or "" while the bot has no clock. */
+  when: string;
+  /** "waiting": a connected bot has yet to do it. "skipped": not compared, because the order was lost before it. */
+  status: "match" | "differs" | "waiting" | "skipped";
+  why?: string;
+};
+/** Every event of the simulation, with what the bot did for it. Nothing is called a match once the order is lost. */
+export function eventRows(t: Timeline, sent: TraceEvent[], opts: { live?: boolean; missed?: number[] } = {}): EventRow[] {
+  if (!sent.length && !opts.live) return [];
+  const { want, got } = compare(t, sent, opts);
+  let lost = false;
+  const row = (e: TraceEvent, status: EventRow["status"], why?: string): EventRow => ({ text: upper(what(t, e)), when: stampOf(e), status, ...(why ? { why } : {}) });
+  const rows = want.map(({ event }, i) => {
+    if (lost) return row(event, "skipped");
+    if (!got[i]) return opts.live ? row(event, "waiting") : row(event, "differs", "Your bot's log doesn't have this.");
+    const why = difference(t, event, got[i]);
+    if (!why) return row(event, "match");
+    lost = event.name !== got[i].name || (event.name === "beh.fire" && got[i].name === "beh.fire" && event.rule !== (got[i] as { rule: string }).rule);
+    return row(event, "differs", why);
+  });
+  const more = lost ? [] : got.slice(want.length).map((e) => row(e, "differs", shouldNotRun(t, e) ?? "This isn't in the simulation."));
+  return [...rows, ...more];
+}
+
+/** What no comparison can tell, for the parts this bot has: a person has to look and listen. */
+export const notChecked = (kit: BotKit): string[] => [...(kit.sound ? ["Loudness"] : []), ...(kit.nod ? ["Motion strength"] : []), ...(kit.screen ? ["Screen brightness"] : []), "Wi-Fi reception"];
 
 /** What a person does on the real bot for this event of the script, or null when there is nothing to do. */
 export function instruction(e: SimEvent): string | null {
