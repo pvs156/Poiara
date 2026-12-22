@@ -7,7 +7,7 @@ import { resolveFeatures, ruledOutBy } from "@/derive/resolve";
 import { briefEdits, readBrief, scheduleNeeds, wantedFeatures, type SaidBrief } from "@/intake/brief";
 import { readMessage } from "@/intake/message";
 import { featuresNamed } from "@/intake/words";
-import type { FeatureId } from "@/model/ids";
+import type { FeatureId, StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import type { Edit } from "./edits";
@@ -26,6 +26,10 @@ const none = (b: SaidBrief): SaidBrief => ({ ...b, exclude: [], allow: [], sched
 
 /** The words that name a feature, apart from what is ruled out and what is scheduled. */
 const asked = (b: SaidBrief): FeatureId[] => featuresNamed(b.rest);
+/** The words that ask for the Rounded cube. */
+const NAMES_CUBE = /\b(?:cube|rounded|classic)\b/i;
+/** Was `read` only a default, over a body that was picked before the first message? */
+export const keepsBody = (message: string, doc: ProjectDoc, read: StyleId): boolean => read === "rounded-cube" && doc.shell.styleId !== read && !NAMES_CUBE.test(message);
 /** Any word a time could be told with. */
 const TIMED = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight|mornings?|afternoons?|evenings?|nights?|lunch|dinner|breakfast|bed(?:time)?|hours?|hourly|minutes?|daily|weekly|week(?:day|end)?s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|every|o'?clock)\b/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
@@ -99,7 +103,8 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   const [exclusion, ...rest] = split(briefEdits(stated, had, first ? "described" : "chat"));
   const budget: Edit[] = !first && typeof b.answers.budgetUsd === "number" && !ofKind(planned, "set_budget").length ? [{ kind: "set_budget", usd: b.answers.budgetUsd }] : [];
   const features: Edit[] = add.length || remove.length || blocked.length ? [{ kind: "set_features", add: uniq([...add, ...blocked]), remove }] : [];
-  const bodies = other.filter((e) => e.kind === "set_body");
+  // The body the person started from stays, unless the words name another: "rounded-cube" is only what a planner falls back to.
+  const bodies = other.filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
   return {
     brief: b,
     edits: [

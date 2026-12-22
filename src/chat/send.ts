@@ -19,7 +19,7 @@ import { resolveFeatures } from "@/derive/resolve";
 import { exclusionsOf } from "@/model/v1/brief";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
 import { actionsFor, changeReply, CLAIMS, firstReply, NOTHING_CHANGED, type ChatAction, type FirstContext } from "./outcome";
-import { planEdits } from "./plan";
+import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { designSummary } from "./summary";
 import { useChat, type ChatMessage } from "./store";
@@ -320,6 +320,8 @@ export async function startChat(text: string): Promise<void> {
     if (m.intake && m.intake.stage !== "replaced") useChat.getState().update(designId, m.id, { intake: { ...m.intake, stage: "replaced" } });
   }
 
+  /** The card is about the body that was picked, unless the sentence names one. */
+  const bodyKept = (i: Intent): Intent => (keepsBody(message, project().project, i.styleId) ? { ...i, styleId: project().project.shell.styleId } : i);
   const rules = mapPromptRules(message);
   let intent = readIntent(message, rules);
   // A sentence the rules understand whole isn't held up: Claude's reading of it (for what is left out) comes with the reply.
@@ -342,7 +344,7 @@ export async function startChat(text: string): Promise<void> {
     const kept = briefEdits({ ...readBrief(message), schedules: [] }, [], "described");
     const { brief, printer, intake, costs } = applyEdits({ ...s.project, brief: undefined }, kept).doc;
     s.set({ brief, printer, intake, costs, ...(!intent.ambiguity && intent.unsupported.length && unnamed ? { prompt: message } : {}) });
-    return say(designId, "assistant", cardText(intent), gatedDraft(intent, message));
+    return say(designId, "assistant", cardText(intent), gatedDraft(bodyKept(intent), message));
   }
 
   const stated = Object.keys(intent.answers).length ? { intake: { ...s.project.intake, ...intent.answers } } : {};
@@ -358,7 +360,7 @@ export async function startChat(text: string): Promise<void> {
     const read = readIntent(message, map);
     if (read.ambiguity || !read.unsupported.length) return false;
     now.set({ ...(now.project.shell === begun.shell ? { shell } : {}), ...(now.project.intake === begun.intake ? { intake } : {}) });
-    say(designId, "assistant", cardText(read), gatedDraft(read, message));
+    say(designId, "assistant", cardText(read), gatedDraft(bodyKept(read), message));
     return true;
   };
   await answerChat(designId, message, async () => ({ patch: { unsupported: readIntent(message, await mapped).unsupported }, always: true, offer: true }), gate);

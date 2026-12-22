@@ -26,12 +26,21 @@ export type SaidBrief = {
 
 const DISMISS = /\b(?:until|till)\s+(?:i|it'?s|it\s+is|someone)\s+(?:(?:dismiss|press|tap|acknowledge|clear|confirm)\w*)(?:\s+(?:it|the\s+button))?/i;
 
+/** The person's own sentence for one that had words cut out of it. */
+function fullSentence(cut: string, sentences: string[]): string {
+  const words = new Set(cut.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+  const score = (s: string) => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => words.has(w)).length;
+  return [...sentences].sort((a, b) => score(b) - score(a))[0]?.trim() ?? cut;
+}
+
 export function readBrief(message: string): SaidBrief {
   const { exclude, allow, rest: a } = statedExclusions(message);
   const { printer, rest: b } = statedPrinter(a);
   const { answers, rest: c } = statedAnswers(b);
   const untilDismissed = DISMISS.test(c);
   const { schedules, rest: d } = statedSchedules(c.replace(DISMISS, " "));
+  const sentences = message.split(/(?<=[.!?;])\s+|\n+/).filter((s) => s.trim());
+  for (const s of schedules) s.said = fullSentence(s.said, sentences);
   return { exclude, allow, schedules, printer, answers: printer && !answers.printerAccess ? { ...answers, printerAccess: "own" } : answers, untilDismissed, rest: d };
 }
 
