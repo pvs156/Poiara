@@ -1,5 +1,8 @@
+import { z } from "zod";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
+import { statedAnswers } from "@/intake/extract";
+import { dropDenied, featuresNamed, leftOut, remindsOf, startsAnew, words } from "@/intake/words";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 
 export type MapResult = {
@@ -8,16 +11,6 @@ export type MapResult = {
   styleId: StyleId;
   source: "claude" | "rules";
 };
-
-const FILLER = new Set(
-  "a an the i my me want need would like some something that which who with for to of on in it its is be and or desk robot bot little small tiny cute friendly gadget device thing build make which gives give show shows can could also few other things".split(
-    " ",
-  ),
-);
-
-function words(s: string): string[] {
-  return s.toLowerCase().match(/[a-z0-9'-]+/g) ?? [];
-}
 
 export function withDependencies(ids: FeatureId[]): FeatureId[] {
   const out = new Set<FeatureId>(ids);
@@ -50,23 +43,24 @@ function fitToStyle(r: MapResult): MapResult {
 }
 
 export function mapPromptRules(prompt: string): MapResult {
-  const clauses = prompt
-    .split(/,|;|\band\b|\.|\balso\b/i)
-    .map((c) => c.trim())
-    .filter(Boolean);
+  // "under $40" and "no Wi-Fi" are about the builder, not something to build (src/intake/extract.ts).
+  const bits = dropDenied(statedAnswers(prompt).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
   const found = new Set<FeatureId>();
   const unsupported: string[] = [];
-  for (const clause of clauses) {
-    const w = words(clause);
-    let hit = false;
-    for (const id of FEATURE_IDS)
-      if (FEATURES[id].keywords.some((k) => w.some((x) => x === k || x.startsWith(k)))) {
-        found.add(id);
-        hit = true;
-      }
-    const meaningful = w.filter((x) => !FILLER.has(x) && !["style", "styled", "looks", "look", "retro", "tv", "vintage", "shaped", "pod"].includes(x));
-    if (!hit && meaningful.length > 0) unsupported.push(clause);
-  }
+  /** While "remind me to …, … and …" goes on: its items are reminders, not things to build. */
+  let list: "to" | "of" | null = null;
+  bits.forEach((bit, i) => {
+    if (i % 2) {
+      if (/[;.?!]|also/i.test(bit)) list = null;
+      return;
+    }
+    const clause = bit.trim();
+    if (!clause) return;
+    featuresNamed(clause).forEach((id) => found.add(id));
+    if (list && !startsAnew(clause, list)) return;
+    list = remindsOf(clause);
+    unsupported.push(...leftOut(clause));
+  });
   return fitToStyle({ features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" });
 }
 
@@ -76,7 +70,7 @@ export type MessagesLike = { create: (req: Record<string, unknown>, opts?: { tim
 const SYSTEM = `You map a person's description of a small desk gadget onto a fixed feature catalog.
 Catalog ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name}: ${FEATURES[id].description})`).join("; ")}.
 Style ids: rounded-cube (soft modern cube), retro-tv (little vintage TV), pod (one soft block with a big colour screen; it cannot nod).
-Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Pick the style that best fits the words; default rounded-cube.`;
+Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Do not guess: when the description names no capability of the catalog (for example "help me relax"), return no features. What the person says about themselves (budget, skill, tools, owned parts, printer, Wi-Fi, soldering) is not a capability: leave it out of both lists. Pick the style that best fits the words; default rounded-cube.`;
 
 const SCHEMA = {
   type: "object",
@@ -113,12 +107,16 @@ export async function mapWithClaude(prompt: string, messages: MessagesLike): Pro
   }
 }
 
-/** Browser entry: asks the server route, which uses Claude when credentials exist. */
+const MapResultSchema = z.object({ features: z.array(z.enum(FEATURE_IDS)), unsupported: z.array(z.string()), styleId: z.enum(STYLE_IDS), source: z.enum(["claude", "rules"]) });
+/** Longer than this and the rules answer, so a slow server never holds up a first message. */
+const MAP_TIMEOUT_MS = 8000;
+
+/** Browser entry: asks the server route, which uses Claude when credentials exist. Falls back to the rules. */
 export async function mapPrompt(prompt: string): Promise<MapResult> {
   try {
-    const r = await fetch("/api/map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }) });
+    const r = await fetch("/api/map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt }), signal: AbortSignal.timeout(MAP_TIMEOUT_MS) });
     if (!r.ok) throw new Error(String(r.status));
-    return (await r.json()) as MapResult;
+    return MapResultSchema.parse(await r.json());
   } catch {
     return mapPromptRules(prompt);
   }
