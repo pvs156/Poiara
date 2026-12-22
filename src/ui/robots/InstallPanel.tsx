@@ -1,32 +1,46 @@
 "use client";
 import { useState } from "react";
 import JSZip from "jszip";
+import { displayName } from "@/model/designs";
 import { useProject } from "@/model/store";
-import { canFlash, FlashError } from "@/flash/flasher";
-import { withPortReleased } from "@/flash/linkSession";
-import { installFirmware, wantsDevice } from "@/firmware/install";
+import { designTimeZone } from "@/behavior/settings";
+import { deviceForDesign } from "@/devices/query";
+import { retryOf, type InstallTarget } from "@/devices/recovery";
+import type { PendingInstall } from "@/devices/types";
+import { useDevices } from "@/stores/devices";
+import { canFlash } from "@/flash/flasher";
 import { timeZoneNote } from "@/firmware/settings";
+import { versionText } from "@/firmware/releases";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
+import { useChecks } from "../ext/useChecks";
 import { BotLog } from "../guide/BotLog";
-
-function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
+import { blockingOnly } from "./blocking";
+import { browserZone, downloadBlob } from "./files";
+import { FirmwareNotes, InstallBlockers, InstallOutcome, InstallProgress, WhatChanges } from "./InstallParts";
+import { useInstalling, useWatches } from "./installing";
+import { Recovery } from "./Recovery";
+import { useInstall } from "./useInstall";
 
 /** The install step: one press writes the firmware and this design's settings to the bot over USB. */
 export function InstallPanel() {
   const support = canFlash();
-  const { state: fwState } = useFirmware();
-  const [state, setState] = useState<"idle" | "flashing" | "done" | "error">("idle");
-  const [pct, setPct] = useState(0);
-  const [err, setErr] = useState<FlashError | null>(null);
+  const { firmware, state: fwState } = useFirmware();
   const [note, setNote] = useState<string | null>(null);
+  const zone = designTimeZone(useProject((s) => s.project), browserZone());
+  const openId = useProject((s) => s.openId);
+  const install = useInstall(`guide:${openId}`);
+  const { phase } = install.state;
+  const { on: busy, pct, run } = useInstalling();
+  const { devices, pending } = useDevices((s) => s.data);
+  const blocking = blockingOnly(useChecks());
+  /** The keep box as the person set it for this design; until then, null. */
+  const [chosen, setChosen] = useState<{ designId: string; keep: boolean } | null>(null);
+  const own = chosen?.designId === openId ? chosen.keep : pending?.designId === openId ? (pending.keep ?? null) : null;
+  const known = !!deviceForDesign(devices, openId);
+  const keep = own ?? known;
+
+  useWatches(`guide:${openId}`);
 
   const download = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -36,53 +50,56 @@ export function InstallPanel() {
       return;
     }
     const zip = new JSZip();
-    addFirmware(zip.folder("poiara-firmware")!, useProject.getState().project, f, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    addFirmware(zip.folder("poiara-firmware")!, useProject.getState().project, f, zone);
     downloadBlob(await zip.generateAsync({ type: "blob" }), "poiara-firmware.zip", "application/zip");
   };
 
-  const install = async () => {
-    setErr(null);
-    setNote(null);
-    setPct(0);
-    setState("flashing");
-    try {
-      const { project, designs, openId } = useProject.getState();
-      const id = (designs.find((d) => d.id === openId) ?? designs[0]).id; // the design `project` comes from
-      // The installer needs the port to itself: the page's device link lets go of it for the write.
-      const res = await withPortReleased(() => installFirmware(project, setPct));
-      // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
-      useProject.getState().markInstalled(id, new Date().toISOString());
-      setState("done");
-      if (res.device === "none" && wantsDevice(project)) setNote("Voice needs one more step: install again while you're online.");
-    } catch (e) {
-      setErr(e instanceof FlashError ? e : new FlashError(String(e), "Unplug the bot, plug it back in, and try again."));
-      setState("error");
-    }
+  /** The open design, as it is at the press. */
+  const target = (): InstallTarget => {
+    const { project, designs, openId: id } = useProject.getState();
+    const design = designs.find((d) => d.id === id) ?? designs[0];
+    // Untouched and unticked: a robot that turns out to be known still keeps its own values (the hint says so).
+    return { doc: project, designId: design.id, designName: displayName(design), timeZone: designTimeZone(project, browserZone()), keep: own ?? (keep || null) };
   };
+  const start = (t: InstallTarget) => {
+    setNote(null);
+    void install.run(t);
+  };
+  // In this design's own guide a retry installs the design as it is now; elsewhere, the one that was interrupted.
+  const other = pending && pending.designId !== openId ? retryOf(pending, browserZone()) : null;
+  const canRetry = !!pending && (pending.designId === openId || !!other);
 
   return (
     <div className="action-panel">
       {support.ok ? (
         <>
-          <p className="small">This replaces settings changed on the bot.</p>
-          {timeZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone) && <p className="issue" role="note">{timeZoneNote(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>}
-          <button className="primary big" onClick={install} disabled={state === "flashing" || fwState === "missing"}>
-            {state === "flashing" ? `Installing… ${pct}%` : state === "done" ? "Installed ✓ — install again" : "Install to my bot"}
+          <Recovery focus={phase === "error" && !run?.seen} onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? target() : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
+          <p className="small">
+            This replaces settings changed on the bot.{keep && " The exception is a name, time zone, blink or nod you changed on it: the box below keeps those."}
+          </p>
+          <WhatChanges
+            keep={keep}
+            onKeep={(k) => setChosen({ designId: openId, keep: k })}
+            disabled={busy}
+            unsure={own === null && !keep && devices.length > 0}
+            unknown={!known}
+          />
+          {timeZoneNote(zone) && <p className="issue" role="note">{timeZoneNote(zone)}</p>}
+          <InstallBlockers checks={blocking} />
+          <button className="primary big" onClick={() => start(target())} disabled={busy || fwState === "missing" || blocking.length > 0}>
+            {busy ? `Installing… ${pct}%` : phase === "done" ? "Installed ✓ — install again" : "Install to my bot"}
           </button>
           {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
-          {state === "flashing" && (
-            <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-              <div style={{ width: `${pct}%` }} />
-            </div>
-          )}
-          {state === "done" && <p className="ok">Done. The bot is restarting — go to the next step.</p>}
-          {err && (
-            <p className="issue" role="alert">
-              {err.hint} <small>({err.message})</small>
-            </p>
-          )}
+          <InstallProgress />
+          <InstallOutcome install={install} done="Done. The bot is restarting — go to the next step." />
           {/* Unmounted while installing, so the log lets go of the USB port the installer needs. */}
-          {state !== "flashing" && <BotLog autoOpen={state === "done"} />}
+          {!busy && <BotLog autoOpen={phase === "done"} />}
+          {firmware && (
+            <details className="fw-about">
+              <summary>About this firmware (version {versionText(firmware.manifest)})</summary>
+              <FirmwareNotes manifest={firmware.manifest} />
+            </details>
+          )}
         </>
       ) : (
         <p className="issue" role="alert">

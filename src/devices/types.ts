@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { DesignSnapshotSchema } from "@/model/v1/revision";
-import { softArray } from "@/model/v1/soft";
+import { soft, softArray } from "@/model/v1/soft";
 import type { BotSettings } from "@/firmware/settings";
 
 /** 12 upper-case hex digits, no separators (normalizeMac in src/flash/deviceLink.ts). */
@@ -48,11 +48,33 @@ export const DeviceRecordSchema = z.object({
   lastContactAt: z.string().nullable(),
   /** The settings last read from the bot over USB. */
   lastRead: SettingsAt.nullable(),
+  /** The design's name at the last install: still shown when the design has been deleted. */
+  designName: soft(z.string()),
+  /** The named zone (IANA) picked for this robot. Only a label: the robot itself keeps the rule in its settings. */
+  zone: soft(z.string()),
+  /** Its firmware answers at its own address (poiara-xxxx.local) and to settings.get and settings.set. */
+  ownAddress: soft(z.boolean()),
+  /** The firmware version the robot itself last reported over USB. */
+  reportedFirmware: soft(z.string()),
 });
 export type DeviceRecord = z.infer<typeof DeviceRecordSchema>;
 
-/** An install that started and has not finished. */
-export const PendingInstallSchema = z.object({ mac: z.string(), version: z.string(), startedAt: z.string() });
+/** An install that started writing and has not finished. Everything a retry needs, after a reload too. */
+export const PendingInstallSchema = z.object({
+  /** "" when the installer could not tell which robot it was. */
+  mac: z.string(),
+  version: z.string(),
+  startedAt: z.string(),
+  designId: soft(z.string()),
+  designName: soft(z.string()),
+  /** The design that was being installed. */
+  snapshot: soft(DesignSnapshotSchema),
+  timeZone: soft(z.string()),
+  /** Whether the bot was to keep its own name, time zone, blink and nod. */
+  keep: soft(z.boolean()),
+  /** The settings found on the bot before the first write. */
+  backup: soft(SettingsAt),
+});
 export type PendingInstall = z.infer<typeof PendingInstallSchema>;
 
 export const MAX_DEVICES = 200;
