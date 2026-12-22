@@ -6,31 +6,50 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
-import { compareTrace, eventsOf, nextStep, parseTrace, toTraceEvent, type Comparison } from "@/sim/trace";
+import { compareTrace, eventsOf, follow, parseTrace, quietTimes, toTraceEvent, WATCH_MS, type Comparison, type Following, type Session, type Step } from "@/sim/trace";
 import type { Timeline, TraceEvent } from "@/sim/types";
 import { useDeviceLink } from "../ext/useDeviceLink";
+import { holdTestClock } from "./testClock";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const times = (n: number) => `${n} time${n === 1 ? "" : "s"}`;
 
-function Result({ r }: { r: Comparison }) {
+/** `quiet`: how many of the times when quiet hours hold a rule back were watched. Null for a log, which can't show it. */
+function Result({ r, quiet, total, moved }: { r: Comparison; quiet: Following["quiet"] | null; /** How many such times the script has. */ total: number; moved?: boolean }) {
   if (r.kind === "empty") return <p>There are no behavior lines in this log. They start with &quot;@evt&quot;, and firmware from before the Behavior tab doesn&apos;t send them.</p>;
   if (r.kind === "waiting")
     return (
       <p>
-        {r.matched} of {r.total} events match so far.
+        {r.matched} of {r.total} events match so far.{quiet && total > 0 && ` Quiet hours: ${quiet.checked} of ${times(total)} checked.`}
       </p>
     );
-  if (r.kind === "match")
+  if (r.kind === "match") {
+    const all = !total || quiet?.checked === total;
     return (
       <>
         <p>
-          <span className="ok">✓ Your bot matches the simulation:</span> all {r.total} events, in the same order.
+          {all ? (
+            <>
+              <span className="ok">✓ Your bot matches the simulation:</span> all {r.total} events, in the same order.{total > 0 && ` Quiet hours held its rules back at the ${times(total)} the script has.`}
+            </>
+          ) : (
+            <strong>All {r.total} events match the simulation, in the same order.</strong>
+          )}
         </p>
+        {!all && (
+          <p>
+            {quiet
+              ? `Quiet hours were checked at ${quiet.checked} of ${times(total)}, so this doesn't show that your bot keeps them.`
+              : `Quiet hours hold a rule back ${total === 1 ? "once" : times(total)} in this script. That was not checked: a log can't show whether your bot was on then.`}
+          </p>
+        )}
         <p className="small">
-          {!r.sawStart && "The log began after the bot started, so its start was not compared. "}A match doesn&apos;t change this design&apos;s status.
+          {!r.sawStart && "The bot's start was not seen, so its start was not compared. "}
+          {moved && "The bot's clock was moved, so only the times above were played, not the hours between them. "}A match doesn&apos;t change this design&apos;s status.
         </p>
       </>
     );
+  }
   return (
     <>
       <p>
@@ -41,35 +60,78 @@ function Result({ r }: { r: Comparison }) {
   );
 }
 
+const NEW: Session = { events: [], done: [], missed: [] };
+
 function Live({ t }: { t: Timeline }) {
   const { link: open, connect, release } = useDeviceLink();
-  const [events, setEvents] = useState<TraceEvent[] | null>(null);
+  /** How far this comparison has got. It outlives the connection only while the bot restarts. */
+  const [session, setSession] = useState<Session>(NEW);
+  const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [testClock, setTestClock] = useState<string | null>(null);
-  const reading = useRef<{ link: DeviceLink; stop: () => void } | null>(null);
+  const [moved, setMoved] = useState(false);
+  /** The step whose minute is being watched. */
+  const [watching, setWatching] = useState<string | null>(null);
+  const [reminder, setReminder] = useState(false);
+  const reading = useRef<{ link: DeviceLink; stop: () => void; giveBack: () => Promise<void> } | null>(null);
   const mounted = useRef(true);
+  const restarting = useRef(false);
 
-  const end = useCallback((message: string | null) => {
-    reading.current?.stop();
-    reading.current = null;
-    if (!mounted.current) return;
-    setEvents(null);
-    setTestClock(null);
-    setError(message);
+  const now = follow(t, session);
+  const { step } = now;
+  useEffect(() => {
+    restarting.current = step?.start !== undefined;
+  });
+
+  const startOver = useCallback(() => {
+    setSession(NEW);
+    setMoved(false);
+    setWatching(null);
   }, []);
+  const end = useCallback(
+    (message: string | null) => {
+      reading.current?.stop();
+      void reading.current?.giveBack();
+      reading.current = null;
+      if (!mounted.current) return;
+      setConnected(false);
+      setTestClock(null);
+      setWatching(null);
+      setError(message);
+    },
+    [],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       reading.current?.stop();
+      void reading.current?.giveBack();
       reading.current = null;
     };
   }, []);
   // Something else took the port, such as an install.
   useEffect(() => {
-    if (reading.current && open !== reading.current.link) end("The bot's USB port was needed for something else. Connect again to go on.");
-  }, [open, end]);
+    if (!reading.current || open === reading.current.link) return;
+    end("The bot's USB port was needed for something else. Connect again to go on.");
+    startOver();
+  }, [open, end, startOver]);
+
+  // Ten seconds of silence around the minute, from a bot that still answers.
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const r = await reading.current?.link.request("ping");
+        if (!mounted.current || !reading.current) return;
+        setWatching(null);
+        if (r?.ok || r?.code === "no-write") setSession((s) => ({ ...s, done: [...s.done, watching] }));
+        else setError("The bot didn't answer, so this was not counted. Check the cable, then try again.");
+      })();
+    }, WATCH_MS);
+    return () => clearTimeout(timer);
+  }, [watching]);
 
   const start = async () => {
     setBusy(true);
@@ -81,12 +143,21 @@ function Live({ t }: { t: Timeline }) {
         const e = toTraceEvent(name, data);
         if (!e) return;
         // The bot's test clock ends when it restarts.
-        if (e.name === "boot") setTestClock(null);
-        setEvents((all) => [...(all ?? []), e]);
+        if (e.name === "boot") {
+          setTestClock(null);
+          setWatching(null);
+        }
+        setSession((s) => ({ ...s, events: [...s.events, e] }));
       });
-      const offClose = link.onClose(() => end("The bot disconnected. Plug it back in and connect again."));
-      reading.current = { link, stop: () => (offEvent(), offClose()) };
-      setEvents([]);
+      const offClose = link.onClose(() => {
+        // On some boards a restart takes the USB port along.
+        const keep = restarting.current;
+        end(keep ? "The bot disconnected. Connect again to go on where you were." : "The bot disconnected. Plug it back in and connect again.");
+        if (!keep) startOver();
+      });
+      const giveBack = holdTestClock(link);
+      reading.current = { link, stop: () => (offEvent(), offClose()), giveBack: async () => (await giveBack)() };
+      setConnected(true);
     } catch (e) {
       if (!mounted.current || (e instanceof Error && e.name === "NotFoundError")) return; // the picker was closed
       setError(e instanceof PortBusyError ? e.message : "Couldn't open the bot's USB port. Unplug the bot, plug it back in, and try again.");
@@ -94,27 +165,38 @@ function Live({ t }: { t: Timeline }) {
       if (mounted.current) setBusy(false);
     }
   };
-  const setClock = async (c: { d: number; t: string }) => {
+  const setClock = async ({ id, clock, confirm }: Step) => {
     const link = reading.current?.link;
-    if (!link) return;
+    if (!link || !clock) return;
     setBusy(true);
     setError(null);
-    const r = await link.request("sim.time", c);
+    const r = await link.request("sim.time", clock);
     if (!mounted.current) return;
     setBusy(false);
-    if (r.ok) setTestClock(`${DAYS[c.d]} ${c.t}`);
-    else if (r.code === "unknown-command") setError("The firmware on your bot doesn't have a test clock yet. Install the design again, then compare.");
+    if (r.ok) {
+      setTestClock(`${DAYS[clock.d]} ${clock.t}`);
+      setMoved(true);
+      if (confirm === "quiet") setWatching(id);
+    } else if (r.code === "unknown-command") setError("The firmware on your bot doesn't have a test clock yet. Install the design again, then compare.");
     else setError(`The bot didn't take the test clock: ${r.message || r.code}`);
   };
   const stop = async () => {
-    const link = reading.current?.link;
+    setBusy(true);
     // The bot goes back to the real time.
-    if (link?.canWrite && testClock) await link.request("sim.time", { off: true });
+    await reading.current?.giveBack();
     end(null);
     await release();
+    if (!mounted.current) return;
+    startOver();
+    setBusy(false);
   };
+  const done = (s: Step) => {
+    if (s.reminder) setReminder(true);
+    setSession((x) => ({ ...x, done: [...x.done, s.id] }));
+  };
+  const leftBehind = reminder && <p className="beh-warning">Delete the reminder you added on the bot&apos;s page when you are done, or it goes off on a real day too.</p>;
 
-  if (!events)
+  if (!connected)
     return (
       <>
         <button className="secondary" disabled={busy} onClick={() => void start()}>
@@ -125,49 +207,80 @@ function Live({ t }: { t: Timeline }) {
             {error}
           </p>
         )}
+        {leftBehind}
       </>
     );
 
-  const result = compareTrace(t, events, { live: true });
-  const next = result.kind === "waiting" ? nextStep(t, result.matched, result.sawStart) : null;
+  const canMove = open?.canWrite !== false;
+  const isWatched = !!step && watching === step.id;
   return (
     <>
       <div className="sim-result" role="status">
-        <Result r={result} />
+        <Result r={now.result} quiet={now.quiet} total={now.quiet.total} moved={moved} />
       </div>
-      {next && (
+      {step && (
         <div className="sim-next">
           <strong>Next on your bot</strong>
           <ol>
-            {next.clock && (
+            {step.clock && (
               <li>
-                {open?.canWrite === false ? (
-                  <>This USB port can only be read, so the bot&apos;s clock can&apos;t be moved. Wait until {`${DAYS[next.clock.d]} ${next.clock.t}`}.</>
-                ) : (
-                  <button className="msg-btn" disabled={busy} onClick={() => void setClock(next.clock!)}>
-                    Set the bot&apos;s test clock to {DAYS[next.clock.d]} {next.clock.t}
+                {canMove ? (
+                  <button className="msg-btn sim-btn" disabled={busy || isWatched} onClick={() => void setClock(step)}>
+                    Set the bot&apos;s test clock to {DAYS[step.clock.d]} {step.clock.t}
                   </button>
+                ) : (
+                  <>This USB port can only be read, so the bot&apos;s clock can&apos;t be moved. Wait until {`${DAYS[step.clock.d]} ${step.clock.t}`}.</>
                 )}
               </li>
             )}
-            {next.todo.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-            {!next.todo.length && <li>Wait a few seconds. The next event comes by itself.</li>}
+            <li>
+              {step.text}
+              {isWatched && <strong> Watching for {WATCH_MS / 1000} seconds…</strong>}
+            </li>
           </ol>
+          <div className="row">
+            {step.confirm === "done" && (
+              <button className="msg-btn sim-btn" onClick={() => done(step)}>
+                Done, go on
+              </button>
+            )}
+            {step.confirm === "quiet" && (!step.clock || !canMove) && !isWatched && (
+              <button className="msg-btn sim-btn" onClick={() => setWatching(step.id)}>
+                Watch for {WATCH_MS / 1000} seconds
+              </button>
+            )}
+            {step.confirm === "quiet" && (
+              <button
+                className="linkish"
+                onClick={() => {
+                  setWatching(null);
+                  setSession((s) => ({ ...s, noQuiet: true }));
+                }}
+              >
+                Leave out the quiet-hour checks
+              </button>
+            )}
+            {step.start !== undefined && (
+              <button className="linkish" onClick={() => setSession((s) => ({ ...s, missed: [...s.missed, step.start!] }))}>
+                Leave out the start
+              </button>
+            )}
+          </div>
+          {step.start !== undefined && <p className="small">Nothing happens when you press it? Leave out the start: the rest can still be compared.</p>}
         </div>
       )}
-      {testClock && <p className="small">The bot runs on its test clock, set to {testClock}. Its screen says TEST CLOCK. Unplugging the bot ends it.</p>}
+      {testClock && <p className="small">The bot runs on its test clock, set to {testClock}. Its screen says TEST CLOCK. Stop comparing to give it its own time back.</p>}
       {error && (
         <p className="issue" role="alert">
           {error}
         </p>
       )}
+      {leftBehind}
       <div className="row">
-        <button className="msg-btn" onClick={() => setEvents([])}>
+        <button className="msg-btn sim-btn" onClick={startOver}>
           Start over
         </button>
-        <button className="msg-btn" onClick={() => void stop()}>
+        <button className="msg-btn sim-btn" disabled={busy} onClick={() => void stop()}>
           Stop comparing
         </button>
       </div>
@@ -206,7 +319,7 @@ export function CompareWithBot({ timeline }: { timeline: Timeline }) {
         </button>
         {pasted && (
           <div className="sim-result" role="status">
-            <Result r={compareTrace(timeline, pasted)} />
+            <Result r={compareTrace(timeline, pasted)} quiet={null} total={quietTimes(timeline).length} />
           </div>
         )}
       </details>

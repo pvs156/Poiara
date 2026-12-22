@@ -208,11 +208,111 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         )}
         {kit.nod && <Head deg={headAt(timeline, run)} />}
       </div>
+      <div className="row sim-press">
+        <button className="msg-btn sim-btn" disabled={!!events.press} onClick={() => insert({ type: "button", ms: press })}>
+          Press the button
+        </button>
+        <select className="beh-select" aria-label="Press length" value={press} disabled={!!events.press} onChange={(e) => setPress(Number(e.target.value))}>
+          {PRESSES.map((p) => (
+            <option key={p.ms} value={p.ms}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </div>
       {saying && (
         <p className="sim-caption" role="status">
           Would say: &quot;{saying}&quot; <span className="sim-label">{LABEL.reply}</span>
         </p>
       )}
+      <div className="sim-transport">
+        <p className="sim-clock">
+          <strong data-testid="sim-clock">{clock.stamp}</strong>
+          <span className="small">{state.power === "off" ? "The bot is off" : state.power === "starting" ? "The bot is starting" : state.clockSet || !kit.clock ? "Virtual time" : "The bot doesn't know the time yet"}</span>
+        </p>
+        <div className="row">
+          <button className="primary" disabled={atEnd} onClick={toggle}>
+            {run.playing ? "Pause" : "Play"}
+          </button>
+          <button className="secondary" onClick={reset}>
+            Reset
+          </button>
+          <span className="sim-speed" role="group" aria-label="Speed">
+            {([1, 60] as const).map((x) => (
+              <button key={x} className={run.speed === x ? "chip sim-btn on" : "chip sim-btn"} aria-pressed={run.speed === x} onClick={() => show({ run: { ...live.current.run, speed: x }, passed: [] })}>
+                {x}×
+              </button>
+            ))}
+          </span>
+        </div>
+        <div className="row sim-jumps">
+          <button className="msg-btn sim-btn" disabled={atEnd} onClick={() => go(live.current.run.pos + 60_000)}>
+            +1 min
+          </button>
+          <button className="msg-btn sim-btn" disabled={atEnd} onClick={() => go(live.current.run.pos + HOUR_MS)}>
+            +1 h
+          </button>
+          <button className="msg-btn sim-btn" disabled={next === null} onClick={() => next !== null && go(next)}>
+            Skip to next event
+          </button>
+          <span className="sim-field">
+            <input className="beh-time" type="time" aria-label="Go to time" value={goTo} onChange={(e) => setGoTo(e.target.value)} />
+            <button className="msg-btn sim-btn" disabled={!goTo || atEnd} onClick={() => go(eventEnd({ at: Math.floor(live.current.run.pos / 1000), type: "advance", time: goTo }, start))}>
+              Go
+            </button>
+          </span>
+        </div>
+        {atEnd && <p className="small">A simulation runs for 14 days at most. Press Reset to start again.</p>}
+      </div>
+
+      <h2>Do something else to the bot</h2>
+      <div className="sim-events">
+        <div className="row">
+          <button className="msg-btn sim-btn" disabled={!!events.talk} onClick={() => insert({ type: "voice-hold" })}>
+            Hold and talk
+          </button>
+          <span className="sim-label">{LABEL.reply}</span>
+        </div>
+        <div className="row">
+          <button className="msg-btn sim-btn" disabled={!!events.wifiOff} onClick={() => insert({ type: "wifi-off" })}>
+            Turn Wi-Fi off
+          </button>
+          <button className="msg-btn sim-btn" disabled={!!events.wifiOn} onClick={() => insert({ type: "wifi-on" })}>
+            Turn Wi-Fi on
+          </button>
+          <button className="msg-btn sim-btn" disabled={!!events.off} onClick={() => insert({ type: "power-off" })}>
+            Switch off
+          </button>
+          <button className="msg-btn sim-btn" disabled={!!events.on} onClick={() => insert({ type: "power-on" })}>
+            Switch on
+          </button>
+        </div>
+        <div className="row">
+          <input className="beh-time" type="time" aria-label="Reminder time" value={reminder.time} disabled={!kit.reminders} onChange={(e) => setReminder({ ...reminder, time: e.target.value })} />
+          <input className="beh-text" type="text" aria-label="Reminder text" maxLength={47} value={reminder.text} disabled={!kit.reminders} onChange={(e) => setReminder({ ...reminder, text: e.target.value })} />
+          <button className="msg-btn sim-btn" aria-label="Add" disabled={!!events.add || !reminder.time || !reminder.text.trim()} onClick={() => insert({ type: "reminder-add", time: reminder.time, text: reminder.text.trim() })}>
+            Add a reminder
+          </button>
+        </div>
+        {kit.reminders && <p className="small">Only in the simulation. On a real bot you add reminders on its own page.</p>}
+      </div>
+      {full ? (
+        <p className="small">{MAX_SIM_EVENTS} events is the most a script holds. Remove one to add another.</p>
+      ) : (
+        reasons.length > 0 && (
+          <details className="beh-cannot">
+            <summary>Why are some choices off?</summary>
+            <ul>
+              {reasons.map(([name, reason]) => (
+                <li key={name}>
+                  {name}: {reason}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )
+      )}
+
       <div className="sim-hardware">
         <label className="beh-switch">
           <input
@@ -236,108 +336,8 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         <span className="sim-label">Motion and sound: {LABEL.hardware}</span>
       </div>
 
-      <div className="sim-transport">
-        <p className="sim-clock">
-          <strong data-testid="sim-clock">{clock.stamp}</strong>
-          <span className="small">{state.power === "off" ? "The bot is off" : state.power === "starting" ? "The bot is starting" : state.clockSet || !kit.clock ? "Virtual time" : "The bot doesn't know the time yet"}</span>
-        </p>
-        <div className="row">
-          <button className="primary" disabled={atEnd} onClick={toggle}>
-            {run.playing ? "Pause" : "Play"}
-          </button>
-          <button className="secondary" onClick={reset}>
-            Reset
-          </button>
-          <span className="sim-speed" role="group" aria-label="Speed">
-            {([1, 60] as const).map((x) => (
-              <button key={x} className={run.speed === x ? "chip on" : "chip"} aria-pressed={run.speed === x} onClick={() => show({ run: { ...live.current.run, speed: x }, passed: [] })}>
-                {x}×
-              </button>
-            ))}
-          </span>
-        </div>
-        <div className="row sim-jumps">
-          <button className="msg-btn" disabled={atEnd} onClick={() => go(live.current.run.pos + 60_000)}>
-            +1 min
-          </button>
-          <button className="msg-btn" disabled={atEnd} onClick={() => go(live.current.run.pos + HOUR_MS)}>
-            +1 h
-          </button>
-          <button className="msg-btn" disabled={next === null} onClick={() => next !== null && go(next)}>
-            Skip to next event
-          </button>
-          <span className="sim-field">
-            <input className="beh-time" type="time" aria-label="Go to time" value={goTo} onChange={(e) => setGoTo(e.target.value)} />
-            <button className="msg-btn" disabled={!goTo || atEnd} onClick={() => go(eventEnd({ at: Math.floor(live.current.run.pos / 1000), type: "advance", time: goTo }, start))}>
-              Go
-            </button>
-          </span>
-        </div>
-        {atEnd && <p className="small">A simulation runs for 14 days at most. Press Reset to start again.</p>}
-      </div>
-
       <h2>What happens</h2>
       <Log t={timeline} count={visibleEntries(timeline, pos).length} />
-
-      <h2>Do something to the bot</h2>
-      <div className="sim-events">
-        <div className="row">
-          <button className="msg-btn" disabled={!!events.press} onClick={() => insert({ type: "button", ms: press })}>
-            Press the button
-          </button>
-          <select className="beh-select" aria-label="Press length" value={press} disabled={!!events.press} onChange={(e) => setPress(Number(e.target.value))}>
-            {PRESSES.map((p) => (
-              <option key={p.ms} value={p.ms}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="row">
-          <button className="msg-btn" disabled={!!events.talk} onClick={() => insert({ type: "voice-hold" })}>
-            Hold and talk
-          </button>
-          <span className="sim-label">{LABEL.reply}</span>
-        </div>
-        <div className="row">
-          <button className="msg-btn" disabled={!!events.wifiOff} onClick={() => insert({ type: "wifi-off" })}>
-            Turn Wi-Fi off
-          </button>
-          <button className="msg-btn" disabled={!!events.wifiOn} onClick={() => insert({ type: "wifi-on" })}>
-            Turn Wi-Fi on
-          </button>
-          <button className="msg-btn" disabled={!!events.off} onClick={() => insert({ type: "power-off" })}>
-            Switch off
-          </button>
-          <button className="msg-btn" disabled={!!events.on} onClick={() => insert({ type: "power-on" })}>
-            Switch on
-          </button>
-        </div>
-        <div className="row">
-          <input className="beh-time" type="time" aria-label="Reminder time" value={reminder.time} disabled={!kit.reminders} onChange={(e) => setReminder({ ...reminder, time: e.target.value })} />
-          <input className="beh-text" type="text" aria-label="Reminder text" maxLength={47} value={reminder.text} disabled={!kit.reminders} onChange={(e) => setReminder({ ...reminder, text: e.target.value })} />
-          <button className="msg-btn" aria-label="Add" disabled={!!events.add || !reminder.time || !reminder.text.trim()} onClick={() => insert({ type: "reminder-add", time: reminder.time, text: reminder.text.trim() })}>
-            Add a reminder
-          </button>
-        </div>
-        {kit.reminders && <p className="small">Only in the simulation. On a real bot you add reminders on its own page.</p>}
-      </div>
-      {full ? (
-        <p className="small">{MAX_SIM_EVENTS} events is the most a script holds. Remove one to add another.</p>
-      ) : (
-        reasons.length > 0 && (
-          <details className="beh-cannot">
-            <summary>Why are some choices off?</summary>
-            <ul>
-              {reasons.map(([name, reason]) => (
-                <li key={name}>
-                  {name}: {reason}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )
-      )}
 
       <h2>The script</h2>
       <p className="small">
@@ -393,7 +393,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         ))}
       </ol>
       <button
-        className="msg-btn"
+        className="msg-btn sim-btn"
         disabled={!doc.sim}
         onClick={() => {
           useProject.getState().set({ sim: undefined });

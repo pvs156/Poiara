@@ -43,7 +43,8 @@ const NOD_STEP_MS = 280;
 const MAX_REMINDERS = 20;
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const EMPTY: BotState = { power: "off", wifi: true, online: false, clockSet: false, status: null, listening: false, alert: null, nodSince: null, smileUntil: 0, drawnSmileUntil: 0, reminders: [] };
+/** Before the script begins: the bot is off, in reach of a Wi-Fi network. */
+export const EMPTY: BotState = { power: "off", wifi: true, online: false, clockSet: false, status: null, listening: false, alert: null, nodSince: null, smileUntil: 0, drawnSmileUntil: 0, reminders: [] };
 
 export function kitOf(s: BotSettings): BotKit {
   const on = (id: BotSettings["features"][number]) => s.features.includes(id);

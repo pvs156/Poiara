@@ -43,7 +43,8 @@
 .sim-wait { display: grid; place-items: center; text-align: center; font-size: 0.9rem; color: var(--muted); }
 .sim-noscreen { margin: 0; padding: 40px 0; color: var(--muted); }
 .sim-caption { margin: 0 0 12px; overflow-wrap: anywhere; }
-.sim-hardware { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 12px; }
+.sim-press { align-items: center; margin: 0 0 12px; }
+.sim-hardware { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 14px 0; }
 .sim-transport { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); }
 .sim-transport > p { margin: 0; }
 .sim-clock { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
@@ -51,6 +52,8 @@
 .sim-speed, .sim-field { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sim-field { font-size: 0.9rem; }
 .sim-jumps { align-items: center; }
+/* Big enough for a thumb: the shared small buttons are 27px high. */
+.sim-btn { min-height: 40px; padding: 8px 14px; font-size: 0.88rem; }
 .sim-log { max-height: 220px; }
 .sim-stamp { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; margin-right: 10px; white-space: nowrap; }
 .sim-events { display: grid; gap: 10px; margin-bottom: 10px; }

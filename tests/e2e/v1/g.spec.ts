@@ -114,7 +114,7 @@ test.describe("the Simulate tab", () => {
     const sim: Sim = { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 600, type: "button" }] };
     await seedDesign(page, { ...design(POD, "pod", WATER), sim }, { tab: "simulate" });
     await page.getByRole("button", { name: "Connect my bot" }).click();
-    await expect(page.getByText("Unplug the bot, then plug it back in.")).toBeVisible();
+    await expect(page.getByText("Press the RST button on the bot's board.")).toBeVisible();
     const emit = (name: string, data: Record<string, unknown>) => page.evaluate(([n, d]) => (window as unknown as { __poiaraFake: { emit: (n: string, d: unknown) => void } }).__poiaraFake.emit(n, d), [name, data] as const);
     await emit("boot", { rules: 1 });
     await page.getByRole("button", { name: "Set the bot's test clock to Mon 08:59:55" }).click();
@@ -129,6 +129,46 @@ test.describe("the Simulate tab", () => {
     await page.getByRole("button", { name: "Compare the log" }).click();
     await expect(page.locator(".sim-result .issue")).toContainText('your bot shows "Drink"');
   });
+
+  test("quiet hours are watched on the bot before it is a match, and leaving the tab gives the bot its own time back", async ({ page }) => {
+    await useFakeDevice(page, {
+      "sim.time": (a: unknown) => {
+        const w = window as unknown as { sent?: unknown[] };
+        (w.sent ??= []).push(a);
+        return {};
+      },
+    });
+    const sent = () => page.evaluate(() => (window as unknown as { sent?: unknown[] }).sent ?? []);
+    const sim: Sim = { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 0, type: "advance", time: "10:01" }] };
+    await seedDesign(page, { ...design(POD, "pod", { ...WATER, quietHours: { from: "09:30", to: "11:00" } }), sim }, { tab: "simulate" });
+    await page.getByRole("button", { name: "Connect my bot" }).click();
+    await page.getByRole("button", { name: "Leave out the start" }).click();
+    const emit = (name: string, data: Record<string, unknown>) => page.evaluate(([n, d]) => (window as unknown as { __poiaraFake: { emit: (n: string, d: unknown) => void } }).__poiaraFake.emit(n, d), [name, data] as const);
+    await emit("beh.fire", { d: 1, t: "09:00", rule: "water" });
+    await emit("alert.start", { d: 1, t: "09:00", from: "rule", text: "Time to drink some water", sound: true });
+    await expect(page.getByText("Nothing should happen at 10:00: quiet hours hold rule 1 back.")).toBeVisible();
+    await page.getByRole("button", { name: "Set the bot's test clock to Mon 09:59:55" }).click();
+    await expect(page.getByText("Watching for 10 seconds")).toBeVisible();
+    await expect(page.getByText("Your bot matches the simulation")).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("tab", { name: "Behavior" }).click();
+    await expect.poll(sent).toEqual([{ d: 1, t: "09:59:55" }, { off: true }]);
+  });
+
+  for (const [name, features, style] of [["Pod", POD, "pod"], ["nodding bot", [...POD, "face", "nod"], "rounded-cube"]] as [string, FeatureId[], StyleId][])
+    test(`on a phone the button and the whole ${name} are in view together`, async ({ page }) => {
+      await page.setViewportSize({ width: 412, height: 900 });
+      await seedDesign(page, design(features, style, WATER), { tab: "simulate" });
+      await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+      await page.getByRole("button", { name: "+1 h" }).click();
+      const press = page.getByRole("button", { name: "Press the button" });
+      await press.evaluate((el) => el.scrollIntoView({ block: "end" }));
+      await expect(press).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".sim-screen")).toBeInViewport({ ratio: 1 });
+      if (features.includes("nod")) await expect(page.locator(".sim-head")).toBeInViewport({ ratio: 1 });
+      await press.click();
+      await expect(page.locator(".sim-screen")).not.toHaveAttribute("aria-label", /drink some water/);
+      for (const b of await page.locator(".sim-btn:visible").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    });
 
   test("a sound preview starts only after Sound is switched on", async ({ page }) => {
     await page.addInitScript(() => {

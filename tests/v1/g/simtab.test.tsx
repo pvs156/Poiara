@@ -120,6 +120,14 @@ describe("the Simulate tab", () => {
     expect(button(host, "Play")).toBeTruthy();
     expect(sim()).toEqual(kept);
   });
+  it("the things to do to the bot come before the log, next to the clock and the screen", async () => {
+    const host = await show();
+    const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const press = button(host, "Press the button");
+    expect(after(press, host.querySelector('[role="log"]')!)).toBe(true);
+    expect(after(host.querySelector('[role="img"]')!, press)).toBe(true);
+    for (const name of ["Press the button", "Hold and talk", "Turn Wi-Fi off", "Switch off", "Add", "+1 min", "+1 h", "Skip to next event", "Go"]) expect(button(host, name).className, name).toContain("sim-btn");
+  });
   it("the button dismisses an alert", async () => {
     const host = await show();
     await click(button(host, "+1 h"));
@@ -255,7 +263,7 @@ describe("compare with my bot", () => {
     device.state = { ...device.state, link, connect: async () => link };
     const host = await show({ sim: script });
     await click(button(host, "Connect my bot"));
-    expect(host.textContent).toContain("Unplug the bot, then plug it back in.");
+    expect(host.textContent).toContain("Press the RST button on the bot's board.");
     const [boot, ...rest] = trace();
     const emit = (e: (typeof rest)[number]) => act(async () => link.emit(e.name, Object.fromEntries(Object.entries(e).filter(([k]) => k !== "name"))));
     await emit(boot);
@@ -265,6 +273,116 @@ describe("compare with my bot", () => {
     expect(host.querySelector(".sim-result")!.textContent).toContain("matches the simulation");
     await click(button(host, "Stop comparing"));
     expect(sent.at(-1)).toEqual({ off: true });
+  });
+  const live = async (o: Parameters<typeof show>[0], handlers: Record<string, (a: unknown) => unknown> = {}) => {
+    const sent: unknown[] = [];
+    const link = fakeLink({ "sim.time": (a) => (sent.push(a), {}), ...handlers });
+    device.state = { ...device.state, link, connect: async () => link };
+    const host = await show(o);
+    await click(button(host, "Connect my bot"));
+    const events = trace();
+    const emit = (...list: typeof events) => act(async () => list.forEach((e) => link.emit(e.name, Object.fromEntries(Object.entries(e).filter(([k]) => k !== "name")))));
+    return { host, link, sent, events, emit, result: () => host.querySelector(".sim-result")!.textContent!, next: () => host.querySelector(".sim-next")?.textContent ?? "" };
+  };
+  const QUIET: Sim = { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 600, type: "button" }, { at: 600, type: "advance", time: "11:10" }] };
+
+  it("a minute that quiet hours hold back is watched for ten seconds before it counts, and only then is it a match", async () => {
+    let pings = 0;
+    const b = await live({ sim: QUIET }, { ping: () => (pings++, {}) });
+    await b.emit(...b.events);
+    expect(b.result()).toContain("6 of 6 events match so far.");
+    expect(b.result()).toContain("Quiet hours: 0 of 1 time checked.");
+    expect(b.next()).toContain("Nothing should happen at 11:00: quiet hours hold rule 1 back.");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await click(button(b.host, "Set the bot's test clock to Mon 10:59:55"));
+    expect(b.next()).toContain("Watching");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(9000)));
+    expect(b.result()).toContain("so far");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1500)));
+    expect(pings).toBe(1); // silence from a bot that no longer answers would prove nothing
+    expect(b.result()).toContain("Your bot matches the simulation");
+    expect(b.result()).toContain("Quiet hours held its rules back at the 1 time the script has.");
+    expect(b.result()).toContain("only the times above were played");
+  });
+  it("a bot that runs a rule in quiet hours is a difference, and one that stops answering is not counted", async () => {
+    const b = await live({ sim: QUIET }, { ping: () => new Promise(() => {}) });
+    await b.emit(...b.events);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await click(button(b.host, "Set the bot's test clock to Mon 10:59:55"));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    expect(b.result()).toContain("0 of 1 time checked");
+    expect(b.host.querySelector(".sim-compare [role=alert]")!.textContent).toContain("didn't answer");
+    await b.emit({ name: "beh.fire", d: 1, t: "11:00", rule: "water" });
+    expect(b.result()).toContain("Your bot ran rule 1 at 11:00 on Mon. The simulation skips it: quiet hours.");
+  });
+  it("quiet-hour checks can be left out, and the result then says it doesn't cover them", async () => {
+    const b = await live({ sim: QUIET });
+    await b.emit(...b.events);
+    await click(button(b.host, "Leave out the quiet-hour checks"));
+    expect(b.result()).toContain("All 6 events match the simulation, in the same order.");
+    expect(b.result()).toContain("Quiet hours were checked at 0 of 1 time, so this doesn't show that your bot keeps them.");
+    expect(b.result()).not.toContain("✓");
+  });
+  it("a pasted log can't show that quiet hours were kept, and says so", async () => {
+    const host = await show({ sim: QUIET });
+    const text = await paste(host, trace().map(formatTrace).join("\n"));
+    expect(text).toContain("All 6 events match the simulation");
+    expect(text).toContain("a log can't show whether your bot was on then");
+    expect(text).not.toContain("✓");
+  });
+  it("a step the bot doesn't report has a Done button, and then the clock goes to just before the next event", async () => {
+    const b = await live({ behavior: undefined, sim: { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 60, type: "reminder-add", time: "11:30", text: "Call home" }, { at: 60, type: "advance", time: "11:31" }] } });
+    await b.emit(b.events[0]);
+    expect(b.next()).toContain('Add a reminder on the bot\'s page for 11:30: "Call home".');
+    await click(button(b.host, "Done, go on"));
+    await click(button(b.host, "Set the bot's test clock to Mon 11:29:55"));
+    expect(b.sent).toEqual([{ d: 1, t: "11:29:55" }]);
+    await b.emit(b.events[1]);
+    expect(b.result()).toContain("Your bot matches the simulation");
+    // it is still on the bot, and would go off on a real day
+    expect(b.host.textContent).toContain("Delete the reminder you added on the bot's page");
+    await click(button(b.host, "Stop comparing"));
+    expect(b.host.textContent).toContain("Delete the reminder you added on the bot's page");
+  });
+  it("the start can be left out, so nobody gets stuck on it", async () => {
+    const b = await live({ sim: script });
+    await click(button(b.host, "Leave out the start"));
+    await click(button(b.host, "Set the bot's test clock to Mon 08:59:55"));
+    await b.emit(...b.events.slice(1));
+    expect(b.result()).toContain("all 3 events");
+    expect(b.result()).toContain("its start was not compared");
+  });
+  it("a bot that goes away while it restarts keeps its place in the script; at any other time it starts over", async () => {
+    let gone = () => {};
+    const fresh = () => {
+      const link = fakeLink({ "sim.time": () => ({}) });
+      return Object.assign(link, { onClose: (fn: () => void) => ((gone = fn), () => {}) });
+    };
+    let link = fresh();
+    device.state = { ...device.state, link, connect: async () => link };
+    const host = await show({ sim: { ...script, script: [{ at: 0, type: "power-on" }, { at: 400, type: "power-off" }, { at: 410, type: "power-on" }, { at: 410, type: "advance", time: "10:01" }] } });
+    const say = (l: typeof link, list: ReturnType<typeof trace>) => act(async () => list.forEach((e) => l.emit(e.name, Object.fromEntries(Object.entries(e).filter(([k]) => k !== "name")))));
+    const events = trace();
+    await click(button(host, "Connect my bot"));
+    await say(link, events.slice(0, 3));
+    expect(host.querySelector(".sim-result")!.textContent).toContain("3 of 6 events match so far.");
+    await act(async () => gone());
+    expect(host.querySelector(".sim-compare [role=alert]")!.textContent).toContain("go on where you were");
+    link = fresh();
+    device.state = { ...device.state, link };
+    await click(button(host, "Connect my bot"));
+    expect(host.querySelector(".sim-result")!.textContent).toContain("3 of 6 events match so far.");
+    await say(link, events.slice(3, 5));
+    await act(async () => gone());
+    link = fresh();
+    device.state = { ...device.state, link };
+    await click(button(host, "Connect my bot"));
+    expect(host.querySelector(".sim-result")!.textContent).toContain("0 of 6 events match so far.");
+  });
+  it("Stop always gives the bot its own time back, also when this visit never set the clock", async () => {
+    const b = await live({ sim: script });
+    await click(button(b.host, "Stop comparing"));
+    expect(b.sent).toEqual([{ off: true }]);
   });
   it("a port that something else takes: says so and lets you connect again", async () => {
     const link = fakeLink({});
