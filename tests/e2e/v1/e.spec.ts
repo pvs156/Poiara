@@ -37,8 +37,13 @@ test("picking a printer is saved with this project; made the default, new ones s
   await card(page).getByRole("button", { name: "Make this my default" }).click();
   await page.getByRole("button", { name: "Workshop", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("region", { name: "My printer" }).getByLabel("Printer")).toHaveValue("prusa-mk4s");
-  // A project that already has parts is only offered it.
-  await seedDesign(page, cube(), { tab: "export" });
+  // A project that already has parts is only offered it. Written from a page without the app: the open one would save its own copy over it.
+  await page.goto("/file.svg");
+  await page.evaluate(
+    ([k, doc]) => localStorage.setItem(k, JSON.stringify({ state: { designs: [{ id: "older", name: null, doc, updatedAt: new Date().toISOString(), baseUpdatedAt: null, dirty: false }], openId: "older" }, version: 0 })),
+    [KEYS.designs, cube()] as const,
+  );
+  await page.goto("/make");
   await expect(card(page)).toContainText("Your printer in Workshop: Prusa MK4S.");
   expect(await savedPrinter(page)).toBeUndefined();
   await page.getByRole("button", { name: "New project", exact: true }).click();
