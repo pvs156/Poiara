@@ -4,6 +4,7 @@ import type { PrinterProfile } from "@/model/v1/printer";
 import { useProject } from "@/model/store";
 import { useWorkshop } from "@/stores/workshop";
 import { printPrep, type Prep } from "@/print/prep";
+import { unknownPrinter } from "@/print/profile";
 import { useDerived } from "../derive";
 import { modelIsCurrent, modelKey, useModel } from "../state";
 
@@ -21,7 +22,7 @@ export function makeDefault(printer: PrinterProfile): void {
 export function usePickedPrinter(): PrinterProfile | null {
   const project = useProject((s) => s.project);
   const fallback = useWorkshop((s) => s.data.printer);
-  return project.printer ?? (project.parts.length ? null : fallback);
+  return project.printer ?? (project.parts.length || unknownPrinter(project) ? null : fallback);
 }
 
 /** What printing the open design takes, or why that isn't known: no parts, a shape that doesn't fit, a model still building or broken. */

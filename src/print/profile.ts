@@ -16,6 +16,9 @@ export function printerOf(doc: Pick<ProjectDoc, "printer">): PrinterProfile {
   return doc.printer ?? GENERIC_FDM;
 }
 
+/** The printer the person named that has no known bed size, or null once the design has a printer. */
+export const unknownPrinter = (doc: Pick<ProjectDoc, "printer" | "brief">): string | null => (doc.printer ? null : doc.brief?.printerName?.trim() || null);
+
 /** What src/stores/workshop.ts holds: the printer new designs start with. A bad saved printer reads as none. */
 export const WorkshopStateSchema = z.object({ printer: PrinterProfileSchema.nullable().catch(null) });
 export type WorkshopState = z.infer<typeof WorkshopStateSchema>;

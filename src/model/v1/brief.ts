@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { FEATURE_IDS } from "../ids";
-import { softArray } from "./soft";
+import { soft, softArray } from "./soft";
 
 /** What a person may rule out. "sound" is every sound, "buzzer" only beeps and the alarm, "voice" talking and listening. */
 export const EXCLUSION_IDS = ["sound", "buzzer", "voice", "motion", "button"] as const;
@@ -22,6 +22,8 @@ export const BriefSchema = z.object({
   rules: softArray(z.object({ ruleId: z.string().min(1).max(40), origin: z.enum(ORIGINS), said: Said.optional() }), 16),
   /** Features asked for that something else in the request rules out: each is an open question. */
   blocked: softArray(z.enum(FEATURE_IDS), FEATURE_IDS.length),
+  /** A printer the person named that has no known bed size. While it is set, the browser's default printer isn't copied in. */
+  printerName: soft(z.string().max(80)),
 });
 export type Brief = z.infer<typeof BriefSchema>;
 export const EMPTY_BRIEF: Brief = { exclude: [], rules: [], blocked: [] };

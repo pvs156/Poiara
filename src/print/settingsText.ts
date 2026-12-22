@@ -6,8 +6,8 @@ import type { ProjectDoc } from "@/model/project";
 import { couponLines } from "./coupons";
 import { ESTIMATE_LABEL, MIN_LAYER_S, SPEED_MM_S, formatGrams, formatTime, sliceSettings } from "./estimate";
 import { EDGE_MARGIN } from "./plates";
-import { formatSize, namedBed, tooBigText, type Prep } from "./prep";
-import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3 } from "./profile";
+import { ASSUMED_BED, formatSize, namedBed, tooBigText, type Prep } from "./prep";
+import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3, unknownPrinter } from "./profile";
 
 /** What this body needs from supports, in terms of its own pieces only. */
 export function supportText(doc: Pick<ProjectDoc, "shell">): string {
@@ -25,16 +25,19 @@ that with part cooling on. If yours sags, turn on supports for the roof only.`;
  * `coupons`: the fit-test pieces in this pack; "failed" when they couldn't be cut; null when none were asked for.
  * The words name only pieces this bot has: a Pod's text says nothing about parts it doesn't have.
  */
-export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer">, prep: Prep, coupons: CouponId[] | "failed" | null): string {
+export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer" | "brief">, prep: Prep, coupons: CouponId[] | "failed" | null): string {
   const { printer, pieces, plates, total } = prep;
   const s = sliceSettings(printer);
-  const source = !doc.printer
-    ? "You haven't picked a printer in Poiara, so this assumes a generic one."
-    : isCustom(printer)
-      ? "Its sizes are the ones you typed in."
-      : printer.presetId === GENERIC_FDM.presetId
-        ? "A generic printer: check that yours is at least this big."
-        : `Its sizes are ${PRESET_NOTE}.`;
+  const name = unknownPrinter(doc);
+  const source = name
+    ? `You said you print on a ${name}. Its ${ASSUMED_BED}: check that yours is at least this big.`
+    : !doc.printer
+      ? "You haven't picked a printer in Poiara, so this assumes a generic one."
+      : isCustom(printer)
+        ? "Its sizes are the ones you typed in."
+        : printer.presetId === GENERIC_FDM.presetId
+          ? "A generic printer: check that yours is at least this big."
+          : `Its sizes are ${PRESET_NOTE}.`;
   const many = plates.length > 1;
   const plateLines = plates.map((p, i) => `- plate ${i + 1}${many ? ` (plate-${i + 1}.3mf)` : ""}: ${p.items.map((x) => x.name).join(", ")}`).join("\n");
   const big = tooBigText(prep);
