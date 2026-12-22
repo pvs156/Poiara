@@ -1,1 +1,31 @@
 /* Stream C's styles. Every selector starts with .intake-. Use the tokens in globals.css: no new colours, no new fonts. */
+.intake-item { list-style: none; align-self: stretch; scroll-margin-top: 8px; outline: none; }
+.intake-card { display: grid; gap: 10px; justify-items: start; padding: 14px; font-size: 0.88rem; line-height: 1.45; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); outline: none; }
+.intake-card > * { max-width: 100%; justify-self: stretch; }
+.intake-card > .msg-btn { justify-self: start; }
+.intake-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.intake-h { margin: 6px 0 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
+.intake-line { margin: 0; }
+.intake-choices { display: grid; gap: 8px; }
+.intake-choice { display: grid; gap: 2px; padding: 10px 14px; text-align: left; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.intake-choice small { color: var(--muted); }
+.intake-choice:hover { border-color: var(--accent); }
+.intake-choice[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.intake-want { display: grid; gap: 5px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.intake-name { font-weight: 600; }
+.intake-dep { color: var(--muted); }
+.intake-more { display: grid; gap: 6px; }
+.intake-question { display: grid; gap: 6px; padding: 6px 0; }
+.intake-ask { font-weight: 500; }
+.intake-answer { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; }
+.intake-short { color: var(--muted); }
+.intake-value { overflow-wrap: anywhere; }
+.intake-wide { grid-column: 2 / -1; justify-self: start; }
+.intake-conflicts { display: grid; gap: 8px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+.intake-conflicts .intake-h, .intake-out .intake-h { margin-top: 0; }
+.intake-out { display: grid; gap: 6px; }
+.intake-out li { color: var(--muted); overflow-wrap: anywhere; }
+.intake-out li::before { content: "– "; }
+.intake-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.intake-done { margin: 0; font-size: 0.84rem; color: var(--muted); }
+.intake-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; }
