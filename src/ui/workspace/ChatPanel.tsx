@@ -2,8 +2,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useProject } from "@/model/store";
 import { useChat, type ChatMessage } from "@/chat/store";
-import { canUndo, confirmPending, sendChat, undo } from "@/chat/send";
-import { restyle } from "@/derive/design";
+import { canUndo, confirmPending, isFirstMessage, sendChat, startChat, undo } from "@/chat/send";
 import { useUi } from "../state";
 
 /** The starter chips: the old Describe step's example sentences. */
@@ -23,15 +22,11 @@ export function withEmphasis(text: string): ReactNode {
   );
 }
 
-/** The person's message. The first one on an empty design (no parts, no chat) starts it from its body's own sizes,
- * as Describe did, and becomes its description (and so its name) unless it already has one. */
+/** The person's message. The first one on an empty design starts it, or opens the requirements card (startChat). */
 export async function send(text: string): Promise<void> {
   const message = text.trim();
   if (!message) return;
-  const s = useProject.getState();
-  const first = !s.project.parts.length && !(useChat.getState().byDesign[s.openId]?.length ?? 0);
-  if (first) s.set({ ...(s.project.prompt.trim() ? {} : { prompt: message }), ...restyle(s.project, s.project.shell.styleId).patch });
-  await sendChat(message);
+  await (isFirstMessage() ? startChat(message) : sendChat(message));
 }
 
 function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {

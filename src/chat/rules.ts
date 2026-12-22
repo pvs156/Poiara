@@ -1,6 +1,7 @@
 import { FEATURES } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
+import { explainUnsupported } from "@/intake/clarify";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Edit, SizeParam } from "@/chat/edits";
@@ -72,7 +73,7 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
 
   if (doc.parts.length === 0) {
     const m = mapPromptRules(message);
-    if (m.features.length === 0 && m.unsupported.length > 0) return offline;
+    if (m.features.length === 0 && m.unsupported.length > 0) return { ...offline, reply: explainUnsupported(m.unsupported) };
     const names = m.features.map((f) => FEATURES[f].name.toLowerCase());
     const reply = `Started a ${STYLES[m.styleId].name} body${names.length ? ` with: ${list(names)}` : ""}.${m.unsupported.length ? ` I couldn't do: ${list(m.unsupported)}.` : ""}`;
     const edits: Edit[] = [{ kind: "set_body", styleId: m.styleId }, ...(m.features.length ? [{ kind: "set_features" as const, add: m.features, remove: [] }] : [])];
