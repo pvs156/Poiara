@@ -168,6 +168,7 @@ test("after Install, the bot's log opens by itself", async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __poiaraTestLoader: unknown }).__poiaraTestLoader = () => ({
       main: async () => "ESP32-S3",
+      readFlash: async (_addr: number, size: number) => new Uint8Array(size).fill(0xff), // a new, blank board: a read that fails now stops the install once
       writeFlash: async () => {},
       after: async () => {},
       disconnect: async () => {},
@@ -203,6 +204,7 @@ test("after Install, a board still restarting is retried quietly", async ({ page
   await page.addInitScript(() => {
     (window as unknown as { __poiaraTestLoader: unknown }).__poiaraTestLoader = () => ({
       main: async () => "ESP32-S3",
+      readFlash: async (_addr: number, size: number) => new Uint8Array(size).fill(0xff), // a new, blank board: a read that fails now stops the install once
       writeFlash: async () => {},
       after: async () => {},
       disconnect: async () => {},
