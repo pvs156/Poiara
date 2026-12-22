@@ -16,6 +16,7 @@ import { withPortReleased } from "@/flash/linkSession";
 import { useProject } from "@/model/store";
 import { designSnapshot, revisionOf } from "@/model/v1/revision";
 import { useDevices } from "@/stores/devices";
+import { currentId } from "@/stores/history";
 import { emit } from "../ext/events";
 import { useDeviceLink } from "../ext/useDeviceLink";
 import { IDLE, START, patchRun, useInstalling, type InstallState, type RunKey } from "./installing";
@@ -74,7 +75,9 @@ async function install(key: RunKey, target: InstallTarget) {
   const { doc, designId, designName, timeZone } = target;
   useInstalling.setState({ ...IDLE, on: true, run: { ...START, key, name: designName, phase: "running", seen: false } });
   const end = (p: Partial<InstallState>) => useInstalling.setState((s) => ({ ...IDLE, run: s.run && { ...s.run, ...p } }));
-  const pressed = { designId, revision: revisionOf(doc), snapshot: designSnapshot(doc) };
+  const pressed = { revision: revisionOf(doc), snapshot: designSnapshot(doc) };
+  /** The design's id: the account may give it a new one while this runs. */
+  const idNow = () => currentId(designId);
   const unfinished = store().data.pending;
   const record = (mac: string | null) => (mac ? findDevice(store().data.devices, mac) : null);
   try {
@@ -89,7 +92,7 @@ async function install(key: RunKey, target: InstallTarget) {
           if (target.mac) return wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`);
           // Whichever is plugged in, but not one that has another design: that takes a yes, which names the robot.
           const known = record(mac);
-          if (!known?.designId || known.designId === designId) return null;
+          if (!known?.designId || known.designId === idNow()) return null;
           patchRun({ otherMac: mac });
           return otherDesign(known, designName);
         },
@@ -106,7 +109,7 @@ async function install(key: RunKey, target: InstallTarget) {
         onWriting: ({ mac, version, backup }) => {
           const at = new Date().toISOString();
           const keep = target.keep ?? !!record(mac);
-          store().setData((s) => startInstall(s, { mac: mac ?? "", version, startedAt: at, designId, designName, snapshot: pressed.snapshot, timeZone, keep, ...(backup && { backup: { settings: backup, at } }) }));
+          store().setData((s) => startInstall(s, { mac: mac ?? "", version, startedAt: at, designId: idNow(), designName, snapshot: pressed.snapshot, timeZone, keep, ...(backup && { backup: { settings: backup, at } }) }));
           useInstalling.setState({ writing: true });
         },
       }),
@@ -115,13 +118,13 @@ async function install(key: RunKey, target: InstallTarget) {
     const at = new Date().toISOString();
     const ownZone = record(mac)?.zone;
     // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
-    useProject.getState().markInstalled(designId, at);
+    useProject.getState().markInstalled(idNow(), at);
     store().setData((s) => ({
-      devices: mac ? recordInstall(s.devices, { ...pressed, mac, designName, settings: res.settings, firmwareVersion, at, timeZone, ownAddress: res.ownAddress, own: res.own, backup: res.backup }) : s.devices,
+      devices: mac ? recordInstall(s.devices, { ...pressed, designId: idNow(), mac, designName, settings: res.settings, firmwareVersion, at, timeZone, ownAddress: res.ownAddress, own: res.own, backup: res.backup }) : s.devices,
       pending: finishInstall(unfinished, mac),
     }));
     // The zone that went on the robot: its own, when it kept one.
-    emit("install:succeeded", { ...pressed, at, firmwareVersion, mac, timeZone: tzText(res.settings.tz, res.own.tz ? ownZone : timeZone) });
+    emit("install:succeeded", { ...pressed, designId: idNow(), at, firmwareVersion, mac, timeZone: tzText(res.settings.tz, res.own.tz ? ownZone : timeZone) });
     end({ phase: "done", result: res, needsKey: res.device === "none" && wantsDevice(doc) });
     void confirm(res);
   } catch (e) {
