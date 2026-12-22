@@ -10,7 +10,7 @@ import { shownDone, stepFingerprint, tick } from "@/guide/progress";
 import type { FeatureId, PartId, StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { SUBSTITUTES, type SubstituteOption } from "@/catalog/substitutes";
-import { invalidateFor } from "@/commission/invalidate";
+import type { invalidateFor } from "@/commission/invalidate";
 import { designMark } from "@/substitution/mark";
 import { previewSubstitute, substitutePatch } from "@/substitution/preview";
 import { switchBackPatch, unchangedSince } from "@/substitution/switchBack";
@@ -33,7 +33,9 @@ const ids = (d: ProjectDoc) => d.parts.map((l) => l.partId);
 function allTicked(doc: ProjectDoc): ProjectDoc {
   return buildGuide(doc).reduce((d, s) => ({ ...d, ...tick(d, s, true) }), doc);
 }
-const apply = (doc: ProjectDoc, from: PartId, registry: SubstituteOption[], checkpoint: string | null = null, invalidate = invalidateFor): ProjectDoc => {
+/** The guide stream's answer is injected everywhere: what its real one unticks is its own business, and not this file's. */
+const NOTHING: typeof invalidateFor = () => ({});
+const apply = (doc: ProjectDoc, from: PartId, registry: SubstituteOption[], checkpoint: string | null = null, invalidate = NOTHING): ProjectDoc => {
   const p = previewSubstitute(doc, from, registry, { invalidate, at: AT });
   expect(p.refusals).toEqual([]);
   return { ...doc, ...substitutePatch(p, checkpoint) };
@@ -78,7 +80,7 @@ describe.each(PAIRS)("$name", ({ registry, from, to }) => {
     expect(lost).not.toContain("prep");
     const same = new Set(buildGuide(after).map((s) => `${s.id} ${stepFingerprint(s)}`));
     expect(lost).toEqual(steps.filter((s) => !same.has(`${s.id} ${stepFingerprint(s)}`)).map((s) => s.id));
-    expect(previewSubstitute(d, from, registry).stepsToUntick.map((s) => s.id)).toEqual(lost);
+    expect(previewSubstitute(d, from, registry, { invalidate: NOTHING }).stepsToUntick.map((s) => s.id)).toEqual(lost);
     expect(after.guide.completed).toEqual(d.guide.completed);
   });
   it("what invalidateFor returns is applied and named too, and nothing else is touched", () => {
