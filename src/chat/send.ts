@@ -32,6 +32,8 @@ export const SWITCHED = "You opened another bot before I could start this one. S
 /** The same for a reply that would have changed a design with parts. */
 export const SWITCHED_CHANGE = "You opened another bot before I could change this one. Send your message again.";
 const MAX_TURNS = 12;
+/** Longer than this and the rules answer here, so a server that hangs never locks the chat. */
+const CHAT_TIMEOUT_MS = 30_000;
 
 /** `renamed`: the reply changed the name, so undo puts the old one back (otherwise a later hand rename stays).
  * `unsupported`: what the design listed as left out before the reply. */
@@ -146,7 +148,7 @@ async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edi
   const { project: doc } = project();
   const summary = designSummary(doc, fitIssuesFor(doc));
   try {
-    const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turns, summary, built: isBuilt(doc), doc }) });
+    const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turns, summary, built: isBuilt(doc), doc }), signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) });
     if (r.status !== 200) return null;
     const body = (await r.json()) as { reply?: unknown; edits?: unknown; source?: unknown };
     return { reply: typeof body.reply === "string" ? body.reply : "", edits: Array.isArray(body.edits) ? parseEdits(body.edits).edits : [], rules: body.source === "rules" };
