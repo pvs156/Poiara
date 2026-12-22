@@ -8,7 +8,7 @@ import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { CommissionCheck } from "@/model/v1/commission";
 import { buildGuide, type GuideStep } from "@/guide/steps";
-import { hash, sameQuestion, setAnswer, shownDone } from "@/guide/progress";
+import { hash, sameQuestion, setAnswer, shownDone, softwareFingerprint } from "@/guide/progress";
 import { testsFor, type BotTest } from "@/guide/troubleshoot";
 import { clearTicks } from "./ticks";
 import type { DeviceCheckId, Findings } from "./device";
@@ -62,20 +62,20 @@ const personId = (test: BotTest) => `person.${test.id}`;
 export function checksFor(doc: ProjectDoc, steps: GuideStep[] = buildGuide(doc)): BuildCheck[] {
   const has = (id: PartId) => doc.parts.some((l) => l.partId === id);
   const on = new Set(doc.features.filter((f) => f.enabled).map((f) => f.id));
-  const make = (id: string, source: BuildCheck["source"], label: string, fixes: string[], own: PartId[], test?: BotTest): BuildCheck => {
+  const make = (id: string, source: BuildCheck["source"], label: string, fixes: string[], own: PartId[], test?: BotTest, also: string[] = []): BuildCheck => {
     const parts = [...new Set([...own, ...BASE])].filter(has);
     const lines = doc.parts.filter((l) => parts.includes(l.partId)).map((l) => `${l.partId}×${l.qty}`).sort();
     const pins = doc.pins.filter((x) => parts.includes(x.partId)).map((x) => `${x.partId}.${x.partPin}→${x.boardPin}`).sort();
-    return { id, source, label, fixes, parts, fp: hash(JSON.stringify([id, label, fixes, lines, pins])), ...(test ? { test } : {}) };
+    return { id, source, label, fixes, parts, fp: hash(JSON.stringify([id, label, fixes, lines, pins, ...also])), ...(test ? { test } : {}) };
   };
   // By title: a phone numbers the steps one by one, the desktop's rail by section.
   const title = (id: string) => `“${steps.find((s) => s.id === id)?.title ?? id}”`;
   const byTitle = (line: string) => line.replace(/\bstep \d+, ([^.,]+)/g, "“$1”");
-  const device = (id: DeviceCheckId, fixes: string[], own: PartId[] = []) => make(id, "device", SHORT[id], fixes, own);
+  const device = (id: DeviceCheckId, fixes: string[], own: PartId[] = [], also: string[] = []) => make(id, "device", SHORT[id], fixes, own, undefined, also);
   return [
     ...testsFor(doc, steps).map((t) => make(personId(t), "person", t.question, t.onNo.map(byTitle), [...PERSON_PARTS[t.id], ...(t.id === "reminder" && on.has("nod") ? (["servo-sg90"] as PartId[]) : [])], t)),
     device("device.board", [`Plug in the bot you installed this design on, or redo ${title("flash")} with this one.`]),
-    device("device.firmware", [`Redo ${title("flash")}: it puts this app's software and your design's settings on the bot.`]),
+    device("device.firmware", [`Redo ${title("flash")}: it puts this app's software and your design's settings on the bot.`], [], [softwareFingerprint(doc)]),
     device("device.wifi", [`Redo ${title("wifi")}.`, "Move the bot closer to your router. It only joins 2.4 GHz Wi-Fi."]),
     ...(on.has("clock") || on.has("voice") ? [device("device.clock", ["The clock sets itself over the internet: get Wi-Fi working first.", "Then wait a minute and run the checks again."])] : []),
     ...(has("button-tact-12mm") ? [device("device.button", ["Check the button's two wires, then reseat the button in its hole."], ["button-tact-12mm"])] : []),

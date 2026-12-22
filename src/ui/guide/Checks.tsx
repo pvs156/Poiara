@@ -6,7 +6,7 @@ import { deviceForDesign } from "@/devices/query";
 import { loadFirmware } from "@/firmware/useFirmware";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
-import { staleSteps } from "@/guide/progress";
+import { softwareFingerprint, staleSteps } from "@/guide/progress";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { useProject } from "@/model/store";
 import { useDevices } from "@/stores/devices";
@@ -156,11 +156,13 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
       if (!live()) return;
       const facts = reply.ok ? parseRun(reply.data) : null;
       const design = useProject.getState().designs.find((d) => d.id === designId)?.doc;
+      const robot = deviceForDesign(useDevices.getState().data.devices, designId);
       const said = {
         hello: hello.data,
         run: facts,
-        knownMac: deviceForDesign(useDevices.getState().data.devices, designId)?.mac ?? null,
-        settingsOld: !!design && staleSteps(design, buildGuide(design)).has("flash"),
+        knownMac: robot?.mac ?? null,
+        // By the guide's own tick, and by what this browser last put on the bot: a step can be ticked without installing.
+        settingsOld: !!design && (staleSteps(design, buildGuide(design)).has("flash") || (!!robot?.installed && softwareFingerprint(robot.installed.snapshot) !== softwareFingerprint(design))),
       };
       // What the bot said counts at once; only its version waits, for this app's own to load.
       const findings = judge({ ...said, installVersion: undefined });
@@ -244,7 +246,7 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
               {now?.seen && (
                 <p className="gd-why">
                   {now.seen}
-                  {now.status === "unchecked" && r.state !== "unchecked" && " The result from before still stands."}
+                  {now.status === "unchecked" && (r.state === "pass" || r.state === "fail") && " The result from before still stands."}
                 </p>
               )}
               {!now?.seen && r.state === "recheck" && <p className="gd-why">{recheckText(r)}{!r.detail && " Run the checks again."}</p>}

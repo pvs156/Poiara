@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
-import { staleSteps, tick } from "@/guide/progress";
+import { settleStamps, staleSteps, tick } from "@/guide/progress";
 import { checksFor, guideTicks, settleChecks, testBlocked } from "@/commission/checks";
 import { operationsFor } from "@/commission/operations";
 import { acceptRevision, resumeIndex, revisionNote, savePosition, settlePosition } from "@/commission/resume";
@@ -55,6 +55,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const done = useMemo(() => guideTicks(project, steps, checks), [project, steps, checks]);
   const stale = useMemo(() => staleSteps(project, steps), [project, steps]);
   const changed = useMemo(() => revisionNote(project, steps), [project, steps]);
+  const flashAt = steps.findIndex((s) => s.action === "flash");
   const blocked = step.action === "test" && testBlocked(project, checks);
 
   // On a phone the step is shown one operation at a time, and Back and Next move through them.
@@ -80,9 +81,10 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   };
   const atEnd = idx === steps.length - 1 && (one === null || one === operations.length - 1);
 
-  // Bring the saved record up to date with the design (both write nothing once it is).
+  // Bring the saved record up to date with the design (none of these writes anything once it is).
   useEffect(() => {
-    const fixed = settleChecks(project, new Date().toISOString());
+    const stamped = settleStamps(project, steps);
+    const fixed = { ...stamped, ...settleChecks({ ...project, ...stamped }, new Date().toISOString()) };
     const patch = { ...fixed, ...settlePosition({ ...project, ...fixed }, steps) };
     if (Object.keys(patch).length) set(patch);
   }, [project, steps, set]);
@@ -191,6 +193,16 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <Slot name="guide.top" step={step} />
         <h1>{step.title}</h1>
         {changed && <RevisionNote steps={changed.steps} onGo={(id) => go(steps.findIndex((s) => s.id === id))} onAccept={() => set(acceptRevision(project, steps))} />}
+        {/* The note above lists it with the other steps; a change of the software alone gets no such note. */}
+        {!changed && idx !== flashAt && stale.has(steps[flashAt].id) && (
+          <p className="note gd-reinstall" role="status">
+            The design changed since you ticked{" "}
+            <button className="linkish" onClick={() => go(flashAt)}>
+              {steps[flashAt].title}
+            </button>
+            . Do that step again so the bot gets the new settings.
+          </p>
+        )}
         {/* A half-built design moved to the new screen: say so wherever the guide is picked up again. */}
         {project.screenUpgradedAt && (
           <p className="note" role="status">

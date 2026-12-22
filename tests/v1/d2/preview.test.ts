@@ -79,7 +79,9 @@ describe.each(PAIRS)("$name", ({ registry, from, to }) => {
     expect(lost).not.toContain("board");
     expect(lost).not.toContain("prep");
     const same = new Set(buildGuide(after).map((s) => `${s.id} ${stepFingerprint(s)}`));
-    expect(lost).toEqual(steps.filter((s) => !same.has(`${s.id} ${stepFingerprint(s)}`)).map((s) => s.id));
+    // The install and Test steps read the same, but the bot still has the settings for the other part.
+    const software = (s: { action?: string }) => s.action === "flash" || s.action === "test";
+    expect(lost).toEqual(steps.filter((s) => software(s) || !same.has(`${s.id} ${stepFingerprint(s)}`)).map((s) => s.id));
     expect(previewSubstitute(d, from, registry, { invalidate: NOTHING }).stepsToUntick.map((s) => s.id)).toEqual(lost);
     expect(after.guide.completed).toEqual(d.guide.completed);
   });
