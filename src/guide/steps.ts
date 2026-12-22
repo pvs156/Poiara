@@ -81,7 +81,6 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const servo = has(p, "servo-sg90");
   // The colour screen: the 2.4" on every new design, the 1.69" on bots already built with it.
   const tftPart: PartId | undefined = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => has(p, id));
-  const tft = tftPart !== undefined;
   const screen = hasScreen(p);
   const amp = has(p, "amp-max98357a");
   const mic = has(p, "mic-inmp441");
