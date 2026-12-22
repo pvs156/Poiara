@@ -1,1 +1,39 @@
 /* Stream D1's styles. Every selector starts with .inv- or .cost-. Use the tokens in globals.css: no new colours, no new fonts. */
+
+/* Parts I have: the counts and the verdict on a parts row. The word carries the meaning; the colour only helps. */
+.inv-badge { display: block; margin-top: 4px; font-size: 0.8rem; line-height: 1.45; }
+.inv-counts { color: var(--muted); white-space: nowrap; }
+.inv-verdict { margin-left: 8px; font-weight: 600; white-space: nowrap; }
+.inv-have { color: var(--ok); }
+.inv-maybe { color: var(--ink); }
+.inv-no-fit { color: var(--bad); }
+.inv-reason { display: block; color: var(--muted); }
+.inv-kit { font-size: 0.8rem; }
+.inv-detail { margin: 8px 0; }
+.inv-mine { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+
+/* the section in My Workshop */
+.inv-section > h3 { margin: 0 0 4px; font-size: 1rem; }
+.inv-section .note { margin: 0 0 6px; }
+.inv-said:empty { display: none; }
+.inv-said { margin: 0 0 8px; font-size: 0.85rem; }
+.inv-empty { margin: 12px 0; color: var(--muted); }
+.inv-list { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.inv-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.inv-item-main { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; font-size: 0.92rem; overflow-wrap: anywhere; }
+.inv-item-facts { font-size: 0.82rem; color: var(--muted); }
+.inv-item-facts.inv-no-fit { color: var(--bad); }
+.inv-note { font-style: italic; }
+.inv-item-actions { display: flex; gap: 4px; margin-left: auto; }
+.inv-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.inv-form h4 { margin: 0; font-size: 0.95rem; }
+.inv-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.inv-field > label { font-weight: 600; font-size: 0.9rem; }
+.inv-field > select, .inv-field > input { width: 100%; min-width: 0; font: inherit; font-size: 0.92rem; padding: 9px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.inv-field > input[type="number"] { max-width: 120px; }
+.inv-field > input[aria-invalid="true"] { border-color: var(--bad); }
+.inv-hint { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--muted); }
+.inv-tick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; }
+.inv-tick > input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.inv-tick > label { font-weight: 600; font-size: 0.9rem; }
+.inv-tick > .inv-hint { grid-column: 2; }
