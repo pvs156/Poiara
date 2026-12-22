@@ -111,7 +111,10 @@ export async function installFirmware(
       if (device) key = "kept";
       else if (wantsDevice(project)) {
         const issued = await requestDeviceKey(fetchFn, name ?? (project.prompt.trim().slice(0, 24) || "Poiara"));
-        if (issued) (device = issued.key), (key = "new");
+        if (issued) {
+          device = issued.key;
+          key = "new";
+        }
       }
       const server = opts.origin ?? (typeof location === "undefined" ? undefined : location.origin);
       const settings = settingsFor(project, { timeZone, name, tz: own.tz, blink: own.blink, nod: own.nod, ...(device ? { server, device } : {}) });
