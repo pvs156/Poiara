@@ -53,15 +53,14 @@ function PartPrice({ line, doc }: { line: CostLine; doc: ProjectDoc }) {
 
 /** One tool or supply the guide asks for: a tick if the builder has it, and what it costs if not. */
 function ToolPrice({ line, doc }: { line: CostLine; doc: ProjectDoc }) {
-  const id = useId();
   return (
     <li className="cost-line">
       <div className="cost-line-main">
         <strong>{line.name}</strong>
         <span className="cost-hint">{line.note}</span>
         <span className="cost-hint">{line.unitCents === null ? sourceText(line, doc) : `${lineCost(line)} · ${sourceText(line, doc)}`}</span>
-        <label className="cost-tick" htmlFor={id} aria-label={`I have this: ${line.name}`}>
-          <input id={id} type="checkbox" aria-label={`I have this: ${line.name}`} checked={line.qtyAcquired > 0} onChange={(e) => edit((c) => withExtra(c, line.key, e.target.checked))} />
+        <label className="cost-tick">
+          <input type="checkbox" aria-label={`I have this: ${line.name}`} checked={line.qtyAcquired > 0} onChange={(e) => edit((c) => withExtra(c, line.key, e.target.checked))} />
           I have this
         </label>
       </div>

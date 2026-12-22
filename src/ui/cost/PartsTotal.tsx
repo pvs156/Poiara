@@ -11,10 +11,8 @@ export function PartsTotal() {
       <tr className="cost-total">
         <td>
           Full replacement
-          <small>
-            {FULL_MEANS}
-            {plusUnknown(e, "full")}
-          </small>
+          <small>{FULL_MEANS}</small>
+          <small>{plusUnknown(e, "full").trim()}</small>
         </td>
         <td />
         <td>{formatUsd(e.fullCents)}</td>
@@ -22,10 +20,8 @@ export function PartsTotal() {
       <tr className="cost-total">
         <td>
           Remaining
-          <small>
-            {REMAINING_MEANS}
-            {plusUnknown(e, "remaining")}
-          </small>
+          <small>{REMAINING_MEANS}</small>
+          <small>{plusUnknown(e, "remaining").trim()}</small>
         </td>
         <td />
         <td>{formatUsd(e.remainingCents)}</td>

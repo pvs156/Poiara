@@ -5,7 +5,7 @@ import { parseUsd } from "@/cost/edit";
 type Props = {
   /** Shown above the box. */
   label: string;
-  /** The full name for a screen reader, when the visible label is not enough on its own. */
+  /** The full name, for a screen reader, when the visible label is not enough on its own. */
   name?: string;
   value: number | undefined;
   /** Every valid keystroke is saved; an emptied box is `undefined`. */
@@ -26,9 +26,7 @@ export function MoneyField({ label, name, value, onChange, placeholder, hint, in
   const about = bad ? `${id}-bad` : hint ? `${id}-hint` : undefined;
   return (
     <div className="cost-field">
-      <label htmlFor={id} aria-label={name}>
-        {label}
-      </label>
+      <label htmlFor={id}>{label}</label>
       <span className="cost-money">
         <span aria-hidden>$</span>
         <input

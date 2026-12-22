@@ -44,10 +44,11 @@ const estimate = () => estimateCost({ doc: now(), inventory: useInventory.getSta
 const panel = () => document.querySelector(".cost-panel")!;
 const head = () => panel().querySelector(".cost-headline")!.textContent;
 const foot = () => [...document.querySelectorAll("tfoot tr")].map((r) => r.lastElementChild!.textContent);
-const field = (label: string) => {
-  const l = [...panel().querySelectorAll("label")].find((x) => (x.getAttribute("aria-label") ?? x.textContent) === label);
-  if (!l) throw new Error(`no field ${label}`);
-  return document.getElementById(l.htmlFor) as HTMLInputElement;
+/** The input a screen reader would call `name`: by its own aria-label, or its label's text. */
+const field = (name: string) => {
+  const input = [...panel().querySelectorAll("input")].find((x) => (x.getAttribute("aria-label") ?? x.labels?.[0]?.textContent) === name);
+  if (!input) throw new Error(`no field ${name}`);
+  return input;
 };
 const fire = (el: Element, set: () => void, type: string) =>
   act(async () => {
@@ -62,7 +63,7 @@ const type = async (el: HTMLInputElement, text: string) => {
 const pick = (el: HTMLSelectElement, value: string) => fire(el, () => (el.value = value), "change");
 const button = (name: string) => [...panel().querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
 const priceOf = (id: PartId) => field(`Your price for ${getPart(id).name}`);
-const check = (label: string) => click([...panel().querySelectorAll("label")].find((l) => l.textContent === label || l.getAttribute("aria-label") === label)!.querySelector("input"));
+const check = (name: string) => click(field(name));
 
 describe("the Parts footer", () => {
   it("shows both totals with cents, each with what it leaves out", async () => {
