@@ -1,0 +1,67 @@
+"use client";
+import { useWorkshop } from "@/stores/workshop";
+import { ESTIMATE_LABEL, formatGrams, formatTime } from "@/print/estimate";
+import { formatSize, type Prep } from "@/print/prep";
+import { PrinterForm } from "./PrinterForm";
+import { choosePrinter, usePickedPrinter, usePrep } from "./usePrinter";
+
+const WHY = {
+  "no-parts": "Your bot has no parts yet, so there is nothing to measure.",
+  "no-fit": "The shape doesn't fit its parts yet. Fix that first, then we can measure the pieces.",
+  building: "We'll measure the pieces once the model is built…",
+  error: "The model couldn't be built, so its pieces can't be measured.",
+};
+
+function Result({ prep }: { prep: Prep }) {
+  const { pieces, tooBig, plates, total, printer } = prep;
+  return (
+    <>
+      {tooBig.length > 0 ? (
+        <p className="issue">
+          Too big for this printer: {tooBig.map((p) => `${p.name} (${formatSize(p.size)})`).join(", ")}. Pick a bigger printer, or make the body smaller on the Bot tab.
+        </p>
+      ) : (
+        <p className="print-fits">
+          <span className="ok">✓ Every piece fits.</span> {plates.length} {plates.length === 1 ? "plate" : "plates"}, about {formatGrams(total.grams)} of {printer.material}, {formatTime(total.minutes)}.
+        </p>
+      )}
+      <p className="note">Weight and time: {ESTIMATE_LABEL}.</p>
+      <details className="print-pieces">
+        <summary>Piece by piece</summary>
+        <ul>
+          {pieces.map((p) => (
+            <li key={p.name}>
+              <strong>{p.name}</strong>
+              <span>{formatSize(p.size)}</span>
+              <span>
+                about {formatGrams(p.estimate.grams)}, {formatTime(p.estimate.minutes)}
+              </span>
+              <small>{p.lay}</small>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
+}
+
+/** "Your printer", at the top of the Export tab. */
+export function PrinterCard() {
+  const picked = usePickedPrinter();
+  const state = usePrep();
+  const writeError = useWorkshop((s) => s.writeError);
+  return (
+    <section className="print-card" aria-labelledby="print-card-title">
+      <h2 id="print-card-title">Your printer</h2>
+      <PrinterForm value={picked} onChange={choosePrinter} />
+      <div role="status">{state.prep ? <Result prep={state.prep} /> : <p className="note">{WHY[state.why]}</p>}</div>
+      {writeError ? (
+        <p className="issue" role="alert">
+          {writeError}
+        </p>
+      ) : (
+        <p className="note">Saved with this design, and in this browser only as the printer for your next ones.</p>
+      )}
+    </section>
+  );
+}
