@@ -100,6 +100,33 @@ static inline uint32_t behHash(const char* id) {
   return h;
 }
 
+/**
+ * A short code for these rules and quiet hours, any change to which gives another. behaviorHash() in
+ * src/behavior/image.ts works out the same for a design: keep the two in step.
+ */
+static inline uint32_t behRulesHash(const BehRules& b) {
+  uint32_t h = 0x811c9dc5u;
+  auto byte = [&h](uint8_t v) { h = (h ^ v) * 0x01000193u; };
+  auto number = [&byte](int16_t v) { byte((uint8_t)v), byte((uint8_t)((uint16_t)v >> 8)); };
+  auto text = [&byte](const char* s) {
+    for (; *s; s++) byte((uint8_t)*s);
+    byte(0);
+  };
+  byte(b.hasQuiet ? 1 : 0);
+  number(b.hasQuiet ? b.quietFrom : 0), number(b.hasQuiet ? b.quietTo : 0);
+  byte(b.count);
+  for (int i = 0; i < b.count; i++) {
+    const BehRule& r = b.rules[i];
+    text(r.id);
+    byte(r.when);
+    number(r.from), number(r.to), number(r.every);
+    byte(r.days);
+    byte(r.actionCount);
+    for (int a = 0; a < r.actionCount; a++) byte(r.actions[a].kind), text(r.actions[a].text);
+  }
+  return h;
+}
+
 /** Reads stored stamps. Anything that is not a whole, sound record is no stamps. */
 static inline void behStampsLoad(BehStamps& s, const uint8_t* bytes, size_t n) {
   if (bytes && n == sizeof(BehStamps)) {

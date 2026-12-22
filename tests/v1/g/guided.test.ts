@@ -15,8 +15,8 @@ import { designWith } from "../_kit/docs";
 import { anyDay, POD } from "./days";
 import { bot, mod } from "./moduleHost";
 
-/** Does what the tab says until it says no more. `slow`: how long the person takes over each step, in ms. */
-function guided(t: Timeline, make: () => ReturnType<typeof bot>, slow: number): Following & { log: string[] } {
+/** Does what the tab says until it says no more. `slow`: how long the person takes over each step, in ms. `saysRules`: false for firmware that doesn't send the short code of its rules. */
+function guided(t: Timeline, make: () => ReturnType<typeof bot>, slow: number, saysRules = true): Following & { log: string[] } {
   const session: Session = { events: [], done: [], missed: [] };
   // One list of steps per power-up. The bot is played again from the beginning each time: the program takes no input.
   const lives: string[][] = [["noclock", "boot"]];
@@ -24,6 +24,7 @@ function guided(t: Timeline, make: () => ReturnType<typeof bot>, slow: number): 
   for (let i = 0; i < 400; i++) {
     const b = make();
     session.events = parseTrace(lives.flatMap((steps) => b.run(...steps)).flatMap((l) => l.match(/@evt [a-z.]+ \{[^}]*\}/g) ?? []).join("\n"));
+    if (!saysRules) for (const e of session.events) if (e.name === "boot") delete e.hash;
     const now = follow(t, session);
     const { step } = now;
     if (!step || now.result.kind === "differs") return { ...now, log };
@@ -59,7 +60,8 @@ describeHost(mod, "following the guide on the firmware's own files", () => {
   it("quiet hours are sat through: a bot that keeps them matches, one that doesn't is caught", () => {
     const t = design(quiet, [{ at: 600, type: "button" }], 4.2);
     expect(guided(t, () => bot(quiet), 0)).toMatchObject({ result: { kind: "match", matched: 8 }, quiet: { checked: 2, total: 2 } });
-    expect(guided(t, () => bot(water), 0).result).toMatchObject({ kind: "differs", matched: 6, message: "Your bot ran rule 1 at 11:00 on Mon. The simulation skips it: quiet hours." });
+    expect(guided(t, () => bot(water), 0).result).toMatchObject({ kind: "differs", matched: 0, message: "Your bot has other rules or quiet hours than this design. Install the design again, then compare." });
+    expect(guided(t, () => bot(water), 0, false).result).toMatchObject({ kind: "differs", matched: 6, message: "Your bot ran rule 1 at 11:00 on Mon. The simulation skips it: quiet hours." });
   });
   it("a reminder hours away and a restart in the middle need no waiting", () => {
     const t = design(quiet, [{ at: 60, type: "reminder-add", time: "11:20", text: "Call home" }, { at: 4000, type: "power-off" }, { at: 4010, type: "power-on" }], 4.2);

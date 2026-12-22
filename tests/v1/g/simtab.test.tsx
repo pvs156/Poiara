@@ -345,7 +345,7 @@ describe("compare with my bot", () => {
     expect(b.host.textContent).toContain("Delete the reminder you added on the bot's page");
   });
   it("the start can be left out, so nobody gets stuck on it", async () => {
-    const b = await live({ sim: script });
+    const b = await live({ sim: script }, { "beh.rules": () => ({ rules: 1, hash: simulateScript(useProject.getState().project).rulesHash }) });
     await click(button(b.host, "Leave out the start"));
     await click(button(b.host, "Set the bot's test clock to Mon 08:59:55"));
     await b.emit(...b.events.slice(1));

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
-import { compareTrace, eventsOf, follow, parseTrace, quietTimes, toTraceEvent, WATCH_MS, type Comparison, type Following, type Session, type Step } from "@/sim/trace";
+import { compareTrace, eventsOf, follow, parseTrace, quietTimes, sawRules, toTraceEvent, WATCH_MS, type Comparison, type Following, type Session, type Step } from "@/sim/trace";
 import type { Timeline, TraceEvent } from "@/sim/types";
 import { useDeviceLink } from "../ext/useDeviceLink";
 import { holdTestClock } from "./testClock";
@@ -14,8 +14,9 @@ import { holdTestClock } from "./testClock";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const times = (n: number) => `${n} time${n === 1 ? "" : "s"}`;
 
-/** `quiet`: how many of the times when quiet hours hold a rule back were watched. Null for a log, which can't show it. */
-function Result({ r, quiet, total, moved }: { r: Comparison; quiet: Following["quiet"] | null; /** How many such times the script has. */ total: number; moved?: boolean }) {
+/** `rules`: whether the bot's rules themselves were compared with the design's (sawRules). `has`: whether the design has any.
+ * `quiet`: how many of the times when quiet hours hold a rule back were watched. Null for a log, which can't show it. */
+function Result({ r, rules, has, quiet, total, moved }: { r: Comparison; rules: boolean; has: boolean; quiet: Following["quiet"] | null; /** How many such times the script has. */ total: number; moved?: boolean }) {
   if (r.kind === "empty") return <p>There are no behavior lines in this log. They start with &quot;@evt&quot;, and firmware from before the Behavior tab doesn&apos;t send them.</p>;
   if (r.kind === "waiting")
     return (
@@ -28,7 +29,7 @@ function Result({ r, quiet, total, moved }: { r: Comparison; quiet: Following["q
     return (
       <>
         <p>
-          {all ? (
+          {all && rules ? (
             <>
               <span className="ok">✓ Your bot matches the simulation:</span> all {r.total} events, in the same order.{total > 0 && ` Quiet hours held its rules back at the ${times(total)} the script has.`}
             </>
@@ -43,8 +44,15 @@ function Result({ r, quiet, total, moved }: { r: Comparison; quiet: Following["q
               : `Quiet hours hold a rule back ${total === 1 ? "once" : times(total)} in this script. That was not checked: a log can't show whether your bot was on then.`}
           </p>
         )}
+        {!rules && (
+          <p>
+            {r.sawStart ? "Your bot's firmware doesn't say which rules it has" : "Your bot says which rules it has when it starts, and its start was not seen"}, so this doesn&apos;t show that they are this design&apos;s rules. Its smiles, nods, chimes
+            and later messages may be different. {r.sawStart ? "Install the design again, then compare." : "Compare from the bot's start to check that."}
+          </p>
+        )}
         <p className="small">
-          {!r.sawStart && "The bot's start was not seen, so its start was not compared. "}
+          {rules && has && "Your bot has this design's rules and quiet hours. It doesn't report its smiles, nods, chimes and later messages, so look and listen for those. "}
+          {rules && !r.sawStart && "The bot's start was not seen, so its start was not compared. "}
           {moved && "The bot's clock was moved, so only the times above were played, not the hours between them. "}A match doesn&apos;t change this design&apos;s status.
         </p>
       </>
@@ -74,11 +82,13 @@ function Live({ t }: { t: Timeline }) {
   /** The step whose minute is being watched. */
   const [watching, setWatching] = useState<string | null>(null);
   const [reminder, setReminder] = useState(false);
+  /** The short code of the rules the bot has: undefined until it says, or when it can't. */
+  const [rules, setRules] = useState<string | null | undefined>(undefined);
   const reading = useRef<{ link: DeviceLink; stop: () => void; giveBack: () => Promise<void> } | null>(null);
   const mounted = useRef(true);
   const restarting = useRef(false);
 
-  const now = follow(t, session);
+  const now = follow(t, { ...session, rules });
   const { step } = now;
   useEffect(() => {
     restarting.current = step?.start !== undefined;
@@ -98,6 +108,7 @@ function Live({ t }: { t: Timeline }) {
       setConnected(false);
       setTestClock(null);
       setWatching(null);
+      setRules(undefined);
       setError(message);
     },
     [],
@@ -158,6 +169,10 @@ function Live({ t }: { t: Timeline }) {
       const giveBack = holdTestClock(link);
       reading.current = { link, stop: () => (offEvent(), offClose()), giveBack: async () => (await giveBack)() };
       setConnected(true);
+      // Asked for, so that it is known before anything is played, and when the bot's start is left out.
+      void link.request<{ rules?: number; hash?: string }>("beh.rules").then((r) => {
+        if (mounted.current && reading.current?.link === link && r.ok) setRules(r.data?.hash ?? (r.data?.rules === 0 ? null : undefined));
+      });
     } catch (e) {
       if (!mounted.current || (e instanceof Error && e.name === "NotFoundError")) return; // the picker was closed
       setError(e instanceof PortBusyError ? e.message : "Couldn't open the bot's USB port. Unplug the bot, plug it back in, and try again.");
@@ -216,7 +231,7 @@ function Live({ t }: { t: Timeline }) {
   return (
     <>
       <div className="sim-result" role="status">
-        <Result r={now.result} quiet={now.quiet} total={now.quiet.total} moved={moved} />
+        <Result r={now.result} rules={sawRules(t, session.events, rules)} has={t.rulesHash !== null} quiet={now.quiet} total={now.quiet.total} moved={moved} />
       </div>
       {step && (
         <div className="sim-next">
@@ -319,7 +334,7 @@ export function CompareWithBot({ timeline }: { timeline: Timeline }) {
         </button>
         {pasted && (
           <div className="sim-result" role="status">
-            <Result r={compareTrace(timeline, pasted)} quiet={null} total={quietTimes(timeline).length} />
+            <Result r={compareTrace(timeline, pasted)} rules={sawRules(timeline, pasted)} has={timeline.rulesHash !== null} quiet={null} total={quietTimes(timeline).length} />
           </div>
         )}
       </details>

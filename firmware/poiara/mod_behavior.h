@@ -98,6 +98,15 @@ static void beh_event_alert(const char* from, const char* text, bool sound) {
   beh_event("alert.start", d);
 }
 
+/** How many rules this bot has, and the short code of the rules and quiet hours when it has any: is it still the design's? */
+static void beh_describe_rules(JsonObject out) {
+  out["rules"] = S.beh ? S.beh->count : 0;
+  if (!S.beh) return;
+  char hash[9];
+  snprintf(hash, sizeof(hash), "%08lx", (unsigned long)behRulesHash(*S.beh));
+  out["hash"] = hash;
+}
+
 // ---- Running rules ----
 
 static void beh_stamps_load() {
@@ -229,7 +238,7 @@ bool behavior_on_boot() {
 void setup_behavior() {
   beh_stamps_load();
   JsonDocument d;
-  d["rules"] = S.beh ? S.beh->count : 0;
+  beh_describe_rules(d.to<JsonObject>());
   beh_event("boot", d);
   beh_run(BEH_ON_STARTUP);
 }
@@ -320,8 +329,12 @@ static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
   reply.out["t"] = String(args["t"].as<const char*>());
 }
 
+/** beh.rules: what "boot" says, for a browser that did not see the bot start. */
+static void beh_rules(JsonVariantConst, LinkReply& reply) { beh_describe_rules(reply.out); }
+
 // Add a command with one row: {"beh.name", handler}. The table ends with {nullptr, nullptr}.
 static const LinkCommand BEHAVIOR_COMMANDS[] = {
   {"sim.time", beh_sim_time},
+  {"beh.rules", beh_rules},
   {nullptr, nullptr}
 };

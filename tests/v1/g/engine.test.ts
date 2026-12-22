@@ -109,7 +109,7 @@ describe("the hydration reminder", () => {
     expect(viewAt(t, nine + 120_000).kind).toBe("alert");
     expect(viewAt(t, 601_000).kind).toBe("home");
     expect(trace(t)).toEqual([
-      { name: "boot", rules: 1 },
+      { name: "boot", rules: 1, hash: t.rulesHash },
       { name: "beh.fire", d: 3, t: "09:00", rule: "water" },
       { name: "alert.start", d: 3, t: "09:00", from: "rule", text: "Time to drink some water", sound: true },
       { name: "alert.stop", d: 3, t: "09:05" },

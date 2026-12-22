@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
+import { behaviorHash } from "../../../src/behavior/image";
+import { behaviorSettings } from "../../../src/behavior/settings";
 import type { Behavior } from "../../../src/model/v1/behavior";
 import type { FeatureId, StyleId } from "../../../src/model/ids";
 import { seedDesign, useFakeDevice } from "./kit";
@@ -7,6 +9,8 @@ import type { Sim } from "../../../src/model/v1/sim";
 
 const POD: FeatureId[] = ["clock", "reminders", "alarm-sound", "dismiss-button"];
 const design = (features: FeatureId[], style: StyleId, behavior?: Behavior) => ({ ...designWith(features, style), ...(behavior ? { behavior } : {}) });
+/** What the firmware says about its rules when these are installed on a Pod. */
+const rulesOf = (behavior: Behavior) => behaviorHash(behaviorSettings(design(POD, "pod", behavior)).beh);
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 /** The tab's own page, which scrolls inside the workspace. */
 const panelFits = (page: Page) => page.locator("#panel-behavior").evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -116,7 +120,7 @@ test.describe("the Simulate tab", () => {
     await page.getByRole("button", { name: "Connect my bot" }).click();
     await expect(page.getByText("Press the RST button on the bot's board.")).toBeVisible();
     const emit = (name: string, data: Record<string, unknown>) => page.evaluate(([n, d]) => (window as unknown as { __poiaraFake: { emit: (n: string, d: unknown) => void } }).__poiaraFake.emit(n, d), [name, data] as const);
-    await emit("boot", { rules: 1 });
+    await emit("boot", { rules: 1, hash: rulesOf(WATER) });
     await page.getByRole("button", { name: "Set the bot's test clock to Mon 08:59:55" }).click();
     await expect(page.getByText("Its screen says TEST CLOCK")).toBeVisible();
     await emit("beh.fire", { d: 1, t: "09:00", rule: "water" });
@@ -131,7 +135,9 @@ test.describe("the Simulate tab", () => {
   });
 
   test("quiet hours are watched on the bot before it is a match, and leaving the tab gives the bot its own time back", async ({ page }) => {
+    const behavior = { ...WATER, quietHours: { from: "09:30", to: "11:00" } };
     await useFakeDevice(page, {
+      "beh.rules": { rules: 1, hash: rulesOf(behavior) },
       "sim.time": (a: unknown) => {
         const w = window as unknown as { sent?: unknown[] };
         (w.sent ??= []).push(a);
@@ -140,7 +146,7 @@ test.describe("the Simulate tab", () => {
     });
     const sent = () => page.evaluate(() => (window as unknown as { sent?: unknown[] }).sent ?? []);
     const sim: Sim = { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 0, type: "advance", time: "10:01" }] };
-    await seedDesign(page, { ...design(POD, "pod", { ...WATER, quietHours: { from: "09:30", to: "11:00" } }), sim }, { tab: "simulate" });
+    await seedDesign(page, { ...design(POD, "pod", behavior), sim }, { tab: "simulate" });
     await page.getByRole("button", { name: "Connect my bot" }).click();
     await page.getByRole("button", { name: "Leave out the start" }).click();
     const emit = (name: string, data: Record<string, unknown>) => page.evaluate(([n, d]) => (window as unknown as { __poiaraFake: { emit: (n: string, d: unknown) => void } }).__poiaraFake.emit(n, d), [name, data] as const);

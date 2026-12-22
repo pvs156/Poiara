@@ -47,7 +47,8 @@ export type BotState = {
 
 /** One line the bot sends to the browser: `@evt <name> <json>`. `d` and `t` are there once its clock is set. */
 export type TraceEvent = { d?: number; t?: string } & (
-  | { name: "boot"; rules: number }
+  /** `hash`: the short code of its rules and quiet hours (behaviorHash). Not there without any, or from older firmware. */
+  | { name: "boot"; rules: number; hash?: string }
   | { name: "beh.fire"; rule: string }
   | { name: "alert.start"; from: "rule" | "reminder"; text: string; sound: boolean }
   | { name: "alert.stop" }
@@ -77,6 +78,8 @@ export type Timeline = {
   kit: BotKit;
   /** The rules and quiet hours the bot really has. */
   behavior: Behavior;
+  /** The short code of those rules and quiet hours (behaviorHash), or null without any. */
+  rulesHash: string | null;
   /** Each of the design's rules' number on the Behavior tab, by its id. */
   ruleNumbers: Record<string, number>;
   script: SimEvent[];

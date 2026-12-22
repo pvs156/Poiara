@@ -10,6 +10,7 @@
  * minute starts, where a real one can be a second late. The clock is local time without daylight-saving changes.
  */
 import { describeAction } from "@/behavior/describe";
+import { behaviorHash } from "@/behavior/image";
 import { rulesFiring, type FiredState, type FiringMoment } from "@/behavior/eval";
 import { DAY_MINUTES, dueAt, inQuietHours, toHhMm, toMinutes } from "@/behavior/schedule";
 import type { BotSettings } from "@/firmware/settings";
@@ -95,7 +96,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
   const sent = new Set((settings.beh?.r ?? []).map((r) => r.i));
   const ruleNumbers = Object.fromEntries((designBehavior?.rules ?? []).map((r, i) => [r.id, i + 1]));
   const behavior: Behavior = { rules: (designBehavior?.rules ?? []).filter((r) => r.on && sent.has(r.id)), ...(settings.beh?.q && designBehavior?.quietHours ? { quietHours: designBehavior.quietHours } : {}) };
-  const t: Timeline = { start, kit, behavior, ruleNumbers, script, until: opts.until, entries: [], frames: [{ ms: 0, state: EMPTY }] };
+  const t: Timeline = { start, kit, behavior, rulesHash: behaviorHash(settings.beh), ruleNumbers, script, until: opts.until, entries: [], frames: [{ ms: 0, state: EMPTY }] };
 
   let now = 0;
   let s = EMPTY;
@@ -238,7 +239,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
   const started = () => {
     const n = behavior.rules.length;
     set({ power: "on" });
-    add("power", `The bot is ${s.online ? "on Wi-Fi and running" : "running without Wi-Fi"}${designBehavior?.rules.length ? `, with ${n || "no"} rule${n === 1 ? "" : "s"}` : ""}.`, trace({ name: "boot", rules: n }));
+    add("power", `The bot is ${s.online ? "on Wi-Fi and running" : "running without Wi-Fi"}${designBehavior?.rules.length ? `, with ${n || "no"} rule${n === 1 ? "" : "s"}` : ""}.`, trace({ name: "boot", rules: n, ...(t.rulesHash ? { hash: t.rulesHash } : {}) }));
     const before = s.nodSince;
     runRules("startup");
     if (kit.nod && s.nodSince === before) nod(); // the hello every bot with a servo gives (setup_nod)

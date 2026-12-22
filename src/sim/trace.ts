@@ -22,7 +22,7 @@ function readEvent(name: string, data: Record<string, unknown>): TraceEvent | nu
   const when = { ...(typeof data.d === "number" ? { d: data.d } : {}), ...(typeof data.t === "string" ? { t: data.t } : {}) };
   switch (name) {
     case "boot":
-      return typeof data.rules === "number" ? { name, ...when, rules: data.rules } : null;
+      return typeof data.rules === "number" ? { name, ...when, rules: data.rules, ...(typeof data.hash === "string" ? { hash: data.hash } : {}) } : null;
     case "beh.fire":
       return typeof data.rule === "string" ? { name, ...when, rule: data.rule } : null;
     case "alert.start":
@@ -96,6 +96,8 @@ function difference(t: Timeline, want: TraceEvent, got: TraceEvent): string | nu
   if (want.name !== got.name) return other;
   if (want.name === "boot" && got.name === "boot" && want.rules !== got.rules)
     return `Your bot has ${got.rules} rule${got.rules === 1 ? "" : "s"} and this design sends ${want.rules}. Install the design again, then compare.`;
+  // Firmware from before this code sends none: sawRules() then says that they were not compared.
+  if (want.name === "boot" && got.name === "boot" && got.hash !== undefined && want.hash !== got.hash) return OTHER_RULES;
   if (want.name === "beh.fire" && got.name === "beh.fire") {
     if (want.rule !== got.rule) return other;
     // Only a timed rule has a time it must run at, and only a bot with a set clock says when it did.
@@ -109,6 +111,19 @@ function difference(t: Timeline, want: TraceEvent, got: TraceEvent): string | nu
   }
   return null;
 }
+
+const OTHER_RULES = "Your bot has other rules or quiet hours than this design. Install the design again, then compare.";
+/** The short code of the rules the bot said it has when it last started: undefined when it did not say. */
+function rulesSent(t: Timeline, sent: TraceEvent[]): string | null | undefined {
+  const boot = sent.findLast((e) => e.name === "boot");
+  return boot?.name === "boot" ? (boot.hash ?? (t.rulesHash ? undefined : null)) : undefined;
+}
+/**
+ * Whether the bot's rules themselves were compared with the design's. Its events name only the rule that ran, and a
+ * rule keeps its id when it is edited, so without this a match says nothing about smiles, nods, chimes and later messages.
+ * `asked`: the bot's answer to beh.rules (Session.rules).
+ */
+export const sawRules = (t: Timeline, sent: TraceEvent[], asked?: string | null): boolean => asked !== undefined || rulesSent(t, sent) !== undefined;
 
 const startsOf = (t: Timeline) => eventsOf(t).filter((e) => e.event.name === "boot");
 /** What the bot should send, without the starts nobody saw (`missed`, counted from 0) and what a start-up rule did in them. */
@@ -197,6 +212,8 @@ export type Session = {
   missed: number[];
   /** Leave out the rest of the quiet-hour checks. */
   noQuiet?: boolean;
+  /** The short code of the bot's rules, from its answer to beh.rules: null when it has none, left out when it can't say. */
+  rules?: string | null;
 };
 export type Following = { result: Comparison; step: Step | null; /** The times when quiet hours hold a rule back, and how many of them were watched on the bot. */ quiet: { checked: number; total: number } };
 
@@ -297,7 +314,10 @@ function clockFor(t: Timeline, items: Item[], at: number): Step["clock"] {
  * event, and every time quiet hours hold a rule back to have been watched or left out.
  */
 export function follow(t: Timeline, session: Session): Following {
-  const { result, missed, extra } = compare(t, session.events, { live: true, missed: session.missed });
+  const compared = compare(t, session.events, { live: true, missed: session.missed });
+  const { missed, extra } = compared;
+  const other = session.rules !== undefined && session.rules !== t.rulesHash;
+  const result: Comparison = other ? { kind: "differs", matched: 0, total: expected(t, missed).length, sawStart: !missed.includes(0), message: OTHER_RULES } : compared.result;
   const matched = result.kind === "empty" ? 0 : result.matched;
   const items = itemsOf(t, missed);
   const times = quietTimes(t);

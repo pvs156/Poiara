@@ -24,7 +24,7 @@ describe("trace lines", () => {
   it("are written the way the firmware writes them, and read back the same", () => {
     const text = right().map(formatTrace).join("\n");
     expect(text.split("\n").slice(0, 4)).toEqual([
-      '@evt boot {"rules":2}',
+      `@evt boot {"rules":2,"hash":"${t.rulesHash}"}`,
       '@evt beh.fire {"d":3,"t":"09:00","rule":"water"}',
       '@evt alert.start {"d":3,"t":"09:00","from":"rule","text":"Time to drink some water","sound":true}',
       '@evt alert.stop {"d":3,"t":"09:05"}',

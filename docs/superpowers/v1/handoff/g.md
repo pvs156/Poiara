@@ -98,6 +98,11 @@ the start and the clock's setting where the engine expects them.
 - Nod as a rule action is unqualified motion. It ships labelled "Experimental".
 - Item 10: replay the same script on a reference device and compare. Real loudness, screen look, servo motion, button
   bounce and Wi-Fi drops. The simulated screen uses the browser's font, so words can wrap at another place than on the bot.
+- The bot's events name the rule that ran, not what it did. `boot` and `beh.rules` therefore carry a short code of the
+  installed rules and quiet hours (`behaviorHash`, `behRulesHash`), and a bot with other rules is a difference. Firmware
+  that does not send the code can still have its events compared, but the tab then says that the rules were not. Whether
+  a smile, nod, chime or later message really appears is for a person to see and hear.
+- `beh.rules` and the code are compiled and host-tested only.
 - `sim.time` has run in the host program and compiled for the board. No board has answered it yet.
 - Owner: decision 10 (quiet hours), and a published firmware rebuild. Until then the published firmware ignores `beh` and
   answers `sim.time` with an unknown command; the tab then says to install again.

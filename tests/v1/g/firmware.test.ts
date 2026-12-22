@@ -152,7 +152,7 @@ describeHost(mod, "mod_behavior.h", () => {
 
   it("a startup rule replaces the default greeting and runs once", () => {
     const out = bot({ rules: [one({ kind: "startup" }, say("Good morning"), CHIME)] }).run("noclock", "boot", "look", "loop");
-    expect(out[1]).toMatch(/^no greeting; @evt boot \{"rules":1\}; @evt beh\.fire \{"rule":"r1"\}; log "Rule: Good morning"; @evt alert\.start .*"sound":false\}; tone 1800; tone off; tone 2600; tone off$/);
+    expect(out[1]).toMatch(/^no greeting; @evt boot \{"rules":1,"hash":"[0-9a-f]{8}"\}; @evt beh\.fire \{"rule":"r1"\}; log "Rule: Good morning"; @evt alert\.start .*"sound":false\}; tone 1800; tone off; tone 2600; tone off$/);
     expect(out[2]).toContain("/Good morning/;");
     expect(out[3]).toBe("");
     expect(bot({ rules: [{ ...one({ kind: "startup" }, CHIME), on: false }] }).run("boot")[0]).toMatch(/^greeting;/);
