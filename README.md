@@ -27,7 +27,7 @@ npm run e2e       # Playwright: design flow, build guide, full acceptance
 
 Verified by tests: feature mapping, part selection, pin assignment (no strapping/USB/flash pins), shell fit and ±20° nod clearance checks, real CAD geometry for both styles, firmware that compiles for the ESP32-S3 (full desk bot and a no-screen build), the build pack contents, and the guide.
 
-Not verified yet: a real print and assembly. Part sizes come from datasheets — measure your parts with calipers before printing. Firmware behaviour on real hardware (display, servo, Wi-Fi setup, reminders) has not been bench-tested.
+Not verified yet: a real print and assembly. Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers before printing. Firmware behaviour on real hardware (display, servo, Wi-Fi setup, reminders) has not been bench-tested.
 
 ## Layout
 

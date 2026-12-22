@@ -71,7 +71,7 @@ Orientation
 ${ORIENTATION_ORDER.filter((n) => pieceNames.includes(n)).map((n) => ORIENTATION[n]).join("\n")}
 
 Check before printing: every piece fits a 220 × 220 × 220 mm bed.
-Part sizes come from datasheets — measure your parts with calipers and adjust the shape in Poiara if anything is off.
+Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers and adjust the shape in Poiara if anything is off.
 `;
 
 const csv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n");

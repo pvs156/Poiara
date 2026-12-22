@@ -81,7 +81,7 @@ What these numbers assume
 - Time is that plastic laid down at ${SPEED_MM_S.slow} to ${SPEED_MM_S.fast} mm/s on average, in ${s.layerMm} mm layers. Heating up and changing plates come on top.
 - Slicers slow down for small layers so they can cool: the slow end counts at least ${MIN_LAYER_S} seconds a layer.
 - Supports, brims and waste are not counted.
-- The sizes of the parts inside come from datasheets. Measure yours with calipers and adjust the shape in Poiara if anything is off.
+- The sizes of the parts inside are from Poiara's catalogue, not a datasheet. Measure yours with calipers and adjust the shape in Poiara if anything is off.
 - Nobody at Poiara has printed this design. Watch the first layers.
 `;
 }

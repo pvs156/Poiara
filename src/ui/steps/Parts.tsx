@@ -94,7 +94,7 @@ export function PartsStep() {
         </p>
       )}
       {region === "other" && <p className="note">{OTHER_NOTE}</p>}
-      <p className="note">Sizes come from datasheets. Measure your parts with calipers before printing.</p>
+      <p className="note">Part sizes are from Poiara&apos;s catalogue, not a datasheet. Measure your parts with calipers before printing.</p>
       <Slot name="parts.bottom" />
     </section>
   );
