@@ -1,6 +1,6 @@
 /** The printable shopping checklist: one self-contained HTML page. Pure. Owner: stream D2. */
 import { getPart } from "@/catalog/parts";
-import { SOLDER_TEXT, partSpec } from "@/catalog/partSpecs";
+import { partSpec } from "@/catalog/partSpecs";
 import { buyLinks } from "@/catalog/regions";
 import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
@@ -8,6 +8,7 @@ import type { PartLine, ProjectDoc } from "@/model/project";
 import { buildRevisionOf } from "@/model/v1/revision";
 import { changeText, purchaseChanges } from "./changes";
 import { partDrawing } from "./drawing";
+import { SOLDER_TEXT } from "./solder";
 import { STATUS_LABEL, failedTexts, statusOf } from "./status";
 
 export type ChecklistInput = { doc: ProjectDoc; designName: string; createdAt: string; timeZone?: string; inventory: OwnedItem[] };

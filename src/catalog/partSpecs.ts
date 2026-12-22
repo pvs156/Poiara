@@ -23,13 +23,7 @@ export type PartSpec = {
 };
 
 /** Follows every size: none of them has been measured on the part you will buy. */
-export const NOMINAL = "nominal, measure it";
-
-export const SOLDER_TEXT: Record<PartSpec["solder"], { badge: string; note: string }> = {
-  none: { badge: "Soldering: not expected", note: "It should connect with a plug, screws or push-on wires." },
-  "may-need": { badge: "May need soldering", note: "Some sellers ship it with loose pins or bare contacts. Pick a listing that shows the pins or wires already attached." },
-  needs: { badge: "Needs soldering", note: "The pins or wires have to be soldered on before it can be connected." },
-};
+const NOMINAL = "nominal, measure it";
 
 const size = (id: PartId) => `Size: about ${getPart(id).size[0]} × ${getPart(id).size[1]} mm (${NOMINAL})`;
 const labels = (id: PartId) => getPart(id).pins.map((p) => p.name).join(", ");

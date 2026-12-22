@@ -1,7 +1,8 @@
 "use client";
-import { SOLDER_TEXT, partSpec } from "@/catalog/partSpecs";
+import { partSpec } from "@/catalog/partSpecs";
 import type { BomRow } from "@/derive/selectParts";
 import { partDrawing } from "@/sourcing/drawing";
+import { SOLDER_TEXT } from "@/sourcing/solder";
 import { SearchLinks } from "./SearchLinks";
 import { SubstituteEntry } from "./SubstituteEntry";
 

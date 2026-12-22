@@ -2,7 +2,10 @@
 import { describe, it, expect } from "vitest";
 import { PARTS, getPart } from "@/catalog/parts";
 import { PART_IDS } from "@/model/ids";
-import { NOMINAL, SOLDER_TEXT, partSpec } from "@/catalog/partSpecs";
+import { partSpec } from "@/catalog/partSpecs";
+import { SOLDER_TEXT } from "@/sourcing/solder";
+
+const NOMINAL = "nominal, measure it";
 
 const approved = PARTS.filter((p) => p.approved);
 const textOf = (id: (typeof PART_IDS)[number]) => {
@@ -57,7 +60,6 @@ describe("part specs", () => {
         expect(sizes[0], p.id).toContain(`${p.size[0]} × ${p.size[1]}`);
       }
     }
-    expect(NOMINAL).toBe("nominal, measure it");
   });
   it("the power parts say what the catalogue says they must: 5.1k resistors, 3 A, screw terminals, header rows", () => {
     expect(textOf("usbc-power-in")).toMatch(/5\.1k/);
