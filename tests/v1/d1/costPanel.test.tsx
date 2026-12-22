@@ -1,0 +1,224 @@
+// @vitest-environment jsdom
+/** Item 8, behaviours 4 to 10 on screen: the Parts footer, the cost panel and the Export line. */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
+
+import { act } from "react";
+import { estimateCost, formatUsd } from "@/cost/estimate";
+import { getPart } from "@/catalog/parts";
+import { SPEECH_SERVER_LINE } from "@/catalog/features";
+import { buildPack } from "@/export/buildPack";
+import { EMPTY_INVENTORY, type OwnedItem } from "@/inventory/types";
+import { useProject } from "@/model/store";
+import type { PartId } from "@/model/ids";
+import type { ProjectDoc } from "@/model/project";
+import { useInventory } from "@/stores/inventory";
+import { ExportStep } from "@/ui/steps/Export";
+import { PartsStep } from "@/ui/steps/Parts";
+import { useModel } from "@/ui/state";
+import { designWith } from "../_kit/docs";
+import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
+import { change, click, mount, type Mounted } from "../_kit/render";
+import { openDesign } from "../_kit/screens";
+import { csvCells } from "./csv";
+import { owned } from "./items";
+
+const doc = designWith(["clock", "face", "nod"]);
+const BOARD = "esp32s3-devkitc1";
+let m: Mounted | null = null;
+beforeEach(() => useInventory.setState({ data: EMPTY_INVENTORY, writeError: null }));
+afterEach(async () => {
+  await m?.unmount();
+  m = null;
+  document.body.innerHTML = "";
+});
+
+const show = async (d: ProjectDoc = doc, items: OwnedItem[] = []) => {
+  useInventory.setState({ data: { items } });
+  openDesign(d, "parts");
+  m = await mount(<PartsStep />);
+};
+const now = () => useProject.getState().project;
+const estimate = () => estimateCost({ doc: now(), inventory: useInventory.getState().data.items, pieceVolumesMm3: FAKE_PIECES.map((p) => p.volume) });
+const panel = () => document.querySelector(".cost-panel")!;
+const head = () => panel().querySelector(".cost-headline")!.textContent;
+const foot = () => [...document.querySelectorAll("tfoot tr")].map((r) => r.lastElementChild!.textContent);
+const field = (label: string) => {
+  const l = [...panel().querySelectorAll("label")].find((x) => (x.getAttribute("aria-label") ?? x.textContent) === label);
+  if (!l) throw new Error(`no field ${label}`);
+  return document.getElementById(l.htmlFor) as HTMLInputElement;
+};
+const fire = (el: Element, set: () => void, type: string) =>
+  act(async () => {
+    set();
+    el.dispatchEvent(new Event(type, { bubbles: true }));
+  });
+const type = async (el: HTMLInputElement, text: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => el.focus());
+  await fire(el, () => setter.call(el, text), "input");
+};
+const pick = (el: HTMLSelectElement, value: string) => fire(el, () => (el.value = value), "change");
+const button = (name: string) => [...panel().querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+const priceOf = (id: PartId) => field(`Your price for ${getPart(id).name}`);
+const check = (label: string) => click([...panel().querySelectorAll("label")].find((l) => l.textContent === label || l.getAttribute("aria-label") === label)!.querySelector("input"));
+
+describe("the Parts footer", () => {
+  it("shows both totals with cents, each with what it leaves out", async () => {
+    await show(doc, [owned(BOARD)]);
+    const e = estimate();
+    expect(foot()).toEqual([formatUsd(e.fullCents), formatUsd(e.remainingCents)]);
+    expect(e.fullCents - e.remainingCents).toBe(1500);
+    const rows = [...document.querySelectorAll("tfoot tr")].map((r) => r.textContent);
+    expect(rows[0]).toContain("Full replacement");
+    expect(rows[1]).toContain("Remaining");
+    for (const r of rows) expect(r).toContain("+ unknown: shipping, tax, printing, tools");
+    for (const r of document.querySelectorAll("tfoot tr")) expect(r.children).toHaveLength(3);
+  });
+  it("follows the parts the builder records", async () => {
+    await show();
+    const [full, before] = foot();
+    await change(() => useInventory.setState({ data: { items: [owned("screws-m2x8", { qty: 4 })] } }));
+    expect(foot()).toEqual([full, formatUsd(estimate().remainingCents)]);
+    expect(foot()[1]).not.toBe(before);
+  });
+});
+
+describe("the cost panel", () => {
+  it("shows the headline, the label, both totals, grouped subtotals and every unknown by name", async () => {
+    await show();
+    const text = panel().textContent!;
+    const e = estimate();
+    expect(head()).toBe(`US estimate ${formatUsd(e.remainingCents)} + unknown: shipping, tax, printing, tools`);
+    expect(text).toContain("US dollars · US catalogue estimate · prices not yet checked against a store");
+    for (const g of ["Electronics", "Wires and screws", "Tools and supplies", "Printing", "Shipping and tax", "Running costs"]) expect([...panel().querySelectorAll("h3")].map((h) => h.textContent)).toContain(g);
+    for (const name of e.unknown) expect(panel().querySelector(".cost-unknown")!.textContent).toContain(name);
+    expect(text).toContain("Full $0.60 · Remaining $0.60"); // wires and screws
+    expect(text).not.toMatch(/\b(tested|verified|qualified)\b/i);
+  });
+  it("shipping: unknown until a number is typed; 0 takes it off the headline; emptied, it is unknown again", async () => {
+    await show();
+    const total = foot()[0];
+    await type(field("Shipping"), "0");
+    expect(head()).toContain("+ unknown: tax");
+    expect(foot()[0]).toBe(total);
+    expect(now().costs).toEqual({ shippingUsd: 0 });
+    await type(field("Shipping"), "4.99");
+    expect(estimate().lines.find((l) => l.key === "shipping")!.fullCents).toBe(499);
+    await type(field("Shipping"), "");
+    expect(head()).toContain("+ unknown: shipping, tax");
+    expect(now().costs).toBeUndefined();
+  });
+  it("an amount that is not a price is refused with a reason, and the last good one stays", async () => {
+    await show({ ...doc, costs: { shippingUsd: 3 } });
+    const input = field("Shipping");
+    expect(input.value).toBe("3.00");
+    await type(input, "-2");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent).toContain("like 4.99");
+    expect(now().costs).toEqual({ shippingUsd: 3 });
+  });
+  it("your own price for a part, and back to the catalogue", async () => {
+    await show();
+    expect(priceOf(BOARD).value).toBe("");
+    expect(priceOf(BOARD).placeholder).toBe("15.00");
+    await type(priceOf(BOARD), "11.5");
+    expect(now().costs).toEqual({ overrides: { amazon: { [BOARD]: 11.5 } } });
+    expect(panel().textContent).toContain("Your price for Amazon.com");
+    expect(foot()[0]).toBe(formatUsd(estimate().fullCents));
+    await click(button(`Reset ${getPart(BOARD).name} to catalogue`));
+    expect(now().costs).toBeUndefined();
+    expect(priceOf(BOARD).value).toBe("");
+    expect(document.activeElement).toBe(priceOf(BOARD)); // the button is gone; the keyboard is not lost
+  });
+  it("switching supplier switches to that supplier's prices", async () => {
+    await show({ ...doc, region: "IN", costs: { overrides: { amazon: { [BOARD]: 12 }, aliexpress: { [BOARD]: 7 } } } });
+    const select = panel().querySelector("select")!;
+    expect([...select.options].map((o) => o.textContent)).toEqual(["Amazon.in", "AliExpress"]);
+    expect(priceOf(BOARD).value).toBe("12.00");
+    const before = estimate().fullCents;
+    await pick(select, "aliexpress");
+    expect(priceOf(BOARD).value).toBe("7.00");
+    expect(estimate().fullCents).toBe(before - 500);
+    expect(foot()[0]).toBe(formatUsd(before - 500));
+    expect(panel().textContent).toContain("Your price for AliExpress");
+    expect(panel().textContent).toContain("US reference price");
+  });
+  it("I have this, on a tool, takes it off what is still unknown", async () => {
+    await show();
+    for (const name of ["Small Phillips screwdriver", "Flush cutters or pliers", "Hot glue or double-sided tape", "USB-C data cable", "Small cable ties"]) await check(`I have this: ${name}`);
+    expect(head()).toMatch(/unknown: shipping, tax, printing$/);
+    expect(now().costs!.haveExtras).toHaveLength(5);
+    await check("I have this: USB-C data cable");
+    expect(head()).toMatch(/printing, tools$/);
+  });
+  it("printing: my printer asks for the filament price, a service for its quote", async () => {
+    await show();
+    await check("My printer");
+    expect(panel().textContent).toContain("from solid volume, not sliced");
+    expect(head()).toContain("filament");
+    await type(field("Filament price for 1 kg"), "20");
+    expect(head()).not.toContain("filament");
+    expect(estimate().lines.find((l) => l.key === "print")!.source).toBe("yours");
+    await check("Print service");
+    expect(head()).toContain("print service");
+    await type(field("The service's quote"), "35");
+    expect(estimate().lines.find((l) => l.key === "print")!.fullCents).toBe(3500);
+    await check("Not decided");
+    expect(head()).toContain("printing");
+    expect(now().costs).toEqual({ printing: "undecided", spoolUsd: 20, serviceQuoteUsd: 35 }); // both figures are kept
+  });
+  it("while the model is being rebuilt the filament is unknown, not the old model's", async () => {
+    await show({ ...doc, costs: { printing: "own", spoolUsd: 20 } });
+    expect(head()).not.toContain("filament");
+    await change(() => useModel.getState().set({ status: "building" }));
+    expect(head()).toContain("filament");
+    expect(panel().textContent).toContain("once the 3D model is built");
+  });
+  it("in India the label stays and the local-price note is added", async () => {
+    await show({ ...doc, region: "IN" });
+    expect(panel().textContent).toContain("US catalogue estimate");
+    expect(panel().textContent).toContain("local price, shipping and import charges not included");
+  });
+  it("running costs: Wi-Fi always, the speech server with speech", async () => {
+    await show();
+    const running = () => panel().querySelector(".cost-running")!.textContent!;
+    expect(running()).toContain("Wi-Fi");
+    expect(running()).not.toContain(SPEECH_SERVER_LINE);
+    await change(() => openDesign(designWith(["clock", "speech"]), "parts") && undefined);
+    expect(running()).toContain(SPEECH_SERVER_LINE);
+  });
+  it("a design with no parts has nothing to price", async () => {
+    await show({ ...doc, parts: [], pins: [], features: [] });
+    expect(panel().textContent).toContain("nothing to price");
+    expect(foot()).toEqual(["$0.00", "$0.00"]);
+  });
+  it("adds no second table: the parts table is the only one on the tab", async () => {
+    await show();
+    expect(document.querySelectorAll("table")).toHaveLength(1);
+  });
+});
+
+describe("one estimate on every surface", () => {
+  it("the Parts tab, the Export line, bom.csv and COSTS.txt agree to the cent", async () => {
+    const costs = { printing: "own", spoolUsd: 21.37, shippingUsd: 4.99, taxUsd: 3.33, haveExtras: ["screwdriver"], overrides: { amazon: { [BOARD]: 11.49, screwdriver: 6.15, "screws-m2x8": 0.07 } } } as const;
+    const items = [owned("screws-m2x8", { qty: 3 }), owned("servo-sg90")];
+    await show({ ...doc, costs: costs as unknown as ProjectDoc["costs"] }, items);
+    const [full, remaining] = foot();
+    expect(full).not.toBe(remaining);
+    expect(head()).toContain(`US estimate ${remaining}`);
+    await m!.rerender(<ExportStep blockers={[]} onGo={() => {}} onStartGuide={() => {}} />);
+    const line = document.querySelectorAll(".pack-list li")[1].textContent!;
+    expect(line).toContain(`Remaining: US estimate ${remaining}`);
+    expect(line).toContain(`Full replacement: ${full}`);
+    expect(line).not.toContain("about $");
+
+    const zip = await unpack(await buildPack(now(), FAKE_PIECES, FAKE_FIRMWARE, {}, "UTC", undefined, { inventory: items }));
+    const total = csvCells((await zip.text("parts/bom.csv")).trimEnd().split("\n").at(-1)!);
+    expect([`$${total[7]}`, `$${total[8]}`]).toEqual([full, remaining]);
+    const txt = await zip.text("parts/COSTS.txt");
+    expect(txt).toContain(`Full replacement: ${full}`);
+    expect(txt).toContain(`Remaining: ${remaining}`);
+  });
+});
