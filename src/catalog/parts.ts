@@ -189,7 +189,9 @@ export const PARTS: Part[] = [
     wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
     /** Visible area of the panel, in mm. */
     extra: { viewW: 27.97, viewH: 32.63 },
+    /** Never in a new design by itself: only a swap the builder chose (doc.substitutes) puts it in a parts list. */
     approved: false,
+    placement: { zones: ["head-front", "front-window"], facing: "out", clearance: 2, opening: true, priority: 10 },
   },
   {
     /**
