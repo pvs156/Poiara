@@ -94,7 +94,11 @@ test("on a phone the rows and the form fit the screen", async ({ page }) => {
   expect(await noPageScroll(page)).toBe(true);
   const panel = page.getByRole("tabpanel", { name: "Parts" });
   expect(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-  await row(page, BOARD).locator(".inv-badge").getByRole("button", { name: /^Edit your/ }).click();
+  const edit = row(page, BOARD).locator(".inv-badge").getByRole("button", { name: /^Edit your/ });
+  const target = (await edit.boundingBox())!;
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeGreaterThanOrEqual(32);
+  await edit.click();
   await expect(workshop(page).getByLabel("Memory variant")).toHaveValue("N8R2");
   expect(await workshop(page).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await workshop(page).getByRole("button", { name: "Cancel" }).click();
@@ -141,6 +145,54 @@ test("what it costs: an owned part, a store, a price and shipping each move the 
   await expect(costs(page)).toContainText("US catalogue estimate");
   await expect(costs(page)).toContainText("local price, shipping and import charges not included");
   expect(await cents(page, "Full replacement")).toBe(full + 499 - 350);
+});
+
+test("typing one key at a time: a refused amount saves nothing, 1,299 is 1299, and a bag of screws is one bag", async ({ page }) => {
+  await seedDesign(page, clock(), { tab: "parts" });
+  const before = await headline(page).innerText();
+  const full = await cents(page, "Full replacement");
+  const shipping = costs(page).getByLabel("Shipping", { exact: true });
+  await shipping.pressSequentially("12abc");
+  await expect(costs(page).getByRole("alert")).toContainText("It was not saved");
+  await expect(headline(page)).toHaveText(before);
+  await page.reload();
+  await expect(shipping).toHaveValue("");
+  await expect(headline(page)).toHaveText(before);
+  await shipping.pressSequentially("1,299");
+  await shipping.press("Tab");
+  await expect(shipping).toHaveValue("1299.00");
+  await expect(costs(page).getByRole("alert")).toHaveCount(0);
+  expect(await cents(page, "Full replacement")).toBe(full + 129_900);
+
+  // the wires have no known price, and the footer says why the column above adds up to more
+  await expect(headline(page)).toContainText("jumper wires");
+  await expect(page.locator("table.bom tfoot")).toContainText("Leaves out the $0.10 above for jumper wires");
+  // ten screws, one bag
+  await costs(page).getByRole("heading", { name: "Wires and screws" }).click();
+  await costs(page).getByLabel(/^Your price for a full bag of/).pressSequentially("6.99");
+  await expect(costs(page)).toContainText("Bags to buy 1");
+  expect(await cents(page, "Full replacement")).toBe(full + 129_900 - 50 + 699);
+  await costs(page).getByLabel(/^Your price for a full pack of/).pressSequentially("5.49");
+  await expect(headline(page)).not.toContainText("jumper wires");
+
+  // a refused price, then Reset: the text goes with the price
+  await costs(page).getByRole("heading", { name: "Electronics" }).click();
+  const board = costs(page).getByLabel(`Your price for ${BOARD}`);
+  await board.pressSequentially("11.5");
+  await board.press("Tab");
+  await board.fill("");
+  await board.pressSequentially("9,5");
+  await costs(page).getByRole("button", { name: `Reset ${BOARD} to catalogue` }).click();
+  await expect(board).toHaveValue("");
+  await expect(costs(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("a board already ordered: the row and the cost panel both say there is nothing to buy", async ({ page }) => {
+  const at = "2026-12-21T10:00:00.000Z";
+  await seedDesign(page, { ...clock(), sourcing: { lines: { "esp32s3-devkitc1": { status: "ordered", qty: 1, specRev: 1, updatedAt: at } } } }, { tab: "parts" });
+  await expect(row(page, BOARD)).toContainText("Need 1 · Have 0 · To buy 0 (1 ordered)");
+  await costs(page).getByRole("heading", { name: "Electronics" }).click();
+  await expect(costs(page).getByRole("listitem").filter({ hasText: BOARD })).toContainText("Need 1 · Have or ordered 1 · To buy 0");
 });
 
 test("the Export line and the build pack carry the same two totals as the Parts tab", async ({ page }) => {
