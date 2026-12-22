@@ -347,8 +347,22 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
 @media (min-width: 640px) {
   .ws .topbar { gap: 12px; }
   .ws .topbar-left { flex: 1 1 0; }
-  .ws .topbar-right { flex: none; }
+  .ws .topbar-right { flex: none; align-items: center; }
   .ws .topbar-right .ghost { white-space: nowrap; }
+  .ws .sync-status { max-width: 130px; font-size: 0.75rem; line-height: 1.2; }
+}
+/* the two tightest ranges: a tablet, and the narrowest screen with every button in the bar */
+@media (min-width: 640px) and (max-width: 767px) {
+  .ws .sync-status { display: none; }
+}
+@media (min-width: 640px) and (max-width: 899px) {
+  .ws .topbar { padding: 0 10px; }
+  .ws .topbar-right { gap: 0; }
+  .ws .topbar-right .ghost { padding: 6px 7px; font-size: 0.82rem; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .ws .topbar-right, .ws .topbar-ext-items { gap: 2px; }
+  .ws .topbar-right .ghost { padding: 6px 7px; }
 }
 .row-details { margin-top: 6px; font-size: 0.85rem; }
 
