@@ -67,6 +67,7 @@ export function InstallPanel() {
     void install.run(t);
   };
   // In this design's own guide a retry installs the design as it is now; elsewhere, the one that was interrupted.
+  // Either way only on the robot whose install broke, when it is known which one that was.
   const other = pending && pending.designId !== openId ? retryOf(pending, browserZone()) : null;
   const canRetry = !!pending && (pending.designId === openId || !!other);
 
@@ -74,7 +75,7 @@ export function InstallPanel() {
     <div className="action-panel">
       {support.ok ? (
         <>
-          <Recovery focus={phase === "error" && !run?.seen} onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? target() : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
+          <Recovery focus={phase === "error" && !run?.seen} onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? { ...target(), ...(p.mac && { mac: p.mac }) } : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
           <p className="small">
             This replaces settings changed on the bot.{keep && " The exception is a name, time zone, blink or nod you changed on it: the box below keeps those."}
           </p>
