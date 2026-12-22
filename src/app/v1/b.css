@@ -1,1 +1,60 @@
 /* Stream B's styles. Every selector starts with .hist-. Use the tokens in globals.css: no new colours, no new fonts. */
+
+/* the top bar: icons there, words in the "More" menu */
+.hist-steps { display: flex; gap: 2px; }
+.hist-step { display: inline-flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.hist-step:disabled { opacity: 0.4; }
+.hist-word { display: none; }
+.hist-unsaved { align-self: center; font-size: 0.8rem; color: var(--bad); white-space: nowrap; }
+@media (max-width: 1099px) {
+  .hist-steps { flex-direction: column; align-items: stretch; }
+  .hist-step { padding: 6px 12px; }
+  .hist-word { display: inline; }
+  .hist-unsaved { align-self: flex-start; padding: 2px 12px; }
+}
+
+/* the History dialog */
+.hist-save { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.hist-save label { flex: 1; min-width: 0; display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.hist-save input, .hist-rename input { width: 100%; min-width: 0; font: inherit; padding: 8px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.hist-save .primary { padding: 9px 18px; white-space: nowrap; }
+.hist-save .primary:disabled, .hist-actions button:disabled, .hist-rename button:disabled { opacity: 0.45; }
+.hist-message { margin: 0 0 10px; color: var(--ok); font-size: 0.9rem; }
+.hist-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 50vh; overflow-y: auto; }
+.hist-row { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.hist-head { display: flex; align-items: flex-start; gap: 10px; }
+.hist-label { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.hist-kind { flex: none; padding: 2px 9px; font-size: 0.75rem; }
+.hist-rename { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.hist-rename input { flex: 1 1 140px; width: auto; padding: 4px 8px; }
+.hist-facts { margin: 4px 0 8px; font-size: 0.85rem; color: var(--muted); }
+.hist-facts strong { color: var(--ink); font-weight: 600; }
+.hist-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* the Compare view */
+.hist-compare { max-height: 60vh; overflow-y: auto; margin: 10px 0; }
+.hist-compare h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.hist-compare h4 { margin: 14px 0 4px; font-size: 0.9rem; }
+.hist-compare ul { margin: 0; padding-left: 18px; font-size: 0.9rem; line-height: 1.5; }
+.hist-compare table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 10px; }
+.hist-compare caption { text-align: left; font-weight: 600; padding: 4px 0; }
+.hist-totals td { text-align: right; }
+.hist-totals th { font-weight: 400; }
+.hist-delta { font-weight: 700; }
+.hist-change { font-weight: 600; }
+.hist-colour { display: inline-flex; align-items: center; gap: 5px; }
+.hist-swatch { width: 14px; height: 14px; border: 1px solid var(--line); border-radius: 4px; }
+
+/* the note on the Parts and Export tabs and in the guide */
+.hist-pinned { list-style: none; margin: 0 0 14px; padding: 8px 12px; display: grid; gap: 6px; font-size: 0.88rem; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
+.hist-pinned li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hist-alert { margin-bottom: 12px; }
+
+/* a phone: the dialog scrolls as a whole instead of a small list inside it, and buttons are big enough to touch */
+@media (max-width: 639px) {
+  .hist-list, .hist-compare { max-height: none; overflow-y: visible; }
+  .hist-actions .msg-btn, .hist-rename .msg-btn, .hist-pinned .msg-btn { min-height: 40px; }
+}
+
+/* My bots: four buttons in a row wrap on a phone */
+.hist-bot-actions { flex-wrap: wrap; }
