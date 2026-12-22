@@ -6,7 +6,8 @@
 import type { ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import { NOD_RANGE } from "@/geometry/checks";
-import { behaviorSettings } from "@/behavior/settings";
+import { behaviorSettings, designTimeZone } from "@/behavior/settings";
+import type { BehaviorImage } from "@/behavior/image";
 
 export const SETTINGS_SIZE = 4096;
 /** The `poiara` data partition in firmware/poiara/partitions.csv. */
@@ -44,6 +45,8 @@ export type BotSettings = {
   blink: number;
   body?: StyleId;
   display?: DisplayKind;
+  /** Behavior rules and quiet hours, in the short form of src/behavior/image.ts. */
+  beh?: BehaviorImage;
   /** The site's origin, for voice and speech. */
   server?: string;
   /** The bot's device key. It lives only in the bot's settings partition: never print or store it elsewhere. */
@@ -130,6 +133,14 @@ const TZ: Record<string, string> = {
   "Etc/UTC": "UTC0",
 };
 
+/** The zones the bot's clock knows with their daylight-saving rules, by name. Older names for the same place are left out. */
+const OLD_NAMES = ["Asia/Calcutta", "America/Buenos_Aires", "Europe/Kiev", "Asia/Saigon", "Etc/UTC"];
+export const TIME_ZONES: string[] = Object.keys(TZ)
+  .filter((z) => !OLD_NAMES.includes(z))
+  .sort();
+/** Whether the bot's clock knows this zone's daylight-saving rule (or that it has none). */
+export const hasTimeZoneRule = (iana: string): boolean => Object.hasOwn(TZ, iana);
+
 /** The zone's offset from UTC right now, in minutes (east positive), or null if the zone is unknown to Intl. */
 function offsetMinutes(iana: string, now: Date): number | null {
   try {
@@ -170,9 +181,9 @@ export function timeZoneNote(iana: string | undefined, now: Date = new Date()): 
 }
 
 export type SettingsOptions = {
-  /** IANA zone, turned into a POSIX string. */
+  /** The browser's IANA zone, turned into a POSIX string. A zone chosen in the design's behavior wins over it. */
   timeZone?: string;
-  /** A POSIX TZ string as it is: wins over `timeZone`. */
+  /** A POSIX TZ string as it is: wins over `timeZone` and the design's zone. */
   tz?: string;
   /** The bot's name: wins over the design's prompt. */
   name?: string;
@@ -186,7 +197,8 @@ export type SettingsOptions = {
 /**
  * This design's settings image. `name`, `tz`, `blink` and `nod` carry what a builder changed on one robot; without
  * them the image is what it always was. behaviorSettings(project) is merged in before the server and the device key,
- * so only the install can set those two.
+ * so only the install can set those two. The build pack passes the browser's zone and cannot know the design's, so the
+ * design's zone is applied here.
  */
 export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): BotSettings {
   const on = new Set(project.features.filter((f) => f.enabled).map((f) => f.id));
@@ -204,7 +216,7 @@ export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): Bo
       button: pin("button-tact-12mm", "A"),
       servo: pin("servo-sg90", "Signal"),
     },
-    tz: opts.tz ?? posixTz(opts.timeZone),
+    tz: opts.tz ?? posixTz(designTimeZone(project, opts.timeZone ?? "")),
     name: (opts.name ?? project.prompt).trim().slice(0, 24).trim() || "Poiara",
     nod: clampNod(opts.nod ?? { min: 70, max: 110, every: 0 }),
     blink: opts.blink ?? 5,
