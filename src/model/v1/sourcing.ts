@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { PART_IDS, type PartId } from "../ids";
-import { softArray, softRecord } from "./soft";
+import { soft, softArray, softRecord } from "./soft";
 
 export const SourcingLineSchema = z.object({
   /** "verified" is shown as "Checked by you". */
@@ -17,10 +17,20 @@ export const SourcingLineSchema = z.object({
 });
 export type SourcingLine = z.infer<typeof SourcingLineSchema>;
 
+/** How many announced revisions a design remembers. */
+export const MAX_BOUGHT = 20;
+
 export const SourcingSchema = z.object({
   lines: softRecord(z.enum(PART_IDS), SourcingLineSchema),
   /** Parts whose "no longer in this design" note was dismissed. */
   dismissed: softArray(z.enum(PART_IDS), PART_IDS.length).optional(),
+  // Added by stream D2. Each is optional, and a bad value is dropped without losing the lines above.
+  /** The design revisions (revisionOf) a first part was already marked Ordered at, newest last: each is announced once. */
+  bought: soft(softArray(z.string(), MAX_BOUGHT)),
+  /** Parts being replaced after a delivery that did not match: the ids of the checks it failed. */
+  replacing: soft(softRecord(z.enum(PART_IDS), z.array(z.string()))),
+  /** How many spare ones of a part the builder has said are fine. */
+  spareOk: soft(softRecord(z.enum(PART_IDS), z.number().int().min(1))),
 });
 export type Sourcing = z.infer<typeof SourcingSchema>;
 

@@ -188,7 +188,7 @@ const SPECS: Record<PartId, PartSpec> = {
       "Rated for 3 A",
       size("usbc-power-in"),
     ],
-    rejectIf: ["The listing doesn't mention 5.1k resistors or C-to-C cables: many USB-C chargers would give it no power", "It has solder pads instead of screw terminals", "It has a USB-C plug where the socket should be"],
+    rejectIf: ["The listing doesn't mention 5.1k resistors or C-to-C cables: without them a USB-C charger may not switch on", "It has solder pads instead of screw terminals", "It has a USB-C plug where the socket should be"],
     solder: "none",
     specRev: 1,
     checks: [
