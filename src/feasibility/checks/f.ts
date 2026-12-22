@@ -15,6 +15,9 @@ import type { ProjectDoc } from "@/model/project";
 import type { Check, CheckContext, CheckFix, CheckProvider } from "../types";
 
 const DATASHEET = "from datasheet figures";
+/** The catalogue's sizes and the hub's connections are nominal: parts.ts says they were not read from a data sheet. */
+const CATALOGUE = "from catalogue figures";
+const CATALOGUE_SIZES = "from Poiara's catalogue sizes, not a datasheet";
 const GO_BOT: CheckFix = { label: "Go to Bot", tab: "bot" };
 
 const trimStop = (s: string) => s.replace(/\.$/, "");
@@ -54,8 +57,11 @@ function hubConnections({ doc }: CheckContext): Check[] {
   const base = { id: "f.hub", group: "power", label: "Power hub connections", blocks: true } as const;
   if (!hasHub(doc.parts)) return [{ ...base, status: "pass", detail: "This design has no power hub: its parts take power from the board's own pins." }];
   const { needed, has, short } = hubPorts(doc.parts);
-  if (!short.length) return [{ ...base, status: "pass", detail: `The power hub has a connection for every power and ground wire, ${DATASHEET}.` }];
-  return [{ ...base, status: "fail", detail: `This needs more power connections than the power hub has: ${listOf(short.map((r) => `${needed[r]} on ${r}, which has ${has[r]}`))}, ${DATASHEET}.`, fix: GO_BOT }];
+  // Only an opened file can hold this. It is not a pass, and not a stop either: the bot may be fed another way.
+  if (!short.length && !doc.parts.some((l) => l.partId === "usbc-power-in"))
+    return [{ ...base, status: "unknown", detail: "The parts list has no USB-C power input, so Poiara can't say what feeds the power hub; turning a feature off and on again on the Bot tab adds one.", fix: GO_BOT }];
+  if (!short.length) return [{ ...base, status: "pass", detail: `The power hub has a connection for every power and ground wire, ${CATALOGUE}.` }];
+  return [{ ...base, status: "fail", detail: `This needs more power connections than the power hub has: ${listOf(short.map((r) => `${needed[r]} on ${r}, which has ${has[r]}`))}, ${CATALOGUE}.`, fix: GO_BOT }];
 }
 
 function boardPins({ doc }: CheckContext): Check[] {
@@ -73,13 +79,15 @@ function boardPins({ doc }: CheckContext): Check[] {
   ];
 }
 
-function pinAssignment({ pinError }: CheckContext): Check[] {
+function pinAssignment({ doc, pinError }: CheckContext): Check[] {
+  // A file that lists a part twice is short of pins without a pin error: the wiring is worked out once per part.
+  const problem = pinError ?? (pinBudget(doc.parts).short ? "The board has too few free pins to give every signal wire one of its own." : null);
   return [
     {
       id: "f.pin-assignment",
       group: "wiring",
       label: "A pin for every part",
-      ...(pinError ? { status: "fail", detail: pinError, fix: GO_BOT } : { status: "pass", detail: "Every signal wire can have a board pin of its own." }),
+      ...(problem ? { status: "fail", detail: problem, fix: GO_BOT } : { status: "pass", detail: "Every signal wire can have a board pin of its own." }),
     },
   ];
 }
@@ -87,7 +95,7 @@ function pinAssignment({ pinError }: CheckContext): Check[] {
 function wiring({ doc, pinError }: CheckContext): Check[] {
   const base = { id: "f.wiring", group: "wiring", label: "Wiring table", blocks: true } as const;
   const problems = wiringProblems(doc);
-  if (!problems.length) return [{ ...base, status: "pass", detail: "Every pin in the wiring table has one wire, and power and ground go to the right place; the real wires are yours to check." }];
+  if (!problems.length) return [{ ...base, status: "pass", detail: "The wiring table has every wire once, and each goes to the right kind of pin; the real wires are yours to check." }];
   const more = problems.length - 1;
   return [
     {
@@ -109,7 +117,7 @@ function fit({ fitIssues }: CheckContext): Check[] {
       label: "Parts fit the body",
       ...(fitIssues.length
         ? { status: "fail", detail: `${trimStop(fitIssues[0])}${more ? ` (and ${more} more)` : ""}.`, fix: GO_BOT }
-        : { status: "pass", detail: `Every part has room inside the body, ${DATASHEET}.` }),
+        : { status: "pass", detail: `Every part has room inside the body, ${CATALOGUE_SIZES}.` }),
     },
   ];
 }
@@ -144,7 +152,7 @@ function online({ doc }: CheckContext): Check[] {
     case "restricted":
       return [{ ...base, status: "unknown", detail: `${needs}; an office or school network may not let the bot join, so ask before you build.` }];
     default:
-      return [{ ...base, status: "unknown", detail: `${needs}; you haven't said whether there is Wi-Fi where the bot will sit.` }];
+      return [{ ...base, status: "unknown", detail: `${needs}; ${doc.intake?.wifi === "unknown" ? "you're not sure" : "you haven't said"} whether there is Wi-Fi where the bot will sit.` }];
   }
 }
 
@@ -155,7 +163,7 @@ function measurements({ doc }: CheckContext): Check[] {
     label: getPart(id).name,
     ...(isMeasured(doc, id)
       ? { status: "pass", detail: `You confirmed yours measures ${sizeText(id)}.` }
-      : { status: "unknown", detail: `Not measured yet: the print is made for ${sizeText(id)}, ${DATASHEET}.` }),
+      : { status: "unknown", detail: `Not measured yet: the print is made for ${sizeText(id)}, ${CATALOGUE_SIZES}.` }),
   }));
 }
 

@@ -9,16 +9,34 @@ import { listOf, partList, upper } from "./words";
 
 export const GO_PARTS: CheckFix = { label: "Go to Parts", tab: "parts" };
 
+/** The costs worth a name in the row, as the estimate calls them. The rest are the tools and supplies the cost panel lists. */
+const BIG_COSTS = ["shipping", "tax", "printing", "print service", "filament"];
+/** What the estimate leaves out: every one by name, or the big ones and a count when there are more than four. */
+function leftOut(unknown: string[]): string {
+  if (unknown.length <= 4 && unknown.some((u) => BIG_COSTS.includes(u))) return listOf(unknown);
+  const big = unknown.filter((u) => BIG_COSTS.includes(u));
+  const rest = unknown.length - big.length;
+  return listOf([...big, ...(rest ? [`${rest} other ${rest === 1 ? "item" : "items"}`] : [])]);
+}
+
 export function budgetCheck({ doc, inventory, pieces }: CheckContext, price: PriceFn = estimateCost): Check {
   const base = { id: "f.budget", group: "budget", label: "Budget" } as const;
   const state = budgetState({ doc, inventory, pieceVolumesMm3: pieces ? pieces.map((p) => p.volume) : null }, price);
   if (state.kind === "none") return { ...base, status: "unknown", detail: "You haven't set a budget, so there is nothing to compare the estimate with." };
   const { estimate, budgetCents } = state;
   const cost = `${formatUsd(estimate.remainingCents)} (${estimate.basis})`;
-  const left = estimate.unknown.length ? `, not counting ${listOf(estimate.unknown)}` : "";
+  const left = estimate.unknown.length ? `, not counting ${leftOut(estimate.unknown)}` : "";
   if (state.kind === "over") return { ...base, status: "fail", detail: `What you still need costs about ${cost}, ${formatUsd(estimate.remainingCents - budgetCents)} over your ${formatUsd(budgetCents)} budget${left}.` };
   return { ...base, status: "pass", detail: `What you still need costs about ${cost}, within your ${formatUsd(budgetCents)} budget${left}.` };
 }
+
+/** What the answer to "Can you solder?" means for a part whose pins may come loose. */
+const LOOSE_PINS: Record<"yes" | "no" | "unknown" | "unasked", string> = {
+  yes: "you said you can solder, so loose pins are fine, but check what the listing says",
+  no: "you said you can't solder, so pick a listing that says the pins are already soldered",
+  unknown: "you're not sure you can solder, so pick a listing that says the pins are already soldered",
+  unasked: "check that the listing says the pins are already soldered",
+};
 
 export function solderingCheck(doc: ProjectDoc, spec: typeof partSpec = partSpec): Check {
   const base = { id: "f.soldering", group: "soldering", label: "Soldering" } as const;
@@ -30,9 +48,9 @@ export function solderingCheck(doc: ProjectDoc, spec: typeof partSpec = partSpec
   const can = doc.intake?.canSolder;
   const need = `${upper(partList(needs))} ${needs.length === 1 ? "needs" : "need"} soldering`;
   if (needs.length && can === "no") return { ...base, status: "fail", detail: `${need}, and you said you can't solder.`, fix: GO_PARTS };
-  if (needs.length && can !== "yes") return { ...base, status: "unknown", detail: `${need}, and you haven't said whether you can solder.` };
-  if (may.length) return { ...base, status: "unknown", detail: `${upper(partList(may))} may come with loose pins: check that the listing says the pins are already soldered.`, fix: GO_PARTS };
-  if (noSpec.length) return { ...base, status: "unknown", detail: `Poiara doesn't know whether ${partList(noSpec)} ${noSpec.length === 1 ? "comes" : "come"} with the pins soldered: check the listing.`, fix: GO_PARTS };
+  if (needs.length && can !== "yes") return { ...base, status: "unknown", detail: `${need}, and ${can === "unknown" ? "you're not sure" : "you haven't said"} whether you can solder.` };
+  if (may.length) return { ...base, status: "unknown", detail: `${upper(partList(may))} may come with loose pins: ${LOOSE_PINS[can ?? "unasked"]}.`, fix: GO_PARTS };
+  if (noSpec.length) return { ...base, status: "unknown", detail: `Poiara doesn't know whether ${partList(noSpec)} ${noSpec.length === 1 ? "comes" : "come"} with the pins soldered: ${LOOSE_PINS[can ?? "unasked"]}.`, fix: GO_PARTS };
   if (needs.length) return { ...base, status: "pass", detail: `${need}, and you said you can solder.` };
   return { ...base, status: "pass", detail: "The part specs ask for no soldering." };
 }

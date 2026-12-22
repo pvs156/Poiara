@@ -43,7 +43,7 @@ export const stopsExport = (c: Check): boolean => c.status === "fail" && (Boolea
 
 export function reportText({ designName, createdAt, checks }: { designName: string; createdAt: string; checks: Check[] }): string {
   const title = `Feasibility report: ${designName}`;
-  const lines = [title, "=".repeat(title.length), "", `Made ${createdAt.slice(0, 10)}. ${countText(checks)}, ${countOf(checks, "pass")} pass.`, "", "These results come from datasheet figures and your own answers, not from a finished build.", "Unknown means Poiara can't tell: check it yourself before you buy or print."];
+  const lines = [title, "=".repeat(title.length), "", `Made ${createdAt.slice(0, 10)}. ${countText(checks)}, ${countOf(checks, "pass")} pass.`, "", "These results come from catalogue and datasheet figures and your own answers, not from a finished build.", "Unknown means Poiara can't tell: check it yourself before you buy or print."];
   for (const g of groupChecks(checks)) {
     lines.push("", g.title, "-".repeat(g.title.length));
     for (const c of g.checks) lines.push(`[${c.status.toUpperCase()}] ${c.label}: ${c.detail}`);

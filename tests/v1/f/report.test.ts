@@ -61,7 +61,7 @@ describe("reportText", () => {
     for (const c of checks) expect(text, c.id).toContain(`[${c.status.toUpperCase()}] ${c.label}: ${c.detail}`);
   });
   it("says where the results come from, and claims no physical check", () => {
-    expect(text).toMatch(/datasheet figures/);
+    expect(text).toContain("These results come from catalogue and datasheet figures and your own answers, not from a finished build.");
     expect(text).not.toMatch(/\b(tested|verified|qualified)\b/i);
   });
 });

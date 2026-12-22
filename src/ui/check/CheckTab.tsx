@@ -72,7 +72,7 @@ function Report({ onGo }: { onGo: (t: TabId) => void }) {
   return (
     <section>
       <h1>Check</h1>
-      <p className="lede">What should work, what won&apos;t, and what only you can find out. It comes from datasheet figures and your answers, not from a finished build.</p>
+      <p className="lede">What should work, what won&apos;t, and what only you can find out. It comes from catalogue and datasheet figures and your answers, not from a finished build.</p>
       {hasParts ? (
         <>
           <p className="check-count" data-testid="check-count" role="status" tabIndex={-1} ref={count}>

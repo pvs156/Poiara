@@ -6,6 +6,7 @@ import { checks } from "@/feasibility/checks/f";
 import { runChecksWith } from "@/feasibility/registry";
 import type { Check } from "@/feasibility/types";
 import { estimateCost } from "@/cost/estimate";
+import { deriveFor } from "@/derive/design";
 import { budgetIssues } from "@/derive/budgets";
 import { assignPins } from "@/derive/assignPins";
 import { wiringProblems } from "@/check/wiring";
@@ -54,14 +55,24 @@ describe("f.availability", () => {
 });
 
 describe("f.power, f.pins and f.hub", () => {
-  it("pass from datasheet figures for every design the app makes", () => {
+  it("pass for every design the app makes, and each names its source", () => {
     for (const s of STYLE_IDS) {
       const doc = designWith(allowedFeatures(s, [...FEATURE_IDS]), s);
-      for (const id of ["f.power", "f.pins", "f.hub"]) {
+      for (const [id, source] of [["f.power", /from datasheet figures/], ["f.pins", /from datasheet figures/], ["f.hub", /from catalogue figures/]] as const) {
         expect(row(doc, id), `${s} ${id}`).toMatchObject({ status: "pass", blocks: true });
-        expect(row(doc, id).detail).toMatch(/from datasheet figures/);
+        expect(row(doc, id).detail).toMatch(source);
       }
     }
+  });
+  it("f.hub is unknown, and blocks nothing, when no USB-C power input feeds the hub", () => {
+    const unfed = { ...all, parts: all.parts.filter((l) => l.partId !== "usbc-power-in"), pins: all.pins.filter((p) => p.partId !== "usbc-power-in") };
+    expect(row(unfed, "f.wiring").status).toBe("pass");
+    expect(row(unfed, "f.hub")).toMatchObject({ status: "unknown", fix: { tab: "bot" } });
+    expect(row(unfed, "f.hub").detail).toMatch(/no USB-C power input/);
+    expect(exportBlockers(deriveProject(unfed), run(unfed))).toEqual([]);
+    // The way out the row names does add it.
+    expect(designWith(["clock"]).parts.map((l) => l.partId)).toContain("usbc-power-in");
+    expect(deriveFor(unfed, unfed.features.map((f) => f.id), unfed.shell.styleId).patch.parts!.map((l) => l.partId)).toContain("usbc-power-in");
   });
   it("f.power fails and blocks when the parts draw more than the adapter gives", () => {
     expect(budgetIssues(hungry.parts)).toEqual(["This draws more than a 3A adapter can give."]);
@@ -79,7 +90,7 @@ describe("f.power, f.pins and f.hub", () => {
     const doc = { ...all, parts: [...all.parts, ...all.parts] };
     expect(budgetIssues(doc.parts).some((t) => /power hub/.test(t))).toBe(true);
     expect(row(doc, "f.hub")).toMatchObject({ status: "fail", blocks: true });
-    expect(row(doc, "f.hub").detail).toMatch(/GND/);
+    expect(row(doc, "f.hub").detail).toMatch(/GND.*from catalogue figures\.$/);
   });
   it("a bot from before the hub has no hub to run out of", () => {
     const old = ProjectDocSchema.parse(LEGACY_DOC);
@@ -95,7 +106,9 @@ describe("f.wiring", () => {
   const noGround: ProjectDoc = { ...all, pins: all.pins.filter((p) => !(p.partId === "servo-sg90" && p.partPin === "GND")) };
   it("passes for a whole table, legacy bots included, and says what it did not look at", () => {
     for (const doc of [all, clock, ProjectDocSchema.parse(LEGACY_DOC)]) expect(row(doc, "f.wiring")).toMatchObject({ group: "wiring", status: "pass", blocks: true });
-    expect(row(all, "f.wiring").detail).toMatch(/table/);
+    expect(row(all, "f.wiring").detail).toMatch(/table.*the real wires are yours to check/);
+    // The hub's wire and a part's may share the board's 5V pin, so it can't say each pin has one wire.
+    expect(row(all, "f.wiring").detail).not.toMatch(/every pin/i);
   });
   it("fails, blocks and names the wire when a ground row is missing", () => {
     expect(row(noGround, "f.wiring")).toMatchObject({ status: "fail", blocks: true });
@@ -134,8 +147,15 @@ describe("f.fit and f.pin-assignment", () => {
   });
   it("pass otherwise", () => {
     expect(row(clock, "f.fit")).toMatchObject({ status: "pass" });
-    expect(row(clock, "f.fit").detail).toMatch(/from datasheet figures/);
+    expect(row(clock, "f.fit").detail).toMatch(/from Poiara's catalogue sizes, not a datasheet\.$/);
     expect(row(clock, "f.pin-assignment")).toMatchObject({ status: "pass" });
+  });
+  it("f.pin-assignment does not pass beside a board with too few pins, as when a file lists a part twice", () => {
+    const twice: ProjectDoc = { ...all, parts: [...all.parts, ...all.parts] };
+    expect(deriveProject(twice).pinError).toBeNull();
+    expect(row(twice, "f.pins").status).toBe("fail");
+    expect(row(twice, "f.pin-assignment")).toMatchObject({ status: "fail", fix: { tab: "bot" } });
+    expect(row(twice, "f.pin-assignment").blocks).toBeFalsy();
   });
 });
 
@@ -182,6 +202,14 @@ describe("f.budget", () => {
     const c = budgetCheck(ctxOf(doc), (i) => ({ ...estimateCost(i), unknown: ["shipping", "tax", "filament"] }));
     expect(c.detail).toMatch(/not counting shipping, tax and filament/);
   });
+  it("names the big costs left out and counts the rest when the list is long", () => {
+    const said = (unknown: string[]) => budgetCheck(ctxOf({ ...all, intake: { budgetUsd: 500 } }), (i) => ({ ...estimateCost(i), unknown })).detail;
+    expect(said(["shipping", "tax", "printing", "small Phillips screwdriver", "flush cutters or pliers", "hot glue or double-sided tape", "USB-C data cable", "small cable ties"])).toMatch(/not counting shipping, tax, printing and 5 other items\.$/);
+    expect(said(["filament", "flush cutters or pliers"])).toMatch(/not counting filament and flush cutters or pliers\.$/);
+    expect(said(["shipping", "tax", "print service", "USB-C data cable"])).toMatch(/not counting shipping, tax, print service and USB-C data cable\.$/);
+    expect(said(["glue", "tape", "ties", "cutters"])).toMatch(/not counting 4 other items\.$/);
+    expect(said([])).not.toMatch(/not counting/);
+  });
   it("prices the built pieces once the model is ready", () => {
     const seen: (number[] | null)[] = [];
     const price = (i: Parameters<typeof estimateCost>[0]) => (seen.push(i.pieceVolumesMm3), estimateCost(i));
@@ -205,6 +233,21 @@ describe("f.soldering", () => {
       expect(c.status, String(a)).toBe("unknown");
       expect(c.detail).toMatch(/2\.4" IPS colour screen.*listing/);
     }
+  });
+  it("says what your answer means for a part that may need it, or that has no spec", () => {
+    for (const specOf of [specs({ "ips-2.4-st7789": "may-need" }), specs({ "ips-2.4-st7789": null })]) {
+      const said = (a?: "yes" | "no" | "unknown") => solderingCheck(can(a), specOf).detail;
+      expect(said("no")).toMatch(/you said you can't solder, so .*already soldered/);
+      expect(said("yes")).toMatch(/you said you can solder, so loose pins are fine/);
+      expect(said("unknown")).toMatch(/you're not sure you can solder, so .*already soldered/);
+      expect(new Set([said("no"), said("yes"), said("unknown"), said()]).size).toBe(4);
+    }
+  });
+  it("tells \"not sure\" from not asked", () => {
+    const needs = specs({ "mic-inmp441": "needs" });
+    expect(solderingCheck(can(), needs).detail).toMatch(/you haven't said whether you can solder/);
+    expect(solderingCheck(can("unknown"), needs).detail).toMatch(/you're not sure whether you can solder/);
+    expect(solderingCheck(can("unknown"), needs).status).toBe("unknown");
   });
   it("fails when a part needs soldering and you can't, passes when you can, and is unknown until you say", () => {
     const needs = specs({ "mic-inmp441": "needs" });
@@ -239,6 +282,8 @@ describe("f.online", () => {
     expect(says(["clock"]).status).toBe("unknown");
     expect(says(["clock"], "unknown").status).toBe("unknown");
     expect(says(["clock"], "restricted").status).toBe("unknown");
+    expect(says(["clock"]).detail).toMatch(/you haven't said whether there is Wi-Fi/);
+    expect(says(["clock"], "unknown").detail).toMatch(/you're not sure whether there is Wi-Fi/);
   });
   it("passes with no answer when nothing needs Wi-Fi", () => {
     expect(says(["face"], "no").status).toBe("pass");
@@ -250,7 +295,7 @@ describe("f.measure", () => {
   it("each part is unknown until it is ticked, then says you confirmed", () => {
     const before = row(all, "f.measure.servo-sg90");
     expect(before).toMatchObject({ group: "measurements", status: "unknown" });
-    expect(before.detail).toContain("22.8 × 12.2 × 22.7 mm");
+    expect(before.detail).toContain("22.8 × 12.2 × 22.7 mm, from Poiara's catalogue sizes, not a datasheet.");
     const doc = { ...all, measured: ["servo-sg90" as const] };
     expect(row(doc, "f.measure.servo-sg90").status).toBe("pass");
     expect(row(doc, "f.measure.servo-sg90").detail).toMatch(/you confirmed/i);
