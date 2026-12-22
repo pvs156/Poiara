@@ -4,6 +4,7 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import { FEATURES } from "@/catalog/features";
 import { PRINTERS, printerFrom } from "@/catalog/printers";
 import { ruleErrors } from "@/behavior/rules";
+import { sayRule } from "@/behavior/say";
 import { withPrinting } from "@/cost/edit";
 import { droppedText, EXCLUSIONS, resolveFeatures } from "@/derive/resolve";
 import { ActionSchema, MAX_RULES, WhenSchema, type Action, type Rule } from "@/model/v1/behavior";
@@ -206,9 +207,15 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       d = { ...d, behavior: { ...d.behavior, rules: at >= 0 ? rules.map((r, i) => (i === at ? rule : r)) : [...rules, rule] } };
       const wrong = rule.on ? ruleErrors(d).find((x) => x.ruleId === rule.id) : undefined;
       if (wrong) {
-        d = had;
-        refused.push(wrong.message);
-        continue;
+        const draft: Rule = { ...rule, on: false };
+        // A new one that clashes with another is kept, switched off, so what was asked for isn't lost.
+        if (at >= 0 || rules.some((r) => same({ ...r, id: "", on: false }, { ...draft, id: "" }))) {
+          d = had;
+          refused.push(wrong.message);
+          continue;
+        }
+        d = { ...d, behavior: { ...d.behavior, rules: [...rules, draft] } };
+        refused.push(`I saved ${sayRule(draft)} switched off. ${wrong.message}`);
       }
       if (e.said || e.origin) {
         const asked = d.brief?.rules ?? [];

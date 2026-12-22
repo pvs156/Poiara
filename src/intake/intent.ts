@@ -4,6 +4,7 @@ import type { FeatureId, StyleId } from "@/model/ids";
 import { clarify, type Ambiguity } from "./clarify";
 import { readBrief, wantedFeatures } from "./brief";
 import type { Answers } from "./extract";
+import { readDays, readTime } from "./when";
 import { asksSomething, featuresNamed, leftOut, namesTimer, topicIn } from "./words";
 
 export type Intent = {
@@ -36,7 +37,7 @@ function tidy(list: string[]): string[] {
 function honest(prompt: string, list: string[]): string[] {
   const out = list
     // A limit the person stated ("under $40") is an answer, not a feature Poiara lacks.
-    .filter((u) => asksSomething(readBrief(u).rest))
+    .filter((u) => asksSomething(readTime(readDays(readBrief(u).rest).rest).rest))
     .flatMap((u) => (topicIn(u) && !featuresNamed(u).length ? leftOut(u) : [u]));
   return out.some(namesTimer) ? out : [...out, ...mapPromptRules(prompt).unsupported.filter(namesTimer)];
 }

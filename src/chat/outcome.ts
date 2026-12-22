@@ -2,6 +2,7 @@
  * What the chat says about a change, written from the design before and after it. A planner's own words are never the
  * source, so a reply can't claim something that did not happen. Pure.
  */
+import { ruleErrors } from "@/behavior/rules";
 import { firstMoment, messageOf, sayRule, sayWhen } from "@/behavior/say";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
@@ -71,7 +72,7 @@ function partLines(before: ProjectDoc, after: ProjectDoc): string[] {
 }
 
 /** The difference in sentences, most important first. Empty when nothing changed. */
-export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { before: string | null; after: string | null } = { before: null, after: null }): string[] {
+export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { before: string | null; after: string | null } = { before: null, after: null }, inventory: OwnedItem[] = []): string[] {
   const out: string[] = [];
   const [had, has] = [on(before), on(after)];
   const removed = had.filter((id) => !has.includes(id));
@@ -85,6 +86,12 @@ export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { befo
   if (ruled.length) out.push(`Noted: ${list(ruled.map((x) => EXCLUSIONS[x].name))}. I'll keep to that from now on.`);
   if (lifted.length) out.push(`You no longer ask for ${list(lifted.map((x) => EXCLUSIONS[x].name))}.`);
   out.push(...ruleLines(before, after));
+  // A rule that lost what it runs on is still in the design: say so, or it would fail without a word.
+  const broken = new Set(ruleErrors(before).map((e) => e.ruleId));
+  for (const e of ruleErrors(after)) {
+    const r = after.behavior?.rules.find((x) => x.id === e.ruleId);
+    if (r && !broken.has(e.ruleId)) out.push(`${sayRule(r)} can't run now. ${e.message}`);
+  }
   if (before.parts.length) out.push(...partLines(before, after));
   if (before.shell.styleId === after.shell.styleId) {
     const sized = SIZES.filter(([k]) => before.shell.params[k] !== after.shell.params[k]);
@@ -92,21 +99,39 @@ export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { befo
   }
   if (before.shell.params.color !== after.shell.params.color && before.shell.styleId === after.shell.styleId) out.push("Changed the colour.");
   if (!same(before.printer, after.printer) && after.printer) out.push(`Printing on the ${after.printer.name}.`);
-  if (before.intake?.budgetUsd !== after.intake?.budgetUsd && typeof after.intake?.budgetUsd === "number") out.push(allowanceText(allowanceOf(estimateCost({ doc: after, inventory: [], pieceVolumesMm3: null }), after.intake.budgetUsd)));
+  if (before.intake?.budgetUsd !== after.intake?.budgetUsd && typeof after.intake?.budgetUsd === "number") out.push(allowanceText(allowanceOf(estimateCost({ doc: after, inventory, pieceVolumesMm3: null }), after.intake.budgetUsd)));
   if (names.after !== null && names.before !== names.after) out.push(`It is now called "${names.after}".`);
   return out;
 }
 
 /** The reply to a change of a design that had parts. `because`: from applyEdits. What was refused is listed under it. */
-export function changeReply(before: ProjectDoc, after: ProjectDoc, more: { because?: string[]; names?: { before: string | null; after: string | null } } = {}): string {
-  const lines = [...changeLines(before, after, more.names), ...(more.because ?? [])];
+export function changeReply(before: ProjectDoc, after: ProjectDoc, more: { because?: string[]; inventory?: OwnedItem[]; names?: { before: string | null; after: string | null } } = {}): string {
+  const lines = [...changeLines(before, after, more.names, more.inventory), ...(more.because ?? [])];
   return lines.length ? lines.join(" ") : NOTHING_CHANGED;
 }
 
 /** Words that say something was changed. Said by a planner that changed nothing, they would be false. */
 export const CLAIMS = /\b(?:done|all set|(?:i(?:'ve| have)?|it(?:'s| is| now)?|that(?:'s| is)?)\s+(?:now\s+|just\s+|been\s+)?(?:added|removed|moved|changed|set|made|turned|switched|updated|renamed|scheduled|muted|swapped|will\s+now)|^(?:added|removed|moved|changed|updated|renamed|scheduled|switched))\b/im;
 
-export type FirstContext = { /** What the sentence left open and was filled in. */ assumed?: string[]; /** Why a draft is off. */ unclear?: string[]; unsupported?: string[]; /** A printer that isn't in the catalogue. */ unknownPrinter?: string; inventory?: OwnedItem[] };
+const REFUSES = /\?\s*$|\b(?:can't|cannot|can\s+not|unable|doesn't|don't|isn't|aren't|not\s+(?:yet|possible|supported|something)|no\s+(?:way|part))\b/i;
+/**
+ * What may be shown of a planner's words when nothing changed: never a sentence that says something was done. For a
+ * request, only what it can't do or asks back, so "Here is your silent clock!" is never said of an empty design.
+ */
+export function honestWords(reply: string, request: boolean): string {
+  const text = reply.replace(/’/g, "'");
+  if (!CLAIMS.test(text) && !request) return reply.trim();
+  return text
+    .split(/(?<=[.!?])\s+|\n+/)
+    .filter((x) => x.trim() && !CLAIMS.test(x) && (!request || REFUSES.test(x)))
+    .join(" ")
+    .trim();
+}
+
+/** Things to be reminded of that had no time beside others that did. */
+export const untimedText = (xs: string[]): string => (xs.length ? `You gave no time for ${list(xs.map((x) => `“${x}”`))}, so I left that out. Tell me when.` : "");
+
+export type FirstContext = { /** Reminders without a time. */ untimed?: string[]; /** What the sentence left open and was filled in. */ assumed?: string[]; /** Why a draft is off. */ unclear?: string[]; unsupported?: string[]; /** A printer that isn't in the catalogue. */ unknownPrinter?: string; inventory?: OwnedItem[] };
 
 const CAN: Partial<Record<FeatureId, string>> = { clock: "shows the time", reminders: "shows reminders you add on its own page", face: "has an animated face", nod: "nods", speech: "speaks", voice: "takes voice commands" };
 
@@ -135,7 +160,7 @@ export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
     const others = on(doc).filter((f) => f !== "clock" && CAN[f]).map((f) => CAN[f]!);
     if (others.length) out.push(`It also ${list(others)}.`);
   } else {
-    const does = on(doc).flatMap((f) => (CAN[f] ? [CAN[f]!] : []));
+    const does = on(doc).flatMap((f) => (CAN[f] ? [CAN[f]!] : f === "alarm-sound" && !on(doc).includes("reminders") ? ["has an alarm"] : []));
     out.push(`This ${body} ${does.length ? list(does) : "is ready for its first job"}.`);
   }
   if (ctx.assumed?.length) out.push(`I took it as ${list(ctx.assumed.map((a) => a.replace(/^(\S+) as /, "$1 meaning ")))}.`);
@@ -146,6 +171,7 @@ export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
   if (excluded.length && !byMessage) out.push(`It has ${list(excluded.map((x) => EXCLUSIONS[x].name))}.`);
   else if (other.length) out.push(`It also has ${list(other.map((x) => EXCLUSIONS[x].name))}.`);
   drafts.forEach((r, i) => out.push(`I saved ${sayRule(r)} as a draft that is off. ${ctx.unclear?.[i] ?? "Check the time, then turn it on."} I filled in ${sayWhen(r.when)}.`));
+  if (ctx.untimed?.length) out.push(untimedText(ctx.untimed));
   const conflict = conflictText(doc);
   if (conflict) out.push(conflict);
   if (ctx.unsupported?.length) out.push(`I can't build ${list(ctx.unsupported.map((u) => `"${u}"`))} yet, so that is left out.`);

@@ -7,6 +7,7 @@ import type { Edit } from "@/chat/edits";
 import type { FeatureId } from "@/model/ids";
 import type { Action } from "@/model/v1/behavior";
 import type { ExclusionId, Origin } from "@/model/v1/brief";
+import { plainTimes } from "./clock";
 import { statedExclusions, type Exclusion } from "./exclude";
 import { statedAnswers, type Answers } from "./extract";
 import { statedPrinter, type SaidPrinter } from "./printer";
@@ -16,6 +17,8 @@ export type SaidBrief = {
   exclude: Exclusion[];
   allow: ExclusionId[];
   schedules: SaidSchedule[];
+  /** Things to be reminded of that came without a time. */
+  untimed: string[];
   printer: SaidPrinter | null;
   answers: Answers;
   /** It should stay on the screen until someone presses the button. */
@@ -34,14 +37,14 @@ function fullSentence(cut: string, sentences: string[]): string {
 }
 
 export function readBrief(message: string): SaidBrief {
-  const { exclude, allow, rest: a } = statedExclusions(message);
+  const { exclude, allow, rest: a } = statedExclusions(plainTimes(message));
   const { printer, rest: b } = statedPrinter(a);
   const { answers, rest: c } = statedAnswers(b);
   const untilDismissed = DISMISS.test(c);
-  const { schedules, rest: d } = statedSchedules(c.replace(DISMISS, " "));
+  const { schedules, untimed, rest: d } = statedSchedules(c.replace(DISMISS, " "));
   const sentences = message.split(/(?<=[.!?;])\s+|\n+/).filter((s) => s.trim());
   for (const s of schedules) s.said = fullSentence(s.said, sentences);
-  return { exclude, allow, schedules, printer, answers: printer && !answers.printerAccess ? { ...answers, printerAccess: "own" } : answers, untilDismissed, rest: d };
+  return { exclude, allow, schedules, untimed, printer, answers: printer && !answers.printerAccess ? { ...answers, printerAccess: "own" } : answers, untilDismissed, rest: d };
 }
 
 /** Whether there is anything here a planner could lose. */

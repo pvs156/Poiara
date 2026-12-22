@@ -5,6 +5,8 @@
 import { hour12 } from "@/behavior/say";
 import { toHhMm } from "@/behavior/schedule";
 import type { When } from "@/model/v1/behavior";
+import { plainTimes } from "./clock";
+import { startsAnew } from "./words";
 
 type Timed = Extract<When, { kind: "at" | "every" }>;
 export type SaidSchedule = {
@@ -30,7 +32,16 @@ const DAY_WORDS: [RegExp, number[]][] = [
   [/\b(?:(?:on|at|every|each)\s+)?(?:the\s+)?weekends?\b/i, [0, 6]],
   [/\b(?:every\s*day|daily|each\s+day|every\s+single\s+day|all\s+week|seven\s+days\s+a\s+week)\b/i, ALL_DAYS],
 ];
-const EXCEPT = new RegExp(String.raw`\b(?:except|but\s+not|not)\s+(?:on\s+|for\s+)?((?:${DAY}|weekends?)(?:\s*(?:,|and|or)\s*(?:on\s+)?(?:${DAY}))*)\b`, "i");
+const DAY_LIST = String.raw`(?:${DAY}|weekends?|weekdays?)(?:\s*(?:,\s*(?:and|or)|,|and|or|&)\s*(?:on\s+)?(?:${DAY}|weekends?))*`;
+const DAY_PART = new RegExp(String.raw`\b(${DAY}|weekdays?|weekends?|every\s+day)\s+(morning|afternoon|evening|night)s?\b`, "gi");
+const NOT = String.raw`(?:do|does|should|must|can|may|will|is)\s*(?:n't|not|\s+not)|can't|won't|never`;
+/** Days it must not run: "except Fridays", "unless it's a Friday", "should not run on Fridays", "no reminders on weekends". */
+const EXCEPT = new RegExp(
+  String.raw`\b(?:(?:except(?:ing)?|excluding|but\s+not|not|apart\s+from|other\s+than|leave\s+out|skip(?:s|ping)?|unless\s+(?:it'?s|it\s+is|today\s+is)(?:\s+an?)?|no\s+(?:reminders?|messages?|alerts?|alarms?)|(?:${NOT})\s+(?:\w+\s+){0,3}?)\s*(?:(?:it|that|this|me|them)\s+)?(?:(?:on|for|at)\s+)?(?:the\s+|any\s+)?)(${DAY_LIST})\b(?:\s+off\b)?`,
+  "i",
+);
+/** "Without missing Friday" rules nothing out. */
+const NOT_MISSING = new RegExp(String.raw`\b(?:without|never|don't)\s+(?:missing|miss|skipping|skip)\s+(?:a\s+|any\s+)?(?:${DAY_LIST}|day)\b`, "gi");
 
 const MER = String.raw`(?:a\.?m\b\.?|p\.?m\b\.?)`;
 const CLOCK = String.raw`(?:\d{1,2}(?::\d{2})?\s*${MER}|\d{1,2}:\d{2}|\d{1,2}(?:\s*o'?clock)?|noon|midday|midnight)`;
@@ -50,6 +61,9 @@ const VAGUE: [RegExp, string][] = [
   [/\b(?:in\s+the|every|each|this)\s+afternoons?\b/i, "15:00"],
   [/\b(?:in\s+the|every|each|this)\s+evenings?\b|\bafter\s+(?:dinner|school)\b/i, "18:00"],
 ];
+/** Rhythms a weekly rule can't keep. */
+const ODD = new RegExp(String.raw`\b(?:every\s+(?:other|second|third|two|three|four|\d+)\s+(?:days?|weeks?|months?|${DAY})|every\s+(?:month|year)|alternate\s+\w+|(?:once|twice|\w+\s+times)\s+(?:a|per|each)\s+(?:week|month|year)|(?:bi-?)?monthly|biweekly|fortnightly|yearly|(?:first|second|third|last)\s+${DAY}\s+of\s+(?:the|each|every)\s+month)\b`, "i");
+const PER_DAY = /\b(?:once|twice|(?:two|three|four|five|six|\d+)\s+times)\s+(?:a|per|each|every)\s*day\b|\b(?:once|twice|(?:two|three|four|five|six|\d+)\s+times)\s+daily\b/i;
 const ONCE = /\b(?:tomorrow|tonight|today|next\s+(?:week|month|year|\w+day)|on\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\b(?:\s+\d+)?|on\s+the\s+\d+(?:st|nd|rd|th))\b/i;
 
 /** "3 pm" → 15:00. `hint`: the words around it, for "8 at night". `later`: a time it must come after, for "9 to 5". */
@@ -75,15 +89,32 @@ function readClock(raw: string, hint = "", later?: string): { time: string; assu
   return { time, assumed: `${m[0]} as ${hour12(time)}` };
 }
 
+/** "Between 2 and 3 pm": the first takes its half of the day from the second when it must. */
+function readWindow(a: string, b: string): [string, string] | null {
+  const mer = b.match(new RegExp(MER, "i"))?.[0];
+  const near = mer && !new RegExp(`${MER}|noon|midday|midnight`, "i").test(a) ? readClock(`${a} ${mer}`) : null;
+  const to = mer ? readClock(b) : null;
+  if (near && to && near.time < to.time) return [near.time, to.time];
+  const from = readClock(a);
+  const end = from && readClock(b, "", from.time);
+  return from && end ? [from.time, end.time] : null;
+}
+
+export type SaidDays = { days: number[] | null; /** Days it must not run. */ off: number[]; rest: string };
+/** The days that come out of it, given the ones there were. Null when it says nothing about days. */
+export const daysFrom = (d: SaidDays, had: number[]): number[] | null => (d.days ? d.days : d.off.length ? had.filter((x) => !d.off.includes(x)) : null);
+
 /** The days a piece of text names, or null, and the text without them. */
-export function readDays(text: string): { days: number[] | null; rest: string } {
+export function readDays(said: string): SaidDays {
+  // "every weekday morning": the part of the day goes with the time
+  const text = said.replace(NOT_MISSING, " ").replace(DAY_PART, "$1 in the $2 ");
   let rest = text;
   let days: Set<number> | null = null;
   const cutOut = (m: RegExpMatchArray) => (rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`);
-  const not = rest.match(EXCEPT);
   const off = new Set<number>();
-  if (not) {
+  for (let not = rest.match(EXCEPT); not; not = rest.match(EXCEPT)) {
     if (/weekend/i.test(not[1])) [0, 6].forEach((d) => off.add(d));
+    if (/weekday/i.test(not[1])) WORKDAYS.forEach((d) => off.add(d));
     for (const w of not[1].match(new RegExp(DAY, "gi")) ?? []) if (dayOf(w) >= 0) off.add(dayOf(w));
     cutOut(not);
   }
@@ -107,8 +138,8 @@ export function readDays(text: string): { days: number[] | null; rest: string } 
     days = new Set([...(days ?? []), ...names.map((m) => dayOf(m[1]))]);
     for (const m of names.reverse()) cutOut(m);
   }
-  if (off.size) days = new Set([...(days ?? ALL_DAYS)].filter((d) => !off.has(d)));
-  return { days: days && [...days].sort((a, b) => a - b), rest };
+  if (days) for (const d of off) days.delete(d);
+  return { days: days && [...days].sort((a, b) => a - b), off: [...off], rest };
 }
 
 type Moment = { when: (days: number[]) => Timed; assumed: string[]; unclear?: string };
@@ -127,14 +158,18 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
     let from = "09:00";
     let to = "17:00";
     if (w) {
-      const a = readClock(w[1] ?? w[3]);
       // "9 to 5" is a working day; "from 9 to 11" stays in the morning
-      const b = a && readClock(w[2] ?? w[4], "", a.time);
-      if (a && b) [from, to] = [a.time, b.time];
+      const both = readWindow(w[1] ?? w[3], w[2] ?? w[4]);
+      if (both) [from, to] = both;
       rest = cutOut(rest, w);
     } else assumed.push(`${hour12(from)} to ${hour12(to)}`);
     const everyMin = Math.min(240, Math.max(15, min));
     return { moment: { when: (days) => ({ kind: "every", everyMin, from, to, days }), assumed, ...(everyMin === min ? {} : { unclear: `The bot can repeat a message every 15 minutes to 4 hours, not every ${min < 60 ? `${min} minutes` : `${min / 60} hours`}.` }) }, rest };
+  }
+  const span = text.match(WINDOW);
+  const both = span && readWindow(span[1] ?? span[3], span[2] ?? span[4]);
+  if (span && both) {
+    return { moment: { when: (days) => ({ kind: "at", time: both[0], days }), assumed: [], unclear: `Which time between ${hour12(both[0])} and ${hour12(both[1])}?` }, rest: cutOut(text, span) };
   }
   const at = text.match(AT);
   if (at) {
@@ -152,9 +187,11 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
   return { moment: null, rest: text };
 }
 
-const CUE = /\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?)\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
+const CUE = /\breminders?(?:\s+\w+)?\s*:|\balarms?(?=\s+(?:at|for|set\s+(?:at|for))\s+(?:\d|noon|midday|midnight))|\bwak(?:e|es|ing)\s+(?:me|us)(?:\s+up)?\b|\breminders?(?=\s+(?:at|every|on)\b)|\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?)\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
 const SHOW = /\b(?:show(?:s|ing)?|say(?:s|ing)?|display(?:s|ing)?|flash(?:es|ing)?)\b(?:\s+(?:a\s+|the\s+)?(?:message|words?|text))?\s*(?:saying\s+|that\s+says\s+)?["“']([^"”]{1,80}?)["”']/i;
 const MESSAGE_MAX = 47;
+/** Nothing but words that join: what is left of "and 5 pm on Fridays". */
+const JOINERS = /^(?:(?:and|but|or|then|also|again|to|at|on|by|for|from|the|every|each|in|of|a|an|it|only|just|as|well|too)\b[\s,&]*)*$/i;
 
 /** What the screen shows: plain characters, a capital first, cut at a word. */
 export function messageFrom(words: string): string {
@@ -162,11 +199,13 @@ export function messageFrom(words: string): string {
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[^\x20-\x7e]/g, " ")
-    .replace(/^[\s,;:.-]+|[\s,;:.-]+$/g, "")
+    .replace(/^[\s,;:."-]+|[\s,;:."-]+$/g, "")
     .replace(/\s+/g, " ")
     .replace(/^(?:to|about|of|that|and|then|please|i\s+(?:should|need\s+to|have\s+to))\s+/i, "")
     .replace(/\s+(?:at|on|from|every|each|and|or|by|for|in|too|as\s+well|please|silently|starting)$/i, "")
-    .trim();
+    .trim()
+    .replace(/^not\s+to\s+/i, "don't ");
+  if (JOINERS.test(s)) return "";
   if (s.length > MESSAGE_MAX) s = s.slice(0, MESSAGE_MAX + 1).replace(/\s+\S*$/, "").slice(0, MESSAGE_MAX);
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
@@ -179,76 +218,175 @@ function pieces(text: string): string[] {
   const held: string[] = [];
   const hold = (s: string) => `\u0001${held.push(s) - 1}\u0002`;
   const days = new RegExp(String.raw`\b(?:(?:on|every)\s+)?${DAY}(?:\s*(?:,\s*and|,|and|&)\s*(?:on\s+)?${DAY})+\b`, "gi");
-  const kept = text.replace(new RegExp(WINDOW.source, "gi"), hold).replace(EXCEPT, hold).replace(days, hold);
+  const kept = text.replace(new RegExp(WINDOW.source, "gi"), hold).replace(new RegExp(EXCEPT.source, "gi"), hold).replace(days, hold);
   const back = (s: string): string => s.replace(/\u0001(\d+)\u0002/g, (_, i) => back(held[Number(i)]));
-  return kept.split(/\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\band\b(?:\s+then\b)?)\s*/i).map(back).filter((s) => s.trim());
+  return kept.split(/\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\band\b(?:\s+then\b)?|\bbut\b(?=\s+(?:at|on)\b))\s*/i).map(back).filter((s) => s.trim());
 }
+/** Whom or which room it is for. */
+const WHOSE = /\bfor\s+(?:my|our|the|his|her|their)\s+[\w']+(?:\s+(?:room|bedroom|office|desk|kitchen|study|house|home))?/gi;
 /** A piece that starts something else than the next thing to be reminded of. */
 const ANOTHER = /^(?:it|has|with|that|which|a|an|no|i|i'm|my|shows?|plays?|also|under|for\s+under|budget|please)\b/i;
 
 /** "At 3 pm, no wait, 4 pm": the first time was a slip. */
 const SLIP = new RegExp(String.raw`(?:\b(?:at|around)\s+)?\b${CLOCK}\s*[,.;–-]*\s*\b(?:(?:no|wait|actually|sorry|rather|or\s+rather|i\s+mean|make\s+(?:that|it)|scratch\s+that|oops)\b[\s,.]*)+(?:at\s+)?(?=${CLOCK})`, "gi");
 
+/** "At 1 pm but at 2 pm" after a "not", "2 pm instead of 1 pm", "2 pm, not 1 pm": the time that no longer holds. */
+const NOT_BUT = new RegExp(String.raw`\b(?:not|\w+n't)\b([^.;!?]*?)\bat\s+${CLOCK}\s*,?\s*but\s+(?:rather\s+)?at\s+(?=${CLOCK})`, "gi");
+const INSTEAD = new RegExp(String.raw`\s*,?\s*\b(?:instead\s+of|rather\s+than|and\s+not|not|no\s+longer)\s+(?:at\s+)?(${CLOCK})(?!\w)`, "gi");
+
+/** The text without times that were taken back, and those times. */
+export function dropOldTimes(text: string): { text: string; old: string[] } {
+  const old: string[] = [];
+  const out = text
+    .replace(SLIP, "at ")
+    .replace(NOT_BUT, "$1at ")
+    .replace(INSTEAD, (_, t: string) => {
+      const read = readClock(t);
+      if (read) old.push(read.time);
+      return " ";
+    });
+  return { text: out, old };
+}
+
+/** "10 minutes before 9 am" → "at 8:50 am". */
+const AROUND = new RegExp(String.raw`\b(?:at\s+)?(\d{1,2}|an?|half\s+an|five|ten|fifteen|twenty|thirty|two|three)\s+(minutes?|mins?|hours?)\s+(before|after)\s+(${CLOCK})(?!\w)`, "gi");
+const shiftTimes = (text: string): string =>
+  text.replace(AROUND, (all, n: string, unit: string, dir: string, t: string) => {
+    const base = readClock(t);
+    const count = /^\d+$/.test(n) ? Number(n) : /half/i.test(n) ? 0.5 : NUMBERS[n.toLowerCase()];
+    if (!base || !count) return all;
+    const by = count * (/^h/i.test(unit) ? 60 : 1) * (/before/i.test(dir) ? -1 : 1);
+    const m = (Number(base.time.slice(0, 2)) * 60 + Number(base.time.slice(3)) + by + 1440) % 1440;
+    return `at ${hour12(toHhMm(m)).toLowerCase()}`;
+  });
+
+/** A "no" said of the reminder itself: "don't remind me at 3 pm" asks for none. */
+const NONE = /\b(?:not|never|\w+n't|no|without|stop|cancel|remove|delete|no\s+longer)\s+(?:\w+\s+){0,1}$/i;
+const BARE_TIME = /^\d{1,2}(?::\d{2})?(?=$|\s*(?:o'?clock|[ap]m\b|at\b|in\b|to\b|on\b|every\b|each\b|\u0001|and\b))/i;
+const TIMES_ONLY = /\d|\b(?:noon|midday|midnight|o'?clock)\b/i;
+
+export type SaidSchedules = {
+  schedules: SaidSchedule[];
+  rest: string;
+  /** Things to be reminded of that came without a time, after ones that had one. */
+  untimed: string[];
+};
+
 /** Every scheduled message in the text, and the text without the ones that only show words. */
-export function statedSchedules(text: string): { schedules: SaidSchedule[]; rest: string } {
+export function statedSchedules(text: string): SaidSchedules {
   const out: SaidSchedule[] = [];
-  let rest = text;
-  for (const sentence of sentencesOf(text.replace(/’/g, "'").replace(SLIP, "at "))) {
+  const untimed: string[] = [];
+  const never = new Set<number>();
+  const left: string[] = [];
+  const whole = shiftTimes(dropOldTimes(plainTimes(text)).text).replace(NOT_MISSING, " ");
+  for (const full of sentencesOf(whole)) {
+    const odd = full.match(ODD);
+    const perDay = full.match(PER_DAY);
+    const sentence = full.replace(ODD, (m) => ` ${new RegExp(String.raw`^every\s+other\s+(${DAY})$`, "i").exec(m)?.[1] ?? ""} `).replace(PER_DAY, " ");
     const show = sentence.match(SHOW);
     const cue = show ?? sentence.match(CUE);
-    if (!cue) continue;
+    // "Wake me up in the morning" could be a light, a sound or a face: that is asked, not scheduled
+    if (!cue || (/^wak/i.test(cue[0]) && !AT.test(sentence))) {
+      const { off, rest } = readDays(sentence);
+      for (const d of off) never.add(d);
+      left.push(off.length ? rest : full);
+      continue;
+    }
     const before = sentence.slice(0, cue.index);
+    if (NONE.test(before)) {
+      for (const d of readDays(sentence).off) never.add(d);
+      left.push(full);
+      continue;
+    }
     const after = sentence.slice(cue.index! + cue[0].length);
     const first = out.length;
-    const lead = { time: readTime(before), days: readDays(before).days };
+    const leadTime = readTime(before);
+    const leadDays = readDays(leadTime.rest);
+    const lead = { time: leadTime, days: daysFrom(leadDays, ALL_DAYS) };
 
     let buffer: string[] = [];
-    let named = show ? messageFrom(show[1]) : "";
+    let named = show ? messageFrom(show[1]) : /^wak/i.test(cue[0]) ? "Wake up" : /^alarm/i.test(cue[0]) ? "Alarm" : "";
     let pendingDays: number[] | null = null;
     const add = (moment: Moment, days: number[] | null, message: string) => {
       const assumed = [...moment.assumed, ...(days ? [] : ["every day"])];
-      out.push({ when: moment.when(days ?? ALL_DAYS), message, said: sentence, assumed, ...(moment.unclear ? { unclear: moment.unclear } : {}) });
+      const unclear = moment.unclear ?? (odd ? `A rule repeats every week, so it can't run "${odd[0].trim()}". Pick the days.` : undefined);
+      out.push({ when: moment.when(days ?? ALL_DAYS), message, said: sentence, assumed, ...(unclear ? { unclear } : {}) });
     };
-    for (const piece of pieces(after)) {
-      if (buffer.length + (out.length - first) > 0 && ANOTHER.test(piece.trim())) break;
+    const mineSoFar = () => out.slice(first);
+    const all = pieces(after);
+    let read = 0;
+    for (const raw of all) {
+      // "at 10, 1 and 4": the "at" is said once
+      const last = out.length > first ? out[out.length - 1] : null;
+      const piece = last?.when.kind === "at" && BARE_TIME.test(raw.trim()) ? `at ${raw.trim()}` : raw;
       const d = readDays(piece);
       const t = readTime(d.rest);
       const words = messageFrom(t.rest);
+      if (last && d.off.length && !d.days && !t.moment) {
+        // "no reminders on weekends" is about all of them
+        for (const s of mineSoFar()) {
+          s.when = { ...s.when, days: s.when.days.filter((x) => !d.off.includes(x)) };
+          s.assumed = s.assumed.filter((a) => a !== "every day");
+        }
+        read++;
+        continue;
+      }
+      if ((buffer.length || last) && ANOTHER.test(piece.trim())) break;
+      const days = daysFrom(d, pendingDays ?? ALL_DAYS);
       if (t.moment) {
         const message = joined([...buffer, words]) || named;
-        add(t.moment, d.days ?? pendingDays, message);
+        add(t.moment, days ?? pendingDays, message);
         [buffer, pendingDays, named] = [[], null, message];
       } else if (!words) {
         // only days: they belong to the time just read, or to the next one
-        const prev = out.length > first ? out[out.length - 1] : null;
-        if (d.days && prev && prev.when.kind !== undefined) {
-          const had = prev.assumed.includes("every day") ? [] : prev.when.days;
-          prev.when = { ...prev.when, days: [...new Set([...had, ...d.days])].sort((a, b) => a - b) };
-          prev.assumed = prev.assumed.filter((a) => a !== "every day");
-        } else if (d.days) pendingDays = d.days;
+        if (days && last) {
+          const had = last.assumed.includes("every day") ? [] : last.when.days;
+          last.when = { ...last.when, days: [...new Set([...had, ...days])].sort((a, b) => a - b) };
+          last.assumed = last.assumed.filter((a) => a !== "every day");
+        } else if (days) pendingDays = days;
       } else {
-        if (out.length > first) break; // what follows a complete one without a time of its own is something else
+        if (last) {
+          // what follows a complete one without a time of its own is something else, or a thing with no time
+          if (startsAnew(piece, "to") || show) break;
+          untimed.push(piece.trim());
+          read++;
+          break;
+        }
         buffer.push(words);
-        if (d.days) pendingDays = d.days;
+        if (days) pendingDays = days;
       }
+      read++;
     }
     if (out.length === first) {
       const message = joined(buffer) || named;
       const days = pendingDays ?? lead.days;
       if (lead.time.moment) add(lead.time.moment, days, message);
-      else if (days && message) add({ when: (x) => ({ kind: "at", time: "09:00", days: x }), assumed: [], unclear: "What time should it show?" }, days, message);
-    } else if (lead.days) for (const s of out.slice(first)) if (s.assumed.includes("every day")) {
+      else if (message && (days || perDay || odd || TIMES_ONLY.test(after)))
+        add({ when: (x) => ({ kind: "at", time: "09:00", days: x }), assumed: [], unclear: perDay ? `At what times ${perDay[0].toLowerCase()}?` : "What time should it show?" }, days, message);
+    } else if (lead.days) for (const s of mineSoFar()) if (s.assumed.includes("every day")) {
       s.when = { ...s.when, days: lead.days };
       s.assumed = s.assumed.filter((a) => a !== "every day");
     }
-    // days said once, after the last of several times, are for all of them
-    const mine = out.slice(first);
+    // days said once, after the last of several times, are for all of them; so are words said after the times
+    const mine = mineSoFar();
     const last = mine[mine.length - 1];
     if (mine.length > 1 && !last.assumed.includes("every day")) for (const s of mine) if (s.assumed.includes("every day")) {
       s.when = { ...s.when, days: last.when.days };
       s.assumed = s.assumed.filter((a) => a !== "every day");
     }
-    if (show && out.length > first) rest = rest.replace(sentence.slice(cue.index!), " ");
+    for (let i = mine.length - 2; i >= 0; i--) if (!mine[i].message) mine[i].message = mine[i + 1].message;
+    if (/^reminders?$/i.test(cue[0])) for (const s of mine) if (!s.message) {
+      s.message = "Reminder";
+      s.unclear ??= "What should it say?";
+    }
+    // What was read here is no request of its own; the words "remind me" and "alarm" still name a feature.
+    const about = before.trim() ? leadDays.rest.replace(WHOSE, " ").replace(/(?:\s*\b(?:and|it|that|which|should|must|can|will|would|also|to|please|i|want|need|you)\b)+\s*$/i, "") : "";
+    const names = /remind|^alarm/i.test(cue[0]) ? cue[0] : "";
+    left.push(out.length > first ? [`${about}${names && about ? " that " : ""}${names}`, ...all.slice(read)].join(", ") : full);
   }
-  return { schedules: out.filter((s) => s.message), rest };
+  if (never.size) for (const s of out) {
+    s.when = { ...s.when, days: s.when.days.filter((d) => !never.has(d)) };
+    s.assumed = s.assumed.filter((a) => a !== "every day");
+  }
+  return { schedules: out.filter((s) => s.message && s.when.days.length), rest: out.length || never.size ? left.join(". ") : text, untimed };
 }

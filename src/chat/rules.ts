@@ -37,7 +37,7 @@ const SIZE_WORDS: Record<string, [SizeParam[], number]> = {
 };
 
 const NEGATIVE = new Set(["no", "not", "without", "remove", "drop", "delete", "disable", "lose", "ditch", "skip", "stop", "kill", "don't", "dont", "never", "rid", "off"]);
-const POSITIVE = new Set(["add", "include", "with", "enable", "give", "want", "need", "get", "plus", "also", "have"]);
+const POSITIVE = new Set(["add", "include", "with", "enable", "give", "want", "need", "get", "plus", "also", "have", "keep"]);
 const QUESTION = new Set(["what", "why", "how", "when", "where", "which", "who", "does", "do", "is", "are", "can", "could", "should", "explain", "tell"]);
 const SWITCH = new Set(["make", "switch", "change", "use", "go", "turn", "set", "try"]);
 

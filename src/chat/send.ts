@@ -13,12 +13,13 @@ import { onlyTopics } from "@/intake/words";
 import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
+import { useInventory } from "@/stores/inventory";
 import { checkpoint } from "@/stores/checkpoint";
 import { briefEdits, readBrief } from "@/intake/brief";
 import { resolveFeatures } from "@/derive/resolve";
 import { exclusionsOf } from "@/model/v1/brief";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
-import { actionsFor, changeReply, CLAIMS, firstReply, NOTHING_CHANGED, type ChatAction, type FirstContext } from "./outcome";
+import { actionsFor, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
 import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { designSummary } from "./summary";
@@ -81,6 +82,8 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 
 /** What goes into the design with a reply's edits, in the same `set`. */
 type Extra = {
+  /** Something to add under a change. */
+  note?: string;
   patch?: Partial<ProjectDoc>;
   /** Write the patch even when the edits change nothing. */
   always?: boolean;
@@ -102,7 +105,7 @@ const pick = (doc: ProjectDoc): Partial<ProjectDoc> => Object.fromEntries(EDITED
  * Snapshot, one `set` (so `rev` moves once), the undo entry, and the reply. The reply is written from the design
  * before and after the change, never from the planner's words: `text` is used only when there was nothing to change.
  */
-function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first }: Extra = {}): void {
+function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first, note }: Extra = {}): void {
   const s = project();
   const before = s.project;
   const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, before[k as keyof ProjectDoc])));
@@ -131,7 +134,8 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
   undos.set(undoId, { snapshot, rev: project().rev, designId, renamed, unsupported });
   const after = project().project;
   const same = isBuilt(before) && partsOf(before) === partsOf(after) && !sameJson(before.behavior, after.behavior) ? [SAME_HARDWARE] : [];
-  const told = first ? firstReply(after, { unsupported: after.unsupported, ...first }) : changeReply(before, after, { because: [...because, ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
+  const inventory = useInventory.getState().data.items;
+  const told = first ? firstReply(after, { unsupported: after.unsupported, inventory, ...first }) : changeReply(before, after, { inventory, because: [...because, ...(note ? [note] : []), ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
   // An open question already says what a first description ruled out.
   const not = first ? refused.filter((r) => !told.includes(r)) : refused;
   const actions = actionsFor(before, after, Boolean(first?.unknownPrinter));
@@ -162,16 +166,20 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
   const { edits, brief, which } = planEdits(message, doc, proposed, source);
   if (which) return handleReply(designId, which, []);
   if (!edits.length && source === "claude") {
-    // Nothing changed, so words that say it did are not shown.
-    const claims = CLAIMS.test(reply.replace(/’/g, "'"));
-    const request = doc.parts.length > 0 && readMessage(message).kind === "request";
-    return handleReply(designId, [claims ? "" : reply.trim(), claims || request ? NOTHING_CHANGED : ""].filter(Boolean).join("\n\n"), [], extra);
+    const request = readMessage(message).kind === "request";
+    // A first description Claude made nothing of and asked nothing about is read by the rules.
+    if (request && !doc.parts.length && !/\?\s*$/.test(reply)) {
+      const local = chatRules(message, doc);
+      if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
+    }
+    const honest = honestWords(reply, request);
+    return handleReply(designId, [honest, !honest || (request && doc.parts.length) || honest !== reply.trim() ? NOTHING_CHANGED : ""].filter(Boolean).join("\n\n"), [], extra);
   }
   const first: FirstContext | undefined =
     doc.parts.length || !edits.length
       ? undefined
-      : { assumed: brief.schedules.flatMap((x) => x.assumed), unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}) };
-  handleReply(designId, reply, edits, { ...extra, ...(first ? { first } : {}) });
+      : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}) };
+  handleReply(designId, reply, edits, { ...extra, ...(first ? { first } : { note: untimedText(brief.untimed) }) });
 }
 
 /** The edits a button under a reply makes, or none for one that only opens something. */

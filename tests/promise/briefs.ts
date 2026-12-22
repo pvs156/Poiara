@@ -17,6 +17,8 @@ export type Want = {
   blocked?: FeatureId[];
   /** Words the last reply must hold. */
   says?: RegExp[];
+  /** Words it must not. */
+  never?: RegExp;
 };
 export type Brief = { id: string; turns: [string, Want][] };
 

@@ -6,7 +6,10 @@ import { exclusionsOf } from "@/model/v1/brief";
 import { allowanceOf } from "@/cost/allowance";
 import { estimateCost } from "@/cost/estimate";
 import { json, load } from "../v1/c/_load";
-import { BRIEFS, type Want } from "./briefs";
+import { BRIEFS as FIRST, type Want } from "./briefs";
+import { HARD } from "./hard";
+
+const BRIEFS = [...FIRST, ...HARD];
 
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: () => "v1", restoreVersion: () => false }));
 beforeEach(() => vi.unstubAllGlobals());
@@ -49,6 +52,7 @@ function matches(d: ProjectDoc, w: Want, reply: string) {
   if (w.budget) expect(d.intake?.budgetUsd).toBe(w.budget);
   if (w.blocked) expect(d.brief?.blocked).toEqual(w.blocked);
   for (const re of w.says ?? []) expect(reply).toMatch(re);
+  if (w.never) expect(reply).not.toMatch(w.never);
 }
 
 /** Claude at its worst: everything on, exclusions lifted, a rule of its own, and a false claim. */
