@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
-import { compareTrace, eventsOf, follow, parseTrace, quietTimes, sawRules, toTraceEvent, WATCH_MS, type Comparison, type Following, type Session, type Step } from "@/sim/trace";
+import { compareTrace, eventRows, eventsOf, follow, notChecked, parseTrace, quietTimes, sawRules, toTraceEvent, WATCH_MS, type Comparison, type EventRow, type Following, type Session, type Step } from "@/sim/trace";
 import type { Timeline, TraceEvent } from "@/sim/types";
 import { useDeviceLink } from "../ext/useDeviceLink";
 import { holdTestClock } from "./testClock";
@@ -65,6 +65,26 @@ function Result({ r, rules, has, quiet, total, moved }: { r: Comparison; rules: 
       </p>
       <p className="issue">{r.message}</p>
     </>
+  );
+}
+
+const STATUS: Record<EventRow["status"], string> = { match: "Matches", differs: "Different", waiting: "Still to come", skipped: "Not compared" };
+/** Each event of the simulation and what the bot did for it. */
+function Rows({ rows }: { rows: EventRow[] }) {
+  if (!rows.length) return null;
+  return (
+    <ol className="pr-events" aria-label="Event by event">
+      {rows.map((r, i) => (
+        <li key={i} data-status={r.status}>
+          <span className="pr-status">{STATUS[r.status]}</span>
+          <span>
+            {r.text}
+            {r.when && ` (${r.when})`}
+            {r.why && r.status === "differs" && <small>{r.why}</small>}
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -249,6 +269,7 @@ function Live({ t }: { t: Timeline }) {
     <>
       <div className="sim-result" role="status">
         <Result r={now.result} rules={sawRules(t, session.events, rules)} has={t.rulesHash !== null} quiet={now.quiet} total={now.quiet.total} moved={moved} />
+        <Rows rows={eventRows(t, session.events, { live: true, missed: session.missed })} />
       </div>
       {step && (
         <div className="sim-next">
@@ -320,7 +341,8 @@ function Live({ t }: { t: Timeline }) {
   );
 }
 
-export function CompareWithBot({ timeline }: { timeline: Timeline }) {
+/** `what`: what is compared, in words. */
+export function CompareWithBot({ timeline, what = "this script" }: { timeline: Timeline; what?: string }) {
   const { supported } = useDeviceLink();
   const [log, setLog] = useState("");
   const [pasted, setPasted] = useState<TraceEvent[] | null>(null);
@@ -329,8 +351,16 @@ export function CompareWithBot({ timeline }: { timeline: Timeline }) {
     <section className="sim-compare">
       <h2>Compare with my bot</h2>
       <p className="small">
-        Run this script on a bot you built, and see where it does something else. The script makes {total} event{total === 1 ? "" : "s"}.
+        Run {what} on a bot you built, and see where it does something else. {what === "this script" ? "The script" : "It"} makes {total} event{total === 1 ? "" : "s"}.
       </p>
+      <p className="small">Not checked, here or in the simulation. Look and listen for these on your bot:</p>
+      <ul className="pr-unchecked" aria-label="Not checked">
+        {notChecked(timeline.kit).map((x) => (
+          <li key={x}>
+            {x} <span className="sim-label">Not checked</span>
+          </li>
+        ))}
+      </ul>
       {supported ? <Live t={timeline} /> : <p className="small">This browser can&apos;t read the bot over USB. Use Chrome or Edge on a computer, or paste a log here.</p>}
       <details className="row-details">
         <summary>Paste a log instead</summary>
@@ -352,6 +382,7 @@ export function CompareWithBot({ timeline }: { timeline: Timeline }) {
         {pasted && (
           <div className="sim-result" role="status">
             <Result r={compareTrace(timeline, pasted)} rules={sawRules(timeline, pasted)} has={timeline.rulesHash !== null} quiet={null} total={quietTimes(timeline).length} />
+            <Rows rows={eventRows(timeline, pasted)} />
           </div>
         )}
       </details>
