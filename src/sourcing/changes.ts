@@ -61,6 +61,27 @@ export function changeText(c: PurchaseChange): { title: string; detail: string }
   }
 }
 
+/**
+ * What a design without findings still has to be honest about: parts that are not in it, and spare ones. Empty when every
+ * part marked as bought is in the design in the number it needs.
+ */
+export function settledNotes(doc: ProjectDoc): string[] {
+  const s = doc.sourcing;
+  if (!s) return [];
+  const names = (ids: PartId[]) => ids.map((id) => getPart(id).name).join(", ");
+  const parts = (ids: PartId[]) => `${ids.length} ${ids.length === 1 ? "part" : "parts"}`;
+  const isAre = (ids: PartId[]) => (ids.length === 1 ? "is" : "are");
+  const gone = PART_IDS.filter((id) => s.lines[id] && !needOf(doc.parts, id));
+  const bought = gone.filter((id) => acquiredQty(s, id));
+  const wrong = gone.filter((id) => !acquiredQty(s, id));
+  const spare = PART_IDS.map((id) => ({ id, n: needOf(doc.parts, id) ? acquiredQty(s, id) - needOf(doc.parts, id) : 0 })).filter((x) => x.n > 0);
+  return [
+    ...(bought.length ? [`${parts(bought)} you bought ${isAre(bought)} not in this design (${names(bought)}); you dismissed that note.`] : []),
+    ...(wrong.length ? [`${parts(wrong)} that did not match ${isAre(wrong)} not in this design any more (${names(wrong)}).`] : []),
+    ...spare.map((x) => `You have ${x.n} spare (${getPart(x.id).name}); you said that is fine.`),
+  ];
+}
+
 /** Hides one finding. The purchase itself is kept. "Buy more" and "Re-check" are settled by doing them, not by hiding them. */
 export function dismissChange(s: Sourcing, c: PurchaseChange): Sourcing {
   if (c.kind === "gone") return s.dismissed?.includes(c.partId) ? s : { ...s, dismissed: [...(s.dismissed ?? []), c.partId] };

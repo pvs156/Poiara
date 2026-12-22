@@ -10,6 +10,7 @@ import { restore, snapshotOf } from "@/chat/edits";
 import { checks } from "@/feasibility/checks/d2";
 import type { Check } from "@/feasibility/types";
 import { changeText, dismissChange, orderMore, purchaseChanges, returnedParts } from "@/sourcing/changes";
+import { previewSubstitute } from "@/substitution/preview";
 import { designWith, saved } from "../_kit/docs";
 
 const NOW = "2026-12-21T10:00:00.000Z";
@@ -122,6 +123,35 @@ describe("the d2.purchases check", () => {
     expect(c.status).toBe("pass");
     expect(c.detail).toMatch(/you marked/i);
   });
+  const gone = (status: SourcingLine["status"], extra: Partial<Sourcing> = {}) => without({ ...nodding, sourcing: { lines: line("servo-sg90", status), ...extra } });
+  const EVERY = /every part you marked as bought/i;
+  it("a removed part whose note was dismissed: nothing to do, and it says the part is not in the design", () => {
+    const doc = gone("ordered");
+    const c = check({ ...doc, sourcing: dismissChange(doc.sourcing!, purchaseChanges(doc)[0]) });
+    expect(c.status).toBe("pass");
+    expect(c.detail).toBe("Nothing you bought needs action. 1 part you bought is not in this design (SG90 micro servo); you dismissed that note.");
+  });
+  it("spare ones the builder accepted: says how many, not that the number is right", () => {
+    const doc = withQty({ ...nodding, sourcing: { lines: line("screws-m2x8", "ordered", 12) } }, "screws-m2x8", 10);
+    const c = check({ ...doc, sourcing: dismissChange(doc.sourcing!, purchaseChanges(doc)[0]) });
+    expect(c.status).toBe("pass");
+    expect(c.detail).toBe("Nothing you bought needs action. You have 2 spare (M2×8 mm self-tapping screws); you said that is fine.");
+  });
+  it("a removed part that never matched: says so, and does not call it bought", () => {
+    const c = check(gone("mismatch"));
+    expect(c.status).toBe("pass");
+    expect(c.detail).toBe("Nothing you bought needs action. 1 part that did not match is not in this design any more (SG90 micro servo).");
+  });
+  it("several at once are all named, and none of these ever reads as every part being in the design", () => {
+    const both = { ...line("servo-sg90", "received"), ...line("mic-inmp441", "ordered"), ...line("buzzer-passive-12mm", "mismatch"), ...line("screws-m2x8", "ordered", 13) };
+    const c = check(without({ ...nodding, sourcing: { lines: both, dismissed: ["servo-sg90", "mic-inmp441"], spareOk: { "screws-m2x8": 3 } } }));
+    expect(c.status).toBe("pass");
+    expect(c.detail).toContain("2 parts you bought are not in this design (SG90 micro servo, INMP441 I²S microphone board)");
+    expect(c.detail).toContain("1 part that did not match");
+    expect(c.detail).toContain("You have 3 spare");
+    expect(c.detail).not.toMatch(EVERY);
+    expect(check({ ...nodding, sourcing: { lines: line("servo-sg90", "ordered") } }).detail).toMatch(EVERY);
+  });
   it("a delivery that did not match fails and names the part", () => {
     const c = check({ ...nodding, sourcing: { lines: line("servo-sg90", "mismatch") } });
     expect(c.status).toBe("fail");
@@ -133,6 +163,20 @@ describe("the d2.purchases check", () => {
   });
   it("no status claims a physical test", () => {
     for (const status of ["ordered", "received", "verified", "mismatch"] as const) expect(JSON.stringify(check({ ...nodding, sourcing: { lines: line("servo-sg90", status) } }))).not.toMatch(/\b(tested|verified|qualified)\b/i);
+  });
+});
+
+describe("the check for a part without a current figure", () => {
+  const run = (doc: ProjectDoc) => checks.flatMap((c) => c({ doc, designName: "x", fitIssues: [], pinError: null, inventory: [], pieces: null })).filter((c) => c.id === "d2.power-figure");
+  it("after the swap to the 1.69-inch screen the power total is not the whole story, so it is unknown", () => {
+    const [c, ...rest] = run(previewSubstitute(nodding, "ips-2.4-st7789").nextDoc);
+    expect(rest).toEqual([]);
+    expect(c).toMatchObject({ group: "power", status: "unknown", detail: "There is no current figure for the 1.69-inch screen yet, so Poiara's power total leaves it out." });
+    expect(c.blocks).toBeFalsy();
+  });
+  it("is not there when every part that takes power has a figure", () => {
+    expect(run(nodding)).toEqual([]);
+    expect(run(designWith(["clock", "face", "nod", "voice"], "pod"))).toEqual([]);
   });
 });
 
