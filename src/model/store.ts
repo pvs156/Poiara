@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
-import { addDesign, displayName, duplicateDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, updateOpen, type DesignsState, type LocalDesign } from "./designs";
+import { addDesign, duplicateDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, sourceOf, updateOpen, type DesignsState, type LocalDesign } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 import { upgradeSaved } from "./upgradePower";
 import { withLayout } from "./built";
@@ -64,8 +64,6 @@ const withLayouts = (s: DesignsState): DesignsState =>
  * and missing layouts: upgrading on every edit would move a design to the new screen mid-guide (unticking a step, say).
  * The screen upgrade runs before the layout is recorded, so an upgraded design is placed by zones. */
 const prepare = (s: DesignsState): DesignsState => withLayouts(withScreens(withRegions(s)));
-/** A design as the history store takes it. */
-const sourceOf = (d: LocalDesign) => ({ id: d.id, name: displayName(d), doc: d.doc });
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
 /** One step of undo or redo: the design, and the firmware status that went with it. */

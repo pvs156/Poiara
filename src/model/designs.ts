@@ -29,6 +29,12 @@ export function displayName(d: LocalDesign): string {
   return d.name || d.doc.prompt.trim().slice(0, 40).trim() || "Untitled bot";
 }
 
+/** The open design with its id and what the app calls it: what a version is taken of. */
+export function openSource(s: DesignsState) {
+  return sourceOf(s.designs.find((d) => d.id === s.openId) ?? s.designs[0]);
+}
+export const sourceOf = (d: LocalDesign) => ({ id: d.id, name: displayName(d), doc: d.doc });
+
 const fresh = (id: string, now: string, prompt = ""): LocalDesign => ({ id, name: null, doc: newProject(prompt), updatedAt: now, baseUpdatedAt: null, dirty: false });
 
 export function initialState(id: string, now: string, prompt?: string): DesignsState {

@@ -2,8 +2,8 @@
 import { useState, type FormEvent } from "react";
 import type { Version, VersionKind } from "@/history/types";
 import { AUTO_LIMIT, isEmptyDesign, isPinned, sameDesign } from "@/history/version";
+import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
-import { openSource } from "@/stores/checkpoint";
 import { MAX_NAME, deleteVersion, renameVersion, saveNamed, useHistory, versionsOf } from "@/stores/history";
 import { TopbarDialogButton } from "../ext/TopbarDialogButton";
 import { duplicateVersion, restoreAsking, usd, when } from "./actions";
@@ -39,7 +39,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
   const save = (e: FormEvent) => {
     e.preventDefault();
     const label = name.trim();
-    const saved = saveNamed(openSource(), label) !== null;
+    const saved = saveNamed(openSource(useProject.getState()), label) !== null;
     setMessage(saved ? `Saved "${label}".` : null);
     if (saved) setName("");
   };
