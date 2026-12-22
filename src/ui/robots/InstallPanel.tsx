@@ -15,17 +15,9 @@ import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
 import { emit } from "../ext/events";
 import { BotLog } from "../guide/BotLog";
+import { downloadBlob } from "./files";
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-function downloadBlob(data: BlobPart, name: string, type = "application/octet-stream") {
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 
 /** The install step: one press writes the firmware and this design's settings to the bot over USB. */
 export function InstallPanel() {

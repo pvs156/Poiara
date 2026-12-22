@@ -1,0 +1,186 @@
+"use client";
+import { useState } from "react";
+import { FEATURES } from "@/catalog/features";
+import { STYLES } from "@/geometry/styles";
+import { addressOf, changedOnRobot, firmwareOf, keepRobotValues, replaceValues, statusText, suffixOf, removeDevice, upsertDevice } from "@/devices/logic";
+import { PENDING_NOTE, pendingFor, type PendingKind } from "@/devices/pending";
+import type { DeviceRecord } from "@/devices/types";
+import { displayName, type LocalDesign } from "@/model/designs";
+import { useDevices } from "@/stores/devices";
+import { ApplyOverUsb } from "./ApplyOverUsb";
+import type { RobotUsb } from "./useRobotUsb";
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "an unknown time" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+};
+const KINDS: PendingKind[] = ["settings", "install", "rebuild"];
+
+/** One line per changed field: "Width: 80 mm → 85 mm". */
+function Changes({ list }: { list: { field: string; label: string; from: string; to: string }[] }) {
+  return (
+    <ul className="robot-changes">
+      {list.map((c) => (
+        <li key={c.field}>
+          {c.label}: {c.from} → {c.to}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A robot: who it is, what was last known about it, and its saved, installed and pending states kept apart. */
+export function RobotCard({ record, design, usb }: { record: DeviceRecord; design: LocalDesign | null; usb: RobotUsb }) {
+  const [editing, setEditing] = useState(false);
+  const { mac, installed, nickname } = record;
+  const suffix = suffixOf(mac);
+  const address = addressOf(record);
+  const firmware = firmwareOf(record);
+  const live = usb.liveMac === mac;
+  const busy = usb.busy?.on === mac ? usb.busy.text : null;
+  const notice = usb.notice?.on === mac ? usb.notice : null;
+  const changed = changedOnRobot(record);
+  const pending = design ? pendingFor(design.doc, record, { name: displayName(design), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : [];
+  const save = (fn: (list: DeviceRecord[]) => DeviceRecord[]) => useDevices.getState().setData((s) => ({ ...s, devices: fn(s.devices) }));
+  const off = !usb.supported || !!usb.busy;
+
+  return (
+    <article className="robot-card" aria-label={`${nickname} ${suffix}`}>
+      <header className="robot-head">
+        <h3>{nickname}</h3>
+        <span className="robot-suffix" title="The last four characters of its ID. The robot shows the same four on its own page.">
+          {suffix}
+        </span>
+        {(design || record.designName) && <span className="robot-design">{design ? displayName(design) : record.designName}</span>}
+      </header>
+      <p className={live ? "robot-status live" : "robot-status"} role="status">
+        {statusText(record, usb.liveMac)}
+      </p>
+      <dl className="robot-facts">
+        <dt>Firmware</dt>
+        <dd>{firmware ? `${firmware.version} (${firmware.source === "robot" ? "the robot said so" : "installed from here"})` : "unknown"}</dd>
+        <dt>Installed</dt>
+        <dd>{installed ? when(installed.at) : "Not installed from this browser"}</dd>
+        <dt>Last contact</dt>
+        <dd>{record.lastContactAt ? `${when(record.lastContactAt)} over USB` : "none yet"}</dd>
+        {address && (
+          <>
+            <dt>Address</dt>
+            <dd>
+              <a href={`http://${address}`} target="_blank" rel="noreferrer">
+                {address}
+              </a>
+            </dd>
+          </>
+        )}
+      </dl>
+
+      <div className="row">
+        <button className="secondary" disabled={off} onClick={() => void usb.check(record)}>
+          Check over USB
+        </button>
+        <button className="ghost" disabled={off} onClick={() => void usb.check(record, true)}>
+          Choose another robot
+        </button>
+      </div>
+      {busy && (
+        <p className="note" role="status">
+          {busy}
+        </p>
+      )}
+      {notice && (
+        <div className={notice.ok ? "robot-notice" : "robot-notice issue"} role={notice.ok ? "status" : "alert"}>
+          <p>{notice.text}</p>
+          {notice.canAdd && (
+            <button className="msg-btn" disabled={off} onClick={() => void usb.add(mac, false)}>
+              Add it to My robots
+            </button>
+          )}
+        </div>
+      )}
+
+      {changed.length > 0 && (
+        <section className="robot-changed">
+          <h4>Changed on the robot since install</h4>
+          <Changes list={changed} />
+          <div className="row">
+            <button className="msg-btn" onClick={() => save((list) => upsertDevice(list, keepRobotValues(record)))}>
+              Keep the robot&apos;s values
+            </button>
+            <button className="msg-btn" disabled={off} onClick={() => void usb.apply(record, replaceValues(record))}>
+              Replace them
+            </button>
+          </div>
+        </section>
+      )}
+
+      <div className="robot-states">
+        <section>
+          <h4>Saved</h4>
+          {design ? (
+            <p>
+              Your design {displayName(design)}, last edited {when(design.updatedAt)}.
+            </p>
+          ) : (
+            <p>{record.designId ? "The design is no longer in this browser. The robot still has the installed copy." : "No design here belongs to this robot. Install one from its build guide."}</p>
+          )}
+        </section>
+        <section>
+          <h4>Installed</h4>
+          {installed ? (
+            <p>
+              {STYLES[installed.snapshot.shell.styleId].name} body, {installed.snapshot.features.filter((f) => f.enabled).map((f) => FEATURES[f.id].name.toLowerCase()).join(", ") || "no features"}.
+            </p>
+          ) : (
+            <p>This robot was not installed from this browser, so the page can&apos;t say which design it has.</p>
+          )}
+        </section>
+        <section>
+          <h4>Pending</h4>
+          {!design || !installed ? (
+            <p>Nothing to compare.</p>
+          ) : pending.length === 0 ? (
+            <p>Nothing pending. The saved design is the one that was installed.</p>
+          ) : (
+            KINDS.filter((k) => pending.some((c) => c.kind === k)).map((k) => (
+              <div key={k}>
+                <Changes list={pending.filter((c) => c.kind === k)} />
+                <p className="note">This {PENDING_NOTE[k]}.</p>
+              </div>
+            ))
+          )}
+        </section>
+      </div>
+
+      <p className="note">
+        Reminders are kept on the robot.{" "}
+        {address ? (
+          <>
+            Add and delete them on its own page:{" "}
+            <a href={`http://${address}`} target="_blank" rel="noreferrer">
+              open it
+            </a>{" "}
+            from the same Wi-Fi.
+          </>
+        ) : (
+          "Add and delete them on its own page, at the address on its screen."
+        )}
+      </p>
+
+      <div className="robot-foot">
+        <button className="msg-btn" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          Change settings
+        </button>
+        <button
+          className="ghost"
+          onClick={() => {
+            if (confirm(`Remove ${nickname} (${suffix}) from My robots? The robot itself is unchanged: it keeps running what is installed on it.`)) save((list) => removeDevice(list, mac));
+          }}
+        >
+          Remove from My robots
+        </button>
+      </div>
+      {editing && <ApplyOverUsb record={record} usb={usb} />}
+    </article>
+  );
+}

@@ -1,1 +1,35 @@
 /* Stream I's styles. Every selector starts with .robot- or .fw-. Use the tokens in globals.css: no new colours, no new fonts. */
+.robot-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.robot-list > p { margin: 0; }
+.robot-empty { padding: 16px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.robot-empty p { margin: 0 0 4px; line-height: 1.45; }
+.robot-add { display: grid; justify-items: start; gap: 6px; }
+.robot-add p { margin: 0; }
+
+.robot-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.robot-card p { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
+.robot-card h4 { margin: 0 0 4px; font-size: 0.85rem; }
+.robot-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.robot-head h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.robot-suffix { padding: 1px 8px; font-family: var(--font-geist-mono), monospace; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 999px; }
+.robot-design { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.robot-status { color: var(--muted); font-size: 0.85rem; }
+.robot-status.live { color: var(--ok); font-weight: 600; }
+.robot-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 14px; margin: 0; font-size: 0.88rem; }
+.robot-facts dt { color: var(--muted); }
+.robot-facts dd { margin: 0; overflow-wrap: anywhere; }
+.robot-notice { font-size: 0.88rem; }
+.robot-notice .msg-btn { margin-top: 6px; }
+.robot-changed { padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; }
+.robot-changes { margin: 0 0 6px; padding-left: 18px; font-size: 0.88rem; line-height: 1.45; overflow-wrap: anywhere; }
+.robot-states { display: grid; gap: 10px; padding: 10px 12px; font-size: 0.88rem; background: var(--bg); border-radius: 10px; }
+.robot-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.robot-settings { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.robot-settings form { display: grid; gap: 10px; }
+.robot-settings label { display: grid; gap: 4px; font-size: 0.88rem; font-weight: 600; }
+.robot-settings input, .robot-settings select { width: 100%; min-width: 0; padding: 8px 10px; font: inherit; font-weight: 400; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.robot-nod { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; }
+.robot-nod .note { grid-column: 1 / -1; }
+@media (max-width: 639px) {
+  .robot-nod { grid-template-columns: minmax(0, 1fr); }
+}
