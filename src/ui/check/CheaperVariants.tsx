@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { FEATURES } from "@/catalog/features";
 import { budgetState } from "@/check/budget";
 import { cheaperVariants, type Variant } from "@/check/cheaper";
@@ -11,7 +11,7 @@ import { checkpoint } from "@/stores/checkpoint";
 import { useInventory } from "@/stores/inventory";
 import { useDerived } from "../derive";
 import { modelIsCurrent, modelKey, useGrowthNote, useModel } from "../state";
-import { applyFeatures } from "../steps/apply";
+import { applyFeatures, deriveFor } from "../steps/apply";
 import { BuiltConfirm } from "./BuiltConfirm";
 
 const names = (ids: FeatureId[]) => ids.map((id) => FEATURES[id].name).join(", ");
@@ -21,11 +21,14 @@ function Version({ v, onApplied }: { v: Variant; onApplied: () => void }) {
   const [refused, setRefused] = useState<string[]>([]);
   const apply = () => {
     setAsking(false);
-    const before = useProject.getState().project.shell;
+    const { project } = useProject.getState();
+    const before = project.shell;
+    // Asked before the checkpoint: a refused change must leave no version in History.
+    const { refusals } = deriveFor(project, v.features, before.styleId);
+    setRefused(refusals);
+    if (refusals.length) return;
     checkpoint("before-regeneration", `Before leaving out ${names(v.lost)}`);
     const r = applyFeatures(v.features);
-    setRefused(r.refusals);
-    if (r.refusals.length) return;
     if (r.note) useGrowthNote.getState().show(r.note, before);
     onApplied();
   };
@@ -58,11 +61,10 @@ export function CheaperVariants({ onApplied }: { onApplied: () => void }) {
   const built = useModel((s) => s.pieces);
   const builtKey = useModel((s) => s.builtKey);
   const pieces = modelIsCurrent({ status, pieces: built, builtKey }, modelKey(project), issues.length) ? built : null;
-  // The same input as the f.budget row, so the two agree to the cent.
-  const { budget, cheaper } = useMemo(() => {
-    const input = { doc: project, inventory, pieceVolumesMm3: pieces ? pieces.map((p) => p.volume) : null };
-    return { budget: budgetState(input), cheaper: cheaperVariants(input) };
-  }, [project, inventory, pieces]);
+  // The same input as the f.budget row, so the two agree to the cent. The search is slow enough to feel at each key
+  // typed in the budget box, so it runs after the box and the rows have been drawn.
+  const input = useDeferredValue(useMemo(() => ({ doc: project, inventory, pieceVolumesMm3: pieces ? pieces.map((p) => p.volume) : null }), [project, inventory, pieces]));
+  const { budget, cheaper } = useMemo(() => ({ budget: budgetState(input), cheaper: cheaperVariants(input) }), [input]);
   if (budget.kind !== "over") return null;
   const { variants, cheapest } = cheaper;
   return (

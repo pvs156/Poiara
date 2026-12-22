@@ -37,9 +37,14 @@ export function countText(checks: Check[]): string {
   return parts.join(", ") || "Nothing failed, nothing unknown";
 }
 
-/** Fit and pin failures stop an export already, without `blocks` (they would be listed twice). */
+/** Fit and pin failures stop an export already, without `blocks` (they would be listed twice). They don't stop an install. */
 const CORE_BLOCKERS = ["f.fit", "f.pin-assignment"];
-export const stopsExport = (c: Check): boolean => c.status === "fail" && (Boolean(c.blocks) || CORE_BLOCKERS.includes(c.id));
+/** What this row stops, or null. A `blocks` failure stops both (seam 5); the install step's gate is stream I's. */
+export function stopsText(c: Check): string | null {
+  if (c.status !== "fail") return null;
+  if (c.blocks) return "Stops export and install";
+  return CORE_BLOCKERS.includes(c.id) ? "Stops export" : null;
+}
 
 export function reportText({ designName, createdAt, checks }: { designName: string; createdAt: string; checks: Check[] }): string {
   const title = `Feasibility report: ${designName}`;

@@ -1,6 +1,7 @@
 /** Wiring integrity: the saved wiring table is whole, without demanding that it equals today's pin assignment. */
 import { describe, it, expect } from "vitest";
-import { rebuildWiring, wiringProblems } from "@/check/wiring";
+import { rebuildWiring, rewiringSteps, wiringProblems } from "@/check/wiring";
+import { getPart } from "@/catalog/parts";
 import { assignPins } from "@/derive/assignPins";
 import { selectParts } from "@/derive/selectParts";
 import { allowedFeatures } from "@/geometry/styles";
@@ -133,5 +134,27 @@ describe("rebuildWiring", () => {
     const doc = designWith(["clock", "nod"]);
     const parts = [...doc.parts, { partId: "servo-sg90" as const, qty: 1, role: "" }];
     expect(texts({ parts, pins: rebuildWiring(parts) })).toEqual([]);
+  });
+});
+
+describe("rewiringSteps: what a new table asks of a bot that is already wired", () => {
+  const steps = (before: ProjectDoc) => rewiringSteps(before.pins, rebuildWiring(before.parts));
+  it("names a healthy wire that moves, with both ends, beside the one that was missing", () => {
+    const doc = moved(without(designWith(["clock", "nod", "alarm-sound"]), "servo-sg90", "GND"), "buzzer-passive-12mm", "+", "GPIO42");
+    expect(steps(doc).sort()).toEqual(["Connect the ground wire (GND) of the SG90 micro servo to HUB-GND.", `Move the + wire of the ${getPart("buzzer-passive-12mm").name} from GPIO42 to GPIO4.`]);
+  });
+  it("asks nothing when the tables agree", () => {
+    const doc = everything();
+    expect(steps(doc)).toEqual([]);
+  });
+  it("covers a wire listed twice, one that goes nowhere, and wires the new table has no place for", () => {
+    const doc = designWith(["clock"]);
+    const vcc = doc.pins.find((p) => p.partId === "ips-2.4-st7789" && p.partPin === "VCC")!;
+    expect(steps({ ...doc, pins: [...doc.pins, { ...vcc, boardPin: "HUB-5V" }] })).toEqual([expect.stringMatching(/^Connect the power wire \(VCC\) of the .* to HUB-3V3 only\.$/)]);
+    expect(steps(moved(doc, "ips-2.4-st7789", "VCC", ""))).toEqual([expect.stringMatching(/^Connect the power wire \(VCC\) of the .* to HUB-3V3\.$/)]);
+    expect(steps({ ...doc, pins: [...doc.pins, { partId: "servo-sg90", partPin: "GND", boardPin: "HUB-GND", color: "black" }, { partId: "ips-2.4-st7789", partPin: "T_CS", boardPin: "GPIO42", color: "green" }] })).toEqual([
+      "Take off the ground wire (GND) of the SG90 micro servo.",
+      expect.stringMatching(/^Take off the T_CS wire of the .*colour screen/),
+    ]);
   });
 });

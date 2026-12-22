@@ -1,6 +1,6 @@
 /** The report as text: grouping, counts, FEASIBILITY.txt, and its place in the build pack. */
 import { describe, it, expect } from "vitest";
-import { countText, GROUP_TITLE, groupChecks, reportText, stopsExport } from "@/check/reportText";
+import { countText, GROUP_TITLE, groupChecks, reportText, stopsText } from "@/check/reportText";
 import { buildPack } from "@/export/buildPack";
 import { pack } from "@/export/contrib/f";
 import type { PackContext } from "@/export/contrib/types";
@@ -40,14 +40,14 @@ describe("groupChecks", () => {
   });
 });
 
-describe("stopsExport", () => {
-  it("is a blocking fail, or one of the two the app already blocks for", () => {
-    expect(stopsExport(check("d2.x", { status: "fail", blocks: true }))).toBe(true);
-    expect(stopsExport(check("f.fit", { status: "fail" }))).toBe(true);
-    expect(stopsExport(check("f.pin-assignment", { status: "fail" }))).toBe(true);
-    expect(stopsExport(check("f.budget", { status: "fail" }))).toBe(false);
-    expect(stopsExport(check("d2.x", { status: "unknown", blocks: true }))).toBe(false);
-    expect(stopsExport(check("f.fit"))).toBe(false);
+describe("stopsText", () => {
+  it("says export and install for a blocking fail, and export alone for the two the app already blocks for", () => {
+    expect(stopsText(check("d2.x", { status: "fail", blocks: true }))).toBe("Stops export and install");
+    expect(stopsText(check("f.fit", { status: "fail" }))).toBe("Stops export");
+    expect(stopsText(check("f.pin-assignment", { status: "fail" }))).toBe("Stops export");
+    expect(stopsText(check("f.budget", { status: "fail" }))).toBeNull();
+    expect(stopsText(check("d2.x", { status: "unknown", blocks: true }))).toBeNull();
+    expect(stopsText(check("f.fit"))).toBeNull();
   });
 });
 

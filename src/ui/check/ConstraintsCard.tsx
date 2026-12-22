@@ -1,7 +1,10 @@
 "use client";
 import { useState } from "react";
 import { BUDGET_ERROR, parseBudget, withAnswers, type Answers } from "@/check/answers";
+import { budgetNote } from "@/check/budget";
+import { estimateCost } from "@/cost/estimate";
 import { useProject } from "@/model/store";
+import { useInventory } from "@/stores/inventory";
 
 export const BUDGET_FIELD = "check-budget";
 export const SOLDER_FIELD = "check-solder";
@@ -41,7 +44,9 @@ function Choice<T extends string>({ id, question, options, value, onPick }: { id
 
 /** The three answers the report needs. They are the requirements card's own answers (`doc.intake`), so each is asked once. */
 export function ConstraintsCard() {
-  const intake = useProject((s) => s.project.intake);
+  const project = useProject((s) => s.project);
+  const inventory = useInventory((s) => s.data.items);
+  const { intake } = project;
   const saved = typeof intake?.budgetUsd === "number" ? String(intake.budgetUsd) : "";
   // What is being typed, so "4." or a refused amount stays in the box; null shows what is saved.
   const [draft, setDraft] = useState<string | null>(null);
@@ -83,7 +88,7 @@ export function ConstraintsCard() {
               {BUDGET_ERROR}
             </p>
           )}
-          <small id="check-budget-note">Compared with the US catalogue estimate, before tax and shipping</small>
+          <small id="check-budget-note">{budgetNote(estimateCost({ doc: project, inventory, pieceVolumesMm3: null }).unknown)}</small>
         </div>
       </div>
       <Choice id={SOLDER_FIELD} question="Can you solder?" options={SOLDER} value={intake?.canSolder} onPick={(canSolder) => answer({ canSolder })} />

@@ -1,7 +1,7 @@
 "use client";
 import { useRef } from "react";
 import { isMeasured, sizeText, withMeasured } from "@/check/measure";
-import { countOf, countText, groupChecks, STATUS_WORD, stopsExport } from "@/check/reportText";
+import { countOf, countText, groupChecks, STATUS_WORD, stopsText } from "@/check/reportText";
 import type { Check } from "@/feasibility/types";
 import { PART_IDS } from "@/model/ids";
 import type { TabId } from "@/model/v1/tabs";
@@ -17,6 +17,13 @@ const QUESTION: Record<string, string> = { "f.budget": BUDGET_FIELD, "f.solderin
 function goToQuestion(id: string) {
   const el = document.getElementById(id);
   (el instanceof HTMLInputElement ? el : el?.querySelector("button"))?.focus();
+}
+
+const rowId = (check: Check) => `check-row-${check.id}`;
+function goToRow(check: Check) {
+  const el = document.getElementById(rowId(check));
+  el?.scrollIntoView?.({ block: "center" });
+  el?.focus({ preventScroll: true });
 }
 
 /** "I measured mine", for the f.measure.<part> rows. */
@@ -42,12 +49,13 @@ function MeasuredTick({ check }: { check: Check }) {
 function Row({ check, onGo, onApplied }: { check: Check; onGo: (t: TabId) => void; onApplied: () => void }) {
   const answered = useProject((s) => s.project.intake?.wifi === "restricted") && check.id === "f.online";
   const question = check.status === "unknown" && !check.fix && !answered ? QUESTION[check.id] : undefined;
+  const stops = stopsText(check);
   return (
-    <li className="check-row" data-check={check.id} data-status={check.status}>
+    <li className="check-row" id={rowId(check)} tabIndex={-1} data-check={check.id} data-status={check.status}>
       <span className="check-status">{STATUS_WORD[check.status]}</span>
       <div className="check-text">
         <strong>{check.label}</strong>
-        {stopsExport(check) && <span className="check-stops">Stops export</span>}
+        {stops && <span className="check-stops">{stops}</span>}
         <p className="check-detail">{check.detail}</p>
         <MeasuredTick check={check} />
       </div>
@@ -69,15 +77,24 @@ function Report({ onGo }: { onGo: (t: TabId) => void }) {
   const count = useRef<HTMLParagraphElement>(null);
   // The button that was pressed is gone with its row: go back to the count, which has just changed.
   const onApplied = () => count.current?.focus();
+  const groups = groupChecks(checks);
+  const firstFail = groups.flatMap((g) => g.checks).find((c) => c.status === "fail");
   return (
     <section>
       <h1>Check</h1>
       <p className="lede">What should work, what won&apos;t, and what only you can find out. It comes from catalogue and datasheet figures and your answers, not from a finished build.</p>
       {hasParts ? (
         <>
-          <p className="check-count" data-testid="check-count" role="status" tabIndex={-1} ref={count}>
-            <strong>{countText(checks)}</strong> <span className="check-muted">{countOf(checks, "pass")} pass</span>
-          </p>
+          <div className="check-head">
+            <p className="check-count" data-testid="check-count" role="status" tabIndex={-1} ref={count}>
+              <strong>{countText(checks)}</strong> <span className="check-muted">{countOf(checks, "pass")} pass</span>
+            </p>
+            {firstFail && (
+              <button className="msg-btn" onClick={() => goToRow(firstFail)}>
+                Go to the first fail
+              </button>
+            )}
+          </div>
           <ConstraintsCard />
         </>
       ) : (
@@ -88,7 +105,7 @@ function Report({ onGo }: { onGo: (t: TabId) => void }) {
           </button>
         </div>
       )}
-      {groupChecks(checks).map((g) => (
+      {groups.map((g) => (
         <section key={g.group} className="check-group" aria-labelledby={`check-group-${g.group}`}>
           <h2 id={`check-group-${g.group}`}>{g.title}</h2>
           <ul>

@@ -71,6 +71,10 @@ test("an imported design with a ground wire missing can't be exported until Rebu
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeDisabled();
   await blockers.getByRole("button", { name: "Fix on Check" }).click();
   await expect(status(page, "f.wiring")).toHaveText("Fail");
+  await expect(row(page, "f.wiring")).toContainText("Stops export and install");
+  await page.getByRole("button", { name: "Go to the first fail" }).click();
+  await expect(row(page, "f.wiring")).toBeFocused();
+  await expect(row(page, "f.wiring")).toBeInViewport();
   await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
   await expect(status(page, "f.wiring")).toHaveText("Pass");
   await expect(badge(page)).toHaveText("Experimental");
@@ -127,10 +131,16 @@ test("a part stays unmeasured across a reload until it is ticked, and the tick i
   await expect.poll(async () => (await savedDoc(page)).measured).toBeUndefined();
 });
 
-test("a built bot is asked about before its wiring is rebuilt", async ({ page }) => {
-  await seedDesign(page, { ...noServoGround(full()), installedAt: "2026-12-01T00:00:00.000Z" }, { tab: "check" });
+test("a built bot is asked about before its wiring is rebuilt, and told which wires move", async ({ page }) => {
+  const d = noServoGround(full());
+  // Wired on another free pin, as an older bot can be: healthy, and moved by a rebuild all the same.
+  const pins = d.pins.map((p) => (p.partId === "buzzer-passive-12mm" && p.partPin === "+" ? { ...p, boardPin: "GPIO42" } : p));
+  await seedDesign(page, { ...d, pins, installedAt: "2026-12-01T00:00:00.000Z" }, { tab: "check" });
   await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
   await expect(row(page, "f.wiring")).toContainText("This bot is already built.");
+  await expect(row(page, "f.wiring")).toContainText(/Move the \+ wire of the .* from GPIO42 to GPIO4\./);
+  await expect(row(page, "f.wiring")).toContainText("Connect the ground wire (GND) of the SG90 micro servo to HUB-GND.");
+  await expect(row(page, "f.wiring")).toContainText("install again");
   await row(page, "f.wiring").getByRole("button", { name: "No, leave it" }).click();
   await expect(status(page, "f.wiring")).toHaveText("Fail");
   await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();

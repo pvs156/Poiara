@@ -95,6 +95,23 @@ export function wiringProblems(doc: Pick<ProjectDoc, "parts" | "pins">): WiringP
   return out;
 }
 
+/**
+ * What to do to a bot wired by `before` so that it matches `after`: one instruction for each wire that differs, in the
+ * new table's order, then the wires it has no place for. [] when no wire differs.
+ */
+export function rewiringSteps(before: PinAssignment[], after: PinAssignment[]): string[] {
+  const same = (a: PinAssignment, b: PinAssignment) => a.partId === b.partId && a.partPin === b.partPin;
+  const wire = (p: PinAssignment) => wireName(p.partId, p.partPin, getPart(p.partId).pins.find((x) => x.name === p.partPin)?.kind ?? "gpio");
+  const changed = after.flatMap((to) => {
+    const from = before.filter((p) => same(p, to));
+    if (from.length > 1) return [`Connect the ${wire(to)} to ${to.boardPin} only.`];
+    if (!from[0]?.boardPin) return [`Connect the ${wire(to)} to ${to.boardPin}.`];
+    return from[0].boardPin === to.boardPin ? [] : [`Move the ${wire(to)} from ${from[0].boardPin} to ${to.boardPin}.`];
+  });
+  const gone = before.filter((p, i) => !after.some((to) => same(p, to)) && before.findIndex((x) => same(x, p)) === i);
+  return [...changed, ...gone.map((p) => `Take off the ${wire(p)}.`)];
+}
+
 /** A whole wiring table for these parts, each part wired once. Throws PinError when the board has too few pins. */
 export function rebuildWiring(parts: ProjectDoc["parts"]): PinAssignment[] {
   return assignPins(parts.filter((l, i) => parts.findIndex((x) => x.partId === l.partId) === i));

@@ -15,7 +15,21 @@ import { GOOD } from "../_kit/fields";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign, texts } from "../_kit/screens";
 
-const fakes = vi.hoisted(() => ({ list: [] as unknown[], checkpoints: [] as string[] }));
+const fakes = vi.hoisted(() => ({ list: [] as unknown[], checkpoints: [] as string[], unknown: null as string[] | null, refuse: false, onSearch: () => {} }));
+/** The real estimate, with what it leaves out set by a test. */
+vi.mock("@/cost/estimate", async (load) => {
+  const real = await load<typeof import("@/cost/estimate")>();
+  return { ...real, estimateCost: (i: Parameters<typeof real.estimateCost>[0]) => ({ ...real.estimateCost(i), ...(fakes.unknown ? { unknown: fakes.unknown } : {}) }) };
+});
+/** The real change, unless a test has it refused. */
+vi.mock("@/derive/design", async (load) => {
+  const real = await load<typeof import("@/derive/design")>();
+  return { ...real, deriveFor: (...a: Parameters<typeof real.deriveFor>) => (fakes.refuse ? { patch: {}, refusals: ["There's no room for that."], note: null } : real.deriveFor(...a)) };
+});
+vi.mock("@/check/cheaper", async (load) => {
+  const real = await load<typeof import("@/check/cheaper")>();
+  return { ...real, cheaperVariants: (...a: Parameters<typeof real.cheaperVariants>) => (fakes.onSearch(), real.cheaperVariants(...a)) };
+});
 vi.mock("@/feasibility/checks/e", () => ({ checks: [() => fakes.list] }));
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: (reason: string) => (fakes.checkpoints.push(reason), null), restoreVersion: () => false }));
 
@@ -53,6 +67,9 @@ const budgetBox = () => m.host.querySelector<HTMLInputElement>("#check-budget")!
 beforeEach(() => {
   fakes.list = [];
   fakes.checkpoints = [];
+  fakes.unknown = null;
+  fakes.refuse = false;
+  fakes.onSearch = () => {};
 });
 afterEach(async () => {
   await m?.unmount();
@@ -87,6 +104,16 @@ describe("the Check tab", () => {
     await click(button("No", group("Is there Wi-Fi where the bot will sit?")));
     expect(count()).toContain("2 fail");
     expect(count()).toContain(counted());
+  });
+  it("the count leads to the first fail in the order shown, and offers nothing when there is none", async () => {
+    await show({ ...noGround(all()), intake: { wifi: "no" } });
+    const failing = [...m.host.querySelectorAll<HTMLElement>('[data-check][data-status="fail"]')].map((r) => r.dataset.check);
+    expect(failing).toEqual(["f.wiring", "f.online"]);
+    await click(button("Go to the first fail"));
+    expect(document.activeElement).toBe(row("f.wiring"));
+    await m.unmount();
+    await show(all());
+    expect(button("Go to the first fail")).toBeUndefined();
   });
   it("no text on it claims a physical test", async () => {
     await show(all());
@@ -124,6 +151,30 @@ describe("answers", () => {
     expect(status("f.budget")).toBe("Unknown");
     expect(doc().intake).toBeUndefined();
   });
+  it("the budget's label follows the shipping and tax the estimate already counts", async () => {
+    const label = () => m.host.querySelector("#check-budget-note")!.textContent;
+    for (const [unknown, text] of [
+      [["shipping", "tax", "printing"], "before tax and shipping"],
+      [["tax"], "with your shipping, before tax"],
+      [["shipping"], "with your tax, before shipping"],
+      [["printing"], "with your tax and shipping"],
+    ] as const) {
+      fakes.unknown = [...unknown];
+      await show(all());
+      expect(label()).toBe(`Compared with the US catalogue estimate, ${text}`);
+      await m.unmount();
+    }
+  });
+  it("the soldering answer changes its row", async () => {
+    await show(all());
+    const said = () => row("f.soldering")!.querySelector(".check-detail")!.textContent;
+    const asked = said();
+    await click(button("No", group("Can you solder?")));
+    expect(said()).toMatch(/you can't solder/);
+    await click(button("Yes", group("Can you solder?")));
+    expect(said()).not.toMatch(/you can't solder/);
+    expect(said()).not.toBe(asked);
+  });
   it("an amount that is not a budget is refused in words and not saved", async () => {
     await show({ ...all(), intake: { budgetUsd: 50 } });
     await type(budgetBox(), "-5");
@@ -149,7 +200,7 @@ describe("fixes", () => {
   it("Rebuild wiring clears a missing ground wire and the Not ready badge, after a checkpoint", async () => {
     await show(noGround(all()));
     expect(status("f.wiring")).toBe("Fail");
-    expect(row("f.wiring")!.textContent).toContain("Stops export");
+    expect(row("f.wiring")!.textContent).toContain("Stops export and install");
     expect(badge()).toBe("Not ready");
     await click(button("Rebuild wiring"));
     expect(status("f.wiring")).toBe("Pass");
@@ -169,6 +220,22 @@ describe("fixes", () => {
     await click(button("Rebuild wiring"));
     await click(button("Yes, change it"));
     expect(status("f.wiring")).toBe("Pass");
+  });
+  it("on a built bot it names every wire that moves, and says to install again", async () => {
+    const d = noGround(all());
+    const pins = d.pins.map((p) => (p.partId === "servo-sg90" && p.partPin === "Signal" ? { ...p, boardPin: "GPIO42" } : p));
+    await show({ ...d, pins, installedAt: "2026-12-01T00:00:00.000Z" });
+    await click(button("Rebuild wiring"));
+    const asked = m.host.querySelector('[role="group"][aria-label="This bot is already built"]')!;
+    expect(texts(asked.querySelectorAll("li"))).toEqual(["Move the Signal wire of the SG90 micro servo from GPIO42 to GPIO6.", "Connect the ground wire (GND) of the SG90 micro servo to HUB-GND."]);
+    expect(asked.textContent).toMatch(/Wiring tab.*install again/);
+    expect(asked.textContent).not.toMatch(/swaps parts/);
+  });
+  it("on a built bot a fix that changes the parts still says it swaps parts", async () => {
+    fakes.list = [{ id: "e.bed", group: "printer", label: "Print bed", status: "fail", detail: "Too big.", fix: { label: "Drop the servo", patch: (d: ProjectDoc) => ({ parts: d.parts.slice(0, 1), pins: [] }) } }] satisfies Check[];
+    await show({ ...all(), installedAt: "2026-12-01T00:00:00.000Z" });
+    await click(button("Drop the servo"));
+    expect(m.host.querySelector('[role="group"][aria-label="This bot is already built"]')!.textContent).toMatch(/swaps parts/);
   });
   it("a fix that fails says so and leaves the design alone", async () => {
     const boom = { id: "e.bed", group: "printer", label: "Print bed", status: "fail", detail: "Too big.", fix: { label: "Choose a printer", patch: () => { throw new Error("no"); } } } satisfies Check;
@@ -199,6 +266,24 @@ describe("over budget", () => {
     expect(status("f.budget")).toBe("Pass");
     expect(m.host.querySelector(".check-version")).toBeNull();
     expect(fakes.checkpoints).toEqual(["before-regeneration"]);
+  });
+  it("a version refused at the press says why, and leaves no version in History", async () => {
+    await show({ ...all(), intake: { budgetUsd: total() - 1 } });
+    const before = doc();
+    fakes.refuse = true;
+    await click(button("Use this version"));
+    expect(m.host.querySelector('.check-version [role="alert"]')!.textContent).toBe("There's no room for that.");
+    expect(doc()).toBe(before);
+    expect(fakes.checkpoints).toEqual([]);
+  });
+  it("typing a budget shows its row before the cheaper versions are worked out", async () => {
+    await show({ ...all(), intake: { budgetUsd: 5000 } });
+    const shown: (string | null | undefined)[] = [];
+    fakes.onSearch = () => shown.push(status("f.budget"));
+    await type(budgetBox(), "1");
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.every((s) => s === "Fail")).toBe(true);
+    expect(m.host.textContent).toMatch(/cheapest possible total/);
   });
   it("asks before changing a built bot", async () => {
     await show({ ...all(), installedAt: "2026-12-01T00:00:00.000Z", layout: "zones", intake: { budgetUsd: total() - 1 } });
