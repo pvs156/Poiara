@@ -10,7 +10,7 @@ import { hubPorts, pinBudget, powerBudget } from "@/derive/budgets";
 import { checkNodSweep, NOD_RANGE } from "@/geometry/checks";
 import { STYLES } from "@/geometry/styles";
 import { matchInventory } from "@/inventory/match";
-import { FEATURE_IDS, type FeatureId, type PartId } from "@/model/ids";
+import { FEATURE_IDS, type FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Check, CheckContext, CheckFix, CheckProvider } from "../types";
 
