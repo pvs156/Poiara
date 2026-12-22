@@ -147,7 +147,7 @@ describe("wires and screws: a shop sells them by the pack or the bag", () => {
 
 describe("tools and supplies", () => {
   const guideText = (d: ProjectDoc) => buildGuide(d).flatMap((s) => [...s.needs, ...s.instructions]).join("\n");
-  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "glue-or-tape": /hot glue|double-sided tape/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
+  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "wire-stripper": /wire stripper/i, "glue-or-tape": /hot glue|double-sided tape/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
   it.each<[string, FeatureId[], StyleId]>([
     ["a nodding body", ["clock", "nod"], "rounded-cube"],
     ["a pod", ["clock"], "pod"],
@@ -229,10 +229,10 @@ describe("shipping and tax", () => {
     expect(typed.lines.some((l) => l.key === "shipping") && typed.lines.some((l) => l.key === "tax")).toBe(true);
   });
   it("with every price known the headline names nothing", () => {
-    const all = { [WIRES]: 5, screwdriver: 1, "flush-cutters": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
+    const all = { [WIRES]: 5, screwdriver: 1, "flush-cutters": 1, "wire-stripper": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
     const e = est({ printing: "service", serviceQuoteUsd: 10, shippingUsd: 0, taxUsd: 0, overrides: { amazon: all } });
     expect(e.unknown).toEqual([]);
-    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 2000) / 100).toFixed(2)}`);
+    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 2100) / 100).toFixed(2)}`);
   });
 });
 

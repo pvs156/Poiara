@@ -70,7 +70,7 @@ describe("existing ticks and answers stay valid", () => {
     expect(staleSteps(p, steps).size).toBe(0);
   });
   /** Reworded since: each keeps its old words in `was`, so the fingerprint of those words must still be the saved one. */
-  const REWORDED = ["wifi", "wire-buzzer-passive-12mm", "wire-amp-max98357a"];
+  const REWORDED = ["wifi", "power", "wire-buzzer-passive-12mm", "wire-amp-max98357a"];
   it.each([["cube", cube], ["pod", pod]] as const)("%s: only the listed steps were reworded, and each keeps its old words; reading a step's operations changes no fingerprint", (key, doc) => {
     for (const s of buildGuide(doc)) {
       const before = stepFingerprint(s);
@@ -97,7 +97,7 @@ describe("toolsFor", () => {
     const steps = buildGuide(cube);
     expect(toolsFor(step(steps, "kit"))).toEqual(["Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge"]);
     expect(toolsFor(step(steps, "prep"))).toEqual(["Flush cutters or pliers", "Fine sandpaper (optional)"]);
-    expect(toolsFor(step(steps, "power"))).toEqual(["Small screwdriver", "Hot glue or double-sided tape"]);
+    expect(toolsFor(step(steps, "power"))).toEqual(["Small screwdriver", "Hot glue or double-sided tape", "Wire stripper"]);
     expect(toolsFor(step(steps, "flash"))).toEqual(["USB-C data cable", "Chrome or Edge"]);
     expect(toolsFor(step(steps, "wifi"))).toEqual(["Your phone"]);
     expect(toolsFor(step(steps, "close"))).toEqual(["Screwdriver"]);

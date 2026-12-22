@@ -163,7 +163,7 @@ describe("from 640 px up", () => {
     expect(m.host.querySelector("select")).toBeNull();
     expect(m.host.querySelectorAll("ol.instructions li").length).toBeGreaterThan(1);
     expect(text()).not.toContain("Show all");
-    expect(m.host.querySelector(".gd-tools")!.textContent).toBe("Tools: Small screwdriver · Hot glue or double-sided tape");
+    expect(m.host.querySelector(".gd-tools")!.textContent).toBe("Tools: Small screwdriver · Hot glue or double-sided tape · Wire stripper");
     expect(text()).toContain("You'll need: 3 jumper wires");
     expect(view.props.focusWire).toBeUndefined();
     expect((view.props.anim as { kind: string }[]).filter((a) => a.kind === "wire").length).toBe((view.props.wires as unknown[]).length);

@@ -173,7 +173,8 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     const usbc = has(p, "usbc-power-in");
     const hubPins = p.pins.filter((x) => x.partId === "power-hub");
     const inputPins = p.pins.filter((x) => x.partId === "usbc-power-in");
-    steps.push({
+    const needs = [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : []), "Hot glue or double-sided tape"];
+    const powerStep: GuideStep = {
       id: "power",
       section: 4,
       title: "Mount the power hub",
@@ -197,7 +198,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
           : []),
         "Leave the board's own USB-C port for installing the software; the bot runs from the adapter.",
       ],
-      needs: [`${hubPins.length} jumper wires`, ...(usbc ? ["2 jumper wires with one end stripped", "Small screwdriver"] : []), "Hot glue or double-sided tape"],
+      needs: [...needs, ...(usbc ? ["Wire stripper"] : [])],
       warning: "Only a 5V 3A wall adapter goes in the USB-C power input — not a laptop port. Use the adapter or the board's own USB cable, one at a time, never both.",
       scene: {
         pieces: ["body"],
@@ -209,7 +210,9 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }, ...drawWires("power-hub", [...hubPins, ...inputPins], 1600)],
         camera: "iso",
       },
-    });
+    };
+    // The wire stripper was not listed before.
+    steps.push(usbc ? { ...powerStep, was: { instructions: powerStep.instructions, needs } } : powerStep);
   }
 
   const wireStep = (partId: PartId, section: number, title: string, extra: Partial<GuideStep> = {}): GuideStep => ({

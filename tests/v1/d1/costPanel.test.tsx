@@ -262,9 +262,9 @@ describe("the cost panel", () => {
   });
   it("I have this, on a tool, takes it off what is still unknown", async () => {
     await show();
-    for (const name of ["Small Phillips screwdriver", "Flush cutters or pliers", "Hot glue or double-sided tape", "USB-C data cable", "Small cable ties"]) await check(`I have this: ${name}`);
+    for (const name of ["Small Phillips screwdriver", "Flush cutters or pliers", "Wire stripper", "Hot glue or double-sided tape", "USB-C data cable", "Small cable ties"]) await check(`I have this: ${name}`);
     expect(head()).toMatch(/unknown: shipping, tax, printing, jumper wires$/);
-    expect(now().costs!.haveExtras).toHaveLength(5);
+    expect(now().costs!.haveExtras).toHaveLength(6);
     await check("I have this: USB-C data cable");
     expect(head()).toMatch(/printing, tools, jumper wires$/);
   });
