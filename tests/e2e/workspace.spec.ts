@@ -204,14 +204,20 @@ const VOICE: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismis
  * speaker's amp needs 3 more, so adding a speaker is one pin short. Returns whether the list was found and cut.
  */
 async function eightPins(page: Page): Promise<() => boolean> {
-  const POOL = '["GPIO4","GPIO5","GPIO6","GPIO7","GPIO15","GPIO16","GPIO17","GPIO18","GPIO1","GPIO2","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21","GPIO39","GPIO40","GPIO41","GPIO42","GPIO47"]';
+  // The list as the build writes it (no spaces) and as the development server writes it (spaces and line breaks).
+  const POOL = new RegExp(`\\[\\s*${["GPIO4", "GPIO5", "GPIO6", "GPIO7", "GPIO15", "GPIO16", "GPIO17", "GPIO18", "GPIO1", "GPIO2", "GPIO10", "GPIO11", "GPIO12", "GPIO13", "GPIO14", "GPIO21", "GPIO39", "GPIO40", "GPIO41", "GPIO42", "GPIO47"].map((p) => `"${p}"`).join("\\s*,\\s*")}\\s*,?\\s*\\]`);
   const EIGHT = '["GPIO4","GPIO5","GPIO10","GPIO11","GPIO12","GPIO13","GPIO14","GPIO21"]';
   let cut = false;
-  await page.route("**/_next/static/chunks/*.js", async (route) => {
-    const res = await route.fetch();
-    const body = await res.text();
-    if (body.includes(POOL)) cut = true;
-    await route.fulfill({ response: res, body: body.replace(POOL, EIGHT) });
+  await page.route("**/_next/static/chunks/**/*.js", async (route) => {
+    try {
+      const res = await route.fetch();
+      const body = await res.text();
+      if (POOL.test(body)) cut = true;
+      await route.fulfill({ response: res, body: body.replace(POOL, EIGHT) });
+    } catch {
+      // The page reloaded while this file was still loading: that request no longer matters.
+      await route.abort().catch(() => {});
+    }
   });
   return () => cut;
 }
