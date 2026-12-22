@@ -38,7 +38,8 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
 
   const full = rules.length >= MAX_RULES;
   const noPreset = whyNotPreset(doc);
-  const undo = deleted && deleted.openId === openId && !full ? deleted : null;
+  // Not once the design history's Undo has brought the rule back.
+  const undo = deleted && deleted.openId === openId && !full && !rules.some((r) => r.id === deleted.rule.id) ? deleted : null;
   return (
     <section>
       <h1>Behavior</h1>
@@ -80,7 +81,7 @@ export function BehaviorTab({ onGo }: { onGo: (t: TabId) => void }) {
             className="linkish"
             autoFocus
             onClick={() => {
-              update((b) => ({ ...b, rules: [...b.rules.slice(0, undo.at), undo.rule, ...b.rules.slice(undo.at)] }));
+              update((b) => (b.rules.some((r) => r.id === undo.rule.id) ? b : { ...b, rules: [...b.rules.slice(0, undo.at), undo.rule, ...b.rules.slice(undo.at)] }));
               setDeleted(null);
             }}
           >
