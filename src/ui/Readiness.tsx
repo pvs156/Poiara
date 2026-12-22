@@ -14,17 +14,19 @@ export function useReadiness(): Readiness {
   return readinessOf(d.project, d.issues, exportBlockers(d, checks));
 }
 
+/** Opens the Check tab, from wherever the person is. */
+export function openCheck() {
+  const ui = useUi.getState();
+  ui.setMode("design");
+  ui.setNarrowView("bot");
+  ui.setTab("check");
+}
+
 /** The badge. Once the Check tab exists it is a button that opens it; until then it is the plain label it always was. */
 export function ReadinessBadge() {
   const r = useReadiness();
   const props = { className: `readiness readiness-${r}`, "aria-label": `Readiness: ${READINESS_LABEL[r]}`, title: READINESS_COPY[r], "data-testid": "readiness-badge" };
   if (!visibleTabs().includes("check")) return <span {...props}>{READINESS_LABEL[r]}</span>;
-  const openCheck = () => {
-    const ui = useUi.getState();
-    ui.setMode("design");
-    ui.setNarrowView("bot");
-    ui.setTab("check");
-  };
   return (
     <button type="button" {...props} className={`${props.className} readiness-button`} onClick={openCheck}>
       {READINESS_LABEL[r]}

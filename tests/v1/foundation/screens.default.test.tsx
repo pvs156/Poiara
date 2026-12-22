@@ -147,7 +147,7 @@ describe("the Parts tab", () => {
 });
 
 describe("the Export tab", () => {
-  it("lists the five lines it always listed, with the same cost text, and nothing above or below", async () => {
+  it("lists the five lines it always listed, with the same cost text, and only where the design stands beside the button", async () => {
     const project = openDesign(doc, "export");
     m = await mount(<ExportStep blockers={[]} onGo={() => {}} onStartGuide={() => {}} />);
     const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
@@ -157,7 +157,7 @@ describe("the Export tab", () => {
     expect(lines[1]).toBe(`🧾 Parts list with buy links — about $${total.toFixed(0)}`);
     expect(lines[4]).toBe("📖 A printable copy of the build guide");
     const section = m.host.querySelector("section")!;
-    expect([...section.children].map((e) => `${e.tagName.toLowerCase()}${e.className ? `.${e.className.split(" ").join(".")}` : ""}`)).toEqual(["h1", "p.lede", "p.readiness-note.readiness-experimental", "ul.pack-list", "button.primary.big", "button.secondary.big", "h2", "div.row"]);
+    expect([...section.children].map((e) => `${e.tagName.toLowerCase()}${e.className ? `.${e.className.split(" ").join(".")}` : ""}`)).toEqual(["h1", "p.lede", "p.readiness-note.readiness-experimental", "ul.pack-list", "div.stand", "button.primary.big", "button.secondary.big", "h2", "div.row"]);
   });
 });
 

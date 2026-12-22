@@ -9,6 +9,7 @@ import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
 import type { Check } from "@/feasibility/types";
 import { useDevices } from "@/stores/devices";
+import { openCheck } from "../Readiness";
 import { useInstalling, type InstallState } from "./installing";
 
 const FOUR = "Its name, time zone, blink and nod";
@@ -54,6 +55,11 @@ export function InstallBlockers({ checks, stored }: { checks: Check[]; stored?: 
           </li>
         ))}
       </ul>
+      {!stored && (
+        <button className="msg-btn" onClick={openCheck}>
+          Fix on Check
+        </button>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { changesDesign, needsBuiltConfirm, wiresToMove } from "@/check/patch";
 import type { CheckFix } from "@/feasibility/types";
 import type { TabId } from "@/model/v1/tabs";
 import { useProject } from "@/model/store";
+import { useUi } from "../state";
 import { checkpoint } from "@/stores/checkpoint";
 import { BuiltConfirm } from "./BuiltConfirm";
 
@@ -12,12 +13,18 @@ export function FixButton({ fix, onGo, onApplied }: { fix: CheckFix; onGo: (t: T
   /** While asking: the wires to change on the built bot, which may be none. */
   const [asking, setAsking] = useState<string[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const { patch, tab, label } = fix;
+  const { patch, tab, label, ruleId } = fix;
   if (!patch) {
     // A fix that points here is where you already are.
     if (!tab || tab === "check") return null;
     return (
-      <button className="msg-btn" onClick={() => onGo(tab)}>
+      <button
+        className="msg-btn"
+        onClick={() => {
+          if (ruleId) useUi.getState().setJump({ to: "edit-rule", ruleId });
+          onGo(tab);
+        }}
+      >
         {label}
       </button>
     );

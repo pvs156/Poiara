@@ -145,8 +145,15 @@ describe("answers", () => {
     await show(all());
     expect(m.host.textContent).toContain("US catalogue estimate, before tax and shipping");
     expect(status("f.budget")).toBe("Unknown");
+    // Enough for the priced parts, but shipping, tax and more have no price: nobody can say it fits.
     await type(budgetBox(), "500");
-    expect(status("f.budget")).toBe("Pass");
+    expect(status("f.budget")).toBe("Unknown");
+    expect(row("f.budget")!.textContent).toMatch(/of your \$500 for what has no price yet: .*I can't confirm the full budget yet/);
+    expect(m.host.querySelector('.check-answers [data-testid="budget-line"]')!.textContent).toMatch(/I can't confirm the full budget yet/);
+    expect(m.host.textContent).not.toMatch(/within your/);
+    await click(button("Add prices", row("f.budget")!));
+    expect(useUi.getState().tab).toBe("parts");
+    await change(() => useUi.getState().setTab("check"));
     await type(budgetBox(), "");
     expect(status("f.budget")).toBe("Unknown");
     expect(doc().intake).toBeUndefined();
@@ -263,7 +270,8 @@ describe("over budget", () => {
     await click(button("Use this version", versions[0]));
     expect(on().length).toBeLessThan(had);
     expect(doc().shell).toEqual(shell);
-    expect(status("f.budget")).toBe("Pass");
+    // No longer over. What has no price yet keeps it from being a pass.
+    expect(status("f.budget")).toBe("Unknown");
     expect(m.host.querySelector(".check-version")).toBeNull();
     expect(fakes.checkpoints).toEqual(["before-regeneration"]);
   });
