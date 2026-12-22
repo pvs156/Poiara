@@ -152,6 +152,13 @@ describe("receiving a part", () => {
     expect(row(SCREEN).querySelector("[data-check]")).toBeNull();
     expect(status(SCREEN)).toBe("ordered");
   });
+  it("marking another part keeps the answers given so far", async () => {
+    await open();
+    await pick(SCREEN, "received");
+    await answer(SCREEN, "driver", false);
+    await pick("screws-m2x8", "ordered");
+    expect(button(row(SCREEN).querySelector('[data-check="driver"]')!, "No")!.getAttribute("aria-pressed")).toBe("true");
+  });
   it("Not now closes the checks and leaves the part Received, with a way back", async () => {
     await open();
     await pick(SCREEN, "received");

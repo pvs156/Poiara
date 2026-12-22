@@ -22,10 +22,10 @@ export const closeChecks = () => useOpenChecks.setState({ key: null });
 
 const now = () => new Date().toISOString();
 const current = (): Sourcing => useProject.getState().project.sourcing ?? { lines: {} };
-/** Every change closes the open checks: they were for the status before it. */
-const save = (sourcing: Sourcing) => {
+/** A change to a part closes that part's open checks (they were for the status before it). Another part's stay open. */
+const save = (partId: PartId, sourcing: Sourcing) => {
   useProject.getState().set({ sourcing });
-  closeChecks();
+  if (useOpenChecks.getState().key === checksKey(partId)) closeChecks();
 };
 /** What is already on the way or here; else what there is to buy. */
 const qtyOf = (partId: PartId) => {
@@ -37,19 +37,19 @@ export function order(partId: PartId) {
   const { project, openId } = useProject.getState();
   const at = now();
   const { sourcing, newRevision } = markOrdered(project, partId, qtyOf(partId), at);
-  save(sourcing);
+  save(partId, sourcing);
   // The design as it was at the press: `sourcing` is not part of a snapshot.
   if (newRevision) emit("parts:bought", { designId: openId, revision: newRevision, snapshot: designSnapshot(project), at });
 }
 export function receive(partId: PartId) {
-  save(setReceived(current(), partId, qtyOf(partId), now()));
+  save(partId, setReceived(current(), partId, qtyOf(partId), now()));
   openChecks(partId);
 }
-export const reset = (partId: PartId) => save(resetPart(current(), partId));
-export const replacePart = (partId: PartId) => save(orderReplacement(current(), partId));
+export const reset = (partId: PartId) => save(partId, resetPart(current(), partId));
+export const replacePart = (partId: PartId) => save(partId, orderReplacement(current(), partId));
 export function recordChecks(partId: PartId, answers: Answers) {
-  save(saveChecks(current(), partId, answers, now()));
+  save(partId, saveChecks(current(), partId, answers, now()));
 }
-export const buyMore = (partId: PartId, n: number) => save(orderMore(current(), partId, n, now()));
-export const stillMatches = (partId: PartId) => save(confirmSpec(current(), partId, now()));
-export const dismiss = (c: PurchaseChange) => save(dismissChange(current(), c));
+export const buyMore = (partId: PartId, n: number) => save(partId, orderMore(current(), partId, n, now()));
+export const stillMatches = (partId: PartId) => save(partId, confirmSpec(current(), partId, now()));
+export const dismiss = (c: PurchaseChange) => save(c.partId, dismissChange(current(), c));
