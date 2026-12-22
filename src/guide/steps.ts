@@ -19,6 +19,8 @@ export type GuideStep = {
     parts: PartId[] | "all" | "none";
     highlight?: PartId[];
     highlightPins?: PinAssignment[];
+    /** Wires the text names that are not in `highlightPins`, which a tick's fingerprint covers: these it does not. */
+    moreWires?: PinAssignment[];
     ghost?: boolean;
     exploded?: number;
     nodDeg?: number;
@@ -63,7 +65,10 @@ function wireLines(p: ProjectDoc, partId: PartId): string[] {
   return p.pins.filter((x) => x.partId === partId).map(wireLine);
 }
 
-/** The step's wires drawn one after the other, from `after` ms. `wire` is the wire's place in `highlightPins`. */
+/** Every wire the step shows, in the order its text names them. */
+export const sceneWires = (step: GuideStep): PinAssignment[] => [...(step.scene.highlightPins ?? []), ...(step.scene.moreWires ?? [])];
+
+/** The step's wires drawn one after the other, from `after` ms. `wire` is the wire's place in `sceneWires`. */
 const drawWires = (partId: PartId, pins: PinAssignment[], after = 0): AnimSpec[] =>
   pins.map((_, wire) => ({ target: partId, kind: "wire", wire, from: after + wire * 400, ms: 700 }));
 
@@ -167,6 +172,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   if (hub) {
     const usbc = has(p, "usbc-power-in");
     const hubPins = p.pins.filter((x) => x.partId === "power-hub");
+    const inputPins = p.pins.filter((x) => x.partId === "usbc-power-in");
     steps.push({
       id: "power",
       section: 4,
@@ -198,8 +204,9 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         parts: ["esp32s3-devkitc1", "power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
         highlight: ["power-hub", ...(usbc ? (["usbc-power-in"] as PartId[]) : [])],
         highlightPins: hubPins,
+        moreWires: inputPins,
         ghost: true,
-        anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }, ...drawWires("power-hub", hubPins, 1600)],
+        anim: [{ target: "power-hub", kind: "slide", from: [0, 0, 60], ms: 1600 }, ...drawWires("power-hub", [...hubPins, ...inputPins], 1600)],
         camera: "iso",
       },
     });

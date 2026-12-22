@@ -1,17 +1,19 @@
 /** Operations, tools, the wording that names no fixed host, and the ticks that must survive all of it. */
 import { describe, it, expect } from "vitest";
-import { buildGuide, wireLine, type GuideStep } from "@/guide/steps";
+import { buildGuide, sceneWires, wireLine, type GuideStep } from "@/guide/steps";
 import { stepFingerprint, shownDone, staleSteps, testAnswers } from "@/guide/progress";
 import { testsFor } from "@/guide/troubleshoot";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { operationsFor, wiredPins } from "@/commission/operations";
 import { otherNeeds, toolsFor } from "@/commission/tools";
-import { designWith } from "../_kit/docs";
+import type { ProjectDoc } from "@/model/project";
+import { designWith, LEGACY_DOC } from "../_kit/docs";
 
 const cube = designWith(["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");
 const pod = designWith(["clock", "face", "speech", "voice"], "pod");
 const noScreen = designWith(["speech"], "pod");
 const designs = [["a nodding design", cube], ["a Pod", pod]] as const;
+const wired = [...designs, ["a design with no screen", noScreen], ["a design from before the power hub", LEGACY_DOC as unknown as ProjectDoc]] as const;
 const step = (steps: GuideStep[], id: string) => steps.find((s) => s.id === id)!;
 
 /** Fingerprints of the ticks and answers saved before this stream landed, computed at the foundation commit. */
@@ -30,9 +32,15 @@ describe("operationsFor", () => {
   it.each(designs)("%s: one operation per instruction line, in order, with the text untouched", (_n, doc) => {
     for (const s of buildGuide(doc)) expect(operationsFor(s).map((o) => o.text), s.id).toEqual(s.instructions);
   });
-  it.each(designs)("%s: each highlighted wire belongs to exactly one operation, and that operation names it", (_n, doc) => {
+  it.each(wired)("%s: the 3D view has every wire the step's text names, in the order it names them", (_n, doc) => {
     for (const s of buildGuide(doc)) {
-      const pins = s.scene.highlightPins ?? [];
+      const lines = new Set(doc.pins.map(wireLine));
+      expect(sceneWires(s).map(wireLine), s.id).toEqual(s.instructions.filter((l) => lines.has(l)));
+    }
+  });
+  it.each(designs)("%s: each wire in the 3D view belongs to exactly one operation, and that operation names it", (_n, doc) => {
+    for (const s of buildGuide(doc)) {
+      const pins = sceneWires(s);
       const ops = operationsFor(s).filter((o) => o.wire !== undefined);
       expect(ops.map((o) => o.wire), s.id).toEqual(pins.map((_, i) => i));
       for (const o of ops) expect(o.text).toBe(wireLine(pins[o.wire!]));
@@ -101,9 +109,9 @@ describe("toolsFor", () => {
 });
 
 describe("wiring steps have something to replay", () => {
-  it.each(designs)("%s: one draw-on animation per wire, one after the other", (_n, doc) => {
+  it.each(designs)("%s: one draw-on animation per wire the text names, one after the other", (_n, doc) => {
     for (const s of buildGuide(doc)) {
-      const pins = s.scene.highlightPins ?? [];
+      const pins = wiredPins(doc, s);
       const wires = s.scene.anim.filter((a) => a.kind === "wire");
       expect(wires.map((a) => a.wire), s.id).toEqual(pins.map((_, i) => i));
       const starts = wires.map((a) => a.from as number);

@@ -124,12 +124,13 @@ function Wire({ from, to, color, faint = false, draw, t0 }: { from: THREE.Vector
   return (
     <group>
       <mesh ref={tube} geometry={geom}>
-        <meshStandardMaterial color={WIRE_HEX[color] ?? color} emissive={WIRE_HEX[color] ?? color} emissiveIntensity={0.25} transparent={faint} opacity={faint ? 0.15 : 1} />
+        {/* A new material when it turns faint or back: three.js fixes a material's transparency when it is first drawn. */}
+        <meshStandardMaterial key={String(faint)} color={WIRE_HEX[color] ?? color} emissive={WIRE_HEX[color] ?? color} emissiveIntensity={0.25} transparent={faint} opacity={faint ? 0.15 : 1} />
       </mesh>
       {[from, to].map((v, i) => (
         <mesh key={i} ref={i === 0 ? start : end} position={v}>
           <sphereGeometry args={[2.2, 16, 16]} />
-          <meshStandardMaterial color="#f6e05e" emissive="#f6e05e" emissiveIntensity={faint ? 0 : 1.2} transparent={faint} opacity={faint ? 0.15 : 1} />
+          <meshStandardMaterial key={String(faint)} color="#f6e05e" emissive="#f6e05e" emissiveIntensity={faint ? 0 : 1.2} transparent={faint} opacity={faint ? 0.15 : 1} />
         </mesh>
       ))}
     </group>

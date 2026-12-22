@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useProject } from "@/model/store";
-import { buildGuide, type GuideStep } from "@/guide/steps";
+import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
 import { staleSteps, tick } from "@/guide/progress";
 import { checksFor, guideTicks, settleChecks, testBlocked } from "@/commission/checks";
 import { operationsFor } from "@/commission/operations";
@@ -60,6 +60,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   // On a phone the step is shown one operation at a time, and Back and Next move through them.
   const operations = useMemo(() => operationsFor(step), [step]);
   const one = narrow && !showAll ? Math.min(project.commission?.op ?? 0, operations.length - 1) : null;
+  const wires = useMemo(() => sceneWires(step), [step]);
   const wire = one === null ? undefined : operations[one].wire;
   const anim = useMemo<AnimSpec[]>(() => {
     if (one === null) return step.scene.anim;
@@ -163,7 +164,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           exploded={step.scene.exploded}
           nodDeg={step.scene.nodDeg}
           camera={step.scene.camera}
-          wires={step.scene.highlightPins}
+          wires={wires}
           focusWire={wire}
           anim={anim}
           animKey={`${step.id}-${wire ?? "all"}-${replay}`}
@@ -178,10 +179,13 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         {model.status !== "ready" && <div className="model-status">Building model…</div>}
       </section>
       <main className="panel guide-panel" ref={panelRef}>
-        <p className="eyebrow">
-          Step {idx + 1} of {steps.length}
-        </p>
-        <ReadinessNote />
+        {/* A phone has the step's number in the list above, and little room: the thing to do comes first there. */}
+        {!narrow && (
+          <p className="eyebrow">
+            Step {idx + 1} of {steps.length}
+          </p>
+        )}
+        {!narrow && <ReadinessNote />}
         <Slot name="guide.top" step={step} />
         <h1>{step.title}</h1>
         {changed && <RevisionNote steps={changed.steps} onGo={(id) => go(steps.findIndex((s) => s.id === id))} onAccept={() => set(acceptRevision(project, steps))} />}
@@ -236,6 +240,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         {step.action === "wifi" && <WifiPanel />}
         {step.action === "test" && <Checks steps={steps} />}
         <ReplacedPart key={step.id} step={step} />
+        {narrow && <ReadinessNote />}
         <label className="done-box">
           <input type="checkbox" checked={done.has(step.id)} disabled={blocked} onChange={(e) => toggleDone(e.target.checked)} /> Done
         </label>
