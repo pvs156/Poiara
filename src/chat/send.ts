@@ -10,7 +10,7 @@ import { gatedDraft, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent, type Intent } from "@/intake/intent";
 import { answerFor, readMessage, type Message } from "@/intake/message";
 import { onlyTopics } from "@/intake/words";
-import { allWants, conflictsFor, planSave, wantsOf, type Wants } from "@/intake/summary";
+import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
 import { checkpoint } from "@/stores/checkpoint";
@@ -322,10 +322,15 @@ export function saveRequirements(draft: IntakeDraft): RequirementsResult {
   const { edits, answers, wants, choice, unsupported, prompt } = plan;
   const hadParts = s.project.parts.length > 0;
   const confirmedAt = new Date().toISOString();
-  const intakeWith = (w: Wants) => ({ ...s.project.intake, ...answers, ...w, ...(choice ? { choice } : {}), confirmedAt });
+  // The cost panel asks about the printer and the tools too: it starts from what was answered here.
+  const costs = costsWith(s.project, answers);
+  const answered = (w: Wants): Partial<ProjectDoc> => ({
+    intake: { ...s.project.intake, ...answers, ...w, ...(choice ? { choice } : {}), confirmedAt },
+    ...(sameJson(costs, s.project.costs) ? {} : { costs }),
+  });
 
   if (!edits.length) {
-    s.set({ intake: intakeWith(wants), ...(unsupported ? { unsupported } : {}) });
+    s.set({ ...answered(wants), ...(unsupported ? { unsupported } : {}) });
     return { status: "saved" };
   }
 
@@ -336,7 +341,7 @@ export function saveRequirements(draft: IntakeDraft): RequirementsResult {
 
   if (needsConfirm(s.project, edits)) {
     // The answers are the person's own and are kept either way; the behaviours wait for the yes.
-    s.set({ intake: intakeWith(wantsOf(s.project, openDraft())) });
+    s.set(answered(wantsOf(s.project, openDraft())));
     useChat.getState().push(designId, { id: newId(), role: "assistant", text: BUILT_CONFIRM, pending: { edits, wants } });
     return { status: "asked" };
   }
@@ -344,6 +349,6 @@ export function saveRequirements(draft: IntakeDraft): RequirementsResult {
   if (hadParts) checkpoint("before-regeneration", CHECKPOINT_LABEL);
   if (Object.keys(start).length) s.set(start);
   const text = hadParts ? DEFAULT_REPLY : `I picked the parts for: ${allWants(wants).map((f) => FEATURES[f].name.toLowerCase()).join(", ")}.`;
-  applyAndReply(designId, text, edits, { patch: { intake: intakeWith(wants), ...(unsupported ? { unsupported } : {}), ...(prompt ? { prompt } : {}) } });
+  applyAndReply(designId, text, edits, { patch: { ...answered(wants), ...(unsupported ? { unsupported } : {}), ...(prompt ? { prompt } : {}) } });
   return { status: "applied" };
 }

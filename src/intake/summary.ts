@@ -6,6 +6,7 @@ import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import { partSpec, type PartSpec } from "@/catalog/partSpecs";
 import type { Edit } from "@/chat/edits";
+import { withExtra, withPrinting } from "@/cost/edit";
 import { estimateCost, formatUsd } from "@/cost/estimate";
 import type { CostEstimate, CostInput } from "@/cost/types";
 import { deriveFor } from "@/derive/design";
@@ -13,6 +14,7 @@ import { STYLES } from "@/geometry/styles";
 import type { OwnedItem } from "@/inventory/types";
 import { FEATURE_IDS, type FeatureId, type PartId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
+import type { Costs } from "@/model/v1/costs";
 import { ALTERNATIVES, alternativeSource, TOPICS, type Choice } from "./clarify";
 import { openDraft, type IntakeDraft, type Mark } from "./draft";
 import { ANSWER_KEYS, type AnswerKey, type Answers } from "./extract";
@@ -148,9 +150,33 @@ export function answersOf(doc: ProjectDoc, draft: IntakeDraft): Answers {
   return out;
 }
 
+/* ---------- The printer and the tools ---------- */
+
+/** What the build guide asks for, by the tool answer that covers it. `extra`: the same thing in the cost panel's list. */
+const GUIDE_TOOLS: { value: string; name: string; extra?: string }[] = [
+  { value: "screwdriver", name: "a small Phillips screwdriver", extra: "screwdriver" },
+  { value: "wire-cutters", name: "flush cutters or pliers" },
+  { value: "usb-cable", name: "a USB-C data cable", extra: "usb-data-cable" },
+  { value: "computer", name: "a computer with Chrome or Edge" },
+];
+
+/** The design's costs with the printer and tools answers that were just changed filled in. The rest stays as it is. */
+export function costsWith(doc: ProjectDoc, answers: Answers): Costs | undefined {
+  const { printerAccess, tools } = answers;
+  let costs = doc.costs;
+  if (printerAccess === "own" || printerAccess === "service") costs = withPrinting(costs, printerAccess);
+  if (!Array.isArray(tools)) return costs;
+  const before = doc.intake?.tools;
+  for (const { value, extra } of GUIDE_TOOLS) {
+    const has = tools.includes(value);
+    if (extra && (has || (Array.isArray(before) && before.includes(value)))) costs = withExtra(costs, extra, has);
+  }
+  return costs;
+}
+
 /* ---------- Conflicts ---------- */
 
-export type Conflict = { id: "wifi" | "budget" | "solder" | "refused"; text: string };
+export type Conflict = { id: "wifi" | "budget" | "solder" | "printer" | "tools" | "refused"; text: string };
 type Deps = { inventory?: OwnedItem[]; cost?: (input: CostInput) => CostEstimate; spec?: (id: PartId) => PartSpec | null };
 
 const list = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -218,6 +244,11 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
     if (must.length) out.push({ id: "solder", text: `${who}, and the ${list(must)} ${must.length > 1 ? "need" : "needs"} soldering.` });
     else if (may.length) out.push({ id: "solder", text: `${who}, and the ${list(may)} may need soldering. Look for a listing with the pins already fitted.` });
   }
+
+  if (answers.printerAccess === "none") out.push({ id: "printer", text: "You have no way to print the body yet. A print service can make it from the STL files in the build pack." });
+  const { tools } = answers;
+  const missing = Array.isArray(tools) ? GUIDE_TOOLS.filter((t) => !tools.includes(t.value)).map((t) => t.name) : [];
+  if (missing.length) out.push({ id: "tools", text: `The build guide also asks for ${list(missing)}.` });
   return out;
 }
 
