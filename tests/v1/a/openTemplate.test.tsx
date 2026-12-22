@@ -56,16 +56,17 @@ describe("opening a template while the model builder runs", () => {
     const download = [...m.host.querySelectorAll("button")].find((b) => b.textContent === "Download build pack")!;
     expect(download.disabled).toBe(false);
   });
-  it("the same template again before the first model is finished: the one build serves both", async () => {
-    let finish!: () => void;
+  it("the same template again before the first model is finished: the second design gets its model all the same", async () => {
     const { FAKE_PIECES } = await import("../_kit/pack");
-    build.next = () => new Promise((r) => (finish = () => r(FAKE_PIECES)));
+    const finish: Array<() => void> = [];
+    build.next = () => new Promise((r) => finish.push(() => r(FAKE_PIECES)));
     await change(() => openTemplate(clock, "bot"));
     await settle();
     expect(useModel.getState().status).toBe("building");
     await change(() => openTemplate(clock, "bot"));
-    await change(() => finish());
-    expect([useModel.getState().status, current(), build.calls]).toEqual(["ready", true, 1]);
+    await settle();
+    await change(() => finish.forEach((f) => f()));
+    expect([useModel.getState().status, current()]).toEqual(["ready", true]);
   });
   it("the same template after its build failed: the error stays, not an endless wait", async () => {
     build.next = () => Promise.reject(new Error("no worker"));

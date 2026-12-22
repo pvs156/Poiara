@@ -75,6 +75,23 @@ test("Customize from the Library leaves a design with parts as it was, and opens
   expect(s.openId).not.toBe(id);
 });
 
+test("the same template opened twice: the second design gets its model and its download, and its own name", async ({ page }) => {
+  await fresh(page);
+  await page.getByRole("button", { name: "Customize Desk clock" }).click();
+  await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 90_000 });
+  const fromLibrary = async (button: string) => {
+    await page.getByRole("button", { name: "Library", exact: true }).click();
+    await page.getByRole("dialog", { name: "Robot library" }).getByRole("button", { name: button }).click();
+  };
+  await fromLibrary("Customize Desk clock");
+  await expect(page.getByTestId("model-status")).toHaveText("Model ready");
+  await expect(page.getByTestId("design-name")).toHaveText("Desk clock 2");
+  await fromLibrary("Build Desk clock");
+  await expect(page.getByRole("button", { name: "Download build pack" })).toBeEnabled();
+  await expect(page.getByTestId("design-name")).toHaveText("Desk clock 3");
+  expect((await saved(page)).designs).toHaveLength(3);
+});
+
 test("Build opens the reminder bot on Export; its pack names the template, the version and that it matches", async ({ page }) => {
   await fresh(page);
   await page.getByRole("button", { name: "Build Reminder bot" }).click();
@@ -147,3 +164,79 @@ for (const [width, height] of [[412, 915], [1024, 768]] as const) {
     expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
   });
 }
+
+const wide = (): ProjectDoc => {
+  const doc = template("desk-clock");
+  return { ...doc, shell: { ...doc.shell, params: { ...doc.shell.params, width: 130 } } };
+};
+/** Where the label ends, where the buttons on the right begin, and the badge before it. */
+const bar = (page: Page) =>
+  page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    return { badge: box(".topbar-left .readiness").right, left: box(".lib-label").left, right: box(".lib-label").right, buttons: box(".topbar-right").left };
+  });
+
+for (const [what, doc, name] of [
+  ["a design that matches", template("desk-clock"), null],
+  ["a modified design with a long name", wide(), "The clock with the wide body for the office"],
+] as const) {
+  test(`the template label never runs under the top bar's buttons: ${what}`, async ({ page }) => {
+    await seedDesign(page, doc, { name });
+    const text = what === "a design that matches" ? "Desk clock v1" : "Modified from Desk clock v1";
+    await expect(label(page, text)).toBeVisible();
+    // the bar as it is, then as full as the other streams' buttons make it (they sit in the bar from 1100 px up)
+    for (const crowded of [false, true]) {
+      if (crowded)
+        await page.evaluate(() => {
+          for (const t of ["History", "My robots", "My Workshop"]) document.querySelector(".topbar-ext-items")!.append(Object.assign(document.createElement("button"), { className: "ghost", textContent: t }));
+        });
+      for (const width of [640, 768, 860, 900, 1024, 1100, 1160, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 720 });
+        const at = await bar(page);
+        expect(at.right, `label against buttons at ${width} px, crowded: ${crowded}`).toBeLessThanOrEqual(at.buttons + 0.5);
+        expect(at.left, `label against badge at ${width} px, crowded: ${crowded}`).toBeGreaterThanOrEqual(at.badge);
+        expect(at.right - at.left, `something to press at ${width} px, crowded: ${crowded}`).toBeGreaterThanOrEqual(24);
+      }
+    }
+    await page.setViewportSize({ width: 640, height: 720 });
+    await label(page, text).click();
+    await expect(page.getByRole("group", { name: "Template" })).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("on a phone the label of a modified design is a whole word, and its popover names the template", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await seedDesign(page, wide());
+  const button = label(page, "Modified from Desk clock v1");
+  await expect(button).toBeVisible();
+  const word = button.getByText("Modified", { exact: true });
+  await expect(word).toBeVisible();
+  expect(await word.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await button.click();
+  await expect(page.getByRole("group", { name: "Template" })).toContainText("Changed from Desk clock v1");
+});
+
+test("the shelf leaves room for what else is in the empty state, and stays clear of the top bar", async ({ page }) => {
+  for (const [width, height] of [[1280, 720], [1024, 768], [412, 915]] as const) {
+    await page.setViewportSize({ width, height });
+    await fresh(page);
+    if (width < 640) await page.getByRole("group", { name: "View", exact: true }).getByRole("button", { name: "Bot" }).click();
+    await expect(page.getByRole("article")).toHaveCount(2);
+    // another stream's item in the same slot comes after the shelf
+    const at = await page.evaluate(() => {
+      const other = Object.assign(document.createElement("div"), { textContent: "Another stream's item" });
+      other.style.cssText = "margin-top: 12px; height: 46px; flex: none;";
+      document.querySelector(".empty-state")!.append(other);
+      const box = (e: Element) => e.getBoundingClientRect();
+      const pane = box(document.querySelector(".empty-state")!);
+      const [copy, shelf, next] = [document.querySelector(".empty-copy")!, document.querySelector(".lib-shelf")!, other].map(box);
+      return { pane: [pane.top, pane.bottom], copy: [copy.top, copy.bottom], shelf: [shelf.top, shelf.bottom], other: [next.top, next.bottom] };
+    });
+    const where = `${width} × ${height}: ${JSON.stringify(at)}`;
+    expect(at.copy[0] - at.pane[0], where).toBeGreaterThanOrEqual(8);
+    expect(at.shelf[0], where).toBeGreaterThanOrEqual(at.copy[1]);
+    expect(at.other[0], where).toBeGreaterThanOrEqual(at.shelf[1]);
+    expect(at.other[1], where).toBeLessThanOrEqual(at.pane[1]);
+    expect(at.shelf[1] - at.shelf[0], where).toBeGreaterThan(200);
+  }
+});

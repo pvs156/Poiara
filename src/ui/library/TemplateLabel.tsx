@@ -4,15 +4,18 @@ import { getTemplate, type Template } from "@/catalog/templates";
 import { isBuilt } from "@/model/built";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
+import { hasPurchases } from "@/model/v1/sourcing";
 import { checkpoint } from "@/stores/checkpoint";
 import { templatePatch } from "@/templates/instantiate";
 import { templateLabel, templateStatus } from "@/templates/status";
 
-/** What Reset asks. It names what goes, so nobody loses rules they wrote without being told. */
+/** What Reset asks. It names what goes, so nobody loses rules or part swaps without being told. */
 function question(t: Template, doc: ProjectDoc): string {
   const rules = doc.behavior?.rules.length ? " Your behavior rules are removed." : "";
+  const swaps = doc.substitutes?.length ? " Your part swaps are undone." : "";
+  const bought = hasPurchases(doc) ? " Parts you have already ordered may no longer match the parts list." : "";
   const built = isBuilt(doc) ? " This bot is already built: its printed pieces and wiring may no longer match the design." : "";
-  return `Reset this design to ${t.name} v${t.version}? Its body, sizes, features, parts and wiring go back to the template's.${rules}${built}`;
+  return `Reset this design to ${t.name} v${t.version}? Its body, sizes, features, parts and wiring go back to the template's.${rules}${swaps}${bought}${built}`;
 }
 
 function resetTo(t: Template): boolean {
@@ -66,11 +69,12 @@ function Label({ text, template }: { text: string; template: Template }) {
 
   return (
     <div className="lib-from" ref={box}>
-      <button ref={button} type="button" className="lib-label" aria-expanded={open} aria-controls={open ? id : undefined} title={text} onClick={toggle}>
-        <span>{text}</span>
+      <button ref={button} type="button" className="lib-label" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={text} title={text} onClick={toggle}>
         <span className="lib-caret" aria-hidden>
           ▾
         </span>
+        <span className="lib-full">{text}</span>
+        <span className="lib-short">{kind === "modified" ? "Modified" : text}</span>
       </button>
       {at && (
         <div className="lib-pop" id={id} role="group" aria-label="Template" style={{ top: at.top, left: at.left }}>

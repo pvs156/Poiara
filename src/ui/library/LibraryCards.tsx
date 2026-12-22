@@ -90,9 +90,12 @@ export function TemplateGrid({ onOpened }: { onOpened?: () => void }) {
 export function LibraryCards() {
   const id = useId();
   return (
-    <section className="lib-shelf" aria-labelledby={id}>
-      <h2 id={id}>Or start from a ready design</h2>
-      <TemplateGrid />
-    </section>
+    <>
+      <div className="lib-room" aria-hidden />
+      <section className="lib-shelf" aria-labelledby={id}>
+        <h2 id={id}>Or start from a ready design</h2>
+        <TemplateGrid />
+      </section>
+    </>
   );
 }

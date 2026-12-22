@@ -146,4 +146,33 @@ describe("Reset to template", () => {
     expect(ask.mock.calls[1][0]).toMatch(/behavior rules/);
     expect(ask.mock.calls[1][0]).toMatch(/already built/);
   });
+  it("the question says that part swaps are undone, and that parts already bought may not match", async () => {
+    ask.mockReturnValue(false);
+    openDesign({ ...wide(), substitutes: [] });
+    m = await mount(<Label />);
+    await click(label());
+    await click(reset());
+    expect(ask.mock.calls[0][0]).not.toMatch(/swap|ordered/);
+    const at = "2026-12-21T10:00:00.000Z";
+    await change(() =>
+      useProject.getState().set({
+        substitutes: [{ from: "ips-2.4-st7789", to: "ips-1.69-st7789", at }],
+        sourcing: { lines: { "ips-1.69-st7789": { status: "ordered", qty: 1, specRev: 1, updatedAt: at } } },
+      }),
+    );
+    await click(reset());
+    expect(ask.mock.calls[1][0]).toContain("Your part swaps are undone.");
+    expect(ask.mock.calls[1][0]).toContain("Parts you have already ordered may no longer match the parts list.");
+  });
+});
+
+describe("the label in a crowded top bar", () => {
+  it("has a short form for a modified design; its name for a screen reader and its tooltip stay whole", async () => {
+    openDesign(wide());
+    m = await mount(<Label />);
+    expect(m.host.querySelector(".lib-label .lib-short")!.textContent).toBe("Modified");
+    expect(m.host.querySelector(".lib-label .lib-full")!.textContent).toBe("Modified from Desk clock v1");
+    expect(label()!.getAttribute("aria-label")).toBe("Modified from Desk clock v1");
+    expect(label()!.title).toBe("Modified from Desk clock v1");
+  });
 });
