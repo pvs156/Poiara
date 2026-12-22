@@ -27,7 +27,7 @@ export type GuideStep = {
   };
   action?: "flash" | "wifi" | "test";
   /** The kit step: where to buy each part, in the project's country. */
-  buy?: { name: string; links: { label: string; url: string }[] }[];
+  buy?: { partId: PartId; name: string; links: { label: string; url: string }[] }[];
 };
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
@@ -87,7 +87,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
     buy: p.parts.map((x) => {
       const part = getPart(x.partId);
-      return { name: part.name, links: buyLinks(part, p.region ?? "US") };
+      return { partId: x.partId, name: part.name, links: buyLinks(part, p.region ?? "US") };
     }),
   });
 

@@ -4,11 +4,13 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import type { BuiltPiece } from "@/geometry/build";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
+import { TAB_IDS, type TabId } from "@/model/v1/tabs";
 
-/** The workspace tabs on the bot side, in order. */
-export const TABS = ["bot", "parts", "wiring", "code", "export"] as const;
-export type Tab = (typeof TABS)[number];
-export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", code: "Code", export: "Export" };
+/** The workspace tabs on the bot side, in order. The ids are fixed in src/model/v1/tabs.ts; "check", "behavior" and
+ * "simulate" show only once the stream that owns them registers a panel (src/ui/ext). */
+export const TABS = TAB_IDS;
+export type Tab = TabId;
+export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
 
 export type Mode = "design" | "guide";
 export type NarrowView = "chat" | "bot";

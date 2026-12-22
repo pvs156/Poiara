@@ -1,8 +1,11 @@
 "use client";
-import { useRef, useState, type KeyboardEvent } from "react";
+import { createElement, useRef, useState, type KeyboardEvent } from "react";
 import { Viewer, type CameraView } from "../Viewer";
 import { useDerived } from "../derive";
-import { TABS, TAB_LABEL, useGrowthNote, useModel, useUi, type Tab } from "../state";
+import { TAB_LABEL, useGrowthNote, useModel, useUi, type Tab } from "../state";
+import { tabPanel, visibleTabs } from "../ext";
+import { ExtBoundary } from "../ext/Slot";
+import { useChecks } from "../ext/useChecks";
 import { GrowToFit } from "../steps/GrowToFit";
 import { PartsStep } from "../steps/Parts";
 import { WireStep } from "../steps/Wire";
@@ -116,12 +119,29 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
   );
 }
 
-/** The bot side of the workspace: real tabs (arrow keys move between them), each panel one of the old steps. */
+/** A stream-owned tab's panel (src/ui/ext), or nothing for a core tab. A panel that fails says so and leaves the tabs working. */
+function ExtTabPanel({ tab, onGo }: { tab: Tab; onGo: (t: Tab) => void }) {
+  const panel = tabPanel(tab);
+  if (!panel) return null;
+  return (
+    <ExtBoundary label={`the ${tab} tab`} fallback={<p className="issue">This tab couldn&apos;t be shown. Reload the page to try again.</p>}>
+      {createElement(panel, { onGo })}
+    </ExtBoundary>
+  );
+}
+
+/**
+ * The bot side of the workspace: real tabs (arrow keys move between them), each panel one of the old steps.
+ * A stream-owned tab (Check, Behavior, Simulate) shows only once its owner has registered a panel; a saved tab that
+ * is not showing falls back to Bot.
+ */
 export function BotTabs({ onStartGuide }: { onStartGuide: () => void }) {
-  const { tab, setTab } = useUi();
+  const { tab: savedTab, setTab } = useUi();
   const d = useDerived();
   const refs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
-  const blockers = exportBlockers(d);
+  const blockers = exportBlockers(d, useChecks());
+  const TABS = visibleTabs();
+  const tab: Tab = TABS.includes(savedTab) ? savedTab : "bot";
   // kept here so the drawer stays open across tab switches
   const [adjust, setAdjust] = useState(false);
 
@@ -166,6 +186,7 @@ export function BotTabs({ onStartGuide }: { onStartGuide: () => void }) {
         {tab === "wiring" && <WireStep />}
         {tab === "code" && <CodeStep />}
         {tab === "export" && <ExportStep blockers={blockers} onGo={select} onStartGuide={onStartGuide} />}
+        <ExtTabPanel tab={tab} onGo={select} />
       </div>
     </div>
   );

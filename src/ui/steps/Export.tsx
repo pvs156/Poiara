@@ -10,6 +10,12 @@ import type { Tab } from "../state";
 import type { Blocker } from "../workspace/blockers";
 import { ReadinessNote, useReadiness } from "../Readiness";
 import { ExportBlockers } from "../workspace/ExportBlockers";
+import { Slot } from "../ext/Slot";
+import { emit } from "../ext/events";
+import { useChecks } from "../ext/useChecks";
+import { displayName } from "@/model/designs";
+import { designSnapshot, revisionOf } from "@/model/v1/revision";
+import { useInventory } from "@/stores/inventory";
 
 function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -31,13 +37,19 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   const readiness = useReadiness();
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
+  const checks = useChecks();
 
   const download = async () => {
     setBusy("Packing…");
     try {
-      const p = useProject.getState().project;
+      // The design as it is at the press: the pack, its manifest and the event all describe this one.
+      const { project: p, designs, openId } = useProject.getState();
+      const design = designs.find((x) => x.id === openId) ?? designs[0];
+      const at = new Date().toISOString();
       const f = await loadFirmware();
-      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness), packName(p));
+      const extra = { designName: displayName(design), checks, inventory: useInventory.getState().data.items, createdAt: at };
+      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness, extra), packName(p));
+      emit("pack:downloaded", { designId: design.id, revision: revisionOf(p), snapshot: designSnapshot(p), at });
     } finally {
       setBusy(null);
     }
@@ -49,15 +61,19 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
       <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
       <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
+      <Slot name="export.top" />
       <ul className="pack-list">
         <li>🖨 {pieceCountPrefix(model, modelKey(project), issues.length)}printable pieces (STL + 3MF) and print settings</li>
-        <li>🧾 Parts list with buy links — about ${total.toFixed(0)}</li>
+        <li>
+          🧾 Parts list with buy links — <Slot name="export.costLine" fallback={<>about ${total.toFixed(0)}</>} />
+        </li>
         <li>🔌 Wiring diagram and pin table</li>
         <li>
           💾 Firmware —{" "}
           {fwState === "ready" ? <span className="ok">ready, with your bot&apos;s settings</span> : fwState === "missing" ? <span className="bad-text">not available right now</span> : "checking…"}
         </li>
         <li>📖 A printable copy of the build guide</li>
+        <Slot name="export.packList" />
       </ul>
       <button className="primary big" disabled={!ready || !!busy} onClick={download}>
         {busy ?? "Download build pack"}
@@ -92,6 +108,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
         />
       </div>
       {msg && <p className="note">{msg}</p>}
+      <Slot name="export.bottom" />
     </section>
   );
 }
