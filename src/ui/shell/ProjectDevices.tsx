@@ -6,19 +6,21 @@ import type { LocalDesign } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { useDevices } from "@/stores/devices";
 import { browserZone, when } from "../robots/files";
-import { setRobotsOpen } from "../robots/installing";
+import { setRobotsOpen, useUnfinished } from "../robots/installing";
 
 const useInstalls = (design: LocalDesign | undefined) => {
   const devices = useDevices((s) => s.data.devices);
-  return useMemo(() => (design ? installsOf(design, devices, browserZone()) : []), [design, devices]);
+  const unfinished = useUnfinished();
+  return useMemo(() => (design ? installsOf(design, devices, browserZone(), unfinished) : []), [design, devices, unfinished]);
 };
 
-/** In Projects: each device this project is on, with the exact revision. */
+/** In Projects: each device this project is on, with the exact revision when it is known. */
 export function InstalledOn({ design }: { design: LocalDesign }) {
   const installs = useInstalls(design);
-  return installs.map(({ record, revision, at, summary }) => (
+  return installs.map(({ record, state, revision, at, summary }) => (
     <p key={record.mac} className="device-line">
-      {revision ? "On" : "Linked to"} {record.nickname} ({suffixOf(record.mac)}){revision && at && <>: revision <code>{revision}</code>, installed {when(at)}</>}. <strong>{summary}.</strong>
+      {record.installed ? "On" : "Linked to"} {record.nickname} ({suffixOf(record.mac)}){revision && at && <>: revision <code>{revision}</code>, installed {when(at)}</>}. <strong>{summary}.</strong>
+      {state === "unfinished" && " Open Devices to retry."}
     </p>
   ));
 }
@@ -52,7 +54,7 @@ export function DeviceNote() {
       ))}
       <div className="row">
         <button className="msg-btn" onClick={() => setRobotsOpen(true)}>
-          {installs.some((i) => i.changes.length > 0) ? "Review and update in Devices" : "Open Devices"}
+          {installs.some((i) => i.state === "unfinished") ? "Retry in Devices" : installs.some((i) => i.changes.length > 0) ? "Review and update in Devices" : "Open Devices"}
         </button>
       </div>
       <p className="note">Which revision is on which device is remembered in this browser only.</p>
