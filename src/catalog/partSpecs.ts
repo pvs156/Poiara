@@ -53,7 +53,7 @@ function colourScreen(id: PartId, inches: string, pixels: string, pinsAt: string
     checks: [
       { id: "driver", text: "The listing or the back of the screen says ST7789" },
       { id: "size", text: `The screen is ${inches} inch, and the whole board measures about ${getPart(id).size[0]} × ${getPart(id).size[1]} mm` },
-      { id: "pins", text: "There are eight pins, and the printed labels are the ones above (in any order)" },
+      { id: "pins", text: `There are eight pins, labelled ${labels(id)} in any order (BL or LED is fine for BLK)` },
       { id: "header", text: `The pins are on ${pinsAt}, already attached` },
     ],
   };
@@ -127,7 +127,7 @@ const SPECS: Record<PartId, PartSpec> = {
       { id: "size", text: "The body is about 23 × 12 mm, without the two tabs" },
     ],
   },
-  "ips-1.69-st7789": colourScreen("ips-1.69-st7789", "1.69", "240×280", "one edge"),
+  "ips-1.69-st7789": colourScreen("ips-1.69-st7789", "1.69", "240×280", "the top edge, seen from the front"),
   "ips-2.4-st7789": colourScreen("ips-2.4-st7789", "2.4", "240×320", "the left short edge, seen from the front"),
   "amp-max98357a": {
     mustMatch: ["Chip: MAX98357A, I²S connection", `Pins labelled ${labels("amp-max98357a")}`, "Two screw terminals for the speaker, + and −", size("amp-max98357a")],

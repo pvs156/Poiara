@@ -29,8 +29,9 @@ export function statusOf(sourcing: Sourcing | undefined, partId: PartId): Purcha
 export const currentSpecRev = (partId: PartId): number => partSpec(partId)?.specRev ?? 0;
 
 const without = <V>(record: Partial<Record<PartId, V>> | undefined, partId: PartId): Partial<Record<PartId, V>> => {
-  const { [partId]: _gone, ...rest } = record ?? {};
-  return rest as Partial<Record<PartId, V>>;
+  const rest = { ...record };
+  delete rest[partId];
+  return rest;
 };
 
 function withLine(s: Sourcing, partId: PartId, line: Omit<SourcingLine, "specRev">): Sourcing {
