@@ -35,8 +35,14 @@ export function InstallNote({ step }: { step: GuideStep }) {
   );
 }
 
-/** One line in the Export tab's list of what the pack holds, when it holds the rules. */
+/** The Export tab's list of what the pack holds: the rules and the simulation, when there are any. */
 export function PackLine() {
-  const has = useProject((s) => !!(s.project.behavior?.rules.length || s.project.behavior?.quietHours));
-  return has ? <li>⏰ Your behavior rules in plain words</li> : null;
+  const rules = useProject((s) => !!(s.project.behavior?.rules.length || s.project.behavior?.quietHours));
+  const sim = useProject((s) => !!s.project.sim?.script.length);
+  return (
+    <>
+      {rules && <li>⏰ Your behavior rules in plain words</li>}
+      {sim && <li>🧪 Your simulation script and the log it should give</li>}
+    </>
+  );
 }

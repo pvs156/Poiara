@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
 import type { Behavior } from "../../../src/model/v1/behavior";
 import type { FeatureId, StyleId } from "../../../src/model/ids";
-import { seedDesign } from "./kit";
+import { seedDesign, useFakeDevice } from "./kit";
+import type { Sim } from "../../../src/model/v1/sim";
 
 const POD: FeatureId[] = ["clock", "reminders", "alarm-sound", "dismiss-button"];
 const design = (features: FeatureId[], style: StyleId, behavior?: Behavior) => ({ ...designWith(features, style), ...(behavior ? { behavior } : {}) });
@@ -71,5 +72,100 @@ test.describe("the Behavior tab", () => {
       expect(await noSideScroll(page)).toBe(true);
       expect(await panelFits(page)).toBe(true);
       await page.screenshot({ path: `test-results/behavior-${width}.png`, fullPage: true });
+    });
+});
+
+const WATER: Behavior = { rules: [{ id: "water", on: true, when: { kind: "every", everyMin: 60, from: "09:00", to: "17:00", days: [1, 2, 3, 4, 5] }, do: [{ kind: "message", text: "Time to drink some water" }, { kind: "sound", sound: "alarm" }] }] };
+const simPanelFits = (page: Page) => page.locator("#panel-simulate").evaluate((el) => el.scrollWidth <= el.clientWidth);
+const minutes = async (page: Page) => {
+  const [, h, m, s] = /(\d\d):(\d\d):(\d\d)/.exec(await page.getByTestId("sim-clock").innerText())!;
+  return Number(h) * 60 + Number(m) + Number(s) / 60;
+};
+
+test.describe("the Simulate tab", () => {
+  test("shows its three labels, moves the virtual clock, lists a firing, and keeps the script through a reload", async ({ page }) => {
+    await seedDesign(page, design(POD, "pod", WATER), { tab: "simulate" });
+    for (const label of ["Simulation, not a test of your bot", "Simulated online reply", "Untested on hardware"]) await expect(page.getByText(label).first()).toBeVisible();
+    const clock = page.getByTestId("sim-clock");
+    await expect(clock).toHaveText("Mon 08:55:00");
+    await page.getByRole("button", { name: "+1 h" }).click();
+    await expect(clock).toHaveText("Mon 09:55:00");
+    const log = page.getByRole("log", { name: "What happens" });
+    await expect(log).toContainText('Rule 1 runs: show "Time to drink some water" and sound the alarm.');
+    await expect(page.getByRole("img", { name: /Time to drink some water/ })).toBeVisible();
+    await page.getByRole("button", { name: "Press the button" }).click();
+    await expect(log).toContainText("Button pressed: the alert is dismissed.");
+    await page.getByRole("button", { name: "Reset" }).click();
+    await expect(clock).toHaveText("Mon 08:55:00");
+    await page.getByRole("button", { name: "60×" }).click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(() => minutes(page)).toBeGreaterThan(8 * 60 + 56);
+    await page.getByRole("button", { name: "Pause" }).click();
+    const stopped = await clock.innerText();
+    await page.waitForTimeout(400);
+    await expect(clock).toHaveText(stopped);
+    await page.reload();
+    await expect(page.locator(".sim-script")).toContainText("Mon 09:55:00");
+    await expect(page.locator(".sim-script")).toContainText("Press the button");
+  });
+
+  test("compares with a bot over USB, and names the first difference in a pasted log", async ({ page }) => {
+    await useFakeDevice(page, { "sim.time": (a: unknown) => ({ test: true, ...(a as object) }) });
+    const sim: Sim = { start: { day: 1, time: "08:55" }, script: [{ at: 0, type: "power-on" }, { at: 600, type: "button" }] };
+    await seedDesign(page, { ...design(POD, "pod", WATER), sim }, { tab: "simulate" });
+    await page.getByRole("button", { name: "Connect my bot" }).click();
+    await expect(page.getByText("Unplug the bot, then plug it back in.")).toBeVisible();
+    const emit = (name: string, data: Record<string, unknown>) => page.evaluate(([n, d]) => (window as unknown as { __poiaraFake: { emit: (n: string, d: unknown) => void } }).__poiaraFake.emit(n, d), [name, data] as const);
+    await emit("boot", { rules: 1 });
+    await page.getByRole("button", { name: "Set the bot's test clock to Mon 08:59:55" }).click();
+    await expect(page.getByText("Its screen says TEST CLOCK")).toBeVisible();
+    await emit("beh.fire", { d: 1, t: "09:00", rule: "water" });
+    await emit("alert.start", { d: 1, t: "09:00", from: "rule", text: "Time to drink some water", sound: true });
+    await expect(page.getByText("Press the button.", { exact: true })).toBeVisible();
+    await emit("alert.stop", { d: 1, t: "09:05" });
+    await expect(page.getByText("Your bot matches the simulation")).toBeVisible();
+    await page.getByText("Paste a log instead").click();
+    await page.getByLabel("Your bot's log").fill('@evt boot {"rules":1}\n@evt beh.fire {"d":1,"t":"09:00","rule":"water"}\n@evt alert.start {"d":1,"t":"09:00","from":"rule","text":"Drink","sound":true}');
+    await page.getByRole("button", { name: "Compare the log" }).click();
+    await expect(page.locator(".sim-result .issue")).toContainText('your bot shows "Drink"');
+  });
+
+  test("a sound preview starts only after Sound is switched on", async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { tones: number; AudioContext: typeof AudioContext };
+      w.tones = 0;
+      const start = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (this: OscillatorNode, ...a: [number?]) {
+        w.tones++;
+        return start.apply(this, a);
+      };
+    });
+    const tones = () => page.evaluate(() => (window as unknown as { tones: number }).tones);
+    await seedDesign(page, design(POD, "pod", WATER), { tab: "simulate" });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForTimeout(300);
+    expect(await tones()).toBe(0);
+    await page.getByRole("button", { name: "Reset" }).click();
+    await page.getByLabel("Sound", { exact: true }).check();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(tones).toBeGreaterThan(0);
+  });
+
+  for (const width of [412, 1024])
+    test(`fits a ${width}px screen without scrolling sideways, on a bot that nods and talks`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await seedDesign(page, { ...design([...POD, "face", "nod", "speech", "voice"], "rounded-cube", WATER), sim: { script: [{ at: 0, type: "power-on" }, { at: 60, type: "reminder-add", time: "09:30", text: "W".repeat(47) }] } }, { tab: "simulate" });
+      if (width < 640) await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+      await page.getByRole("button", { name: "+1 h" }).click();
+      await page.getByRole("button", { name: "Hold and talk" }).click();
+      await expect(page.locator(".sim-caption")).toContainText("Would say:");
+      await page.getByText("Why are some choices off?").click();
+      await page.getByText("Paste a log instead").click();
+      expect(await noSideScroll(page)).toBe(true);
+      expect(await simPanelFits(page)).toBe(true);
+      await page.locator("#panel-simulate").evaluate((el) => (el.style.cssText += ";height:auto;max-height:none;overflow:visible;animation:none"));
+      await expect(page.locator(".sim-head canvas")).toBeVisible({ timeout: 60_000 });
+      await page.waitForTimeout(1000);
+      await page.locator("#panel-simulate > *").first().screenshot({ path: `test-results/simulate-${width}.png` });
     });
 });
