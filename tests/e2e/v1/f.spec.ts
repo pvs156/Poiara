@@ -6,6 +6,7 @@ import { deriveFor, restyle } from "../../../src/derive/design";
 import type { FeatureId } from "../../../src/model/ids";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { fresh, seedDesign, KEYS } from "./kit";
+import { showPanel } from "../panel";
 
 function design(features: FeatureId[], over: Partial<ProjectDoc> = {}): ProjectDoc {
   const start = newProject("a nodding desk clock");
@@ -169,7 +170,7 @@ for (const width of [412, 1024])
   test(`the report fits a ${width} px window without scrolling sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await seedDesign(page, { ...noServoGround(full()), installedAt: "2026-12-01T00:00:00.000Z", unsupported: ["plays music from my phone in every room"], intake: { budgetUsd: 30 } }, { tab: "check" });
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Check");
     await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
     await expect(row(page, "f.wiring")).toContainText("This bot is already built.");
     const wide = await page.evaluate(() => {
@@ -192,7 +193,7 @@ test("the note beside the budget wraps as a sentence at every width, not one wor
   // With the chat open, the panel is about 400, 500 and 670 px wide at the last three.
   for (const width of [412, 660, 760, 1013]) {
     await page.setViewportSize({ width, height: 900 });
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
+    if (width < 640) await showPanel(page, "Check");
     await expect(note).toBeVisible();
     const lines = await note.evaluate((el) => {
       const range = document.createRange();

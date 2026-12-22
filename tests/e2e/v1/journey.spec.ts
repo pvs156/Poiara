@@ -7,6 +7,7 @@ import type { ProjectDoc } from "../../../src/model/project";
 import { getTemplate } from "../../../src/catalog/templates";
 import { instantiateTemplate } from "../../../src/templates/instantiate";
 import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
+import { showPanel } from "../panel";
 
 const MAC = "A0B1C2D3E4F5";
 const SCREEN = '2.4" IPS colour screen (ST7789, 320×240)';
@@ -71,8 +72,8 @@ test("from the library to a robot, and back to the first version", async ({ page
   await test.step("an owned board lowers Remaining", async () => {
     await tab(page, "Parts").click();
     const before = await page.getByRole("tabpanel").innerText();
-    await page.getByRole("button", { name: "My Workshop", exact: true }).click();
-    const w = dialog(page, "My Workshop");
+    await page.getByRole("button", { name: "Workshop", exact: true }).click();
+    const w = dialog(page, "Workshop");
     await w.getByRole("button", { name: "Add a part" }).click();
     await w.getByLabel("Part", { exact: true }).selectOption({ label: BOARD });
     await w.getByLabel("Memory variant").selectOption("N8R8");
@@ -155,7 +156,7 @@ test("from the library to a robot, and back to the first version", async ({ page
     // the board is the one this browser installed to: stream I's record, read by stream H's check
     for (const id of ["device.board", "device.firmware", "device.wifi", "device.clock"]) await expect(page.locator(`[data-check="${id}"]`)).toContainText("Pass");
     await page.getByRole("button", { name: "Back to design" }).click();
-    await page.getByRole("button", { name: "My robots", exact: true }).click();
+    await page.getByRole("button", { name: "Devices", exact: true }).click();
     await expect(dialog(page, "My robots").getByRole("article", { name: "Desk clock E4F5" })).toContainText("Nothing pending");
     await dialog(page, "My robots").getByRole("button", { name: "Close" }).click();
   });
@@ -211,13 +212,12 @@ for (const width of [412, 1024])
     await page.setViewportSize({ width, height: 900 });
     await seedDesign(page, modified(), { name: "The clock with the wide body for the office" });
     const fits = async (what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), what).toBeLessThanOrEqual(0);
-    if (width < 640) await page.getByRole("group", { name: "View" }).getByRole("button", { name: "Bot" }).click();
-    for (const name of ["Bot", "Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export"]) {
-      await tab(page, name).click();
-      await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+    for (const name of ["Bot", "Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export"]) {
+      await showPanel(page, name);
+      await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
       await fits(name);
     }
-    for (const [button, title] of [["Library", "Robot library"], ["History", "History"], ["My robots", "My robots"], ["My Workshop", "My Workshop"]]) {
+    for (const [button, title] of [["Library", "Robot library"], ["History", "History"], ["Devices", "My robots"], ["Workshop", "Workshop"]]) {
       await page.getByRole("button", { name: "More", exact: true }).click();
       await page.getByRole("button", { name: button, exact: true }).click();
       const d = dialog(page, title);
@@ -228,14 +228,14 @@ for (const width of [412, 1024])
     }
   });
 
-test("My Workshop opens on top of the Requirements dialog, and closing it leaves the answers there", async ({ page }) => {
+test("Workshop opens on top of the Requirements dialog, and closing it leaves the answers there", async ({ page }) => {
   await seedDesign(page, clock());
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
   await page.getByRole("button", { name: "Requirements" }).click();
   const requirements = dialog(page, "Requirements");
   await requirements.getByRole("group", { name: "Do you already own some of the parts?" }).getByRole("button", { name: "Yes" }).click();
-  await requirements.getByRole("button", { name: /My Workshop/ }).click();
-  const workshop = dialog(page, "My Workshop");
+  await requirements.getByRole("button", { name: /Workshop/ }).click();
+  const workshop = dialog(page, "Workshop");
   await workshop.getByRole("button", { name: "Add a part" }).click();
   await expect(workshop.getByLabel("Part", { exact: true })).toBeFocused();
   await workshop.getByRole("button", { name: "Close" }).click();

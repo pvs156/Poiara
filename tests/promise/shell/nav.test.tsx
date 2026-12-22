@@ -51,7 +51,7 @@ describe("names", () => {
     m = await mount(<Studio />);
     const names = texts(m.host.querySelectorAll(".topbar-right button"));
     for (const n of ["Projects", "Devices", "Workshop"]) expect(names.filter((x) => x === n)).toHaveLength(1);
-    expect(m.host.textContent).not.toMatch(/My bots|My robots|My Workshop/);
+    expect(m.host.textContent).not.toMatch(/My (bots|robots|Workshop)/);
     await click(button("Projects"));
     expect(document.querySelector("dialog h2")!.textContent).toBe("Projects");
   });

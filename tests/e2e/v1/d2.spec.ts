@@ -7,6 +7,7 @@ import { deriveFor, restyle } from "../../../src/derive/design";
 import { buildRevisionOf } from "../../../src/model/v1/revision";
 import type { FeatureId } from "../../../src/model/ids";
 import { seedDesign, KEYS } from "./kit";
+import { showPanel } from "../panel";
 
 function bot(features: FeatureId[]): ProjectDoc {
   const start = newProject("a nodding clock");
@@ -144,7 +145,7 @@ test("the shopping checklist downloads, and the build pack carries it with the s
 test("on a phone the parts list with open checks and details has no page-wide scroll", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await seedDesign(page, nodding(), { tab: "parts" });
-  await page.getByRole("button", { name: "Bot", exact: true }).click();
+  await showPanel(page, "Parts");
   await statusOf(page, SCREEN).selectOption("Received");
   await page.locator("tr", { has: rowOf(page, "ips-2.4-st7789") }).getByText("Details", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Save checks" })).toBeVisible();
@@ -230,7 +231,7 @@ test("a swap outlives a later feature, the pack names the new screen, and switch
 test("on a phone the swap preview has no page-wide scroll", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
   await seedDesign(page, nodding(), { tab: "parts" });
-  await page.getByRole("button", { name: "Bot", exact: true }).click();
+  await showPanel(page, "Parts");
   const preview = await openPreview(page);
   await preview.scrollIntoViewIfNeeded();
   const wide = await page.evaluate(() => {

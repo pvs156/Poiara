@@ -6,6 +6,7 @@ import type { Behavior } from "../../../src/model/v1/behavior";
 import type { FeatureId, StyleId } from "../../../src/model/ids";
 import { seedDesign, useFakeDevice } from "./kit";
 import type { Sim } from "../../../src/model/v1/sim";
+import { showPanel } from "../panel";
 
 const POD: FeatureId[] = ["clock", "reminders", "alarm-sound", "dismiss-button"];
 const design = (features: FeatureId[], style: StyleId, behavior?: Behavior) => ({ ...designWith(features, style), ...(behavior ? { behavior } : {}) });
@@ -70,7 +71,7 @@ test.describe("the Behavior tab", () => {
         ],
       };
       await seedDesign(page, design(POD, "pod", full), { tab: "behavior" });
-      if (width < 640) await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+      if (width < 640) await showPanel(page, "Behavior");
       await expect(page.locator(".beh-rule")).toHaveCount(2);
       await page.getByText("Why are some choices off?").first().click();
       expect(await noSideScroll(page)).toBe(true);
@@ -165,7 +166,7 @@ test.describe("the Simulate tab", () => {
     test(`on a phone the button and the whole ${name} are in view together`, async ({ page }) => {
       await page.setViewportSize({ width: 412, height: 900 });
       await seedDesign(page, design(features, style, WATER), { tab: "simulate" });
-      await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+      await showPanel(page, "Simulate");
       await page.getByRole("button", { name: "+1 h" }).click();
       const press = page.getByRole("button", { name: "Press the button" });
       await press.evaluate((el) => el.scrollIntoView({ block: "end" }));
@@ -202,7 +203,7 @@ test.describe("the Simulate tab", () => {
     test(`fits a ${width}px screen without scrolling sideways, on a bot that nods and talks`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await seedDesign(page, { ...design([...POD, "face", "nod", "speech", "voice"], "rounded-cube", WATER), sim: { script: [{ at: 0, type: "power-on" }, { at: 60, type: "reminder-add", time: "09:30", text: "W".repeat(47) }] } }, { tab: "simulate" });
-      if (width < 640) await page.getByRole("button", { name: "Bot", exact: true }).first().click();
+      if (width < 640) await showPanel(page, "Simulate");
       await page.getByRole("button", { name: "+1 h" }).click();
       await page.getByRole("button", { name: "Hold and talk" }).click();
       await expect(page.locator(".sim-caption")).toContainText("Would say:");

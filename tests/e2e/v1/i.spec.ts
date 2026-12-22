@@ -5,6 +5,7 @@ import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { decodeSettings, encodeSettings, type BotSettings } from "../../../src/firmware/settings";
 import { KEYS, seedDesign, useFakeDevice as plugInRobots } from "./kit";
+import { openGuide } from "../panel";
 
 const SHOTS = process.env.POIARA_SHOTS;
 const MAC_A = "A0B1C2D3E4F5";
@@ -48,7 +49,7 @@ async function twoRobots(page: Page) {
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { __sent: unknown[][] }).__sent);
 const store = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), KEYS.devices);
 const openRobots = async (page: Page) => {
-  await page.getByRole("button", { name: "My robots", exact: true }).click();
+  await page.getByRole("button", { name: "Devices", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "My robots" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -83,7 +84,7 @@ const goToStep = async (page: Page, title: string) => {
   await select.selectOption({ label: option! });
 };
 const openInstall = async (page: Page) => {
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await goToStep(page, "Install the software");
 };
 
@@ -123,7 +124,7 @@ test("two robots: each is added, checked and renamed on its own", async ({ page 
   await twoRobots(page);
   await seedDesign(page, clock());
   const dialog = await openRobots(page);
-  await expect(dialog).toContainText("No robots yet");
+  await expect(dialog).toContainText("No devices yet");
   // the picker gives the second robot
   await dialog.getByRole("button", { name: "Add a robot over USB" }).click();
   const rosie = dialog.getByRole("article", { name: "Rosie 0A1B" });
@@ -140,7 +141,7 @@ test("two robots: each is added, checked and renamed on its own", async ({ page 
   });
   await rosie.getByRole("button", { name: "Check over USB" }).click();
   await expect(rosie.getByRole("alert")).toContainText("is not Rosie (0A1B). Nothing was changed.");
-  await rosie.getByRole("button", { name: "Add it to My robots" }).click();
+  await rosie.getByRole("button", { name: "Add it to Devices" }).click();
   const clocky = dialog.getByRole("article", { name: "Clocky E4F5" });
   await expect(clocky).toBeVisible();
   const before = (await store(page)).devices.find((d: { mac: string }) => d.mac === MAC_B);
@@ -207,8 +208,8 @@ test("on a phone-width screen the cards fit, and removing one asks first", async
     expect(d.message()).toContain("The robot itself is unchanged");
     void d.accept();
   });
-  await card.getByRole("button", { name: "Remove from My robots" }).click();
-  await expect(dialog).toContainText("No robots yet");
+  await card.getByRole("button", { name: "Remove from Devices" }).click();
+  await expect(dialog).toContainText("No devices yet");
   expect((await store(page)).devices).toEqual([]);
 });
 

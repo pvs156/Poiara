@@ -8,6 +8,7 @@ import { buildGuide } from "../../../src/guide/steps";
 import { savePosition } from "../../../src/commission/resume";
 import { addAuthenticator, copyCredentials } from "../webauthn";
 import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
+import { openGuide } from "../panel";
 
 function design(features: FeatureId[], style: StyleId): ProjectDoc {
   const start = newProject("a desk bot");
@@ -17,7 +18,6 @@ function design(features: FeatureId[], style: StyleId): ProjectDoc {
 const NOD: FeatureId[] = ["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"];
 const nodding = design(NOD, "rounded-cube");
 const at = (doc: ProjectDoc, id: string): ProjectDoc => ({ ...doc, ...savePosition(doc, buildGuide(doc).findIndex((s) => s.id === id), 0) });
-const openGuide = (page: Page) => page.getByRole("button", { name: "Build guide", exact: true }).click();
 const savedDoc = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0].doc as ProjectDoc, KEYS.designs);
 /** The 3D view as pixels, once the model is there and a wire has had time to be drawn. */
 async function picture(page: Page): Promise<string> {
@@ -181,8 +181,8 @@ test("signing in on the install step brings the design, and the place in it, to 
   await bar.getByRole("button", { name: "Sign in", exact: true }).click();
   await there.getByRole("dialog", { name: "Sign in to Poiara" }).getByRole("button", { name: "Sign in with a passkey" }).click();
   await expect(bar.getByRole("button", { name: "Account" })).toBeVisible();
-  await bar.getByRole("button", { name: "My bots" }).click();
-  await there.getByRole("dialog", { name: "My bots" }).getByRole("listitem").filter({ hasText: "My nodder" }).getByRole("button", { name: "Open" }).click();
+  await bar.getByRole("button", { name: "Projects" }).click();
+  await there.getByRole("dialog", { name: "Projects" }).getByRole("listitem").filter({ hasText: "My nodder" }).getByRole("button", { name: "Open" }).click();
   await openGuide(there);
   await expect(there.getByRole("heading", { name: buildGuide(nodding).find((s) => s.id === "flash")!.title })).toBeVisible();
   await computer.close();
