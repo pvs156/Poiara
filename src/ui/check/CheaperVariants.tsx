@@ -77,6 +77,7 @@ export function CheaperVariants({ onApplied }: { onApplied: () => void }) {
           ))}
         </ul>
       )}
+      {budget.allowance.unpriced.length > 0 && <p className="note">These totals leave out what has no price yet, so they are not the full cost.</p>}
       {cheapest && (
         <p>
           The cheapest possible total is about {formatUsd(cheapest.totalCents)}

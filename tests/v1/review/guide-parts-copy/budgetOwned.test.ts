@@ -16,10 +16,10 @@ describe("the budget row with tools the builder has", () => {
     const doc: ProjectDoc = { ...base, costs: { ...costs, haveExtras: EXTRAS.map((x) => x.id) } };
     const estimate = estimateCost({ doc, inventory: [], pieceVolumesMm3: null });
     expect(headline(estimate)).toMatch(/\+ unknown: printing, jumper wires$/);
-    expect(budgetCheck(ctxOf(doc)).detail).toMatch(/, not counting printing and jumper wires\.$/);
+    expect(budgetCheck(ctxOf(doc)).detail).toMatch(/ no price yet: printing and jumper wires\. /);
   });
   it("still counts a tool the builder does not have", () => {
     const doc: ProjectDoc = { ...base, costs: { ...costs, haveExtras: EXTRAS.map((x) => x.id).filter((id) => id !== "flush-cutters") } };
-    expect(budgetCheck(ctxOf(doc)).detail).toMatch(/, not counting printing, flush cutters or pliers and jumper wires\.$/);
+    expect(budgetCheck(ctxOf(doc)).detail).toMatch(/ no price yet: printing, flush cutters or pliers and jumper wires\. /);
   });
 });

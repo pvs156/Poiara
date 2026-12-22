@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { BUDGET_ERROR, parseBudget, withAnswers, type Answers } from "@/check/answers";
 import { budgetNote } from "@/check/budget";
-import { estimateCost } from "@/cost/estimate";
 import { useProject } from "@/model/store";
-import { useInventory } from "@/stores/inventory";
+import { BudgetLine } from "../cost/BudgetLine";
+import { useEstimate } from "../cost/useEstimate";
 
 export const BUDGET_FIELD = "check-budget";
 export const SOLDER_FIELD = "check-solder";
@@ -45,7 +45,8 @@ function Choice<T extends string>({ id, question, options, value, onPick }: { id
 /** The three answers the report needs. They are the requirements card's own answers (`doc.intake`), so each is asked once. */
 export function ConstraintsCard() {
   const project = useProject((s) => s.project);
-  const inventory = useInventory((s) => s.data.items);
+  // The same estimate as the budget row and the Parts tab, model included.
+  const { estimate } = useEstimate();
   const { intake } = project;
   const saved = typeof intake?.budgetUsd === "number" ? String(intake.budgetUsd) : "";
   // What is being typed, so "4." or a refused amount stays in the box; null shows what is saved.
@@ -88,7 +89,8 @@ export function ConstraintsCard() {
               {BUDGET_ERROR}
             </p>
           )}
-          <small id="check-budget-note">{budgetNote(estimateCost({ doc: project, inventory, pieceVolumesMm3: null }).unknown)}</small>
+          <small id="check-budget-note">{budgetNote(estimate.unknown)}</small>
+          <BudgetLine doc={project} estimate={estimate} />
         </div>
       </div>
       <Choice id={SOLDER_FIELD} question="Can you solder?" options={SOLDER} value={intake?.canSolder} onPick={(canSolder) => answer({ canSolder })} />

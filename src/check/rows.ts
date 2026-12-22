@@ -1,43 +1,23 @@
 /** The budget and soldering rows. They take their prices and part specs as arguments, so both can be proved before the real ones land. Pure. */
 import { getPart } from "@/catalog/parts";
 import { partSpec } from "@/catalog/partSpecs";
-import { estimateCost, formatUsd } from "@/cost/estimate";
-import { unknownNames } from "@/cost/text";
-import type { CostEstimate } from "@/cost/types";
+import { allowanceText } from "@/cost/allowance";
+import { estimateCost } from "@/cost/estimate";
 import type { Check, CheckContext, CheckFix } from "@/feasibility/types";
 import type { ProjectDoc } from "@/model/project";
 import { budgetState, type PriceFn } from "./budget";
-import { listOf, partList, upper } from "./words";
+import { partList, upper } from "./words";
 
 export const GO_PARTS: CheckFix = { label: "Go to Parts", tab: "parts" };
-
-/** The costs worth a name in the row, as the estimate calls them. The rest are the tools and supplies the cost panel lists. */
-const BIG_COSTS = ["shipping", "tax", "printing", "print service", "filament"];
-/** What the estimate leaves out: every one by name, or the big ones and a count when there are more than four. */
-function leftOut(unknown: string[]): string {
-  if (unknown.length <= 4 && unknown.some((u) => BIG_COSTS.includes(u))) return listOf(unknown);
-  const big = unknown.filter((u) => BIG_COSTS.includes(u));
-  const rest = unknown.length - big.length;
-  return listOf([...big, ...(rest ? [`${rest} other ${rest === 1 ? "item" : "items"}`] : [])]);
-}
-
-/** What the amount still to pay leaves out. The estimate's own list also has what the builder already has, which costs nothing more. */
-function stillUnknown(estimate: CostEstimate): string[] {
-  const due = new Set(unknownNames(estimate, "remaining"));
-  const have = new Set(unknownNames(estimate, "full").filter((name) => !due.has(name)));
-  return estimate.unknown.filter((name) => !have.has(name));
-}
 
 export function budgetCheck({ doc, inventory, pieces }: CheckContext, price: PriceFn = estimateCost): Check {
   const base = { id: "f.budget", group: "budget", label: "Budget" } as const;
   const state = budgetState({ doc, inventory, pieceVolumesMm3: pieces ? pieces.map((p) => p.volume) : null }, price);
   if (state.kind === "none") return { ...base, status: "unknown", detail: "You haven't set a budget, so there is nothing to compare the estimate with." };
-  const { estimate, budgetCents } = state;
-  const cost = `${formatUsd(estimate.remainingCents)} (${estimate.basis})`;
-  const unknown = stillUnknown(estimate);
-  const left = unknown.length ? `, not counting ${leftOut(unknown)}` : "";
-  if (state.kind === "over") return { ...base, status: "fail", detail: `What you still need costs about ${cost}, ${formatUsd(estimate.remainingCents - budgetCents)} over your ${formatUsd(budgetCents)} budget${left}.` };
-  return { ...base, status: "pass", detail: `What you still need costs about ${cost}, within your ${formatUsd(budgetCents)} budget${left}.` };
+  const { allowance, estimate } = state;
+  const detail = `${allowanceText(allowance)} Prices are the ${estimate.basis}, or your own.`;
+  if (state.kind === "within") return { ...base, status: "pass", detail };
+  return { ...base, status: state.kind === "over" ? "fail" : "unknown", detail, fix: { label: state.kind === "over" ? "Review costs" : "Add prices", tab: "parts" } };
 }
 
 /** What the answer to "Can you solder?" means for a part whose pins may come loose. */
