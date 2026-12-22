@@ -314,6 +314,7 @@ describe("an install that is interrupted", () => {
     await show(<InstallPanel />);
     expect(text()).toContain("The last install did not finish");
     expect(document.activeElement).toBe(document.body); // it takes the focus when it happens, not on every visit
+    expect(text()).toContain("A name, time zone, blink or nod you changed on it is saved in this browser and goes back on it.");
     const steps = [...m.host.querySelectorAll(".fw-recovery ol li")].map((l) => l.textContent);
     expect(steps).toHaveLength(4);
     expect(steps.join(" ")).toMatch(/data.*Close other.*Hold BOOT.*tap RESET.*release BOOT.*Retry/i);

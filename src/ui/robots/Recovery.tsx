@@ -38,7 +38,7 @@ export function Recovery({ onRetry, blocked = false, focus = false }: { onRetry:
       </p>
       <p>
         It started{when} for {whoOf(pending, devices)}. The robot may not start until it is installed again. Its Wi-Fi and reminders were not touched.
-        {pending.backup && pending.keep !== false && " The name, time zone, blink and nod it had are saved in this browser and go back on it."}
+        {pending.backup && pending.keep !== false && " A name, time zone, blink or nod you changed on it is saved in this browser and goes back on it."}
       </p>
       <ol>
         <li>Use a USB cable that carries data. Some only charge.</li>

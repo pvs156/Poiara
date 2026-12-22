@@ -349,10 +349,19 @@ for (const width of [1280, 1024, 412]) {
     const release = () => page.waitForFunction(() => { const w = window as unknown as { __release?: () => void }; if (!w.__release) return false; w.__release(); w.__release = undefined; return true; });
     // leaving the guide's step while it writes
     await expect(page.getByRole("button", { name: "Installing… 40%" })).toBeVisible();
-    await page.getByRole("button", { name: "Back to design" }).click();
     const status = page.getByRole("group", { name: "Install", exact: true });
+    await expect(status).toHaveCount(0); // the step itself shows it
+    await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button").first().click();
+    await expect(status).toBeVisible();
+    // Next can be pressed: a click there would fail if the notice covered it
+    await page.getByRole("button", { name: "Next", exact: true }).click({ trial: true });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-guide-${width}.png` });
+    await page.getByRole("button", { name: "Back to design" }).click();
     await expect(status).toContainText("Installing Desk clock: 40% Keep the bot plugged in and this page open.");
     await expect(status).toBeInViewport({ ratio: 1 });
+    // it covers no button: the chat can still be used
+    const [a, b] = [(await status.boundingBox())!, (await page.locator(".composer").boundingBox())!];
+    expect(a.y + a.height).toBeLessThanOrEqual(b.y);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/status-${width}.png` });
     await status.getByRole("button", { name: "Details" }).click();
     const dialog = page.getByRole("dialog", { name: "My robots" });

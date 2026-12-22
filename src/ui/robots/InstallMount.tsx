@@ -2,16 +2,18 @@
 import { useEffect } from "react";
 import { Sheet } from "../ext/TopbarDialogButton";
 import { clearRun, isNews, setRobotsOpen, useInstalling } from "./installing";
+import { useUi } from "../state";
 import { MyRobots } from "./MyRobots";
 import { usePassingLink } from "./useInstall";
 
 /** The install, when no open panel shows it: a robot that is being written must not be unplugged. */
 function InstallStatus() {
   const { run, pct, watched, dialog } = useInstalling();
+  const mode = useUi((s) => s.mode);
   if (!isNews(run) || dialog || watched === run.key) return null;
   const running = run.phase === "running";
   return (
-    <div className="fw-status" role="group" aria-label="Install">
+    <div className="fw-status" data-mode={mode} role="group" aria-label="Install">
       {running ? (
         <p>
           <strong>
