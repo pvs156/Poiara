@@ -1,1 +1,74 @@
 /* Stream D1's styles. Every selector starts with .inv- or .cost-. Use the tokens in globals.css: no new colours, no new fonts. */
+
+/* Parts I have: the counts and the verdict on a parts row. The word carries the meaning; the colour only helps. */
+.inv-badge { display: block; margin-top: 4px; font-size: 0.8rem; line-height: 1.45; }
+.inv-counts { margin-right: 6px; color: var(--muted); white-space: nowrap; }
+.inv-verdict { font-weight: 600; white-space: nowrap; }
+.inv-have { color: var(--ok); }
+.inv-maybe { color: var(--ink); }
+.inv-no-fit { color: var(--bad); }
+.inv-reason { display: block; color: var(--muted); }
+/* A link in running text, tall and wide enough for a thumb. */
+.inv-edit { min-width: 44px; min-height: 32px; padding: 0 8px; }
+.inv-kit { margin-left: 8px; font-size: 0.8rem; }
+.inv-detail { margin: 8px 0; }
+.inv-mine { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+
+/* the section in My Workshop */
+.inv-section > h3 { margin: 0 0 4px; font-size: 1rem; }
+.inv-section .note { margin: 0 0 6px; }
+.inv-said:empty { display: none; }
+.inv-said { margin: 0 0 8px; font-size: 0.85rem; }
+.inv-empty { margin: 12px 0; color: var(--muted); }
+.inv-list { list-style: none; margin: 12px 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.inv-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.inv-item-main { flex: 1 1 220px; min-width: 0; display: grid; gap: 2px; font-size: 0.92rem; overflow-wrap: anywhere; }
+.inv-item-facts { font-size: 0.82rem; color: var(--muted); }
+.inv-item-facts.inv-no-fit { color: var(--bad); }
+.inv-note { font-style: italic; }
+.inv-item-actions { display: flex; gap: 4px; margin-left: auto; }
+.inv-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
+.inv-form h4 { margin: 0; font-size: 0.95rem; }
+.inv-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.inv-field > label { font-weight: 600; font-size: 0.9rem; }
+.inv-field > select, .inv-field > input { width: 100%; min-width: 0; font: inherit; font-size: 0.92rem; padding: 9px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.inv-field > input[type="number"] { max-width: 120px; }
+.inv-field > input[aria-invalid="true"] { border-color: var(--bad); }
+.inv-hint { margin: 0; font-size: 0.8rem; line-height: 1.4; color: var(--muted); }
+.inv-tick { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; }
+.inv-tick > input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.inv-tick > label { font-weight: 600; font-size: 0.9rem; }
+.inv-tick > .inv-hint { grid-column: 2; }
+
+/* What it costs: the parts footer, and the panel under the parts table. */
+.cost-total small { font-weight: 400; }
+.cost-panel { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cost-headline { margin: 0 0 4px; font-size: 1.05rem; font-weight: 600; line-height: 1.4; }
+.cost-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 12px 0; }
+.cost-totals > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.cost-totals dt { font-size: 0.85rem; color: var(--muted); }
+.cost-totals dd { margin: 0; display: grid; gap: 2px; }
+.cost-totals strong { font-size: 1.2rem; }
+.cost-hint { margin: 0; font-size: 0.82rem; line-height: 1.45; color: var(--muted); }
+.cost-group { border-top: 1px solid var(--line); padding: 10px 0; }
+.cost-group > summary { cursor: pointer; }
+.cost-group > summary > h3 { display: inline; margin: 0 10px 0 2px; font-size: 0.95rem; }
+.cost-lines { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.cost-line { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; }
+.cost-line + .cost-line { border-top: 1px dashed var(--line); }
+.cost-line-main { flex: 1 1 240px; min-width: 0; display: grid; align-content: start; gap: 2px; font-size: 0.92rem; overflow-wrap: anywhere; }
+.cost-line-price { flex: 0 1 170px; display: grid; align-content: start; justify-items: start; gap: 4px; }
+.cost-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.cost-field > label { font-size: 0.82rem; font-weight: 600; }
+.cost-money { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.cost-money > input { width: 110px; min-width: 0; font: inherit; font-size: 0.92rem; padding: 7px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.cost-money > input[aria-invalid="true"] { border-color: var(--bad); }
+.cost-reset { min-height: 32px; font-size: 0.82rem; }
+.cost-tick { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; font-size: 0.9rem; }
+.cost-tick > input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.cost-choice { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; padding: 0; border: 0; min-width: 0; }
+.cost-choice > legend { padding: 0; }
+.cost-pair { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-top: 8px; }
+.cost-running { border-top: 1px solid var(--line); padding-top: 10px; font-size: 0.88rem; }
+.cost-running > h3 { margin: 0; font-size: 0.95rem; }
+.cost-running > ul { margin: 6px 0 0; padding-left: 18px; }

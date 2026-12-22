@@ -1,11 +1,13 @@
 /** Parts the builder already owns, and how they match a design. Pure types for src/stores/inventory.ts. Owner: stream D1. */
 import { z } from "zod";
+import { getPart } from "@/catalog/parts";
 import { PART_IDS, type PartId } from "@/model/ids";
 import { softArray } from "@/model/v1/soft";
 
 export const OwnedItemSchema = z.object({
   id: z.string().min(1),
-  partId: z.enum(PART_IDS),
+  /** Only parts that new designs use can be recorded. */
+  partId: z.enum(PART_IDS).refine((id) => getPart(id).approved),
   /** The builder's answer to each variant question for this part, by question id. */
   variant: z.record(z.string(), z.string()),
   qty: z.number().int().min(1),
@@ -18,7 +20,9 @@ export const OwnedItemSchema = z.object({
 export type OwnedItem = z.infer<typeof OwnedItemSchema>;
 
 export const MAX_OWNED_ITEMS = 500;
-export const InventoryStateSchema = z.object({ items: softArray(OwnedItemSchema, MAX_OWNED_ITEMS) });
+const firstOfEachId = (items: OwnedItem[]) => items.filter((x, i) => items.findIndex((y) => y.id === x.id) === i);
+/** A bad row, or a second one with an id already taken, is dropped alone. */
+export const InventoryStateSchema = z.object({ items: softArray(OwnedItemSchema, MAX_OWNED_ITEMS).transform(firstOfEachId) });
 export type InventoryState = z.infer<typeof InventoryStateSchema>;
 export const EMPTY_INVENTORY: InventoryState = { items: [] };
 

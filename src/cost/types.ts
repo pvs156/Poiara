@@ -9,13 +9,21 @@ export type CostLine = {
   group: "electronics" | "connectors" | "tools" | "print" | "shipping" | "tax" | "recurring";
   name: string;
   qtyNeeded: number;
+  /** Owned and fitting, plus ordered, received or checked for this design. Can be more than is needed. */
   qtyAcquired: number;
+  /** Pieces in one pack. For a `soldBy` "bag" at the builder's own price: the fewest the bag must hold. */
   packSize: number;
+  /** Whole packs still to buy, after what is acquired. */
   packsToBuy: number;
+  /** The price of one pack. */
   unitCents: number | null;
   fullCents: number | null;
   remainingCents: number | null;
   source: "catalog" | "yours" | "unknown";
+  /** A shop sells this by the pack or bag, of a size nobody has given: the builder's own price is for a whole one. */
+  soldBy?: "pack" | "bag";
+  /** One plain sentence about this line, where there is something to say. */
+  note?: string;
 };
 
 export type CostEstimate = {
@@ -28,6 +36,6 @@ export type CostEstimate = {
   fullCents: number;
   /** Whole packs after subtracting what is already acquired. */
   remainingCents: number;
-  /** What is not in the totals because its price is not known, by name. */
+  /** What is not in the totals because its price is not known, by name. Running costs are never in the totals, so they are not listed here. */
   unknown: string[];
 };
