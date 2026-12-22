@@ -72,9 +72,10 @@ const TZ: Record<string, string> = {
   "Asia/Singapore": "<+08>-8",
   "Asia/Tokyo": "JST-9",
   "Australia/Sydney": "AEST-10AEDT,M10.1.0,M4.1.0/3",
-  "America/Vancouver": "PST8PDT,M3.2.0,M11.1.0",
-  "America/Edmonton": "MST7MDT,M3.2.0,M11.1.0",
-  "America/Winnipeg": "CST6CDT,M3.2.0,M11.1.0",
+  // These three stopped changing their clocks in 2026 and stay on summer time (tz database 2026b, 2026c and 2026e).
+  "America/Vancouver": "MST7",
+  "America/Edmonton": "CST6",
+  "America/Winnipeg": "EST5",
   "America/Halifax": "AST4ADT,M3.2.0,M11.1.0",
   "America/St_Johns": "NST3:30NDT,M3.2.0,M11.1.0",
   "America/Anchorage": "AKST9AKDT,M3.2.0,M11.1.0",
