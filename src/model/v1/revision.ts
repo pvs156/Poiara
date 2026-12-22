@@ -57,7 +57,7 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** What you buy, print and wire. Order, roles, colour, and when a swap was made are left out. */
 function buildFacts(doc: ProjectDoc): unknown {
-  const { color: _color, ...sizes } = doc.shell.params;
+  const sizes = Object.fromEntries(Object.entries(doc.shell.params).filter(([k]) => k !== "color"));
   return {
     parts: doc.parts.map((l) => `${l.partId}×${l.qty}`).sort(byText),
     pins: doc.pins.map((p) => `${p.partId}.${p.partPin}→${p.boardPin}`).sort(byText),
