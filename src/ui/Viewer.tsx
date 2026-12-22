@@ -14,9 +14,11 @@ export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" 
 export type AnimSpec = {
   target: PartId | "head" | "back" | "pin";
   kind: "slide" | "rotate" | "fade" | "wire";
-  /** slide: offset in mm the target starts at; rotate: degrees about the nod axis */
+  /** slide: offset in mm the target starts at; rotate: degrees about the nod axis; wire: ms to wait before drawing it */
   from: [number, number, number] | number;
   ms: number;
+  /** wire: which of the viewer's `wires` is drawn on, by position. */
+  wire?: number;
 };
 
 export type ViewerProps = {

@@ -3,6 +3,8 @@ import type { GuideStep } from "./steps";
 import { testsFor } from "./troubleshoot";
 import { READINESS_COPY, type Readiness } from "@/model/readiness";
 import { wiringSvg } from "@/derive/assignPins";
+import { operationsFor, wiredPins } from "@/commission/operations";
+import { otherNeeds, toolsFor } from "@/commission/tools";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -10,11 +12,14 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness): string {
   const body = steps
     .map((s) => {
-      const pic = stills[s.id]
-        ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">`
-        : s.scene.highlightPins?.length
-          ? `<div class="svg">${wiringSvg(p.parts.filter((x) => x.partId === "esp32s3-devkitc1" || x.partId === s.scene.highlightPins![0].partId), s.scene.highlightPins)}</div>`
-          : "";
+      const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
+      // Drawn from the design, so it is there whether or not the step was ever opened in the browser.
+      const pins = wiredPins(p, s);
+      const drawing = pins.length
+        ? `<div class="svg" role="img" aria-label="Wiring: ${esc(s.title)}">${wiringSvg(p.parts.filter((x) => x.partId === "esp32s3-devkitc1" || pins.some((w) => w.partId === x.partId)), pins)}</div>`
+        : "";
+      const tools = toolsFor(s);
+      const needs = otherNeeds(s);
       const tests =
         s.action === "test"
           ? `<ol class="tests">${testsFor(p, steps)
@@ -25,9 +30,9 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
       const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”, or flash firmware/poiara.bin at address 0x0 with esptool.</p>` : "";
-      return `<section><h2><span>${s.section}</span>${esc(s.title)}</h2>${pic}<ol>${s.instructions.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>${
+      return `<section><h2><span>${s.section}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
-      }<p class="needs"><b>You'll need:</b> ${s.needs.map(esc).join(" · ")}</p>${buy}${action}${tests}</section>`;
+      }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;
     })
     .join("\n");
   return `<!doctype html>
@@ -38,6 +43,7 @@ body{font-family:system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0
 h1{margin:0}section{page-break-inside:avoid;border-top:1px solid #e4ddd0;padding:18px 0}
 h2 span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#c2502b;color:#fff;margin-right:10px;font-size:.9rem}
 img{max-width:100%;border-radius:10px;border:1px solid #e4ddd0}.svg svg{max-width:100%;height:auto}
+.ops li{margin-bottom:6px;padding-left:4px}
 .warn{background:#fdecec;color:#9b2c2c;padding:8px 12px;border-radius:8px}.needs{color:#6b645a}.note{background:#f3e7df;padding:8px 12px;border-radius:8px}
 .ready{background:#f3e7df;padding:8px 12px;border-radius:8px;font-weight:600}.ready-invalid{background:#fdecec;color:#9b2c2c}.ready-tested{background:#e6f4ec;color:#2f855a}
 @media print{body{margin:0}}
