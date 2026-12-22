@@ -79,7 +79,8 @@ describe("the stand-ins for the ten streams", () => {
 describe("the foundation suite, and the older build pack tests, with every stream filled in", () => {
   it("passes", () => {
     // A fresh process: this run's own worker settings must not leak into it.
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST"))) as NodeJS.ProcessEnv;
+    // No colours: on CI vitest prints them even to a pipe, and the matches below read plain text.
+    const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("VITEST") && k !== "FORCE_COLOR")), NO_COLOR: "1" } as unknown as NodeJS.ProcessEnv;
     const run = spawnSync(process.execPath, [path.join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--config", "tests/v1/_kit/filled/vitest.config.ts"], { cwd: ROOT, env, encoding: "utf8" });
     const out = `${run.stdout}\n${run.stderr}`;
     const failed = out.split("\n").filter((l) => /^\s*(FAIL|×)\s/.test(l));
