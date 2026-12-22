@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { useModel, pieceCountPrefix, modelIsCurrent, modelKey } from "../state";
 import { useDerived } from "../derive";
+import type { ProjectDoc } from "@/model/project";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
 import { buildPack, packName } from "@/export/buildPack";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
@@ -24,6 +25,24 @@ function save(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** What a project file would replace that Undo and History can't bring back: they hold only the design. */
+function lostToFile({ guide, installedAt, sourcing, costs, measured, commission, intake, sim }: ProjectDoc): string[] {
+  const any = (...records: (object | undefined)[]) => records.some((r) => r && Object.keys(r).length > 0);
+  const { budgetUsd, skill, tools, ownsParts, printerAccess, wifi, canSolder } = intake ?? {}; // the rest come with the design's features
+  const answers = [budgetUsd, skill, tools, ownsParts, printerAccess, wifi, canSolder];
+  return [
+    guide.completed.length > 0 && "the ticked guide steps",
+    installedAt && "the install date",
+    any(commission?.checks, guide.tests) && "the results of the bot's checks",
+    any(commission?.replaced) && "the parts you marked as replaced",
+    any(sourcing?.lines, sourcing?.answers, sourcing?.replacing) && "what you marked as ordered, received or checked",
+    any(costs) && "your prices and cost choices",
+    any(measured) && "the parts you measured",
+    answers.some((a) => a !== undefined && a !== "unknown") && "your answers about budget, tools and Wi-Fi",
+    any(sim?.script) && "your simulation",
+  ].filter((x) => typeof x === "string");
 }
 
 export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () => void; blockers: Blocker[]; onGo: (t: Tab) => void }) {
@@ -102,10 +121,11 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
             try {
               const doc = importProjectJson(await f.text());
               input.value = ""; // the same file can be chosen again
-              // The file brings its own guide and install date, and Undo doesn't bring these back.
-              const { guide, installedAt } = useProject.getState().project;
-              const started = !!installedAt || guide.completed.length > 0;
-              if (started && !confirm("This replaces the open design and its build progress: the ticked guide steps and the install date. Undo brings back the design, but not its build progress. Go ahead?")) return;
+              const open = useProject.getState().project;
+              const lost = lostToFile(open);
+              const started = !!open.installedAt || open.guide.completed.length > 0;
+              const question = `This replaces the open design${started ? " and its build progress" : ""}. Undo brings back the design, but not: ${lost.join("; ")}. To keep everything, cancel, press New project and open the file there. Go ahead?`;
+              if (lost.length && !confirm(question)) return;
               useProject.getState().replace(doc);
               setMsg("Project opened.");
             } catch (err) {
