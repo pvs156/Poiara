@@ -1,9 +1,9 @@
 /** What the first sentence asks for. Pure. */
-import type { MapResult } from "@/ai/mapPrompt";
+import { mapPromptRules, type MapResult } from "@/ai/mapPrompt";
 import type { FeatureId, StyleId } from "@/model/ids";
-import { clarify, TIMER, type Ambiguity } from "./clarify";
+import { clarify, type Ambiguity } from "./clarify";
 import { statedAnswers, type Answers } from "./extract";
-import { asksSomething, namesTimer, strayParts, topicIn } from "./words";
+import { asksSomething, featuresNamed, leftOut, namesTimer, topicIn } from "./words";
 
 export type Intent = {
   features: FeatureId[];
@@ -26,22 +26,25 @@ function tidy(list: string[]): string[] {
     .slice(0, MAX_UNSUPPORTED);
 }
 
-/** In an ambiguous sentence the topic itself is what the card asks about; a timer or anything else is still left out. */
-function besideTopic(clause: string): string[] {
-  if (!topicIn(clause)) return [clause];
-  const onlyTimer = topicIn(clause) === "timer";
-  return [...strayParts(clause).filter((p) => !namesTimer(p)), ...(namesTimer(clause) ? [onlyTimer ? clause : TIMER] : [])];
+/**
+ * The list without what is about the person or about a topic the clarify table answers ("help me focus"), and with a
+ * timer the sentence asks for even when the list forgot it.
+ */
+function honest(prompt: string, list: string[]): string[] {
+  const out = list
+    // A limit the person stated ("under $40") is an answer, not a feature Poiara lacks.
+    .filter((u) => asksSomething(statedAnswers(u).rest))
+    .flatMap((u) => (topicIn(u) && !featuresNamed(u).length ? leftOut(u) : [u]));
+  return out.some(namesTimer) ? out : [...out, ...mapPromptRules(prompt).unsupported.filter(namesTimer)];
 }
 
-/** `map` is the mapper's answer (Claude's or the rules'). The clarify table is read first and wins over it. */
+/** `map` is the mapper's answer (Claude's or the rules'). The clarify table is read first and wins over its features. */
 export function readIntent(prompt: string, map: MapResult): Intent {
   const { answers } = statedAnswers(prompt);
   const ambiguity = clarify(prompt);
-  // A limit the person stated ("under $40") is an answer, not a feature Poiara lacks.
-  const asked = map.unsupported.filter((u) => asksSomething(statedAnswers(u).rest));
   return {
     features: ambiguity ? [] : map.features,
-    unsupported: tidy(ambiguity ? asked.flatMap(besideTopic) : asked),
+    unsupported: tidy(honest(prompt, map.unsupported)),
     ambiguity,
     answers,
     styleId: map.styleId,

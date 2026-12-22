@@ -1,7 +1,8 @@
 import { FEATURES } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
-import { explainUnsupported } from "@/intake/clarify";
+import { askWhich, clarify, explainUnsupported } from "@/intake/clarify";
+import { answerFor, readMessage } from "@/intake/message";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Edit, SizeParam } from "@/chat/edits";
@@ -72,7 +73,11 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
   const offline = { reply: OFFLINE_ANSWER, edits: [] as Edit[], source: "rules" as const };
 
   if (doc.parts.length === 0) {
-    const m = mapPromptRules(message);
+    const said = readMessage(message);
+    if (said.kind !== "request") return { ...offline, reply: answerFor(said) };
+    const m = mapPromptRules(said.text);
+    const unclear = clarify(said.text);
+    if (unclear) return { ...offline, reply: askWhich(unclear) };
     if (m.features.length === 0 && m.unsupported.length > 0) return { ...offline, reply: explainUnsupported(m.unsupported) };
     const names = m.features.map((f) => FEATURES[f].name.toLowerCase());
     const reply = `Started a ${STYLES[m.styleId].name} body${names.length ? ` with: ${list(names)}` : ""}.${m.unsupported.length ? ` I couldn't do: ${list(m.unsupported)}.` : ""}`;

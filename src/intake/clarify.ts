@@ -4,20 +4,20 @@
  */
 import { TEMPLATES, type Template } from "@/catalog/templates";
 import type { FeatureId, StyleId } from "@/model/ids";
-import { featuresNamed, topicIn, type TopicId } from "./words";
+import { dropDenied, featuresNamed, TIMER_NAME, topicIn, type TopicId } from "./words";
 
 export type Choice = { id: string; label: string; detail: string; must: FeatureId[]; nice: FeatureId[] };
 export type Topic = { id: TopicId; /** Finishes "There are a few ways to …". */ way: string; choices: Choice[] };
 export type Ambiguity = { topic: TopicId; choices: Choice[]; notYet: string };
 
-export const TIMER = "a countdown or pomodoro timer";
+export const TIMER = TIMER_NAME;
 /** Shown on every ambiguous card. */
 export const TIMER_NOT_YET = "Not available yet: a countdown or pomodoro timer.";
 
 const reminders = (topic: TopicId, label: string, detail: string): Choice => ({ id: `${topic}.reminders`, label, detail, must: ["reminders"], nice: [] });
 const bigClock = (topic: TopicId): Choice => ({ id: `${topic}.clock`, label: "A big clock to keep time in view", detail: "The time on a colour screen, with a face that blinks.", must: ["clock"], nice: ["face"] });
-const both = (topic: TopicId, label: string): Choice => ({ id: `${topic}.both`, label, detail: "Shows the time, and beeps with a message when a reminder is due.", must: ["clock", "reminders"], nice: ["face"] });
-const BEEPS = "It beeps and shows your message. Press the button to dismiss it.";
+const both = (topic: TopicId, label: string): Choice => ({ id: `${topic}.both`, label, detail: "The same reminders, plus an animated face with blinking eyes.", must: ["clock", "reminders"], nice: ["face"] });
+const BEEPS = "Shows the time, and beeps with your message. Press the button to dismiss it.";
 
 export const TOPICS: Topic[] = [
   { id: "break", way: "help with breaks", choices: [reminders("break", "Break reminders at times you set", BEEPS), bigClock("break"), both("break", "A clock with break reminders")] },
@@ -31,9 +31,19 @@ export const TOPICS: Topic[] = [
 
 /** The topic's choices, or null when the sentence is about none of them or already names a feature. */
 export function clarify(sentence: string): Ambiguity | null {
-  const topic = topicIn(sentence);
-  if (!topic || featuresNamed(sentence).length) return null;
+  const wanted = dropDenied(sentence);
+  const topic = topicIn(wanted);
+  if (!topic || featuresNamed(wanted).length) return null;
   return { topic, choices: TOPICS.find((t) => t.id === topic)!.choices, notYet: TIMER_NOT_YET };
+}
+
+/** The question an ambiguous sentence is answered with. */
+export const waysTo = (topic: TopicId): string => `There are a few ways to ${TOPICS.find((t) => t.id === topic)!.way}`;
+
+/** The same question with the choices in the text, for a reply that has no card. */
+export function askWhich({ topic, choices }: Ambiguity): string {
+  const labels = choices.map((c) => c.label[0].toLowerCase() + c.label.slice(1));
+  return `${waysTo(topic)}: ${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}. Which is closest?`;
 }
 
 /** What to offer when nothing in the sentence can be built. The ids of the first two are the library's template ids. */
@@ -59,7 +69,9 @@ const quoted = (xs: string[]): string => {
   return q.length <= 1 ? (q[0] ?? "") : `${q.slice(0, -1).join(", ")} and ${q[q.length - 1]}`;
 };
 
+export const cantBuild = (unsupported: string[]): string => `Poiara can't build ${quoted(unsupported)} yet.`;
+
 /** Why nothing was built, in plain words. */
 export function explainUnsupported(unsupported: string[]): string {
-  return unsupported.length ? `Poiara can't build ${quoted(unsupported)} yet. ${CAN_BUILD}` : `Tell me what it should do. ${CAN_BUILD}`;
+  return unsupported.length ? `${cantBuild(unsupported)} ${CAN_BUILD}` : `Tell me what it should do. ${CAN_BUILD}`;
 }

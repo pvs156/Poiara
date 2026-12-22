@@ -2,7 +2,7 @@ import { z } from "zod";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
 import { statedAnswers } from "@/intake/extract";
-import { asksSomething, featuresNamed, strayParts, words } from "@/intake/words";
+import { dropDenied, featuresNamed, leftOut, remindsOf, startsAnew, words } from "@/intake/words";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 
 export type MapResult = {
@@ -44,18 +44,23 @@ function fitToStyle(r: MapResult): MapResult {
 
 export function mapPromptRules(prompt: string): MapResult {
   // "under $40" and "no Wi-Fi" are about the builder, not something to build (src/intake/extract.ts).
-  const clauses = statedAnswers(prompt)
-    .rest.split(/,|;|\band\b|\.|\balso\b/i)
-    .map((c) => c.trim())
-    .filter(Boolean);
+  const bits = dropDenied(statedAnswers(prompt).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
   const found = new Set<FeatureId>();
   const unsupported: string[] = [];
-  for (const clause of clauses) {
-    const hits = featuresNamed(clause);
-    hits.forEach((id) => found.add(id));
-    if (hits.length) unsupported.push(...strayParts(clause));
-    else if (asksSomething(clause)) unsupported.push(clause);
-  }
+  /** While "remind me to …, … and …" goes on: its items are reminders, not things to build. */
+  let list: "to" | "of" | null = null;
+  bits.forEach((bit, i) => {
+    if (i % 2) {
+      if (/[;.?!]|also/i.test(bit)) list = null;
+      return;
+    }
+    const clause = bit.trim();
+    if (!clause) return;
+    featuresNamed(clause).forEach((id) => found.add(id));
+    if (list && !startsAnew(clause, list)) return;
+    list = remindsOf(clause);
+    unsupported.push(...leftOut(clause));
+  });
   return fitToStyle({ features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" });
 }
 

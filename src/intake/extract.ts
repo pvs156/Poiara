@@ -48,6 +48,9 @@ const RULES: Rule[] = [
   { key: "tools", value: [], re: new RegExp(String.raw`\b(?:${HAVENT})\s+(?:any\s+)?tools\b`, "i") },
 ];
 
+/** "Remind me about $500 rent": the amount is what to be reminded of. */
+const inReminder = (s: string, m: RegExpMatchArray): boolean => /\bremind\w*(?:\s+\w+){0,2}\s*$/i.test(s.slice(0, m.index)) && /^(?:about|for)\b/i.test(m[0]);
+
 const cut = (s: string, m: RegExpMatchArray): string => `${s.slice(0, m.index)} , ${s.slice(m.index! + m[0].length)}`;
 
 export function statedAnswers(sentence: string): { answers: Answers; rest: string } {
@@ -55,7 +58,7 @@ export function statedAnswers(sentence: string): { answers: Answers; rest: strin
   let rest = sentence;
   for (const re of BUDGET) {
     const m = rest.match(re);
-    if (!m) continue;
+    if (!m || inReminder(rest, m)) continue;
     const usd = Number(m[1].replace(/,/g, ""));
     if (answers.budgetUsd === undefined && Number.isFinite(usd) && usd > 0) answers.budgetUsd = usd;
     rest = cut(rest, m);
