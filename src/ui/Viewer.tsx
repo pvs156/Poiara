@@ -7,6 +7,7 @@ import type { BuiltPiece } from "@/geometry/build";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
+import { drawnAt } from "./guide/wireDraw";
 import { wireEnds as wireEndsOf } from "./wireEnds";
 
 export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso";
@@ -14,9 +15,11 @@ export type CameraView = "front" | "back" | "left" | "right" | "top" | "bottom" 
 export type AnimSpec = {
   target: PartId | "head" | "back" | "pin";
   kind: "slide" | "rotate" | "fade" | "wire";
-  /** slide: offset in mm the target starts at; rotate: degrees about the nod axis */
+  /** slide: offset in mm the target starts at; rotate: degrees about the nod axis; wire: ms to wait before drawing it */
   from: [number, number, number] | number;
   ms: number;
+  /** wire: which of the viewer's `wires` is drawn on, by position. */
+  wire?: number;
 };
 
 export type ViewerProps = {
@@ -34,6 +37,8 @@ export type ViewerProps = {
   nodAnimate?: boolean;
   camera?: CameraView;
   wires?: PinAssignment[];
+  /** The one wire being worked on, by its place in `wires`: the others are drawn faint. */
+  focusWire?: number;
   anim?: AnimSpec[];
   animKey?: string | number;
   onReady?: (canvas: HTMLCanvasElement) => void;
@@ -91,24 +96,41 @@ function PartBox({ p, highlighted, dim }: { p: Placement; highlighted: boolean; 
   );
 }
 
-/** Wire from the part's box to a board pin position, drawn as a tube. */
-function Wire({ from, to, color }: { from: THREE.Vector3; to: THREE.Vector3; color: string }) {
+/** The tube's shape: segments along it and around it. */
+const TUBE = { along: 40, around: 8 };
+
+/**
+ * Wire from the part's box to a board pin position, drawn as a tube. With `draw` it is drawn on from the part to the
+ * pin, starting `from` ms after the animation starts (`t0`).
+ */
+function Wire({ from, to, color, faint = false, draw, t0 }: { from: THREE.Vector3; to: THREE.Vector3; color: string; faint?: boolean; draw?: AnimSpec; t0: React.RefObject<number> }) {
+  const tube = useRef<THREE.Mesh>(null);
+  const start = useRef<THREE.Mesh>(null);
+  const end = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    if (!tube.current || !start.current || !end.current) return;
+    const k = drawnAt(draw, performance.now() - t0.current);
+    tube.current.geometry.setDrawRange(0, k === 1 ? Infinity : Math.floor(k * TUBE.along) * TUBE.around * 6);
+    start.current.visible = k > 0;
+    end.current.visible = k === 1;
+  });
   const geom = useMemo(() => {
     const mid = from.clone().add(to).multiplyScalar(0.5);
     mid.z += 18;
     const curve = new THREE.CatmullRomCurve3([from, mid, to]);
-    return new THREE.TubeGeometry(curve, 40, 0.9, 8, false);
+    return new THREE.TubeGeometry(curve, TUBE.along, 0.9, TUBE.around, false);
   }, [from, to]);
   useEffect(() => () => geom.dispose(), [geom]);
   return (
     <group>
-      <mesh geometry={geom}>
-        <meshStandardMaterial color={WIRE_HEX[color] ?? color} emissive={WIRE_HEX[color] ?? color} emissiveIntensity={0.25} />
+      <mesh ref={tube} geometry={geom}>
+        {/* A new material when it turns faint or back: three.js fixes a material's transparency when it is first drawn. */}
+        <meshStandardMaterial key={String(faint)} color={WIRE_HEX[color] ?? color} emissive={WIRE_HEX[color] ?? color} emissiveIntensity={0.25} transparent={faint} opacity={faint ? 0.15 : 1} />
       </mesh>
       {[from, to].map((v, i) => (
-        <mesh key={i} position={v}>
+        <mesh key={i} ref={i === 0 ? start : end} position={v}>
           <sphereGeometry args={[2.2, 16, 16]} />
-          <meshStandardMaterial color="#f6e05e" emissive="#f6e05e" emissiveIntensity={1.2} />
+          <meshStandardMaterial key={String(faint)} color="#f6e05e" emissive="#f6e05e" emissiveIntensity={faint ? 0 : 1.2} transparent={faint} opacity={faint ? 0.15 : 1} />
         </mesh>
       ))}
     </group>
@@ -162,6 +184,7 @@ function Scene(props: ViewerProps) {
     nodDeg = 0,
     nodAnimate = false,
     wires = [],
+    focusWire,
     anim = [],
     animKey,
   } = props;
@@ -223,8 +246,8 @@ function Scene(props: ViewerProps) {
         <group ref={reg("body")}>
           {byName("body") && <PieceMesh piece={byName("body")!} color={color} ghost={ghost} visible={vis("body")} />}
           {partsIn("body")}
-          {wireEnds.map((w) => (
-            <Wire key={w.key} from={w.from} to={w.to} color={w.color} />
+          {wireEnds.map((w, i) => (
+            <Wire key={w.key} from={w.from} to={w.to} color={w.color} faint={focusWire !== undefined && focusWire !== i} draw={anim.find((a) => a.kind === "wire" && a.wire === i)} t0={t0} />
           ))}
         </group>
         <group position={[0, ex * 0.15, 0]} ref={reg("back")}>
