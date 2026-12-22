@@ -132,8 +132,9 @@ export function moveHistory(from: string, to: string): void {
   const { data, setData } = useHistory.getState();
   const list = versionsOf(from);
   if (!list.length) return;
-  const { [from]: _gone, ...byDesign } = data.byDesign;
-  setData({ byDesign: { ...byDesign, [to]: [...list.map((v) => ({ ...v, designId: to })), ...versionsOf(to)] } });
+  const byDesign = { ...data.byDesign, [to]: [...list.map((v) => ({ ...v, designId: to })), ...versionsOf(to)] };
+  delete byDesign[from];
+  setData({ byDesign });
 }
 
 /**

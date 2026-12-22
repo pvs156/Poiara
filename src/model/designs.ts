@@ -81,11 +81,12 @@ function copyName(s: DesignsState, name: string): string {
 export function duplicateDesign(s: DesignsState, id: string, newId: string, now: string, version?: Pick<Version, "snapshot" | "designName">): DesignsState {
   const from = s.designs.find((d) => d.id === id);
   if (!from) return s;
-  const { installedAt: _installed, commission: _checks, ...rest } = structuredClone(from.doc);
-  let doc: ProjectDoc = { ...rest, guide: { completed: [], current: 0 } };
+  let doc: ProjectDoc = { ...structuredClone(from.doc), guide: { completed: [], current: 0 } };
+  delete doc.installedAt;
+  delete doc.commission;
   if (version) doc = { ...restoreInto(doc, version), layout: version.snapshot.layout ?? doc.layout };
   // The way back from a part swap is a version of the first design: the copy has no history.
-  if (doc.substitutes) doc.substitutes = doc.substitutes.map(({ checkpoint: _checkpoint, ...swap }) => swap);
+  if (doc.substitutes) doc.substitutes = doc.substitutes.map(({ from: old, to, at }) => ({ from: old, to, at }));
   const name = copyName(s, version?.designName ?? displayName(from));
   return { ...s, designs: [...s.designs, { id: newId, name, doc, updatedAt: now, baseUpdatedAt: null, dirty: true }] };
 }

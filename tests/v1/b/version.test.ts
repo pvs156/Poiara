@@ -25,7 +25,8 @@ describe("capture", () => {
     expect(v.snapshot.parts).not.toBe(clock.parts);
   });
   it("takes a bare snapshot too, even one with no layout", () => {
-    const { layout: _l, ...rest } = capture(clock, meta).snapshot;
+    const rest = { ...capture(clock, meta).snapshot };
+    delete rest.layout;
     expect(capture(rest, meta).partsCents).toBe(capture(clock, meta).partsCents);
   });
 });
@@ -76,6 +77,7 @@ describe("sameDesign and touchesBuild", () => {
     expect(touchesBuild(clock, nodding)).toBe(true);
     expect(touchesBuild(clock, { ...clock, shell: { ...clock.shell, params: { ...clock.shell.params, width: 150 } } })).toBe(true);
     expect(touchesBuild(clock, { ...clock, behavior: GOOD.behavior, prompt: "x" })).toBe(false);
+    expect(touchesBuild(clock, { ...clock, parts: clock.parts.map((l) => ({ ...l, role: "other words" })) })).toBe(false);
   });
 });
 

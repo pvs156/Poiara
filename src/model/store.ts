@@ -195,7 +195,8 @@ export const useProject = create<Store>()(
         return true;
       };
       const without = (all: Steps, id: string): Steps => {
-        const { [id]: _gone, ...rest } = all;
+        const rest = { ...all };
+        delete rest[id];
         return rest;
       };
       return {

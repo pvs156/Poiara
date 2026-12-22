@@ -58,9 +58,10 @@ export function sameDesign(a: Design, b: Design): boolean {
   return a === b || RESTORED_KEYS.every((k) => a[k] === b[k] || canonical(a[k]) === canonical(b[k]));
 }
 
-/** Whether going from one to the other changes what was printed or wired: parts, pins or shell. */
+/** Whether going from one to the other changes what was bought, wired or printed: parts (not their descriptions), pins or shell. */
 export function touchesBuild(a: Design, b: Design): boolean {
-  return (["parts", "pins", "shell"] as const).some((k) => canonical(a[k]) !== canonical(b[k]));
+  const build = (d: Design) => canonical([d.parts.map((l) => [l.partId, l.qty]), d.pins, d.shell]);
+  return build(a) !== build(b);
 }
 
 /** No parts and no features: nothing worth a version. */
