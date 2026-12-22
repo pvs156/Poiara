@@ -6,7 +6,7 @@
 .hist-step:disabled { opacity: 0.4; }
 .hist-word { display: none; }
 .hist-unsaved { align-self: center; font-size: 0.8rem; color: var(--bad); white-space: nowrap; }
-@media (max-width: 1099px) {
+@media (max-width: 1279px) {
   .hist-steps { flex-direction: column; align-items: stretch; }
   .hist-step { padding: 6px 12px; }
   .hist-word { display: inline; }

@@ -38,7 +38,7 @@ describe("readinessOf", () => {
     expect(readinessOf(d, [issue], [], cfg)).toBe("invalid");
   });
   it("has the four strings verbatim", () => {
-    expect(READINESS_COPY.invalid).toBe("Not ready — fix the issues on the Bot tab first.");
+    expect(READINESS_COPY.invalid).toBe("Not ready — fix the issues listed on the Export tab first.");
     expect(READINESS_COPY.draft).toBe("Draft — describe your bot to start.");
     expect(READINESS_COPY.tested).toBe("Tested — this combination has been built and checked.");
     expect(READINESS_COPY.experimental).toBe("Experimental — this combination hasn't been built and tested yet. The parts, print and wiring come from datasheets; check fit as you go.");

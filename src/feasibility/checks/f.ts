@@ -40,6 +40,19 @@ function availability({ doc, inventory }: CheckContext): Check[] {
 function power({ doc }: CheckContext): Check[] {
   const b = powerBudget(doc.parts);
   const peak = Math.ceil(b.peakMa);
+  // The budget counts a part without a current figure as drawing nothing: the sum is then only a lower limit.
+  const missing = doc.parts.map((l) => getPart(l.partId)).filter((p) => !p.power && p.pins.some((pin) => pin.kind === "power"));
+  if (b.ok && missing.length)
+    return [
+      {
+        id: "f.power",
+        group: "power",
+        label: "Power supply",
+        blocks: true,
+        status: "unknown",
+        detail: `Draws at least ${peak} mA of the ${b.budgetMa} mA to plan for from a 5V 3A adapter, ${DATASHEET}. The total is not known: there is no current figure for ${listOf(missing.map((p) => `the ${p.name}`))}.`,
+      },
+    ];
   return [
     {
       id: "f.power",

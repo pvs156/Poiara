@@ -336,12 +336,26 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
 .topbar-ext { position: relative; display: flex; align-items: center; }
 .topbar-ext-items { display: flex; align-items: center; gap: 8px; }
 .topbar-more { display: none; }
-@media (max-width: 1099px) {
+/* With every stream's buttons in it the bar needs 1280 px: below that they are in "More" (.hist- in v1/b.css follows). */
+@media (max-width: 1279px) {
   .topbar-more { display: inline-block; }
   .topbar-ext-items { display: none; position: fixed; top: var(--more-top, 56px); right: var(--more-right, 8px); z-index: 40; flex-direction: column; align-items: stretch; gap: 2px; min-width: 180px; max-width: calc(100vw - 16px); padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 30px rgb(31 27 22 / 0.12); }
   .topbar-ext[data-open="true"] .topbar-ext-items { display: flex; }
   .topbar-ext-items .ghost { text-align: left; }
 }
+/* The buttons keep their words on one line; the design's name gives way first, then the template label. */
+@media (min-width: 640px) {
+  .ws .topbar { gap: 12px; }
+  .ws .topbar-left { flex: 1 1 0; }
+  .ws .topbar-right { flex: none; }
+  .ws .topbar-right .ghost { white-space: nowrap; }
+}
 .row-details { margin-top: 6px; font-size: 0.85rem; }
+
+/* The empty chat's way to the ready designs: only where the Bot side is hidden. */
+.starters-library { display: none; justify-self: start; padding: 8px 14px; }
+@media (max-width: 639px) {
+  .starters-library { display: inline-block; }
+}
 .row-details > summary { cursor: pointer; color: var(--muted); }
 button.readiness-button { font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }

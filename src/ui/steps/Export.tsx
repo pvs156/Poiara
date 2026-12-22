@@ -96,10 +96,17 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
           accept=".json,application/json"
           hidden
           onChange={async (e) => {
-            const f = e.target.files?.[0];
+            const input = e.target;
+            const f = input.files?.[0];
             if (!f) return;
             try {
-              useProject.getState().replace(importProjectJson(await f.text()));
+              const doc = importProjectJson(await f.text());
+              input.value = ""; // the same file can be chosen again
+              // The file brings its own guide and install date, and Undo doesn't bring these back.
+              const { guide, installedAt } = useProject.getState().project;
+              const started = !!installedAt || guide.completed.length > 0;
+              if (started && !confirm("This replaces the open design and its build progress: the ticked guide steps and the install date. Undo brings back the design, but not its build progress. Go ahead?")) return;
+              useProject.getState().replace(doc);
               setMsg("Project opened.");
             } catch (err) {
               setMsg(err instanceof Error ? err.message : String(err));

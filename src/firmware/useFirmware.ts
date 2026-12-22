@@ -41,9 +41,13 @@ export function useFirmware(): { firmware: LoadedFirmware | null; state: "loadin
       if (!live) return;
       setFirmware(f);
       setState(f ? "ready" : "missing");
-      const { project, set } = useProject.getState();
+      const { project, designs, openId, set } = useProject.getState();
       const status = f ? "ok" : "not-compiled";
-      if (project.firmware.status !== status) set({ firmware: { status, files: {} } });
+      // A design that is saved to the account and unedited here is left alone: any write marks it as edited, and the
+      // next save would then put this browser's copy over a newer one made on another computer.
+      const open = designs.find((d) => d.id === openId);
+      const untouched = !!open && !open.dirty && open.baseUpdatedAt !== null;
+      if (!untouched && project.firmware.status !== status) set({ firmware: { status, files: {} } });
     });
     return () => {
       live = false;

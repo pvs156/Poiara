@@ -35,6 +35,7 @@ export function Receiving({ partId, name }: { partId: PartId; name: string }) {
       <p className="src-hint" role="status">
         {outcome === "mismatch" ? "This will be saved as “Does not match”." : outcome === "verified" ? "All good. This will be saved as “Checked by you”." : `${left} left to answer.`}
       </p>
+      <p className="src-hint">Don&apos;t add it to Parts I have as well: it would be counted twice.</p>
       <div className="src-actions">
         <button type="button" className="msg-btn strong" disabled={!outcome} onClick={() => recordChecks(partId, answers)}>
           Save checks

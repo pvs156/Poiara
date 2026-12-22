@@ -17,12 +17,14 @@ import { mounts, slotFilled, topbarItems } from "./ext";
 import { ExtBoundary, Slot } from "./ext/Slot";
 import { Workshop, WorkshopDialog } from "./ext/Workshop";
 
-/** Rebuild the printable model whenever the shape or parts change and the shape is valid. */
+/** Rebuild the printable model whenever the shape or parts change, or another design opens, and the shape is valid. */
 function useModelBuilder() {
   const { project, issues } = useDerived();
   const set = useModel((s) => s.set);
   const latest = useRef(0);
   const key = modelKey(project);
+  // Two designs can have the same key: opening the other one clears the model, so it must start a build too.
+  const openId = useProject((s) => s.openId);
   useEffect(() => {
     if (!project.parts.length || issues.length) return;
     const id = ++latest.current;
@@ -38,7 +40,7 @@ function useModelBuilder() {
     }, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, issues.length]);
+  }, [key, issues.length, openId]);
 }
 
 /** What the header and the existing-design note call the open design. */
@@ -75,7 +77,7 @@ function useNarrow(): boolean {
 }
 
 /**
- * The streams' top-bar items, then "My Workshop". From 1100 px up they sit in the bar; below that they move into one
+ * The streams' top-bar items, then "My Workshop". From 1280 px up they sit in the bar; below that they move into one
  * "More" menu. Renders nothing while no stream has an item, so the bar is as it always was.
  */
 function TopbarExt() {

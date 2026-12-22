@@ -187,6 +187,10 @@ export function ChatPanel({ empty }: { empty: boolean }) {
                 {s}
               </button>
             ))}
+            {/* On a phone the ready designs are on the other side of the view switch; wider screens show both sides. */}
+            <button className="msg-btn starters-library" onClick={() => setNarrowView("bot")}>
+              Or start from a ready design
+            </button>
           </div>
         )}
       </div>

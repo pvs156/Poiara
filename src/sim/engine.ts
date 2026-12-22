@@ -255,11 +255,11 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     after(BOOT_MS, () => {
       if (s.wifi) {
         set({ online: true });
-        if (kit.screen) status("Connected! Open http://poiara.local");
+        if (kit.screen) status("Connected! Open http://poiara-xxxx.local");
         return started();
       }
       add("wifi", "No Wi-Fi. The bot waits in its own Wi-Fi setup for three minutes, and does nothing else until then.");
-      if (kit.screen) status("Join the Wi-Fi network Poiara-Setup on your phone to connect me.");
+      if (kit.screen) status("Join the Wi-Fi network Poiara-Setup-XXXX on your phone to connect me.");
       after(PORTAL_MS, () => {
         if (kit.screen) status("No Wi-Fi - working offline. Replug me to set up Wi-Fi.");
         started();
