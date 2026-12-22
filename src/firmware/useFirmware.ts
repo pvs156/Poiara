@@ -20,7 +20,7 @@ export function loadFirmware(): Promise<LoadedFirmware | null> {
         const r = await fetch(`${FIRMWARE_BASE}${manifest.version}/source/${f}`);
         if (r.ok) source[f] = await r.text();
       }
-      return { manifest, images, source };
+      return { manifest, images, source, version: manifest.version };
     } catch {
       return null;
     }
