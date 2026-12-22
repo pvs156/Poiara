@@ -17,10 +17,21 @@ export type LocalStore<T> = UseBoundStore<StoreApi<LocalStoreState<T>>>;
 
 export const WRITE_ERROR = "Couldn't save this in your browser (its storage is full or blocked). Your change stays only until you close this tab.";
 
+// Typed without the DOM lib: the Worker's type check compiles this file once src/model/store.ts imports a store
+// from this folder (tests/v1/foundation/workerTypes.test.ts). Use no DOM name here: reach the browser through `host`.
+type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+type StorageEventLike = { key: string | null; newValue: string | null };
+type Host = { localStorage?: StorageLike | null; addEventListener?: (type: "storage", fn: (e: StorageEventLike) => void) => void };
+/** The browser's window, also the global object there. In node and in tests, `window` when one is set up. */
+const host = (): Host => {
+  const g = globalThis as Host & { window?: Host };
+  return g.window ?? g;
+};
+
 /** localStorage, or null where there is none or the browser blocks it. */
-function storage(): Storage | null {
+function storage(): StorageLike | null {
   try {
-    return typeof localStorage === "undefined" || !localStorage ? null : localStorage;
+    return (globalThis as Host).localStorage ?? null;
   } catch {
     return null;
   }
@@ -66,8 +77,9 @@ export function createLocalStore<T>(opts: { key: string; schema: z.ZodType<T>; i
       set({ data, writeError });
     },
   }));
-  if (typeof window !== "undefined" && typeof window.addEventListener === "function")
-    window.addEventListener("storage", (e) => {
+  const w = host();
+  if (typeof w.addEventListener === "function")
+    w.addEventListener("storage", (e) => {
       // key null: the other tab cleared everything
       if (e.key !== null && e.key !== key) return;
       store.setState({ data: e.key === null ? initial : parse(e.newValue) });
