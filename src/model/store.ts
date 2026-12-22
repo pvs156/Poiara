@@ -46,10 +46,12 @@ const nowIso = () => new Date().toISOString();
 const withRegions = (s: DesignsState): DesignsState =>
   s.designs.every((d) => isCountry(d.doc.region)) ? s : { ...s, designs: s.designs.map((d) => (isCountry(d.doc.region) ? d : { ...d, doc: withRegion(d.doc) })) };
 /** Unbuilt designs with an older screen move to the 2.4-inch one, and ones from before the power hub move to it
- * (saved, synced, or from another tab). Each one is kept as a version first. */
-const withScreens = (s: DesignsState): DesignsState => {
+ * (saved, synced, or from another tab). Each one is kept as a version first. A design that `isHere` already is left
+ * alone: an older version the person restored stays until the next page load. */
+const withScreens = (s: DesignsState, isHere: (d: LocalDesign) => boolean = () => false): DesignsState => {
   const now = nowIso();
   const designs = s.designs.map((d) => {
+    if (isHere(d)) return d;
     const doc = upgradeSaved(d.doc, now);
     if (doc === d.doc) return d;
     saveBefore(sourceOf(d), "Before Poiara updated its parts", false);
@@ -64,7 +66,7 @@ const withLayouts = (s: DesignsState): DesignsState =>
 /** What every list goes through on its way in from outside (saved, synced, another tab). Edits only fill in regions
  * and missing layouts: upgrading on every edit would move a design to the new screen mid-guide (unticking a step, say).
  * The screen upgrade runs before the layout is recorded, so an upgraded design is placed by zones. */
-const prepare = (s: DesignsState): DesignsState => withLayouts(withScreens(withRegions(s)));
+const prepare = (s: DesignsState, isHere?: (d: LocalDesign) => boolean): DesignsState => withLayouts(withScreens(withRegions(s), isHere));
 const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?? s.designs[0]).doc;
 
 /** Where a step came from, when it wasn't an edit of the design. */
@@ -281,7 +283,8 @@ export const useProject = create<Store>()(
             if (theirs) steps = remember(d, theirs.doc, outside, steps);
             else if (!fromOtherTab) forgetHistory(d.id); // gone from the account; another tab clears its own
           }
-          const p = prepare(next);
+          // Mostly this browser's own designs come back, saved or with a new id: only what is new here gets the upgrade.
+          const p = prepare(next, (d) => mine.some((x) => (x.id === d.id ? sameDesign(x.doc, d.doc) : x.doc === d.doc)));
           // sync or another tab replaced the open design's contents: that counts as a change
           show(p, p.openId === get().openId && JSON.stringify(openDoc(p)) !== JSON.stringify(before), steps);
         },
