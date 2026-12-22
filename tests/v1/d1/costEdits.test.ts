@@ -6,9 +6,9 @@ import { useProject } from "@/model/store";
 import { designWith, saved } from "../_kit/docs";
 
 describe("typed amounts", () => {
-  it.each([["0", 0], ["4.99", 4.99], [" 12 ", 12], ["1.", 1], [".5", 0.5], ["4.999", 5], ["99999", 99999]])("%j is %d", (text, usd) => expect(parseUsd(text)).toEqual({ ok: true, usd }));
+  it.each([["0", 0], ["4.99", 4.99], [" 12 ", 12], ["1.", 1], [".5", 0.5], ["4.999", 5], ["99999", 99999], ["1,299", 1299], ["12,345.5", 12345.5]])("%j is %d", (text, usd) => expect(parseUsd(text)).toEqual({ ok: true, usd }));
   it("empty means unknown", () => expect(parseUsd("  ")).toEqual({ ok: true, usd: undefined }));
-  it.each(["-1", "abc", "1e9", "1,5", "Infinity", "NaN", "100000", "."])("%j is refused", (text) => expect(parseUsd(text)).toEqual({ ok: false }));
+  it.each(["-1", "abc", "1e9", "1,5", "1,", "1,29", "1,2345", ",299", "1299,000", "100,000", "Infinity", "NaN", "100000", "."])("%j is refused", (text) => expect(parseUsd(text)).toEqual({ ok: false }));
 });
 
 describe("changing the costs", () => {

@@ -8,21 +8,25 @@ type Props = {
   /** The full name, for a screen reader, when the visible label is not enough on its own. */
   name?: string;
   value: number | undefined;
-  /** Every valid keystroke is saved; an emptied box is `undefined`. */
+  /** Called with every valid amount as it is typed, and with the amount from before the typing once the text stops being one. Empty is `undefined`. */
   onChange: (usd: number | undefined) => void;
   placeholder?: string;
   hint?: string;
   inputRef?: Ref<HTMLInputElement>;
 };
 
-/** One amount in US dollars. What is typed stays as typed until the box is left; a value that is not a price is not saved. */
+/** What is being typed; `before` is the amount saved when the typing began, and `saved` the one saved for this text. */
+type Draft = { text: string; before: number | undefined; saved: number | undefined; left: boolean };
+
+/** One amount in US dollars. What is typed stays as typed until the box is left. Text that is not a price saves nothing, not even the digits before the mistake. */
 export function MoneyField({ label, name, value, onChange, placeholder, hint, inputRef }: Props) {
   const id = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const read = draft === null ? null : parseUsd(draft);
-  const bad = read !== null && !read.ok;
-  // A saved value that is no longer what was typed (a reset, another store's price) wins over the text.
-  const text = draft !== null && read && (!read.ok || read.usd === value) ? draft : (value?.toFixed(2) ?? "");
+  const [typed, setTyped] = useState<Draft | null>(null);
+  // An amount changed from outside (a reset, another store's price) wins over the text.
+  const draft = typed && typed.saved === value ? typed : null;
+  // "1," may still become 1,299: only a character no price has is refused before the box is left.
+  const bad = draft !== null && !parseUsd(draft.text).ok && (draft.left || /[^\d.,\s]/.test(draft.text));
+  const text = draft?.text ?? value?.toFixed(2) ?? "";
   const about = bad ? `${id}-bad` : hint ? `${id}-hint` : undefined;
   return (
     <div className="cost-field">
@@ -41,11 +45,13 @@ export function MoneyField({ label, name, value, onChange, placeholder, hint, in
           value={text}
           placeholder={placeholder}
           onChange={(e) => {
-            setDraft(e.target.value);
+            const before = draft ? draft.before : value;
             const next = parseUsd(e.target.value);
-            if (next.ok) onChange(next.usd);
+            const saved = next.ok ? next.usd : before;
+            setTyped({ text: e.target.value, before, saved, left: false });
+            if (saved !== value) onChange(saved);
           }}
-          onBlur={() => !bad && setDraft(null)}
+          onBlur={() => setTyped(draft && !parseUsd(draft.text).ok ? { ...draft, left: true } : null)}
         />
       </span>
       {bad ? (

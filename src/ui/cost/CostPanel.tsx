@@ -38,6 +38,8 @@ function PartPrice({ line, doc }: { line: CostLine; doc: ProjectDoc }) {
           <button
             className="linkish cost-reset"
             aria-label={`Reset ${line.name} to catalogue`}
+            // Keeps the keyboard in the box, so a message appearing there does not move this button from under the pointer.
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => {
               edit((c) => clearedPrice(c, line.key));
               box.current?.focus();

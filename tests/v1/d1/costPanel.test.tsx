@@ -60,6 +60,11 @@ const type = async (el: HTMLInputElement, text: string) => {
   await act(async () => el.focus());
   await fire(el, () => setter.call(el, text), "input");
 };
+/** One key at a time, the way a person types. */
+const typeKeys = async (el: HTMLInputElement, text: string) => {
+  for (let i = 1; i <= text.length; i++) await type(el, text.slice(0, i));
+};
+const leave = (el: HTMLElement) => act(async () => el.blur());
 const pick = (el: HTMLSelectElement, value: string) => fire(el, () => (el.value = value), "change");
 const button = (name: string) => [...panel().querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
 const priceOf = (id: PartId) => field(`Your price for ${getPart(id).name}`);
@@ -127,6 +132,59 @@ describe("the cost panel", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true");
     expect(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent).toContain("like 4.99");
     expect(now().costs).toEqual({ shippingUsd: 3 });
+  });
+  it("typed key by key, a refused amount leaves nothing behind: not the digits before the mistake, not after a reload", async () => {
+    await show();
+    const before = head();
+    const input = field("Shipping");
+    await typeKeys(input, "12abc");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(panel().textContent).toContain("It was not saved");
+    expect(now().costs).toBeUndefined();
+    expect(head()).toBe(before);
+    await leave(input);
+    expect(input.value).toBe("12abc"); // still there to correct
+    expect(now().costs).toBeUndefined();
+    // corrected, it is saved
+    await type(input, "12");
+    expect(now().costs).toEqual({ shippingUsd: 12 });
+    // over a saved amount, a mistake puts that amount back
+    await leave(input);
+    await typeKeys(input, "4.5.0");
+    await leave(input);
+    expect(now().costs).toEqual({ shippingUsd: 12 });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+  it("1,299 typed key by key is 1299, and it does not complain half way", async () => {
+    await show();
+    const input = field("Shipping");
+    for (const part of ["1", "1,", "1,2", "1,29"]) {
+      await type(input, part);
+      expect(input.getAttribute("aria-invalid"), part).toBe("false");
+    }
+    expect(now().costs).toBeUndefined(); // unfinished: nothing is saved yet
+    await type(input, "1,299");
+    expect(now().costs).toEqual({ shippingUsd: 1299 });
+    await leave(input);
+    expect(input.value).toBe("1299.00");
+    // left unfinished, it says so
+    await typeKeys(input, "1,5");
+    await leave(input);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(now().costs).toEqual({ shippingUsd: 1299 });
+  });
+  it("Reset also clears a refused text and its message", async () => {
+    await show({ ...doc, costs: { overrides: { amazon: { [BOARD]: 11.5 } } } });
+    await open("Electronics");
+    await typeKeys(priceOf(BOARD), "abc");
+    await leave(priceOf(BOARD));
+    expect(panel().querySelector('[role="alert"]')).not.toBeNull();
+    await click(button(`Reset ${getPart(BOARD).name} to catalogue`));
+    expect(priceOf(BOARD).value).toBe("");
+    expect(panel().querySelector('[role="alert"]')).toBeNull();
+    // and a mistake after the reset does not bring the old price back
+    await typeKeys(priceOf(BOARD), "9x");
+    expect(now().costs).toBeUndefined();
   });
   it("part names are not repeated under the table until their group is opened", async () => {
     await show();

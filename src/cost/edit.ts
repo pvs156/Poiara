@@ -4,12 +4,13 @@ import type { Supplier } from "./text";
 
 const MAX_USD = 99_999;
 
-/** A typed amount in dollars, rounded to whole cents. Empty is unknown; anything else that is not 0 to 99999 is refused. */
+/** A typed amount in dollars, rounded to whole cents; "1,299" is 1299. Empty is unknown; anything else that is not 0 to 99999 is refused. */
 export function parseUsd(text: string): { ok: true; usd: number | undefined } | { ok: false } {
   const t = text.trim();
   if (!t) return { ok: true, usd: undefined };
-  if (!/^(\d+\.?\d*|\.\d+)$/.test(t) || Number(t) > MAX_USD) return { ok: false };
-  return { ok: true, usd: Math.round(Number(t) * 100) / 100 };
+  if (!/^((\d+|\d{1,3}(,\d{3})+)(\.\d*)?|\.\d+)$/.test(t)) return { ok: false };
+  const usd = Number(t.replaceAll(",", ""));
+  return usd > MAX_USD ? { ok: false } : { ok: true, usd: Math.round(usd * 100) / 100 };
 }
 
 const isEmpty = (v: unknown) => v === undefined || (typeof v === "object" && v !== null && Object.keys(v).length === 0);
