@@ -7,7 +7,10 @@
 // Behavior rules: mod_behavior.h
 void setup_behavior();
 void loop_behavior();
-bool behavior_on_boot();                        // true: a startup rule ran, skip the default chime
+// Called once, early in setup(), after the settings load and before any output is set up, on every bot. Answer only:
+// true when a startup rule will run (run it from setup_behavior()). The default greeting is then skipped on both
+// outputs: the speaker's chime and the buzzer's two beeps.
+bool behavior_on_boot();
 bool behavior_on_button();                      // true: handled, skip the default beep and gesture
 bool behavior_quiet_now();                      // true: quiet hours, alerts show text only
 void behavior_on_alert_start(const char* text);

@@ -54,7 +54,17 @@ void alert_stop() {
   behavior_on_alert_stop();
 }
 
+// The buzzer's part of the default start-up greeting (the speaker's part is chime(), in mod_audio.h).
+void boot_beeps() {
+  beep(60, 1800);
+  beep(60, 2600);
+}
+
 void setup() {
+  // The device link's lines are longer than the core's serial buffers (256 bytes in, none out). With these, a full
+  // request survives a slow loop pass, and a full reply is queued instead of holding the loop until it has left.
+  Serial.setRxBufferSize(1024);
+  Serial.setTxBufferSize(LINK_MAX_REPLY + 64);
   Serial.begin(115200);
   load_settings();
   {
@@ -63,17 +73,23 @@ void setup() {
     startupLine(S.unset ? nullptr : &S, POIARA_VERSION, line, sizeof(line));
     Serial.println(line);
   }
+  // A startup rule replaces the default greeting, whichever output makes it: the speaker's chime or the buzzer's
+  // two beeps. Asked once, here, before any output is set up; the rule itself runs from setup_behavior().
+  const bool greet = !behavior_on_boot();
   // Offline things first, then Wi-Fi (which may wait for setup), then what needs the network.
   if (S.display != D_NONE) setup_display();
   if (S.amp.bclk >= 0) {
     setup_audio();
-    if (!behavior_on_boot()) chime();
+    if (greet) chime();
   }
   if (S.has(F_SPEECH) && audioOn) setup_speech();
   if (S.has(F_VOICE) && S.mic.sck >= 0) setup_mic();
   if (S.unset) ui_status("Not set up yet: install again from Poiara");
   if (S.has(F_FACE)) setup_face();
-  if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
+  if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) {
+    setup_buzzer();
+    if (greet) boot_beeps();
+  }
   if (S.has(F_NOD) && S.pins.servo >= 0) setup_nod();
   if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
   setup_ident();
@@ -90,7 +106,7 @@ void setup() {
 void loop() {
   loop_link();
   loop_display();
-  if (!(g.alerting && behavior_quiet_now())) loop_buzzer();
+  loop_alert_sound(g.alerting && behavior_quiet_now());
   loop_nod();
   loop_reminders();
   loop_button();

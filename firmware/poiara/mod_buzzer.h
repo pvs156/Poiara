@@ -17,12 +17,11 @@ void beep(int ms, int hz = 2200) {
   ledcWriteTone(S.pins.buzzer, 0);
 }
 
+// Makes no sound itself: the two start-up beeps are in poiara.ino (boot_beeps), where a startup rule can replace them.
 void setup_buzzer() {
   ledcAttach(S.pins.buzzer, 2000, 8);
   buzzerOn = true;
   buzzer_off();
-  beep(60, 1800);
-  beep(60, 2600);
 }
 
 // While a reminder is showing: beep-beep every second for up to a minute.
@@ -43,4 +42,11 @@ void loop_buzzer() {
   if (t > 60000) { buzzer_off(); return; }
   uint32_t phase = t % 1000;
   ledcWriteTone(S.pins.buzzer, (phase < 120 || (phase > 220 && phase < 340)) ? 2400 : 0);
+}
+
+// One loop pass of the alert sound. `quiet` is true while an alert is showing in quiet hours: the alert is then
+// silent, and a tone that was already sounding when quiet hours began is switched off instead of left on.
+void loop_alert_sound(bool quiet) {
+  if (quiet) { buzzer_off(); return; }
+  loop_buzzer();
 }
