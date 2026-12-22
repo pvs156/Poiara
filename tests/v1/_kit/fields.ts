@@ -1,7 +1,7 @@
 import type { ProjectDoc } from "@/model/project";
 
 /** One good value per new field: the first version of each shape. */
-export const GOOD: Required<Pick<ProjectDoc, "template" | "intake" | "costs" | "sourcing" | "substitutes" | "printer" | "measured" | "behavior" | "sim" | "commission">> = {
+export const GOOD: Required<Pick<ProjectDoc, "template" | "intake" | "costs" | "sourcing" | "substitutes" | "printer" | "measured" | "behavior" | "brief" | "sim" | "commission">> = {
   template: { id: "desk-clock", version: 1 },
   intake: {
     must: ["clock"],
@@ -36,6 +36,7 @@ export const GOOD: Required<Pick<ProjectDoc, "template" | "intake" | "costs" | "
   substitutes: [{ from: "ips-2.4-st7789", to: "ips-1.69-st7789", at: "2026-12-21T10:00:00.000Z", checkpoint: "v-1" }],
   printer: { presetId: "generic-fdm", name: "Generic FDM", bed: { x: 220, y: 220, z: 220 }, nozzleMm: 0.4, material: "PLA", slicer: "PrusaSlicer" },
   measured: ["esp32s3-devkitc1", "ips-2.4-st7789"],
+  brief: { exclude: [{ what: "motion", origin: "described", said: "no motion" }], rules: [], blocked: [] },
   behavior: {
     timeZone: "Europe/London",
     quietHours: { from: "22:00", to: "07:00" },

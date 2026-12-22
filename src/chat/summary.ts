@@ -1,12 +1,15 @@
 /** A compact plain-text summary of a design, sent with each chat message so the AI can answer questions about it. */
+import { sayRule, sayWhen } from "@/behavior/say";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import { shownDone } from "@/guide/progress";
 import { buildGuide } from "@/guide/steps";
+import { EXCLUSIONS } from "@/derive/resolve";
 import { STYLES } from "@/geometry/styles";
 import { roundMm } from "@/geometry/fit";
 import type { FitIssue } from "@/geometry/types";
 import type { ProjectDoc } from "@/model/project";
+import { exclusionsOf } from "@/model/v1/brief";
 import { isBuilt } from "@/model/upgradeScreen";
 
 export const SUMMARY_MAX_BYTES = 8192;
@@ -39,6 +42,8 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const head = [
     `Name: ${capped}`,
     `Body: ${style.name}, ${roundMm(p.width)} × ${roundMm(p.depth)} × ${roundMm(p.height)} mm, corner radius ${roundMm(p.cornerRadius)} mm, head height ${roundMm(p.headHeight)} mm, neck gap ${roundMm(p.neckGap)} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
+    `Ruled out: ${exclusionsOf(doc).length ? exclusionsOf(doc).map((x) => EXCLUSIONS[x].name).join(", ") : "nothing"}`,
+    ...(doc.behavior?.rules ?? []).map((r) => oneLine(`Rule ${r.id} (${r.on ? "on" : "off"}): ${sayRule(r)} ${sayWhen(r.when)}`)),
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [

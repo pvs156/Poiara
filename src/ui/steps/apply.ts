@@ -1,6 +1,7 @@
 import type { FeatureId, StyleId } from "@/model/ids";
 import { useProject } from "@/model/store";
 import { deriveFor, growthNote, restyle, type DesignChange } from "@/derive/design";
+import { applyEdits, EDITED_KEYS } from "@/chat/edits";
 import { fitScale } from "@/geometry/fit";
 import { layoutOf } from "@/model/built";
 
@@ -14,7 +15,12 @@ function commit(change: DesignChange): DesignChange {
 
 export function applyFeatures(enabled: FeatureId[]): DesignChange {
   const { project } = useProject.getState();
-  return commit(deriveFor(project, enabled, project.shell.styleId));
+  const had = project.features.filter((f) => f.enabled).map((f) => f.id);
+  // The same way as a change in the chat, so what was ruled out stays out and the reasons are the same words.
+  const { doc, refused, because, grown } = applyEdits(project, [{ kind: "set_features", add: enabled.filter((id) => !had.includes(id)), remove: had.filter((id) => !enabled.includes(id)) }]);
+  const patch = Object.fromEntries(EDITED_KEYS.filter((k) => JSON.stringify(doc[k]) !== JSON.stringify(project[k])).map((k) => [k, doc[k]]));
+  if (Object.keys(patch).length) useProject.getState().set(patch);
+  return { patch, refusals: [...refused, ...because], note: grown };
 }
 
 export function applyStyle(styleId: StyleId): DesignChange {

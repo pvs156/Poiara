@@ -10,6 +10,7 @@ import { budgetIssues } from "@/derive/budgets";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
 import { fitScale } from "@/geometry/fit";
 import { withDependencies } from "@/ai/mapPrompt";
+import { exclusionsOf } from "@/model/v1/brief";
 import { applySubstitutes } from "@/substitution/apply";
 
 /**
@@ -32,7 +33,7 @@ export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0
  * layout has no spot for the hub or the USB-C input.
  */
 function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
-  const on = allowedFeatures(styleId, withDependencies(enabled));
+  const on = allowedFeatures(styleId, withDependencies(enabled, exclusionsOf(doc)));
   const power = !(layoutOf(doc) === "legacy" && !hasHub(doc.parts));
   // A design's approved part swaps survive every re-derive.
   const parts = applySubstitutes(selectParts(on, styleId, { power }), doc.substitutes);

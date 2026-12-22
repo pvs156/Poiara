@@ -92,6 +92,7 @@ export function diffVersions(from: Side, to: Side): VersionDiff {
     behavior: behaviorChanges(a.behavior, b.behavior),
     other: [
       ...(differs("prompt") ? ["Description"] : []),
+      ...(differs("brief") ? ["What you asked for"] : []),
       ...(differs("template") ? ["Template"] : []),
       ...(differs("unsupported") ? ["Requests that aren't supported yet"] : []),
       ...(differs("layout") ? ["How the parts are placed inside"] : []),

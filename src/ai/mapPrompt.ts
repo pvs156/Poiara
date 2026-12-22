@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
-import { statedAnswers } from "@/intake/extract";
+import { resolveFeatures } from "@/derive/resolve";
+import { readBrief } from "@/intake/brief";
 import { dropDenied, featuresNamed, leftOut, remindsOf, startsAnew, words } from "@/intake/words";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
+import type { ExclusionId } from "@/model/v1/brief";
 
 export type MapResult = {
   features: FeatureId[];
@@ -12,20 +14,8 @@ export type MapResult = {
   source: "claude" | "rules";
 };
 
-export function withDependencies(ids: FeatureId[]): FeatureId[] {
-  const out = new Set<FeatureId>(ids);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const id of [...out])
-      for (const d of FEATURES[id].dependsOn ?? [])
-        if (!out.has(d)) {
-          out.add(d);
-          grew = true;
-        }
-  }
-  return FEATURE_IDS.filter((id) => out.has(id));
-}
+/** The features with everything they need. With exclusions, without what they rule out. */
+export const withDependencies = (ids: FeatureId[], excluded: readonly ExclusionId[] = []): FeatureId[] => resolveFeatures(ids, excluded).features;
 
 function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
@@ -43,8 +33,8 @@ function fitToStyle(r: MapResult): MapResult {
 }
 
 export function mapPromptRules(prompt: string): MapResult {
-  // "under $40" and "no Wi-Fi" are about the builder, not something to build (src/intake/extract.ts).
-  const bits = dropDenied(statedAnswers(prompt).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
+  // "Under $40", "no Wi-Fi", "silent" and "I have an A1 mini" are read on their own, not as something to build.
+  const bits = dropDenied(readBrief(prompt).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
   const found = new Set<FeatureId>();
   const unsupported: string[] = [];
   /** While "remind me to …, … and …" goes on: its items are reminders, not things to build. */

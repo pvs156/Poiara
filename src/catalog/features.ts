@@ -7,6 +7,8 @@ export type Feature = {
   module: string;
   keywords: string[];
   dependsOn?: FeatureId[];
+  /** Those of `dependsOn` that only come along by default: it works without them when they are ruled out. */
+  canDoWithout?: FeatureId[];
 };
 
 export const FEATURES: Record<FeatureId, Feature> = {
@@ -24,6 +26,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
     module: "reminders",
     keywords: ["remind", "reminder", "reminders", "todo", "to-do", "schedule", "task", "scheduler", "meeting", "appointment"],
     dependsOn: ["clock", "dismiss-button", "alarm-sound"],
+    canDoWithout: ["alarm-sound"],
   },
   face: {
     name: "Animated face",

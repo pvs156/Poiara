@@ -92,9 +92,9 @@ describe("applyEdits", () => {
   });
   it("leaves out a feature the body can't do and says so", () => {
     let d = applyEdits(classic(), [{ kind: "set_body", styleId: "pod" }]).doc;
-    const { doc, notes } = applyEdits(d, [{ kind: "set_features", add: ["nod"], remove: [] }]);
+    const { doc, refused } = applyEdits(d, [{ kind: "set_features", add: ["nod"], remove: [] }]);
     expect(doc.features.map((f) => f.id)).not.toContain("nod");
-    expect(notes).toEqual(["Nodding head isn't possible on a Pod"]);
+    expect(refused).toEqual(["Nodding head isn't possible on a Pod."]);
   });
   it("set_color and rename", () => {
     const r = applyEdits(classic(), [{ kind: "set_color", hex: "#3366ff" }, { kind: "rename", name: "Desk Buddy" }]);

@@ -138,7 +138,7 @@ describe("the History dialog", () => {
   it("asks on a built design and says the physical bot is unchanged; no leaves it alone; nothing outside the design moves", async () => {
     saveNamed(openSource(), "Clock");
     features(["clock", "face", "nod"]);
-    const own: Partial<ProjectDoc> = { ...pick(GOOD, "template", "substitutes", "behavior"), guide: { completed: ["flash"], current: 3 }, installedAt: at };
+    const own: Partial<ProjectDoc> = { ...pick(GOOD, "template", "substitutes", "behavior", "brief"), guide: { completed: ["flash"], current: 3 }, installedAt: at };
     s().set(own);
     const layout = s().project.layout;
     await openHistory();

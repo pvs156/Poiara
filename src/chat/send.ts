@@ -14,7 +14,12 @@ import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
 import { checkpoint } from "@/stores/checkpoint";
-import { applyEdits, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
+import { briefEdits, readBrief } from "@/intake/brief";
+import { resolveFeatures } from "@/derive/resolve";
+import { exclusionsOf } from "@/model/v1/brief";
+import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
+import { actionsFor, changeReply, CLAIMS, firstReply, NOTHING_CHANGED, type ChatAction, type FirstContext } from "./outcome";
+import { planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { designSummary } from "./summary";
 import { useChat, type ChatMessage } from "./store";
@@ -22,11 +27,10 @@ import { useChat, type ChatMessage } from "./store";
 export const OFFLINE_NOTE = "Working offline — I understand simple commands like *add a speaker* or *make it wider*.";
 export const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
 export const LEFT_AS_IS = "OK, I left it as it is.";
-/** For a reply that only changed things. */
+/** For a planner's answer with neither words nor changes. */
 export const DEFAULT_REPLY = "Done.";
-/** Replaces the reply's own text when every change in it was refused. */
-export const COULDNT = "I couldn't do that:";
-const couldnt = (refused: string[]) => `${COULDNT} ${refused.join(" ")}`;
+/** What a bot that is already built needs after a change that touches none of its parts. */
+export const SAME_HARDWARE = "Your parts, wiring and body stay the same. Install the bot's new code to put this on it.";
 /** A first message whose design was closed before it could be read. */
 export const SWITCHED = "You opened another bot before I could start this one. Send your message again.";
 /** The same for a reply that would have changed a design with parts. */
@@ -82,6 +86,8 @@ type Extra = {
   always?: boolean;
   /** Put "Check this build fits you" under the reply, once the design has parts, and say what won't work without Wi-Fi. */
   offer?: boolean;
+  /** What the message said, for a reply to the first description. */
+  first?: FirstContext;
   /** Claude's own words: on a design left without parts, the next message may be an answer to them. */
   talk?: boolean;
 };
@@ -89,11 +95,17 @@ type Extra = {
 /** What this design can't do in a place the person said has no Wi-Fi. */
 const noWifi = (doc: ProjectDoc): string | undefined => (doc.intake?.wifi === "no" ? conflictsFor(doc, openDraft()).find((c) => c.id === "wifi")?.text : undefined);
 
-/** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. When the edits
- * change nothing, just the reply and any notes (a refusal's reason): no Undo. */
-function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false }: Extra = {}): void {
+const partsOf = (d: ProjectDoc) => JSON.stringify([d.parts, d.pins, d.shell]);
+const pick = (doc: ProjectDoc): Partial<ProjectDoc> => Object.fromEntries(EDITED_KEYS.map((k) => [k, doc[k]]));
+
+/**
+ * Snapshot, one `set` (so `rev` moves once), the undo entry, and the reply. The reply is written from the design
+ * before and after the change, never from the planner's words: `text` is used only when there was nothing to change.
+ */
+function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first }: Extra = {}): void {
   const s = project();
-  const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, s.project[k as keyof ProjectDoc])));
+  const before = s.project;
+  const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, before[k as keyof ProjectDoc])));
   const say = (m: Partial<ChatMessage>) => {
     const hasParts = project().project.parts.length > 0;
     const offline = offer && hasParts ? noWifi(project().project) : undefined;
@@ -104,19 +116,26 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
     say(m);
   };
   if (!edits.length) return nothing();
-  const snapshot = snapshotOf(s.project, nameOf(designId));
-  const { unsupported } = s.project;
-  const { doc, notes, refused, name } = applyEdits(s.project, edits);
-  const renamed = name !== undefined && name !== snapshot.name;
-  const extras = { ...(notes.length ? { notes } : {}), ...(refused.length ? { refused } : {}) };
-  // nothing changed: nothing to undo. When that's because changes were refused, say so, whatever the reply said.
-  if (!renamed && sameJson(snapshotOf(doc, snapshot.name), snapshot)) return nothing({ ...(refused.length ? { text: couldnt(refused) } : {}), ...extras });
-  const { prompt, features, parts, pins, shell, firmware } = doc;
-  s.set({ prompt, features, parts, pins, shell, firmware, ...changed });
+  const oldName = nameOf(designId);
+  const { unsupported } = before;
+  const { doc, notes, refused, because, grown, name } = applyEdits(before, edits);
+  const snapshot = snapshotOf(before, oldName, doc);
+  const renamed = name !== undefined && name !== oldName;
+  const names = { before: oldName, after: renamed ? name : oldName };
+  if (!renamed && sameJson(pick(doc), pick(before))) return nothing({ text: NOTHING_CHANGED, ...(refused.length ? { refused } : {}) });
+  const edited = Object.fromEntries(EDITED_KEYS.filter((k) => !sameJson(doc[k], before[k])).map((k) => [k, doc[k]]));
+  // Features go in even when they stay: a patch of the shell alone reads as a dragged slider, not as a step of its own.
+  s.set({ features: doc.features, ...edited, ...changed });
   if (renamed) s.rename(designId, name);
   const undoId = newId();
   undos.set(undoId, { snapshot, rev: project().rev, designId, renamed, unsupported });
-  say({ ...extras, undoId });
+  const after = project().project;
+  const same = isBuilt(before) && partsOf(before) === partsOf(after) && !sameJson(before.behavior, after.behavior) ? [SAME_HARDWARE] : [];
+  const told = first ? firstReply(after, { unsupported: after.unsupported, ...first }) : changeReply(before, after, { because: [...because, ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
+  // An open question already says what a first description ruled out.
+  const not = first ? refused.filter((r) => !told.includes(r)) : refused;
+  const actions = actionsFor(before, after, Boolean(first?.unknownPrinter));
+  say({ text: told, ...(first && notes.length ? { notes } : {}), ...(not.length ? { refused: not } : {}), ...(actions.length ? { actions } : {}), undoId });
 }
 
 /** Applies the reply, or asks first when the design is built and the edits would change its parts, body or size. */
@@ -129,11 +148,45 @@ function handleReply(designId: string, reply: string, edits: Edit[], extra?: Ext
     return;
   }
   if (edits.length && needsConfirm(project().project, edits)) {
-    const ask = reply.trim() ? `${reply.trim()}\n\n${BUILT_CONFIRM}` : BUILT_CONFIRM;
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text: ask, pending: { edits } });
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text: BUILT_CONFIRM, pending: { edits } });
     return;
   }
   applyAndReply(designId, text, edits, extra);
+}
+
+/** The reply to a message: the planner's proposal with what the words themselves say put back in (./plan). */
+function respond(designId: string, message: string, reply: string, proposed: Edit[], source: "claude" | "rules", extra: Extra = {}): void {
+  const s = project();
+  if (s.openId !== designId) return handleReply(designId, reply, proposed, extra);
+  const { project: doc } = s;
+  const { edits, brief, which } = planEdits(message, doc, proposed, source);
+  if (which) return handleReply(designId, which, []);
+  if (!edits.length && source === "claude") {
+    // Nothing changed, so words that say it did are not shown.
+    const claims = CLAIMS.test(reply.replace(/’/g, "'"));
+    const request = doc.parts.length > 0 && readMessage(message).kind === "request";
+    return handleReply(designId, [claims ? "" : reply.trim(), claims || request ? NOTHING_CHANGED : ""].filter(Boolean).join("\n\n"), [], extra);
+  }
+  const first: FirstContext | undefined =
+    doc.parts.length || !edits.length
+      ? undefined
+      : { assumed: brief.schedules.flatMap((x) => x.assumed), unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}) };
+  handleReply(designId, reply, edits, { ...extra, ...(first ? { first } : {}) });
+}
+
+/** The edits a button under a reply makes, or none for one that only opens something. */
+export function editsForAction(action: ChatAction, doc: ProjectDoc): Edit[] {
+  if (action.kind === "keep-until-dismissed") return [{ kind: "set_features", add: ["dismiss-button"], remove: [] }];
+  if (action.kind !== "allow") return [];
+  const wanted = resolveFeatures(doc.brief?.blocked ?? [], exclusionsOf(doc)).dropped.filter((d) => d.by === action.what).map((d) => d.id);
+  return [{ kind: "set_exclusions", add: [], remove: [action.what], origin: "chat" }, ...(wanted.length ? [{ kind: "set_features" as const, add: wanted, remove: [] }] : [])];
+}
+
+/** Carries out a button that changes the design. The ones that open something are the panel's. */
+export function runAction(action: ChatAction): void {
+  const { openId, project: doc } = project();
+  const edits = editsForAction(action, doc);
+  if (edits.length) handleReply(openId, "", edits);
 }
 
 /** The offline note, once per design per page load. */
@@ -161,7 +214,7 @@ const turnsOf = (designId: string): ChatTurn[] =>
   (useChat.getState().byDesign[designId] ?? [])
     .filter((m): m is ChatMessage & { role: "user" | "assistant" } => m.role !== "system")
     .slice(-MAX_TURNS)
-    .map((m) => ({ role: m.role, text: m.text }));
+    .map((m) => ({ role: m.role, text: [m.text, ...(m.refused ?? [])].join(" ") }));
 
 /** Asks for a reply to the design's last message and applies it. `instead`: says whether it has answered the message itself. */
 async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>, instead?: () => Promise<boolean>): Promise<void> {
@@ -170,12 +223,12 @@ async function answerChat(designId: string, message: string, extra?: () => Promi
   const more = await extra?.();
   if (answer) {
     if (answer.rules) noteOffline(designId);
-    return handleReply(designId, answer.reply, answer.edits, { ...more, talk: !answer.rules });
+    return respond(designId, message, answer.reply, answer.edits, answer.rules ? "rules" : "claude", { ...more, talk: !answer.rules });
   }
 
   noteOffline(designId);
   const local = chatRules(message, project().project);
-  handleReply(designId, local.reply, local.edits, more);
+  respond(designId, message, local.reply, local.edits, "rules", more);
 }
 
 const say = (designId: string, role: "user" | "assistant", text: string, intake?: IntakeDraft) => useChat.getState().push(designId, { id: newId(), role, text, ...(intake ? { intake } : {}) });
@@ -238,7 +291,7 @@ async function answerTalk(designId: string, message: string, said: Exclude<Messa
   const s = project();
   const cardOpen = (useChat.getState().byDesign[designId] ?? []).some((m) => m.intake && gated(m) && m.intake.stage === "open");
   if (s.openId !== designId || s.project.parts.length || cardOpen) return say(designId, "assistant", answerFor(said));
-  const nothing: Intent = { features: [], unsupported: [], ambiguity: null, answers: {}, styleId: s.project.shell.styleId };
+  const nothing: Intent = { features: [], blocked: [], unsupported: [], ambiguity: null, answers: {}, styleId: s.project.shell.styleId };
   say(designId, "assistant", `${answerFor(said)} You could start from one of these:`, gatedDraft(nothing, message));
 }
 
@@ -281,17 +334,20 @@ export async function startChat(text: string): Promise<void> {
   const prompt = s.project.prompt.trim();
   const unnamed = !prompt || earlier.has(prompt);
 
-  if (!intent.features.length) {
+  if (!intent.features.length && !intent.blocked.length) {
     // Something Poiara can't build is kept as the description, so the bot can be found again in My bots; an ambiguous
     // one is named once it is chosen, and words that ask for nothing name nothing.
     // The set also saves a design that has never been changed: without it a reload would lose the card with its design.
-    s.set(!intent.ambiguity && intent.unsupported.length && unnamed ? { prompt: message } : {});
+    // What it rules out and the printer it names are kept too: whatever is chosen on the card has to respect them.
+    const kept = briefEdits({ ...readBrief(message), schedules: [] }, [], "described");
+    const { brief, printer, intake, costs } = applyEdits({ ...s.project, brief: undefined }, kept).doc;
+    s.set({ brief, printer, intake, costs, ...(!intent.ambiguity && intent.unsupported.length && unnamed ? { prompt: message } : {}) });
     return say(designId, "assistant", cardText(intent), gatedDraft(intent, message));
   }
 
   const stated = Object.keys(intent.answers).length ? { intake: { ...s.project.intake, ...intent.answers } } : {};
   const { shell, intake } = s.project;
-  s.set({ ...(unnamed ? { prompt: message } : {}), ...restyle(s.project, s.project.shell.styleId).patch, ...stated });
+  s.set({ ...(unnamed ? { prompt: message } : {}), brief: undefined, ...restyle(s.project, s.project.shell.styleId).patch, ...stated });
   const begun = project().project;
   // Claude's reading arrives only now. When it finds nothing Poiara can build, the card comes after all, and the
   // body and the answers go back to what they were, unless the person changed them meanwhile.
@@ -349,6 +405,6 @@ export function saveRequirements(draft: IntakeDraft): RequirementsResult {
   if (hadParts) checkpoint("before-regeneration", CHECKPOINT_LABEL);
   if (Object.keys(start).length) s.set(start);
   const text = hadParts ? DEFAULT_REPLY : `I picked the parts for: ${allWants(wants).map((f) => FEATURES[f].name.toLowerCase()).join(", ")}.`;
-  applyAndReply(designId, text, edits, { patch: { ...answered(wants), ...(unsupported ? { unsupported } : {}), ...(prompt ? { prompt } : {}) } });
+  applyAndReply(designId, text, edits, { ...(hadParts ? {} : { first: {} }), patch: { ...answered(wants), ...(unsupported ? { unsupported } : {}), ...(prompt ? { prompt } : {}) } });
   return { status: "applied" };
 }

@@ -7,7 +7,7 @@ import { ProjectDocSchema, type ProjectDoc } from "../project";
 import { layoutOf } from "../built";
 
 /** The keys that make up the design. Versions, undo and revisions cover exactly these; a patch to any of them bumps `rev`. */
-export const DESIGN_KEYS = ["prompt", "features", "unsupported", "parts", "pins", "shell", "layout", "template", "substitutes", "behavior"] as const;
+export const DESIGN_KEYS = ["prompt", "features", "unsupported", "parts", "pins", "shell", "layout", "template", "substitutes", "behavior", "brief"] as const;
 export type DesignSnapshot = Pick<ProjectDoc, (typeof DESIGN_KEYS)[number]>;
 
 /** Validates a stored snapshot (history versions, device records). */
@@ -22,6 +22,7 @@ export const DesignSnapshotSchema: z.ZodType<DesignSnapshot> = ProjectDocSchema.
   template: true,
   substitutes: true,
   behavior: true,
+  brief: true,
 });
 
 /** A deep copy of the design keys. A key the design does not have is left out. */

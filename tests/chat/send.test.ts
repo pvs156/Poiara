@@ -80,8 +80,8 @@ describe("sendChat", () => {
     expect(t.s().rev).toBe(rev0 + 1);
     expect(t.history().map((m) => m.role)).toEqual(["user", "assistant"]);
     const a = t.last();
-    expect(a.text).toBe("Wider, and named.");
-    expect(a.notes!.length).toBeGreaterThan(0);
+    // written from the design before and after, not the planner's words
+    expect(a.text).toMatch(/^Width [\d.]+ → 120 mm\. It is now called "Desk Buddy"\.$/);
     expect(a.undoId).toBeTruthy();
     expect(t.canUndo(a.undoId!)).toBe(true);
     expect(t.undoFor(a.undoId!)!.rev).toBe(t.s().rev);
@@ -97,7 +97,7 @@ describe("sendChat", () => {
     expect(turns).toHaveLength(12);
     expect(turns[11]).toEqual({ role: "user", text: "latest" });
     expect(turns.some((x: { text: string }) => x.text === "note")).toBe(false);
-    expect(t.last().text).toBe("Done.");
+    expect(t.last().text).toBe("Nothing in your design changed.");
   });
 
   it("a later manual change makes undo unavailable", async () => {
@@ -182,13 +182,13 @@ describe("replies that change nothing", () => {
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
     const a = t.last();
-    expect(a.text).toBe("It already has a clock.");
+    expect(a.text).toBe("Nothing in your design changed.");
     expect(a.undoId).toBeUndefined();
     expect(a.notes).toBeUndefined();
     expect(t.canUndo(earlier)).toBe(true);
   });
 
-  it("a reply that changes nothing but has a reason keeps the reason as a note, with no Undo", async () => {
+  it("a reply that changes nothing but has a reason lists the reason, with no Undo", async () => {
     const t = await load();
     t.s().replace({ ...t.s().project, ...(await import("@/derive/design")).restyle(t.s().project, "pod").patch });
     const before = structuredClone(t.s().project);
@@ -197,7 +197,7 @@ describe("replies that change nothing", () => {
     await t.sendChat("make it nod");
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
-    expect(t.last().notes).toEqual(["Nodding head isn't possible on a Pod"]);
+    expect(t.last().refused).toEqual(["Nodding head isn't possible on a Pod."]);
     expect(t.last().undoId).toBeUndefined();
   });
 
@@ -212,21 +212,20 @@ describe("replies that change nothing", () => {
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
     const a = t.last();
-    expect(a.text).toBe(`I couldn't do that: ${POWER}`);
+    expect(a.text).toBe("Nothing in your design changed.");
     expect(a.refused).toEqual([POWER]);
     expect(a.notes).toBeUndefined();
     expect(a.undoId).toBeUndefined();
   });
 
-  it("a reply with one change refused and one applied keeps its text, the change and the refusal apart, and Undo", async () => {
+  it("a reply with one change refused and one applied says only what changed, with the refusal apart, and Undo", async () => {
     const t = await load();
     extra.on = "speech";
     extra.parts = [{ partId: "servo-sg90", qty: 20 }];
     fetchMock.mockImplementationOnce(() => reply({ reply: "Blue, and a speaker.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }, { kind: "set_color", hex: "#3b82f6" }], source: "claude" }));
     await t.sendChat("blue with a speaker");
     const a = t.last();
-    expect(a.text).toBe("Blue, and a speaker.");
-    expect(a.notes).toEqual(["color #3b82f6"]);
+    expect(a.text).toBe("Changed the colour.");
     expect(a.refused).toEqual([POWER]);
     expect(a.undoId).toBeTruthy();
   });
@@ -239,7 +238,7 @@ describe("replies that change nothing", () => {
     fetchMock.mockImplementation(() => reply({ reply: "It has one.", edits: [{ kind: "set_features", add: ["clock"], remove: [] }], source: "claude" }));
     await t.sendChat("add a clock");
     expect(t.last().pending).toBeUndefined();
-    expect(t.last().text).toBe("It has one.");
+    expect(t.last().text).toBe("Nothing in your design changed.");
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
   });

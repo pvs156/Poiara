@@ -2,7 +2,8 @@
 import { mapPromptRules, type MapResult } from "@/ai/mapPrompt";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { clarify, type Ambiguity } from "./clarify";
-import { statedAnswers, type Answers } from "./extract";
+import { readBrief, wantedFeatures } from "./brief";
+import type { Answers } from "./extract";
 import { asksSomething, featuresNamed, leftOut, namesTimer, topicIn } from "./words";
 
 export type Intent = {
@@ -12,6 +13,8 @@ export type Intent = {
   /** Set when the sentence could mean several things Poiara can do. */
   ambiguity: Ambiguity | null;
   answers: Answers;
+  /** Asked for by name and ruled out in the same breath. */
+  blocked: FeatureId[];
   styleId: StyleId;
 };
 
@@ -33,20 +36,24 @@ function tidy(list: string[]): string[] {
 function honest(prompt: string, list: string[]): string[] {
   const out = list
     // A limit the person stated ("under $40") is an answer, not a feature Poiara lacks.
-    .filter((u) => asksSomething(statedAnswers(u).rest))
+    .filter((u) => asksSomething(readBrief(u).rest))
     .flatMap((u) => (topicIn(u) && !featuresNamed(u).length ? leftOut(u) : [u]));
   return out.some(namesTimer) ? out : [...out, ...mapPromptRules(prompt).unsupported.filter(namesTimer)];
 }
 
 /** `map` is the mapper's answer (Claude's or the rules'). The clarify table is read first and wins over its features. */
 export function readIntent(prompt: string, map: MapResult): Intent {
-  const { answers } = statedAnswers(prompt);
-  const ambiguity = clarify(prompt);
+  const brief = readBrief(prompt);
+  // "Help me stretch" could mean several things. "Remind me to stretch at 3 pm" says which.
+  const ambiguity = brief.schedules.length ? null : clarify(prompt);
+  const { features, blocked } = ambiguity ? { features: [], blocked: [] } : wantedFeatures(map.features, brief);
+  const named = featuresNamed(brief.rest);
   return {
-    features: ambiguity ? [] : map.features,
+    features,
+    blocked: blocked.filter((id) => named.includes(id) && !(id === "reminders" && brief.schedules.length)),
     unsupported: tidy(honest(prompt, map.unsupported)),
     ambiguity,
-    answers,
+    answers: brief.answers,
     styleId: map.styleId,
   };
 }
