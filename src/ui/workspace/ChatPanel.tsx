@@ -2,10 +2,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useProject } from "@/model/store";
 import { useChat, type ChatMessage } from "@/chat/store";
-import { canUndo, confirmPending, isFirstMessage, sendChat, startChat, undo } from "@/chat/send";
+import { canUndo, confirmPending, isFirstMessage, OFFLINE_NOTE, sendChat, startChat, undo } from "@/chat/send";
 import { IntakeDraftSchema } from "@/intake/draft";
 import { ChatIntake } from "../intake/IntakeCard";
 import { useUi } from "../state";
+import { Degraded } from "./Degraded";
+import { Progress, useWorkStep } from "./Progress";
+import { ReplyButtons } from "./ReplyButtons";
+import { trackWork, useWork } from "./work";
 
 /** The starter chips: the old Describe step's example sentences. */
 export const STARTERS = [
@@ -28,7 +32,7 @@ export function withEmphasis(text: string): ReactNode {
 export async function send(text: string): Promise<void> {
   const message = text.trim();
   if (!message) return;
-  await (isFirstMessage(message) ? startChat(message) : sendChat(message));
+  await trackWork(() => (isFirstMessage(message) ? startChat(message) : sendChat(message)));
 }
 
 function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
@@ -80,7 +84,7 @@ function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
   );
 }
 
-function Message({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
+function Message({ m, onSeeIt, latest, busy }: { m: ChatMessage; onSeeIt: () => void; latest: boolean; busy: boolean }) {
   if (m.role === "system")
     return (
       <li className="msg system">
@@ -91,6 +95,7 @@ function Message({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
   return (
     <li className={`msg ${m.role}`}>
       {text && <p className="msg-text">{text}</p>}
+      {m.role === "assistant" && m.actions && <ReplyButtons actions={m.actions} latest={latest} busy={busy} />}
       {m.role === "assistant" && <Notes m={m} onSeeIt={onSeeIt} />}
       {m.pending && (
         <div className="msg-actions">
@@ -118,14 +123,16 @@ export function ChatPanel({ empty }: { empty: boolean }) {
   const messages = useChat((s) => s.byDesign[openId] ?? NO_MESSAGES);
   const { setChatOpen, setNarrowView, setTab } = useUi();
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
+  // In a store, so it holds while the panel is folded away.
+  const busy = useWork((s) => s.work?.phase === "asking");
+  const step = useWorkStep();
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const el = log.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, busy]);
+  }, [messages.length, step]);
 
   // grow the composer with its text, up to a few lines
   useEffect(() => {
@@ -137,12 +144,10 @@ export function ChatPanel({ empty }: { empty: boolean }) {
 
   const go = async (text: string) => {
     if (busy || !text.trim()) return;
-    setBusy(true);
     setDraft("");
     try {
       await send(text);
     } finally {
-      setBusy(false);
       box.current?.focus();
     }
   };
@@ -150,6 +155,9 @@ export function ChatPanel({ empty }: { empty: boolean }) {
     setTab("bot");
     setNarrowView("bot");
   };
+
+  const lastSaid = messages.findLastIndex((m) => m.role === "user");
+  const lastReply = messages.findLastIndex((m) => m.role === "assistant");
 
   return (
     <div className="chat">
@@ -164,19 +172,16 @@ export function ChatPanel({ empty }: { empty: boolean }) {
       <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Chat">
         <ul className="msgs">
           {empty && messages.length === 0 && <li className="msg assistant intro">Tell me what your bot should do. I&apos;ll pick its parts and a body you can print.</li>}
-          {messages.map((m) => (
+          {messages.map((m, i) => (
             <Fragment key={m.id}>
-              <Message m={m} onSeeIt={seeIt} />
+              <Message m={m} onSeeIt={seeIt} latest={i === lastReply} busy={busy} />
+              {m.role === "system" && m.text === OFFLINE_NOTE && lastSaid >= 0 && i > lastSaid && <Degraded message={messages[lastSaid].text} busy={busy} onRetry={() => void send(messages[lastSaid].text)} />}
               <CardOf m={m} designId={openId} onDescribe={() => box.current?.focus()} />
             </Fragment>
           ))}
-          {busy && (
-            <li className="msg assistant thinking" aria-label="Poiara is thinking">
-              <span className="dots" aria-hidden>
-                <i />
-                <i />
-                <i />
-              </span>
+          {step && (
+            <li className={`msg assistant ${busy ? "thinking" : "pr-building"}`}>
+              <Progress step={step} />
             </li>
           )}
         </ul>
