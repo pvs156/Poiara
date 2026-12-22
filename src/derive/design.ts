@@ -10,6 +10,7 @@ import { budgetIssues } from "@/derive/budgets";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
 import { fitScale } from "@/geometry/fit";
 import { withDependencies } from "@/ai/mapPrompt";
+import { applySubstitutes } from "@/substitution/apply";
 
 /**
  * What a feature or body change does to a design. `patch` is {} when it is refused: `refusals` then says why, word for
@@ -33,7 +34,8 @@ export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0
 function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
   const on = allowedFeatures(styleId, withDependencies(enabled));
   const power = !(layoutOf(doc) === "legacy" && !hasHub(doc.parts));
-  const parts = selectParts(on, styleId, { power });
+  // A design's approved part swaps survive every re-derive.
+  const parts = applySubstitutes(selectParts(on, styleId, { power }), doc.substitutes);
   let pins = doc.pins;
   try {
     pins = assignPins(parts);

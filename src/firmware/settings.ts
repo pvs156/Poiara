@@ -6,6 +6,7 @@
 import type { ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import { NOD_RANGE } from "@/geometry/checks";
+import { behaviorSettings } from "@/behavior/settings";
 
 export const SETTINGS_SIZE = 4096;
 /** The `poiara` data partition in firmware/poiara/partitions.csv. */
@@ -168,7 +169,26 @@ export function timeZoneNote(iana: string | undefined, now: Date = new Date()): 
   return `Your time zone (${iana}) isn't in our list yet, so the bot's clock uses ${label} without daylight saving. You can set the exact rule on the bot's own page after it connects to Wi-Fi.`;
 }
 
-export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; server?: string; device?: string } = {}): BotSettings {
+export type SettingsOptions = {
+  /** IANA zone, turned into a POSIX string. */
+  timeZone?: string;
+  /** A POSIX TZ string as it is: wins over `timeZone`. */
+  tz?: string;
+  /** The bot's name: wins over the design's prompt. */
+  name?: string;
+  blink?: number;
+  /** Clamped to the safe servo range. */
+  nod?: { min: number; max: number; every: number };
+  server?: string;
+  device?: string;
+};
+
+/**
+ * This design's settings image. `name`, `tz`, `blink` and `nod` carry what a builder changed on one robot; without
+ * them the image is what it always was. behaviorSettings(project) is merged in before the server and the device key,
+ * so only the install can set those two.
+ */
+export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): BotSettings {
   const on = new Set(project.features.filter((f) => f.enabled).map((f) => f.id));
   const fitted = new Set(project.parts.map((l) => l.partId));
   const pin = (partId: string, partPin: string) => {
@@ -184,10 +204,10 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; serv
       button: pin("button-tact-12mm", "A"),
       servo: pin("servo-sg90", "Signal"),
     },
-    tz: posixTz(opts.timeZone),
-    name: project.prompt.trim().slice(0, 24).trim() || "Poiara",
-    nod: clampNod({ min: 70, max: 110, every: 0 }),
-    blink: 5,
+    tz: opts.tz ?? posixTz(opts.timeZone),
+    name: (opts.name ?? project.prompt).trim().slice(0, 24).trim() || "Poiara",
+    nod: clampNod(opts.nod ?? { min: 70, max: 110, every: 0 }),
+    blink: opts.blink ?? 5,
     body: project.shell.styleId,
   };
   const tft = fitted.has("ips-2.4-st7789") ? "ips-2.4-st7789" : fitted.has("ips-1.69-st7789") ? "ips-1.69-st7789" : null;
@@ -198,6 +218,10 @@ export function settingsFor(project: ProjectDoc, opts: { timeZone?: string; serv
   if (fitted.has("amp-max98357a"))
     s.pins.amp = { bclk: pin("amp-max98357a", "BCLK"), lrc: pin("amp-max98357a", "LRC"), din: pin("amp-max98357a", "DIN") };
   if (fitted.has("mic-inmp441")) s.pins.mic = { sck: pin("mic-inmp441", "SCK"), ws: pin("mic-inmp441", "WS"), sd: pin("mic-inmp441", "SD") };
+  const behavior = { ...behaviorSettings(project) };
+  delete behavior.server;
+  delete behavior.device;
+  Object.assign(s, behavior);
   if (opts.server) s.server = opts.server;
   if (opts.device) s.device = opts.device;
   return s;

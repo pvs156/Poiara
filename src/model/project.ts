@@ -81,6 +81,8 @@ export const ProjectDocSchema = z.object({
   commission: soft(CommissionSchema),
 });
 export type ProjectDoc = z.infer<typeof ProjectDocSchema>;
+/** One line of the parts list. */
+export type PartLine = ProjectDoc["parts"][number];
 
 /** Neutral defaults; the style module (geometry/styles) supplies real defaults when a style is chosen. */
 export const DEFAULT_SHELL_PARAMS: ShellParams = {
