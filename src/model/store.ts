@@ -3,10 +3,11 @@ import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, duplicateDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, sourceOf, updateOpen, type DesignsState, type LocalDesign } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 import { upgradeSaved } from "./upgradePower";
-import { withLayout } from "./built";
+import { layoutOf, withLayout } from "./built";
 import { defaultCountry, isCountry } from "@/catalog/regions";
 import { useChat } from "@/chat/store";
 import { describeChange } from "@/history/change";
+import { recordedWith } from "@/history/recorded";
 import type { Version } from "@/history/types";
 import { isEmptyDesign, restoreInto, sameDesign, versionsInUse, withDesign } from "@/history/version";
 import { DESIGN_KEYS, designSnapshot, type DesignSnapshot } from "./v1/revision";
@@ -70,8 +71,9 @@ const openDoc = (s: DesignsState) => (s.designs.find((d) => d.id === s.openId) ?
 type From = {
   /** Someone else's work replaced the design (the account's copy, another tab): undoing it saves that work under this label. */
   outside?: string;
-  /** A project file was opened and brought its own guide and install date (or cleared the ones here). Undo leaves those. */
-  file?: true;
+  /** A project file was opened, and replaced (or cleared) what was recorded with the design here, or its layout. Undo
+   * leaves those as the file has them. In words: what the design had recorded before it. */
+  file?: string[];
 };
 /** One step of undo or redo: the design, and the firmware status that went with it. */
 export type UndoStep = From & { design: DesignSnapshot; firmware: ProjectDoc["firmware"] };
@@ -228,8 +230,9 @@ export const useProject = create<Store>()(
         // The chat's Undo puts fields back into the same doc; a project file brings a guide of its own.
         replace: (p) => {
           const { project } = get();
-          const started = [project, p].some((d) => d.installedAt || d.guide.completed.length > 0);
-          const file: How = { label: "Before opening a project file", drag: null, from: started ? { file: true } : {} };
+          const lost = recordedWith(project);
+          const stays = lost.length > 0 || recordedWith(p).length > 0 || layoutOf(p) !== layoutOf(project);
+          const file: How = { label: "Before opening a project file", drag: null, from: stays ? { file: lost } : {} };
           change(p, true, p.guide === project.guide ? { label: "Before undoing a chat change", drag: null } : file);
         },
         reset: (prompt = "") => change(newProject(prompt), true, { label: "Before clearing the design", drag: null }),
