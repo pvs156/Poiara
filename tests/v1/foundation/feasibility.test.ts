@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { PROVIDERS, runChecks, runChecksWith, type StreamChecks } from "@/feasibility/registry";
 import type { Check, CheckContext, CheckProvider } from "@/feasibility/types";
-import { STREAM_IDS } from "@/model/v1/streams";
 import { deriveProject } from "@/ui/derive";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
@@ -14,7 +13,6 @@ const ctxOf = (doc: ProjectDoc): CheckContext => {
   return { doc, designName: "Test bot", fitIssues: d.issues.map((i) => i.message), pinError: d.pinError, inventory: [], pieces: null };
 };
 const check = (id: string, over: Partial<Check> = {}): Check => ({ id, group: "parts", label: `Label ${id}`, status: "pass", detail: `Detail ${id}.`, ...over });
-const only = (stream: StreamChecks["stream"], ...checks: CheckProvider[]): StreamChecks[] => STREAM_IDS.map((s) => ({ stream: s, checks: s === stream ? checks : [] }));
 
 describe("the check registry", () => {
   it("lists the ten streams in the fixed order, each with its own provider list", () => {
