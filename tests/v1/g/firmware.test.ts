@@ -213,6 +213,35 @@ describeHost(mod, "mod_behavior.h", () => {
     expect(out[4]).toMatch(/^Reminder\/Call home\/;/);
     expect(out[6]).toMatch(/^Reminder\/Time to drink some water\/;/);
   });
+  it("a rule's alarm rings for its own minute when an old reminder is still on the screen", () => {
+    const b = { rules: [hydrationReminder("water")] };
+    // The reminder came at 08:50 and nobody pressed the button: its own minute of sound is long over.
+    const steps = ["clock:3:8:50", "boot", "remind:Call home", "wait:120000", "wait:2000", "clock:3:9:0", "loop", "wait:1000", "wait:57000", "wait:3000", "wait:2000", "look"];
+    const out = bot(b).run(...steps);
+    expect(out[4]).toBe("");
+    expect(out[6]).toContain("beh.fire");
+    expect(out[7]).toContain("tone 2400");
+    expect(out[8]).toContain("tone 2400");
+    expect(out[10]).toBe("");
+    expect(out[11]).toMatch(/^Reminder\/(Call home|Time to drink some water)\/;/);
+    // the same through a speaker, with Alarm sound off
+    const spoken = bot(b, ["clock", "reminders", "speech", "dismiss-button"]).run(...steps);
+    expect(spoken[7]).toContain("speaker 2400");
+    expect(spoken[10]).toBe("");
+  });
+  it("a rule without the alarm does not start an old reminder's sound again", () => {
+    const out = bot({ rules: [one({ kind: "at", time: "09:00", days: [3] }, say("Stand up"))] }).run("clock:3:8:50", "boot", "remind:Call home", "wait:120000", "clock:3:9:0", "loop", "wait:3000");
+    expect(out[5]).toContain("beh.fire");
+    expect(out[5] + out[6]).not.toContain("tone 2400");
+  });
+  it("a text is shown once however often its rule runs, so the reminder's own words keep their turn", () => {
+    const b = bot({ rules: [hydrationReminder("water")] });
+    const hours = Array.from({ length: 9 }, (_, i) => [`clock:3:${9 + i}:0`, "loop"]).flat();
+    const days = [1, 2, 3, 4, 5].flatMap((d) => hours.map((h) => h.replace("clock:3", `clock:${d}`) + (h === "loop" ? "" : `:${200 + d}`)));
+    const out = b.run("clock:1:8:0", "boot", "remind:Call home", ...days, "look", "wait:4000", "look", "wait:4000", "look");
+    const [first, , second, , third] = out.slice(-5).map((l) => l.split("/")[1]);
+    expect([first, second, third]).toEqual(["Call home", "Time to drink some water", "Call home"]);
+  });
   it("a reminder in quiet hours runs its rules without their sound and motion", () => {
     const rules = [one({ kind: "reminder" }, say("Shh"), { kind: "nod" }, CHIME)];
     const cube: FeatureId[] = [...REMINDER_POD, "face", "nod"];
@@ -230,6 +259,12 @@ describeHost(mod, "mod_behavior.h", () => {
     expect(smile[4]).toContain("; not smiling;");
   });
 
+  it("the drawn smile stays gone, also when the bot has run for weeks", () => {
+    const out = bot({ rules: [one({ kind: "startup" }, { kind: "happy" })] }).run("noclock", "boot", "look", "wait:3000", "look", "later:2200000000", "look");
+    expect(out[2]).toContain("; smiling;");
+    expect(out[4]).toContain("; not smiling;");
+    expect(out[6]).toContain("; not smiling;");
+  });
   it("without a button, a rule's message leaves the screen by itself after a minute", () => {
     const out = bot({ rules: [one({ kind: "at", time: "09:00", days: [3] }, say("Lunch"))] }, ["clock"]).run("clock:3:9:0", "boot", "loop", "wait:59000", "look", "wait:2000", "look");
     expect(out[4]).toContain("/Lunch/;");

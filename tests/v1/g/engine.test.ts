@@ -258,6 +258,38 @@ describe("alarms and quiet hours", () => {
   });
 });
 
+describe("a rule that runs while an old reminder is still on the screen", () => {
+  const add: SimEvent = { at: 60, type: "reminder-add", time: "08:57", text: "Call home" };
+  const nine = 300_000;
+  it("its alarm rings for its own minute, and the log says what the screen shows", () => {
+    const t = run(water, [ON, add]);
+    expect(ringingAt(t, 299_000)).toBe(false); // the reminder's own minute is over
+    expect(ringingAt(t, nine + 1000)).toBe(true);
+    expect(ringingAt(t, nine + 59_000)).toBe(true);
+    expect(ringingAt(t, nine + 61_000)).toBe(false);
+    expect(viewAt(t, nine + 1000)).toMatchObject({ title: "Reminder", text: "Call home" });
+    expect(viewAt(t, nine + 5000)).toMatchObject({ title: "Reminder", text: "Time to drink some water" });
+    expect(log(t).filter((l) => l > "Wed 09:00")).toEqual([
+      'Wed 09:00:00 Rule 1 runs: show "Time to drink some water" and sound the alarm.',
+      'Wed 09:00:00 The screen shows "Time to drink some water" in turn with the reminder, and the alarm sounds.',
+      "Wed 09:01:00 The alarm stops after a minute. The message stays until the button is pressed.",
+    ]);
+  });
+  it("a reminder's own rule with an alarm: one minute of sound, and it stops once", () => {
+    const t = run({ rules: [rule("r", { kind: "reminder" }, ALARM)] }, [ON, add]);
+    expect(log(t).filter((l) => l.includes("The alarm stops"))).toHaveLength(1);
+  });
+  it("a message without the alarm does not start the reminder's sound again", () => {
+    const t = run({ rules: [rule("s", { kind: "at", time: "09:00", days: [3] }, say("Stand up"))] }, [ON, add]);
+    expect(ringingAt(t, nine + 1000)).toBe(false);
+    expect(log(t).at(-1)).toBe('Wed 09:00:00 The screen shows "Stand up" in turn with the reminder.');
+  });
+  it("shows each text once, however often the rule runs", () => {
+    const t = run(water, [ON, add], { hours: 14 * 24 });
+    expect(stateAt(t, 14 * 24 * HOUR * 1000).alert!.pages).toEqual(["Call home", "Time to drink some water"]);
+  });
+});
+
 describe("what reaches the bot", () => {
   it("runs only the rules in the settings image: not the ones that are off or can't run", () => {
     const b: Behavior = { rules: [rule("n", { kind: "button" }, { kind: "nod" }), { ...rule("o", { kind: "button" }, say("off")), on: false }] };

@@ -163,13 +163,19 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     const hushed = event === "reminder" && quietAt(t, s, now);
     for (const f of firing) add("rule", `Rule ${ruleNumbers[f.ruleId]} runs: ${listed(f.actions.map(describeAction))}${hushed ? " (quiet hours: no sound or motion)" : ""}.`, trace({ name: "beh.fire", rule: f.ruleId }));
     const actions = firing.flatMap((f) => f.actions);
-    const pages = actions.flatMap((a) => (a.kind === "message" ? [a.text] : []));
+    const pages = [...new Set(actions.flatMap((a) => (a.kind === "message" ? [a.text] : [])))];
     const alarm = actions.some((a) => a.kind === "sound" && a.sound === "alarm");
     const happy = actions.some((a) => a.kind === "happy");
     if (pages.length || alarm) {
       if (s.alert && !s.alert.rule) {
-        // A reminder that is showing keeps its words: the rule's text takes turns with them.
-        set({ alert: { ...s.alert, alarm: s.alert.alarm || alarm, face: s.alert.face || happy, pages: [...s.alert.pages, ...pages] } });
+        // A reminder that is showing keeps its words: the rule's text takes turns with them. An alarm starts the
+        // alert's minute of sound again: the reminder's own may be long over.
+        const again = alarm && s.alert.since !== now;
+        set({ alert: { ...s.alert, since: alarm ? now : s.alert.since, alarm: s.alert.alarm || alarm, face: s.alert.face || happy, pages: [...new Set([...s.alert.pages, ...pages])] } });
+        const shown = kit.screen && pages.length ? `The screen shows ${listed(pages.map((p) => `"${p}"`))} in turn with the reminder` : "";
+        const sounds = alarm && ringing(t, s, now);
+        if (shown || sounds) add("alert", shown ? `${shown}${sounds ? ", and the alarm sounds" : ""}.` : "The alarm sounds.");
+        if (again) minuteOfAlert();
       } else {
         set({ alert: { since: now, rule: true, alarm, asked: event === "button" || event === "startup", face: happy, pages } });
         const text = pages[0] ?? "";

@@ -6,6 +6,7 @@
 //   noclock           the clock is not set
 //   loop              a second passes, then one loop pass
 //   wait:<ms>         that much time passes in loop passes of 50 ms
+//   later:<ms>        that much time passes in one go, without a loop pass until its end
 //   press             a short press of the button
 //   remind:<text>     an on-bot reminder goes off
 //   run:<weekday>:<HH>:<MM>[:<SS>]   sets the clock, and it runs on from there
@@ -31,7 +32,8 @@ static std::string did;
 static void note(const std::string& what) { did += (did.empty() ? "" : "; ") + what; }
 
 static unsigned long now_ms = 5000;
-static unsigned long millis() { return now_ms; }
+/** 32 bits, as on the board: it starts again at 0 after 49.7 days. */
+static uint32_t millis() { return (uint32_t)now_ms; }
 static void delay(unsigned long ms) { now_ms += ms; }
 #define INPUT_PULLUP 2
 #define HIGH 1
@@ -173,6 +175,9 @@ int main(int argc, char** argv) {
       for (unsigned long end = now_ms + atol(step.c_str() + 5); now_ms < end; now_ms += 50) pass();
     } else if (step.rfind("until:", 0) == 0) {
       for (const unsigned long end = 5000 + atol(step.c_str() + 6); now_ms < end; now_ms += 7) pass();
+    } else if (step.rfind("later:", 0) == 0) {
+      now_ms += atol(step.c_str() + 6);
+      pass();
     } else if (step == "press") {
       on_button();
     } else if (step.rfind("remind:", 0) == 0) {

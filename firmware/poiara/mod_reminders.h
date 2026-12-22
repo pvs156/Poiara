@@ -137,6 +137,8 @@ void loop_reminders() {
   if (!test && !getLocalTime(&t, 5)) return;
   for (int i = 0; i < remCount; i++) {
     Reminder& r = rems[i];
+    // On the test clock a one-time reminder is kept, so it has to be told that it has had its turn.
+    if (test && !r.repeat && r.lastDay > 365) continue;
     if (r.h == t.tm_hour && r.m == t.tm_min && r.lastDay != t.tm_yday) {
       r.lastDay = t.tm_yday;
       alert_start(r.text);

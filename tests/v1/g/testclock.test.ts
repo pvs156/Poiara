@@ -37,6 +37,20 @@ describeHost(mod, "sim.time", () => {
     expect(out[7]).toContain('status ""');
     expect(out[8]).not.toContain("beh.fire");
   });
+  it("moved forward inside the minute a rule just ran in, it does not run the rule again; moved back, it does", () => {
+    const out = bot(water).run("noclock", "boot", at(3, "08:59:58"), "loop", "loop", "loop", at(3, "09:00:40"), "loop", "loop", at(3, "09:00:00"), "loop");
+    expect(out[3] + out[4] + out[5]).toContain("beh.fire");
+    expect(out[7] + out[8]).not.toContain("beh.fire");
+    expect(out[10]).toContain("beh.fire");
+  });
+  it("a one-time reminder goes off once on it, also when the clock moves on to the next day", () => {
+    const out = bot({ rules: [] }).run("clock:3:12:0", "boot", "add:09:10:Call home", at(3, "09:10"), "loop", "press", at(3, "09:10:30"), "loop", at(4, "09:10"), "loop", "reminders", at(3, "09:09:59"), "loop", "loop");
+    expect(out[4]).toContain("Reminder: Call home");
+    expect(out[7]).not.toContain("Reminder:");
+    expect(out[9]).not.toContain("Reminder:");
+    expect(out[10]).toBe("Call home; stored 1");
+    expect(out[12] + out[13]).toContain("Reminder: Call home"); // back to before it: a new try
+  });
   it("turning it off brings back what really ran: the same real minute does not run twice", () => {
     const out = bot(water).run("clock:3:9:0", "boot", "loop", at(3, "11:30"), OFF, "loop");
     expect(out[2]).toContain("beh.fire");

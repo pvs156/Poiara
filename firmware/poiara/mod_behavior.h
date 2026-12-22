@@ -37,10 +37,12 @@ static uint32_t behTestSetAt = 0;
 static uint32_t behTestFrom = 0;  // seconds since Sunday 00:00
 static const int BEH_TEST_DAY = 400;  // days of the year no real clock has
 
+static uint32_t beh_test_seconds() { return behTestFrom + (millis() - behTestSetAt) / 1000; }
+
 /** The test clock's time, or false while it is off. */
 bool behavior_test_clock(struct tm* t) {
   if (!behTestOn) return false;
-  const uint32_t s = behTestFrom + (millis() - behTestSetAt) / 1000;
+  const uint32_t s = beh_test_seconds();
   memset(t, 0, sizeof(*t));
   t->tm_wday = s / 86400 % 7;
   t->tm_hour = s / 3600 % 24;
@@ -115,7 +117,10 @@ static void beh_stamps_save() {
   p.end();
 }
 
+/** Each text once: a rule that runs again while its text is still showing must not crowd out the others. */
 static void beh_add_page(const char* text) {
+  for (int i = 0; i < behAlert.pages; i++)
+    if (!strcmp(behAlert.page[i], text)) return;
   if (behAlert.pages < sizeof(behAlert.page) / sizeof(behAlert.page[0])) behAlert.page[behAlert.pages++] = text;
 }
 
@@ -149,7 +154,8 @@ static bool beh_run(BehEvent event) {
   }
   if (first || alarm) {
     Serial.printf("Rule: %s\n", first ? first : "alarm");
-    // A reminder that is showing keeps its words: the rule's text takes turns with them.
+    // A reminder that is showing keeps its words: the rule's text takes turns with them. An alarm starts the alert's
+    // minute of sound again: the reminder's own may be long over.
     const bool join = beh_showing() && !behAlert.rule;
     if (!join) {
       behAlert = {};
@@ -158,6 +164,8 @@ static bool beh_run(BehEvent event) {
       copyStr(g.alertText, first ? first : "", sizeof(g.alertText));
       behAlert.since = g.alertSince = millis();
       g.alerting = true;
+    } else if (alarm) {
+      behAlert.since = g.alertSince = millis();
     }
     behAlert.alarm |= alarm;
     behAlert.face |= happy;
@@ -251,6 +259,8 @@ void behavior_on_alert_stop() {
 }
 
 void loop_behavior() {
+  // Forgotten once it is over: compared weeks later, a time that old looks like one still to come.
+  if (!behavior_smiling()) behSmileUntil = 0;
   if (beh_showing()) {
     const uint32_t shown = millis() - g.alertSince;
     // The speaker rings by itself only with the Alarm sound feature (mod_buzzer.h); a rule's alarm rings without it.
@@ -293,12 +303,16 @@ static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
   const int day = args["d"].is<int>() ? args["d"].as<int>() : -1;
   const int32_t s = beh_seconds(args["t"].is<const char*>() ? args["t"].as<const char*>() : nullptr);
   if (day < 0 || day > 6 || s < 0) return linkFail(reply, "bad-request", "send a day, d 0-6, and a time, t HH:MM");
-  behTestFrom = day * 86400 + s;
+  const uint32_t to = day * 86400 + s;
+  // Switched on or moved back, it starts with a clean slate, so the same minute can be played again. Moved forward it
+  // keeps what ran: the time it lands on may be in the very minute a rule just ran in.
+  if (!behTestOn || to <= beh_test_seconds()) {
+    behStampsLoad(behStamps, nullptr, 0);
+    reminders_after_test();
+  }
+  behTestFrom = to;
   behTestSetAt = millis();
   behTestOn = true;
-  // A clean slate, so the same minute can be played again.
-  behStampsLoad(behStamps, nullptr, 0);
-  reminders_after_test();
   reply.out["test"] = true;
   reply.out["d"] = day;
   reply.out["t"] = String(args["t"].as<const char*>());
