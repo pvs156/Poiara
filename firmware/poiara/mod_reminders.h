@@ -2,6 +2,8 @@
 #include <WebServer.h>
 #include <Preferences.h>
 
+// The reminders people add on the bot's own page or by voice. They are not the behavior rules (mod_behavior.h), which
+// come with the settings. In quiet hours alert_start() keeps them silent, by behavior_quiet_now().
 // Reminders live in nvs ("rem"), so reinstalling from Poiara keeps them.
 #define MAX_REMINDERS 20
 struct Reminder { uint8_t h, m, repeat; int16_t lastDay; char text[48]; };
@@ -44,6 +46,12 @@ String reminders_html() {
          "</span><a href='/del?i=" + String(i) + "'>delete</a></li>";
   }
   if (!remCount) h += F("<li>No reminders yet.</li>");
+  if (S.beh && S.beh->hasQuiet) {
+    char q[120];
+    snprintf(q, sizeof(q), "<li><small>Quiet hours: %02d:%02d to %02d:%02d. Reminders show without sound or motion then.</small></li>",
+             S.beh->quietFrom / 60, S.beh->quietFrom % 60, S.beh->quietTo / 60, S.beh->quietTo % 60);
+    h += q;
+  }
   h += F("</ul><form method=post action=/add><b>Add a reminder</b><input name=time type=time required>"
          "<input name=text maxlength=47 placeholder='What should I remind you about?' required>"
          "<select name=repeat><option value=0>Once</option><option value=1>Every day</option></select><button>Add</button></form>");

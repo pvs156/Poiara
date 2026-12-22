@@ -12,12 +12,12 @@ static const esp_partition_t* settings_partition() {
 static uint8_t settingsBuf[SETTINGS_SIZE];
 
 void load_settings() {
-  S = defaults();
+  setDefaults(S);
   const esp_partition_t* part = settings_partition();
   uint16_t len = 0;
   if (!part || esp_partition_read(part, 0, settingsBuf, SETTINGS_SIZE) != ESP_OK || !parseSettingsHeader(settingsBuf, SETTINGS_SIZE, &len) ||
       !settingsFromJson((const char*)settingsBuf + SETTINGS_HEADER, len, &S)) {
-    S = defaults();
+    setDefaults(S);
     S.unset = true;
   }
 }
