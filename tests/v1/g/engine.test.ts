@@ -230,6 +230,10 @@ describe("reminders added on the bot", () => {
     expect(trace(t).slice(1).map((e) => (e.name === "alert.start" ? e.text : e.name))).toEqual(["One", "Two"]);
     expect(viewAt(t, 902_000)).toMatchObject({ text: "Two" });
   });
+  it("one added for the current minute goes off at once", () => {
+    const t = run(undefined, [ON, add(330, "09:00", "Now")]);
+    expect(t.entries.find((e) => e.trace?.name === "alert.start")!.ms).toBe(331_000);
+  });
   it("cannot be added without the reminders feature, or while the bot's page can't be reached", () => {
     expect(run(undefined, [ON, add(60, "09:10", "x")], { features: ["clock"] }).entries.at(-1)!.text).toContain("this bot doesn't have reminders");
     expect(run(undefined, [ON, { at: 50, type: "wifi-off" }, add(60, "09:10", "x")]).entries.at(-1)!.text).toContain("needs Wi-Fi");

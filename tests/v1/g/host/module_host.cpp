@@ -8,7 +8,8 @@
 //   wait:<ms>         that much time passes in loop passes of 50 ms
 //   press             a short press of the button
 //   remind:<text>     an on-bot reminder goes off
-//   run:<weekday>:<HH>:<MM>   sets the clock, and it runs on from there
+//   run:<weekday>:<HH>:<MM>[:<SS>]   sets the clock, and it runs on from there
+//   until:<ms>        loop passes until that long after the program started (a pass takes 7 ms)
 //   add:<HH>:<MM>:<text>      someone adds a reminder on the bot's page
 //   reminders         the reminders in memory, and how many are stored
 //   cmd:<command> [<json>]    a request over the link; prints the reply
@@ -143,9 +144,9 @@ int main(int argc, char** argv) {
       clockSet = true;
       clockRuns = false;
     } else if (step.rfind("run:", 0) == 0) {
-      int d = 0, h = 0, m = 0;
-      sscanf(step.c_str(), "run:%d:%d:%d", &d, &h, &m);
-      runsFrom = d * 86400ul + h * 3600ul + m * 60ul;
+      int d = 0, h = 0, m = 0, sec = 0;
+      sscanf(step.c_str(), "run:%d:%d:%d:%d", &d, &h, &m, &sec);
+      runsFrom = d * 86400ul + h * 3600ul + m * 60ul + sec;
       setAt = now_ms;
       clockSet = clockRuns = true;
     } else if (step.rfind("add:", 0) == 0) {
@@ -170,6 +171,8 @@ int main(int argc, char** argv) {
       pass();
     } else if (step.rfind("wait:", 0) == 0) {
       for (unsigned long end = now_ms + atol(step.c_str() + 5); now_ms < end; now_ms += 50) pass();
+    } else if (step.rfind("until:", 0) == 0) {
+      for (const unsigned long end = 5000 + atol(step.c_str() + 6); now_ms < end; now_ms += 7) pass();
     } else if (step == "press") {
       on_button();
     } else if (step.rfind("remind:", 0) == 0) {

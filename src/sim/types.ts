@@ -77,6 +77,8 @@ export type Timeline = {
   kit: BotKit;
   /** The rules and quiet hours the bot really has. */
   behavior: Behavior;
+  /** Each of the design's rules' number on the Behavior tab, by its id. */
+  ruleNumbers: Record<string, number>;
   script: SimEvent[];
   /** Worked out up to here. */
   until: number;

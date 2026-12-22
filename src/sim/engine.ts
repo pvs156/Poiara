@@ -92,9 +92,9 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
   const kit = kitOf(settings);
   // Only what the settings image holds reaches the bot: rules that are off or can't run were left out of it.
   const sent = new Set((settings.beh?.r ?? []).map((r) => r.i));
-  const numberOf = new Map((designBehavior?.rules ?? []).map((r, i) => [r.id, i + 1]));
+  const ruleNumbers = Object.fromEntries((designBehavior?.rules ?? []).map((r, i) => [r.id, i + 1]));
   const behavior: Behavior = { rules: (designBehavior?.rules ?? []).filter((r) => r.on && sent.has(r.id)), ...(settings.beh?.q && designBehavior?.quietHours ? { quietHours: designBehavior.quietHours } : {}) };
-  const t: Timeline = { start, kit, behavior, script, until: opts.until, entries: [], frames: [{ ms: 0, state: EMPTY }] };
+  const t: Timeline = { start, kit, behavior, ruleNumbers, script, until: opts.until, entries: [], frames: [{ ms: 0, state: EMPTY }] };
 
   let now = 0;
   let s = EMPTY;
@@ -161,7 +161,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     if (!firing.length) return false;
     if (!event) for (const f of firing) fired[f.ruleId] = { day: c.day, minute: c.minute };
     const hushed = event === "reminder" && quietAt(t, s, now);
-    for (const f of firing) add("rule", `Rule ${numberOf.get(f.ruleId)} runs: ${listed(f.actions.map(describeAction))}${hushed ? " (quiet hours: no sound or motion)" : ""}.`, trace({ name: "beh.fire", rule: f.ruleId }));
+    for (const f of firing) add("rule", `Rule ${ruleNumbers[f.ruleId]} runs: ${listed(f.actions.map(describeAction))}${hushed ? " (quiet hours: no sound or motion)" : ""}.`, trace({ name: "beh.fire", rule: f.ruleId }));
     const actions = firing.flatMap((f) => f.actions);
     const pages = actions.flatMap((a) => (a.kind === "message" ? [a.text] : []));
     const alarm = actions.some((a) => a.kind === "sound" && a.sound === "alarm");
@@ -330,6 +330,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     if (s.reminders.length >= MAX_REMINDERS) return no(`the bot holds ${MAX_REMINDERS}`);
     set({ reminders: [...s.reminders, { time, text }] });
     add("reminder", `Reminder added on the bot's page for ${time}: "${text}"`);
+    after(1000, check); // one for this very minute goes off at the next look at the clock
   };
 
   const play = (e: SimEvent) => {
@@ -359,7 +360,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     if (!why) return;
     for (const r of behavior.rules) {
       const last = fired[r.id];
-      if (dueAt(r.when, c.weekday, c.minute) && !inQuietHours(behavior.quietHours, c.minute) && !(last?.day === c.day && last.minute === c.minute)) add("skip", `Rule ${numberOf.get(r.id)} did not run at ${c.time}: ${why}.`);
+      if (dueAt(r.when, c.weekday, c.minute) && !inQuietHours(behavior.quietHours, c.minute) && !(last?.day === c.day && last.minute === c.minute)) add("skip", `Rule ${ruleNumbers[r.id]} did not run at ${c.time}: ${why}.`);
     }
     for (const r of s.reminders) if (toMinutes(r.time) === c.minute) add("skip", `The reminder "${r.text}" did not go off at ${c.time}: ${why}. It goes off at ${c.time} tomorrow instead.`);
   };
@@ -368,7 +369,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     const c = clockAt(t, now);
     if (ringing(t, s, now - 1) && s.alert && now - s.alert.since < ALARM_MS && !ringing(t, s, now)) add("sound", "Quiet hours start: the alarm goes silent. The message stays.");
     if (inQuietHours(behavior.quietHours, c.minute))
-      for (const r of behavior.rules) if (dueAt(r.when, c.weekday, c.minute)) add("skip", `Rule ${numberOf.get(r.id)} is skipped: quiet hours.`, { skipped: { ruleId: r.id, weekday: c.weekday, time: c.time } });
+      for (const r of behavior.rules) if (dueAt(r.when, c.weekday, c.minute)) add("skip", `Rule ${ruleNumbers[r.id]} is skipped: quiet hours.`, { skipped: { ruleId: r.id, weekday: c.weekday, time: c.time } });
     check();
   };
 
