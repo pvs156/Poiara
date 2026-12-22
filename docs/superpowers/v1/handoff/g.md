@@ -40,7 +40,7 @@ The "software must prove" list, where the table does not name it:
 | 5 | The three fixed labels | `simtab.test.tsx` "is registered, and shows its three labels at once, whatever the bot has"; e2e "shows its three labels…" |
 | 6 | The script in `doc.sim`; `sim/script.json` and `sim/expected-log.txt` in the pack | `script.test.ts` "doc.sim" and "sim/ in the build pack"; e2e "…keeps the script through a reload" |
 | 7 | `src/sim/trace.ts` and "Compare with my bot", live or from a pasted log | `trace.test.ts`; `guided.test.ts` (the tab's own steps, followed on the firmware's own files); `simtab.test.tsx` "compare with my bot"; `leaving.test.tsx`; e2e "compares with a bot over USB…" and "quiet hours are watched on the bot before it is a match…" |
-| 8 | `sim.time`: memory only, "TEST CLOCK" on the screen, cleared by a restart | `testclock.test.ts` (the real firmware modules in the host program); `display.test.ts` "says TEST CLOCK, with the test time, whatever else is showing…" (the real screen code) |
+| 8 | `sim.time`: memory only, "TEST CLOCK" on the screen, cleared by a restart, or after five minutes without a word from the page that set it | `testclock.test.ts` (the real firmware modules in the host program); `display.test.ts` "says TEST CLOCK, with the test time, whatever else is showing…" (the real screen code) |
 
 The "software must prove" list:
 

@@ -68,6 +68,8 @@ function Result({ r, rules, has, quiet, total, moved }: { r: Comparison; rules: 
   );
 }
 
+/** How often the bot is told that this page is still there. Without a word for five minutes it drops the test clock (mod_behavior.h). */
+const KEEP_MS = 30_000;
 const NEW: Session = { events: [], done: [], missed: [] };
 
 function Live({ t }: { t: Timeline }) {
@@ -143,6 +145,20 @@ function Live({ t }: { t: Timeline }) {
     }, WATCH_MS);
     return () => clearTimeout(timer);
   }, [watching]);
+
+  // The bot's test clock ends by itself once this page is gone. Firmware from before that answers with an error.
+  useEffect(() => {
+    if (!testClock) return;
+    const timer = setInterval(() => {
+      void reading.current?.link.request<{ test?: boolean }>("sim.time", { keep: true }).then((r) => {
+        if (!mounted.current || !reading.current || !r.ok || r.data.test !== false) return;
+        setTestClock(null);
+        setWatching(null);
+        setError("The bot heard nothing from this page for a while and went back to its own time. Start over to compare.");
+      });
+    }, KEEP_MS);
+    return () => clearInterval(timer);
+  }, [testClock]);
 
   const start = async () => {
     setBusy(true);
@@ -293,7 +309,7 @@ function Live({ t }: { t: Timeline }) {
       )}
       {leftBehind}
       <div className="row">
-        <button className="msg-btn sim-btn" onClick={startOver}>
+        <button className="msg-btn sim-btn" onClick={() => (setError(null), startOver())}>
           Start over
         </button>
         <button className="msg-btn sim-btn" disabled={busy} onClick={() => void stop()}>

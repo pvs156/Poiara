@@ -31,10 +31,13 @@ static struct {
 
 // ---- The test clock: sim.time over the link (src/ui/sim/CompareWithBot.tsx) ----
 // To compare a bot with the simulator without waiting for the hours to pass. It moves the clock that the rules, quiet
-// hours and reminders go by, in memory only: a restart clears it. The screen says TEST CLOCK while it is on, and what
-// runs meanwhile is not stored, so it neither uses up a reminder nor counts as a rule's last run.
+// hours and reminders go by, in memory only: a restart clears it, and so does a page that is gone (BEH_TEST_ALONE_MS).
+// The screen says TEST CLOCK while it is on, and what runs meanwhile is not stored, so it neither uses up a reminder
+// nor counts as a rule's last run.
 static bool behTestOn = false;
 static uint32_t behTestSetAt = 0;
+static uint32_t behTestHeard = 0;                      // the last sim.time from the page
+static const uint32_t BEH_TEST_ALONE_MS = 5 * 60000;  // the page says "keep" twice a minute, or once while it is hidden
 static uint32_t behTestFrom = 0;  // seconds since Sunday 00:00
 static const int BEH_TEST_DAY = 400;  // days of the year no real clock has
 
@@ -269,7 +272,16 @@ void behavior_on_alert_stop() {
   beh_event("alert.stop");
 }
 
+/** Back to the real clock, and to what really ran. */
+static void beh_test_end() {
+  behTestOn = false;
+  reminders_after_test();
+  beh_stamps_load();
+}
+
 void loop_behavior() {
+  // The page that set the test clock was closed, or its computer sleeps: the bot must not stay on a wrong time.
+  if (behTestOn && millis() - behTestHeard >= BEH_TEST_ALONE_MS) beh_test_end();
   // Forgotten once it is over: compared weeks later, a time that old looks like one still to come.
   if (!behavior_smiling()) behSmileUntil = 0;
   if (beh_showing()) {
@@ -302,13 +314,17 @@ static int32_t beh_seconds(const char* s) {
   return v[0] > 23 || v[1] > 59 || v[2] > 59 ? -1 : v[0] * 3600 + v[1] * 60 + v[2];
 }
 
-/** sim.time {"d": 0-6, "t": "HH:MM[:SS]"} starts the test clock there; {"off": true} goes back to the real one. */
+/** sim.time {"d": 0-6, "t": "HH:MM[:SS]"} starts the test clock there; {"off": true} goes back to the real one;
+ *  {"keep": true} changes nothing, and says that the page is still there. The reply's "test" is whether it is on. */
 static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
   if (args["off"].is<bool>() && args["off"].as<bool>()) {
-    behTestOn = false;
-    reminders_after_test();
-    beh_stamps_load();
+    beh_test_end();
     reply.out["test"] = false;
+    return;
+  }
+  if (args["keep"].is<bool>() && args["keep"].as<bool>()) {
+    behTestHeard = millis();
+    reply.out["test"] = behTestOn;
     return;
   }
   const int day = args["d"].is<int>() ? args["d"].as<int>() : -1;
@@ -322,7 +338,7 @@ static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
     reminders_after_test();
   }
   behTestFrom = to;
-  behTestSetAt = millis();
+  behTestSetAt = behTestHeard = millis();
   behTestOn = true;
   reply.out["test"] = true;
   reply.out["d"] = day;
