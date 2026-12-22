@@ -1,0 +1,12 @@
+/** What the owner knows about the catalogue's prices: how parts are packed and when prices were checked. Pure data. Owner: stream D1. */
+import type { PartId } from "@/model/ids";
+
+/**
+ * How many pieces one pack holds, only where the part's catalogue name states a count. None does today: the 20 in
+ * the jumper wires' name is their length in centimetres. A part listed here is priced per pack, so its catalogue
+ * price must be the price of one whole pack: add the two together, from a real listing. Never guess either.
+ */
+export const PACK_SIZES: Partial<Record<PartId, number>> = {};
+
+/** The day the owner last compared the catalogue prices with a store (YYYY-MM-DD). Null: not yet, and every screen says so. */
+export const PRICE_CHECKED_ON: string | null = null;
