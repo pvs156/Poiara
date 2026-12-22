@@ -23,6 +23,8 @@ import { IDLE, START, patchRun, useInstalling, type InstallState, type RunKey } 
 export type UseInstall = { state: InstallState; run: (target: InstallTarget) => Promise<void>; /** Asks the bot for its version again; may show the port picker. */ ask: () => Promise<void> };
 
 const store = () => useDevices.getState();
+const UNREAD =
+  "The settings on the bot couldn't be read. Unplug the bot, plug it back in or use another USB cable, then try again. If they still can't be read, the next try installs anyway: that replaces the bot's key and what was changed on the bot, such as its name.";
 
 /** A mounted component that can open the page's link. `passing`: it lets go again once the bot has answered. */
 type Opener = { connect: (mayAsk: boolean) => Promise<DeviceLink | null>; release: () => Promise<void>; passing: boolean };
@@ -65,6 +67,9 @@ async function confirm(res: Pick<InstallResult, "mac" | "firmwareVersion">, pres
 async function install(key: RunKey, target: InstallTarget) {
   if (useInstalling.getState().on) return;
   turn++;
+  const last = useInstalling.getState().run;
+  /** The robot this place was just told about: its settings can't be read. */
+  const told = last?.key === key ? last.unread : null;
   // The design as it is at the press: what is recorded and announced below, whatever is edited or opened meanwhile.
   const { doc, designId, designName, timeZone } = target;
   useInstalling.setState({ ...IDLE, on: true, run: { ...START, key, name: designName, phase: "running", seen: false } });
@@ -87,6 +92,11 @@ async function install(key: RunKey, target: InstallTarget) {
           if (!known?.designId || known.designId === designId) return null;
           patchRun({ otherMac: mac });
           return otherDesign(known, designName);
+        },
+        unread: (mac) => {
+          if (told === (mac ?? "")) return null;
+          patchRun({ unread: mac ?? "" });
+          return UNREAD;
         },
         overridesFor: (mac) => record(mac)?.overrides ?? {},
         installedFor: (mac) => record(mac)?.installed?.settings ?? null,

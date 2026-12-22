@@ -22,8 +22,10 @@ export type InstallState = {
   needsKey: boolean;
   /** Nothing was written, because the robot plugged in has another design: its MAC. Installing on it needs a yes. */
   otherMac: string | null;
+  /** Nothing was written, because the settings on the robot couldn't be read: its MAC, or "" when that is unknown too. The next try goes on without them. */
+  unread: string | null;
 };
-export const START: InstallState = { phase: "idle", board: null, result: null, error: null, report: null, needsKey: false, otherMac: null };
+export const START: InstallState = { phase: "idle", board: null, result: null, error: null, report: null, needsKey: false, otherMac: null, unread: null };
 export type Run = InstallState & {
   key: RunKey;
   /** The design's name. */

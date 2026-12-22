@@ -95,6 +95,8 @@ export type InstallOptions = {
   backupFor?: (mac: string | null) => StoredSettings | null;
   /** A reason not to touch this bot, or null. Asked first, before anything is read from it. */
   refuse?: (mac: string | null) => string | null;
+  /** The settings on this bot can't be read: a reason to stop before anything is written, or null to replace them unseen. Default: go on. */
+  unread?: (mac: string | null) => string | null;
   /** The firmware version that was confirmed: another one is not installed. */
   version?: string;
   /** The board, once it passed the check. */
@@ -111,8 +113,8 @@ export const hasOwnAddress = (m: Pick<FirmwareManifest, "sourceFiles">): boolean
 /**
  * Before any write: identifies the bot, checks that this firmware can run on it, and reads its settings partition.
  * A refusal ends there, and never asks the site for a key. A device key found on the bot is always kept (it lives
- * only there). Only a bot without one, whose design speaks or listens, asks the site for a new key. A read or key
- * failure never stops the install.
+ * only there). Only a bot without one, whose design speaks or listens, asks the site for a new key. A key failure
+ * never stops the install; a read failure only when `unread` says so.
  */
 export async function installFirmware(
   project: ProjectDoc,
@@ -133,8 +135,12 @@ export async function installFirmware(
       const mac = normalizeMac((await io.mac()) ?? "") || null;
       const refused = opts.refuse?.(mac);
       if (refused) throw new FlashError(NOTHING_WRITTEN, refused);
-      // Unreadable counts as blank.
-      const image = await io.readFlash(m.settingsOffset, SETTINGS_SIZE).catch(() => new Uint8Array(0));
+      // Not read again on this connection: the rest of a broken read could pass for a blank partition.
+      const image = await io.readFlash(m.settingsOffset, SETTINGS_SIZE).catch(() => {
+        const stop = opts.unread?.(mac);
+        if (stop) throw new FlashError(NOTHING_WRITTEN, stop);
+        return new Uint8Array(0); // counts as blank
+      });
       const facts = { chip: chipFamily(io.chip) ? io.chip : null, flashBytes: await io.flashBytes() };
       const fits = checkCompatibility(m, { ...facts, settingsFormatOnBot: settingsFormatOf(image) });
       if (!fits.ok) throw new FlashError(NOTHING_WRITTEN, fits.reason);
