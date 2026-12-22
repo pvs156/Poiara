@@ -87,6 +87,7 @@ function art(id: PartId): Art {
       return {
         body: `${circle(CX, CY, r, { fill: BOARD })}${circle(CX, CY, 6, { fill: INK })}${line(CX - 12, CY + r - 4, CX - 12, CY + r + 26, ACCENT, 3)}${line(CX + 12, CY + r - 4, CX + 12, CY + r + 18, ACCENT, 3)}${text(CX - 22, CY + r + 18, "+")}${text(CX + 22, CY + r + 18, "−")}`,
         size: `about ${w} mm across`,
+        // As the guide's buzzer step says it (src/guide/steps.ts).
         note: "Two legs: the longer one is +",
       };
     }

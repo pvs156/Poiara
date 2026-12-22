@@ -3,7 +3,10 @@ import { describe, it, expect } from "vitest";
 import { PARTS, getPart } from "@/catalog/parts";
 import { PART_IDS } from "@/model/ids";
 import { partSpec } from "@/catalog/partSpecs";
+import { buildGuide } from "@/guide/steps";
+import { partDrawing } from "@/sourcing/drawing";
 import { SOLDER_TEXT } from "@/sourcing/solder";
+import { designWith } from "../_kit/docs";
 
 const NOMINAL = "nominal, measure it";
 
@@ -69,6 +72,15 @@ describe("part specs", () => {
     expect(textOf("adapter-usbc-5v3a")).toMatch(/5V 3A/);
     expect(textOf("wires-dupont-ff-20")).toMatch(/female/);
     expect(textOf("screws-m2x8")).toMatch(/M2/);
+  });
+  it("a fact that is not in the catalogue is one the guide states, or it is not here", () => {
+    // Nothing in the repository says these, so no spec may.
+    expect(textOf("button-tact-12mm")).not.toMatch(/click|spring|stays down/i);
+    expect(textOf("buzzer-passive-12mm")).not.toMatch(/marked/i);
+    const guide = JSON.stringify(buildGuide(designWith(["clock", "face", "nod", "alarm-sound"])));
+    expect(guide).toContain("+ leg (the longer one)");
+    expect(partDrawing("buzzer-passive-12mm")).toContain("the longer one is +");
+    expect(guide).toContain("BL, BLK and LED all mean the backlight");
   });
   it("claims nothing about a physical test, and never promises a solder-free part", () => {
     for (const p of PARTS) expect(textOf(p.id), p.id).not.toMatch(/\b(tested|verified|qualified)\b/i);

@@ -38,6 +38,24 @@ describe("the shopping checklist", () => {
     expect(row(p, "ips-2.4-st7789").textContent).toMatch(/ST7789/);
     expect(row(p, "ips-2.4-st7789").textContent).toMatch(/2\.4 inch/);
   });
+  it("says how many jumper wires the design uses, to buy and to count when they arrive", () => {
+    const wires = (d: typeof doc) => row(page(html(d)), "wires-dupont-ff-20");
+    const n = doc.pins.length;
+    expect(n).toBeGreaterThan(10);
+    expect(wires(doc).querySelector(".line")!.textContent).toContain(`Need 1 pack, at least ${n} wires`);
+    expect(wires(doc).textContent).toContain(`Quantity: one wire for every connection in your design, at least ${n} in all`);
+    expect(wires(doc).querySelector(".checks")!.textContent).toContain(`There is a wire for every connection in your design, at least ${n} in all`);
+    const small = { ...designWith(["clock"]), region: "GB" as const };
+    expect(small.pins.length).toBeLessThan(n);
+    expect(wires(small).textContent).toContain(`at least ${small.pins.length} wires`);
+    // only the wires are sold by the pack
+    expect(row(page(html()), "screws-m2x8").querySelector(".line")!.textContent).toContain("Need 10 ·");
+  });
+  it("a pack with too few wires is named with the number when it does not match", () => {
+    const sourcing = saveChecks(setReceived(undefined, "wires-dupont-ff-20", 1, NOW), "wires-dupont-ff-20", { count: false }, NOW);
+    const p = page(html({ ...doc, sourcing } as typeof doc));
+    expect(row(p, "wires-dupont-ff-20").querySelector("[data-failed]")!.textContent).toContain(`at least ${doc.pins.length} in all`);
+  });
   it("carries the design's name, the date and the build revision; another design has another revision", () => {
     const text = page(html()).body.textContent!;
     expect(text).toContain("Desk clock");

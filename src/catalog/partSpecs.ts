@@ -1,9 +1,14 @@
 /**
  * What a bought part must match, and what to look at when it arrives. Pure. Owner: stream D2.
  *
- * The facts are the ones src/catalog/parts.ts states, plus the two USB-C ports src/geometry/build.ts cuts the back
- * opening for. Sizes there are nominal, so every size here says so. Nobody has built with these exact listings yet:
- * nothing in this file may read as if they had.
+ * The facts are the ones src/catalog/parts.ts states (its fields, search words and comments: the wires' 2.54 mm pitch is
+ * in the power hub's). These come from other files of this repository, and none from anywhere else:
+ * - the two USB-C ports: src/geometry/build.ts, which cuts the back opening for them;
+ * - the board's two rows of pins, along its long edges: src/ui/wireEnds.ts;
+ * - pins at the top of the 1.69-inch and OLED screens, "BL or LED means BLK", the button's cap, the servo's horn and
+ *   screws, and the buzzer's longer + leg (src/sourcing/drawing.ts): src/guide/steps.ts.
+ * Sizes are nominal, so every size here says so. Nobody has built with these exact listings yet: nothing in this file may
+ * read as if they had.
  *
  * When a spec's meaning changes, raise its `specRev`: a part bought against the older one is then flagged "Re-check".
  * Check ids are stored in saved designs (`doc.sourcing.lines[…].failedChecks`): keep an id's meaning, or use a new one.
@@ -95,18 +100,17 @@ const SPECS: Record<PartId, PartSpec> = {
     checks: [
       { id: "passive", text: "The listing or the bag says passive" },
       { id: "size", text: "It is round and about 12 mm across" },
-      { id: "legs", text: "It has two legs, and the + side is marked" },
+      { id: "legs", text: "It has two legs" },
     ],
   },
   "button-tact-12mm": {
     mustMatch: ["Type: push button (tactile switch) with a round cap", size("button-tact-12mm")],
-    rejectIf: ["The base is not about 12 × 12 mm", "It stays down when pressed", "It comes without a cap"],
+    rejectIf: ["The base is not about 12 × 12 mm", "It comes without a cap"],
     solder: "may-need",
     specRev: 1,
     checks: [
       { id: "size", text: "The base is about 12 × 12 mm" },
       { id: "cap", text: "A round cap is on it or in the bag" },
-      { id: "springs", text: "It clicks when pressed and springs back" },
     ],
   },
   "servo-sg90": {
@@ -156,13 +160,20 @@ const SPECS: Record<PartId, PartSpec> = {
     ],
   },
   "wires-dupont-ff-20": {
-    mustMatch: ["Ends: female to female (a socket on both ends)", "Length: 20 cm", "Pitch: 2.54 mm, the Dupont kind"],
+    mustMatch: [
+      "Ends: female to female (a socket on both ends)",
+      "Length: 20 cm",
+      "Pitch: 2.54 mm, the Dupont kind",
+      // src/sourcing/need.ts adds the design's own number to this line and to the "count" check.
+      "Quantity: one wire for every connection in your design",
+    ],
     rejectIf: ["Either end is a bare pin (male)", "They are shorter than 20 cm"],
     solder: "none",
     specRev: 1,
     checks: [
       { id: "ends", text: "Both ends are sockets, with no pins showing" },
       { id: "length", text: "They are about 20 cm long" },
+      { id: "count", text: "There is a wire for every connection in your design" },
     ],
   },
   "screws-m2x8": {

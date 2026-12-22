@@ -1,14 +1,15 @@
 /** The printable shopping checklist: one self-contained HTML page. Pure. Owner: stream D2. */
 import { getPart } from "@/catalog/parts";
-import { partSpec } from "@/catalog/partSpecs";
 import { buyLinks } from "@/catalog/regions";
 import { SUBSTITUTES, partWord } from "@/catalog/substitutes";
 import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
 import type { PartLine, ProjectDoc } from "@/model/project";
 import { buildRevisionOf } from "@/model/v1/revision";
+import { acquiredQty } from "@/model/v1/sourcing";
 import { changeText, purchaseChanges } from "./changes";
 import { partDrawing } from "./drawing";
+import { quantityText, specFor } from "./need";
 import { SOLDER_TEXT } from "./solder";
 import { STATUS_LABEL, failedTexts, statusOf } from "./status";
 
@@ -31,16 +32,18 @@ function dateText(iso: string, timeZone?: string): string {
 
 function partSection(l: PartLine, { doc, inventory }: ChecklistInput): string {
   const part = getPart(l.partId);
-  const spec = partSpec(l.partId);
+  const spec = specFor(doc, l.partId);
   const line = doc.sourcing?.lines[l.partId];
   const status = statusOf(doc.sourcing, l.partId);
   const match = matchInventory(doc.parts, inventory).find((m) => m.partId === l.partId);
   const owned = match?.toBuy === 0;
   const bought = status === "ordered" || status === "received" || status === "verified";
   const failed = status === "mismatch" ? line?.failedChecks : doc.sourcing?.replacing?.[l.partId];
-  const failures = failedTexts(l.partId, failed);
+  const failures = failedTexts(l.partId, failed, spec);
   const statusText = status === "needed" ? (owned ? "You already have this" : STATUS_LABEL.needed) : `${STATUS_LABEL[status]} (${line!.qty})`;
-  const need = `Need ${l.qty}${match && match.reuse > 0 && !owned ? `, you have ${match.reuse}, buy ${match.toBuy}` : ""}`;
+  // The inventory match knows nothing about orders: what was ordered is not to be bought again.
+  const left = match ? Math.max(0, match.toBuy - acquiredQty(doc.sourcing, l.partId)) : 0;
+  const need = `Need ${quantityText(doc, l)}${match && match.reuse > 0 && !owned ? `, you have ${match.reuse}${left ? `, buy ${left}` : ""}` : ""}`;
   const links = buyLinks(part, doc.region ?? "US").map((x) => `<a href="${esc(x.url)}">${esc(x.label)}</a>`).join(" · ");
   const solder = spec ? `<p><b>${esc(SOLDER_TEXT[spec.solder].badge)}.</b> ${esc(SOLDER_TEXT[spec.solder].note)}</p>` : "";
   const swap = doc.substitutes?.find((s) => s.to === l.partId);
