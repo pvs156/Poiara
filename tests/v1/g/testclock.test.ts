@@ -78,6 +78,7 @@ describeHost(mod, "sim.time", () => {
   });
 });
 
+/** What is drawn is checked in display.test.ts. */
 describe("the test clock on the screen", () => {
   it("fits a request line, and the screen draws the test time with the words TEST CLOCK whatever else is showing", () => {
     expect(formatRequest(1, "sim.time", { d: 3, t: "08:59:58" }).length).toBeLessThan(100);
