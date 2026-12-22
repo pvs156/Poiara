@@ -34,6 +34,7 @@ export const keepsBody = (message: string, doc: ProjectDoc, read: StyleId): bool
 const TIMED = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight|mornings?|afternoons?|evenings?|nights?|lunch|dinner|breakfast|bed(?:time)?|hours?|hourly|minutes?|daily|weekly|week(?:day|end)?s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|every|o'?clock)\b/i;
 /** "Don't remove the buzzer." */
 const KEEP = /\b(?:don't|do\s+not|never)\s+(?:remove|delete|drop|lose|disable|take|turn\s+off|get\s+rid)\b/i;
+const AGREES = /^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|do\s+(?:it|that|so)|go\s+(?:ahead|for\s+it)|sounds\s+good|perfect|great|exactly|correct|right|the\s+(?:first|second|third|last)|both|that\s+one)\b/i;
 /** Words about what the bot does by itself. A planner's rule for "make it blue" is an invention. */
 const ABOUT_RULES = /\b(?:remind\w*|alert\w*|messages?|rules?|schedule\w*|show\w*|says?|display\w*|when|whenever|press\w*|tap\w*|alarm\w*|notif\w*|tell\w*|wak\w*|nudg\w*|prompt\w*|greet\w*|starts?|startup|dismiss\w*|cancel\w*)\b/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
@@ -49,10 +50,10 @@ function lifts(add: FeatureId[], excluded: ExclusionId[]): { remove: ExclusionId
 export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], source: "claude" | "rules" = "rules"): Plan {
   const said = readMessage(message);
   const first = !doc.parts.length;
-  if (said.kind !== "request") return { edits: [], brief: none(readBrief(message)) };
-  const read = readBrief(said.text);
-  // A question names things without asking for them.
-  const b = { ...read };
+  // A question names things without asking for them. "Yes, please" agrees to what a planner offered, and says nothing by itself.
+  if (said.kind === "question") return { edits: [], brief: none(readBrief(message)) };
+  const text = said.kind === "request" ? said.text : message;
+  const b = said.kind === "request" ? { ...readBrief(text) } : none(readBrief(message));
   const rulesNow = doc.behavior?.rules ?? [];
   const changes = !first && rulesNow.length > 0 && changesRule(message);
   const change = first || (b.schedules.length && !changes) ? null : ruleChange(message, rulesNow);
@@ -71,7 +72,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   let add = uniq(ofKind(planned, "set_features").flatMap((e) => e.add));
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
   // A rule nobody gave a time for is an invention.
-  const aboutRules = ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
+  const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
   const rules = b.schedules.length || change || !aboutRules ? [] : [...ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)), ...(first ? [] : ofKind(planned, "remove_rule"))];
   const printers = b.printer?.presetId ? [] : ofKind(planned, "set_printer");
   const named = asked(b);
@@ -81,7 +82,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   if (first) {
     if (!planned.length && !b.schedules.length) return { edits: [], brief: b };
     // A planner that proposed no feature at all has lost what the words name.
-    if (!add.length) add = mapPromptRules(said.text).features;
+    if (!add.length) add = mapPromptRules(text).features;
     const quiet = now().some((x) => x === "sound" || x === "buzzer" || x === "button");
     // The button and the alarm that come along with Reminders are not asked for by themselves.
     if (b.schedules.length && quiet) add = add.filter((f) => (f !== "dismiss-button" && f !== "alarm-sound" && f !== "reminders") || (f !== "reminders" && named.includes(f)));
@@ -120,7 +121,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   const features: Edit[] = add.length || remove.length || blocked.length ? [{ kind: "set_features", add: uniq([...add, ...blocked]), remove }] : [];
   // The body the person started from stays, unless the words name another: "rounded-cube" is only what a planner falls back to.
   // A planner that only asked back has lost the body the words name.
-  const bodyNamed = first && !other.some((e) => e.kind === "set_body") ? mapPromptRules(said.text).styleId : "rounded-cube";
+  const bodyNamed = first && !other.some((e) => e.kind === "set_body") ? mapPromptRules(text).styleId : "rounded-cube";
   const spoken: Edit[] = bodyNamed === "rounded-cube" ? [] : [{ kind: "set_body", styleId: bodyNamed }];
   const bodies = [...spoken, ...other].filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
   return {
