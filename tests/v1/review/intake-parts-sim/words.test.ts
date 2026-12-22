@@ -48,3 +48,43 @@ describe("words that only look like a feature", () => {
     expect(chatRules("add a mic", doc).edits).toEqual([{ kind: "set_features", add: expect.arrayContaining(["voice"]), remove: [] }]);
   });
 });
+
+describe("what is asked for beside a feature, in the same words", () => {
+  it.each([
+    ["A bluetooth speaker", "speech", ["bluetooth"]],
+    ["battery powered clock", "clock", ["battery powered"]],
+    ["a clock that is battery-powered and has a face", "clock", ["is battery-powered"]],
+    ["a solar powered clock", "clock", ["solar powered"]],
+    ["a waterproof clock", "clock", ["waterproof"]],
+    ["a touchscreen clock", "clock", ["touchscreen"]],
+    ["a weather clock", "clock", ["weather"]],
+    ["a clock radio", "clock", ["radio"]],
+    ["a projector clock", "clock", ["projector"]],
+    ["a clock lamp", "clock", ["lamp"]],
+    ["a clock light", "clock", ["light"]],
+    ["I want to have a waterproof clock", "clock", ["waterproof"]],
+    ["a wireless bluetooth speaker", "speech", ["wireless bluetooth"]],
+    ["a solar weather clock", "clock", ["solar weather"]],
+    ["a radio countdown clock", "clock", ["a countdown or pomodoro timer", "radio"]],
+    ["play my music on a speaker", "speech", ["music"]],
+  ] as const)("%s", (s, id, unsupported) => {
+    const r = mapPromptRules(s);
+    expect(r.features).toContain(id);
+    expect(r.unsupported).toEqual(unsupported);
+  });
+  it.each([
+    "a light blue clock",
+    "an old radio style clock",
+    "a clock to stand on my desk",
+    "a clock for a football fan",
+    "a non battery powered clock",
+    "a wooden alarm clock with big numbers on the face",
+    "a clock without bluetooth",
+    "reminders to charge my bluetooth headphones",
+    "a clock for my solar powered cabin",
+  ])("nothing is left out of: %s", (s) => {
+    const r = mapPromptRules(s);
+    expect(r.features.length).toBeGreaterThan(0);
+    expect(r.unsupported).toEqual([]);
+  });
+});

@@ -136,6 +136,12 @@ const THINGS = set("lamp light lights camera radio fan heater thermometer sensor
 const ACTS = /^(?:track|measur|detect|monitor|block|count|log|sens|pour|brew|dispens|refill|fill|boil|heat|play|follow|control|send|film|record|scan|correct|analy[sz]|check|stream|sing|danc|clean|bring|fetch|carr|deliver|serv)(?:s|es|e|ed|ing|y|ies)?$/;
 /** Does the text start by asking for something to be done that Poiara has no part for? */
 export const asksToDo = (text: string): boolean => ACTS.test(words(text)[0] ?? "");
+/** What Poiara can't do, said in the same words as a feature it has: "a bluetooth speaker", "a clock radio". */
+const EXTRA =
+  /(?<!(?:\bnot|\bnon|n't)[\s-]+(?:an?\s+)?)\b(?:(?:solar|battery|batteries)(?:[\s-](?:powered|operated|run|backup))?|rechargeable|cordless|wireless|bluetooth|touch[\s-]?screen|(?:water|splash|weather)[\s-]?(?:proof|resistant)|weather|temperature|humidity|radio|projector|projection|camera|gps|lamp|heater|thermometer|sensor|charger|fountain|vacuum|drone|music|spotify|podcasts?)\b(?![\s-]+(?:styled?|looks?|shaped)\b)/gi;
+/** Words with other everyday meanings ("light blue", "stand on my desk") count only right after the feature: "a clock light". */
+const AFTER_FEATURE = set("light lights fan stand holder player printer");
+
 const PERSON = set("me my i us our you your he she him her them their");
 const HELP = set("help helps helping keep keeps let lets get gets make makes improve improves");
 /** Topic words that are something a person does, and so take an object: "study math". */
@@ -173,6 +179,26 @@ function besideTopic(part: string): string[] {
   return out;
 }
 
+/** In words that name a feature, what is asked for that Poiara can't do. What it is wanted for is not looked at: "a clock for my solar cabin". */
+function besideFeature(part: string): string[] {
+  const bits = part.replace(WANT, " ").split(PURPOSE);
+  const last = bits.findIndex((b, i) => i % 2 === 0 && featuresNamed(b).length > 0);
+  const out: string[] = [];
+  for (let i = 0; i <= Math.max(0, last); i += 2) {
+    // Two of them side by side are one: "wireless bluetooth".
+    const found: { from: number; to: number }[] = [];
+    for (const m of bits[i].matchAll(EXTRA)) {
+      const prev = found[found.length - 1];
+      if (prev && !bits[i].slice(prev.to, m.index).trim()) prev.to = m.index + m[0].length;
+      else found.push({ from: m.index, to: m.index + m[0].length });
+    }
+    out.push(...found.map((f) => bits[i].slice(f.from, f.to)));
+    const said = words(bits[i]);
+    out.push(...said.filter((x, n) => n > 0 && AFTER_FEATURE.has(x) && featuresNamed(said[n - 1]).length > 0));
+  }
+  return out;
+}
+
 const LOOKS = /\b(?:look|looks|style|finish|vibe|feel)\s*$/i;
 const BOT = set("robot bot device gadget thing buddy companion pal helper one something toy character creature tv pod");
 
@@ -190,6 +216,7 @@ function strayParts(clause: string): string[] {
     }
     if (featuresNamed(part).length) {
       if (namesTimer(part)) out.push(TIMER_NAME);
+      out.push(...besideFeature(part));
     } else if (topicIn(part) === "timer") out.push(part);
     else if (topicIn(part)) out.push(...besideTopic(part));
     else if (!LOOKS.test(part) && asksSomething(part)) out.push(part);

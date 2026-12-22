@@ -57,3 +57,16 @@ describe("the gate on a first message", () => {
     expect(t.useChat.getState().byDesign[id].some((m) => m.intake)).toBe(false);
   });
 });
+
+describe("what is left out of a bot that is built", () => {
+  it.each([
+    ["A bluetooth speaker", "bluetooth"],
+    ["battery powered clock", "battery powered"],
+  ])("offline, %s: the reply says so and the design keeps it", async (s, missing) => {
+    const t = await load();
+    await t.send(s);
+    expect(t.s().project.parts.length).toBeGreaterThan(0);
+    expect(t.s().project.unsupported).toEqual([missing]);
+    expect(t.last().text).toContain(`I couldn't do: ${missing}.`);
+  });
+});
