@@ -74,7 +74,8 @@ type ModelState = {
   builtKey?: string;
   status: "idle" | "building" | "ready" | "error";
   error?: string;
-  /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. */
+  /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. Of the open design as it
+   * is now: opening another one, or changing what the pictures show, empties it (below). */
   stills: Record<string, string>;
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
@@ -84,6 +85,14 @@ export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "
 export function modelKey(project: Pick<ProjectDoc, "parts" | "shell" | "layout">): string {
   return JSON.stringify([project.parts, project.shell, project.layout]);
 }
+
+/** Everything a step's picture shows: the model and the wires, of the design that is open. */
+type Pictured = Pick<ReturnType<typeof useProject.getState>, "openId" | "project">;
+const samePictures = (a: Pictured, b: Pictured): boolean =>
+  a.openId === b.openId && (a.project === b.project || (modelKey(a.project) === modelKey(b.project) && JSON.stringify(a.project.pins) === JSON.stringify(b.project.pins)));
+useProject.subscribe((now, before) => {
+  if (Object.keys(useModel.getState().stills).length && !samePictures(now, before)) useModel.setState({ stills: {} });
+});
 
 /** Are the kept pieces the model of this design? `pieces` keeps the last good build, so after an edit it can belong to
  * an older design (while a rebuild is pending or running, after a failed build, or when fit issues stop rebuilds). */

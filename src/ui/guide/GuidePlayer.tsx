@@ -9,7 +9,7 @@ import { acceptRevision, resumeIndex, revisionNote, savePosition, settlePosition
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import { Viewer, type AnimSpec } from "../Viewer";
 import { useDerived } from "../derive";
-import { useModel } from "../state";
+import { modelKey, useModel } from "../state";
 import { ReadinessNote } from "../Readiness";
 import { Slot } from "../ext/Slot";
 import { Checks } from "./Checks";
@@ -92,9 +92,11 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }, [step.id, one]);
 
-  // Keep a still of each step for the printable guide, once its animation has settled.
+  // Keep a still of each step for the printable guide, once its animation has settled. Not while the pieces on screen
+  // are still the ones from before the last edit.
+  const modelReady = !!model.pieces && model.builtKey === modelKey(project);
   useEffect(() => {
-    if (!model.pieces || wire !== undefined) return; // with one wire picked out, the others are faint
+    if (!modelReady || wire !== undefined) return; // with one wire picked out, the others are faint
     const t = setTimeout(() => {
       const c = canvasRef.current;
       if (!c) return;
@@ -106,7 +108,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
       }
     }, Math.max(2600, animEnd(anim) + 600));
     return () => clearTimeout(t);
-  }, [step.id, model.pieces, wire, anim]);
+  }, [step.id, model.pieces, modelReady, wire, anim]);
 
   if (!project.parts.length)
     return (
