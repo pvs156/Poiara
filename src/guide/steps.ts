@@ -28,8 +28,8 @@ export type GuideStep = {
     camera: CameraView;
   };
   action?: "flash" | "wifi" | "test";
-  /** The instructions as they were worded before, when only the wording changed: a tick made then still counts. */
-  was?: { instructions: string[] };
+  /** The step as it was worded before, when only the wording changed: a tick made then still counts. */
+  was?: { instructions: string[]; needs?: string[] };
   /** The kit step: where to buy each part, in the project's country. */
   buy?: { partId: PartId; name: string; links: { label: string; url: string }[] }[];
 };
@@ -234,6 +234,14 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     ...extra,
   });
 
+  /** The step with a line on where the part goes and what holds it, before its last line. It once had neither. */
+  const withPlace = (step: GuideStep, line: string): GuideStep => ({
+    ...step,
+    instructions: [...step.instructions.slice(0, -1), line, ...step.instructions.slice(-1)],
+    needs: [...step.needs, "Hot glue or double-sided tape"],
+    was: { instructions: step.instructions, needs: step.needs },
+  });
+
   if (oled)
     steps.push(
       wireStep("oled-1.3-sh1106", 5, "Wire the display", {
@@ -254,15 +262,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     );
   if (amp)
     steps.push(
-      wireStep("amp-max98357a", 6, "Wire the speaker", {
-        instructions: [
-          ...wireLines(p, "amp-max98357a"),
-          "Screw the speaker's two wires into the amplifier's + and − terminals.",
-          "Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.",
-          "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
-        ],
-        warning: "VIN goes to 5V; the speaker sounds weak on 3V3.",
-      }),
+      withPlace(
+        wireStep("amp-max98357a", 6, "Wire the speaker", {
+          instructions: [
+            ...wireLines(p, "amp-max98357a"),
+            "Screw the speaker's two wires into the amplifier's + and − terminals.",
+            "Press the speaker into the round grille on the right side, cone facing out. A dab of hot glue holds it.",
+            "Push each wire on firmly until it stops; it should not pull off with a gentle tug.",
+          ],
+          warning: "VIN goes to 5V; the speaker sounds weak on 3V3.",
+        }),
+        "Hold the amplifier board against the inside of the right wall, next to the speaker, with a dab of hot glue or a square of double-sided tape. Its screw terminals face into the body.",
+      ),
     );
   if (mic)
     steps.push(
@@ -274,7 +285,13 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
         ],
       }),
     );
-  if (buzzer) steps.push(wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }));
+  if (buzzer)
+    steps.push(
+      withPlace(
+        wireStep("buzzer-passive-12mm", 6, "Wire the buzzer", { warning: "The buzzer's + leg (the longer one) goes to the signal pin." }),
+        "Fit the buzzer against the inside of the left wall, behind the nine small holes, with its sound hole facing them. Hold it by its edge with a dab of hot glue or a strip of double-sided tape, and keep the sound hole clear.",
+      ),
+    );
   if (button)
     steps.push(
       wireStep("button-tact-12mm", 6, "Wire the button", {

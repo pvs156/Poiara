@@ -69,13 +69,16 @@ describe("existing ticks and answers stay valid", () => {
     expect([...shownDone(p, steps)].sort()).toEqual(Object.keys(stamps).sort());
     expect(staleSteps(p, steps).size).toBe(0);
   });
-  it.each([["cube", cube], ["pod", pod]] as const)("%s: only the Wi-Fi step was reworded; reading a step's operations changes no fingerprint", (key, doc) => {
+  /** Reworded since: each keeps its old words in `was`, so the fingerprint of those words must still be the saved one. */
+  const REWORDED = ["wifi", "wire-buzzer-passive-12mm", "wire-amp-max98357a"];
+  it.each([["cube", cube], ["pod", pod]] as const)("%s: only the listed steps were reworded, and each keeps its old words; reading a step's operations changes no fingerprint", (key, doc) => {
     for (const s of buildGuide(doc)) {
       const before = stepFingerprint(s);
       operationsFor(s);
       toolsFor(s);
       expect(stepFingerprint(s)).toBe(before);
-      if (s.id !== "wifi") expect(before, s.id).toBe((BEFORE[key].steps as Record<string, string>)[s.id]);
+      expect(!!s.was, s.id).toBe(REWORDED.includes(s.id));
+      expect(stepFingerprint({ ...s, ...s.was }), s.id).toBe((BEFORE[key].steps as Record<string, string>)[s.id]);
     }
   });
   it.each([["cube", cube], ["pod", pod]] as const)("%s: every answer given before this stream still counts", (key, doc) => {

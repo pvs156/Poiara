@@ -25,7 +25,7 @@ const headIsGlued = (doc: Design) => STYLES[doc.shell.styleId].nods && !hasAny(d
 export const EXTRAS: Extra[] = [
   { id: "screwdriver", name: "Small Phillips screwdriver", why: "For the small screws that close the shell." },
   { id: "flush-cutters", name: "Flush cutters or pliers", why: "To clean up the printed pieces." },
-  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a"]) || headIsGlued(doc) },
+  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a", "buzzer-passive-12mm"]) || headIsGlued(doc) },
   { id: "usb-data-cable", name: "USB-C data cable", why: "Installs the software from your computer. A charge-only cable does not work." },
   { id: "cable-ties", name: "Small cable ties", why: "Two of them hold the wires at the neck.", needed: (doc) => STYLES[doc.shell.styleId].nods },
 ];
