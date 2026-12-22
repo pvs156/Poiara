@@ -63,6 +63,14 @@ const type = async (el: HTMLInputElement, text: string) => {
 const pick = (el: HTMLSelectElement, value: string) => fire(el, () => (el.value = value), "change");
 const button = (name: string) => [...panel().querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
 const priceOf = (id: PartId) => field(`Your price for ${getPart(id).name}`);
+/** Opens a closed group. */
+const open = async (title: string) => {
+  const group = [...panel().querySelectorAll("details")].find((d) => d.querySelector("h3")!.textContent === title)!;
+  await act(async () => {
+    group.querySelector("summary")!.click();
+    await new Promise((r) => setTimeout(r)); // the toggle event comes a task later
+  });
+};
 const check = (name: string) => click(field(name));
 
 describe("the Parts footer", () => {
@@ -120,8 +128,18 @@ describe("the cost panel", () => {
     expect(document.getElementById(input.getAttribute("aria-describedby")!)!.textContent).toContain("like 4.99");
     expect(now().costs).toEqual({ shippingUsd: 3 });
   });
+  it("part names are not repeated under the table until their group is opened", async () => {
+    await show();
+    const count = () => [...document.querySelectorAll("a, strong")].filter((x) => x.textContent === getPart(BOARD).name).length;
+    expect(count()).toBe(1);
+    await open("Electronics");
+    expect(count()).toBe(2);
+    await open("Electronics"); // and closed again
+    expect(count()).toBe(1);
+  });
   it("your own price for a part, and back to the catalogue", async () => {
     await show();
+    await open("Electronics");
     expect(priceOf(BOARD).value).toBe("");
     expect(priceOf(BOARD).placeholder).toBe("15.00");
     await type(priceOf(BOARD), "11.5");
@@ -135,6 +153,7 @@ describe("the cost panel", () => {
   });
   it("switching supplier switches to that supplier's prices", async () => {
     await show({ ...doc, region: "IN", costs: { overrides: { amazon: { [BOARD]: 12 }, aliexpress: { [BOARD]: 7 } } } });
+    await open("Electronics");
     const select = panel().querySelector("select")!;
     expect([...select.options].map((o) => o.textContent)).toEqual(["Amazon.in", "AliExpress"]);
     expect(priceOf(BOARD).value).toBe("12.00");

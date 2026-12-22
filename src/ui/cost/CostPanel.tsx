@@ -1,5 +1,5 @@
 "use client";
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { clearedPrice, withAmount, withExtra, withPrice, withPrinting, withSupplier, type AmountField } from "@/cost/edit";
 import { formatUsd } from "@/cost/estimate";
 import { FULL_MEANS, GROUP_LABEL, REMAINING_MEANS, RUNNING_MEANS, basisLine, headline, sourceText, storeName, subtotal, type Supplier } from "@/cost/text";
@@ -103,15 +103,16 @@ function Printing({ line, costs }: { line: CostLine; costs: Costs | undefined })
   );
 }
 
-/** A group of lines behind its name and subtotal. */
-function Group({ title, note, open, children }: { title: string; note: string; open?: boolean; children: ReactNode }) {
+/** A group of lines behind its name and subtotal. Its lines are there only while it is open, so a closed group does not repeat the parts table. */
+function Group({ title, note, startOpen = false, children }: { title: string; note: string; startOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(startOpen);
   return (
-    <details className="cost-group" open={open}>
+    <details className="cost-group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>
         <h3>{title}</h3>
         <span className="cost-hint">{note}</span>
       </summary>
-      {children}
+      {open && children}
     </details>
   );
 }
@@ -163,17 +164,17 @@ function Body({ doc, estimate: e }: { doc: ProjectDoc; estimate: CostEstimate })
           </ul>
         </Group>
       ))}
-      <Group title={GROUP_LABEL.tools} note={subtotal(e, ["tools"])} open>
+      <Group title={GROUP_LABEL.tools} note={subtotal(e, ["tools"])} startOpen>
         <ul className="cost-lines">
           {of("tools").map((l) => (
             <ToolPrice key={`${supplier}-${l.key}`} line={l} doc={doc} />
           ))}
         </ul>
       </Group>
-      <Group title={GROUP_LABEL.print} note={subtotal(e, ["print"])} open>
+      <Group title={GROUP_LABEL.print} note={subtotal(e, ["print"])} startOpen>
         <Printing line={of("print")[0]} costs={costs} />
       </Group>
-      <Group title="Shipping and tax" note={subtotal(e, ["shipping", "tax"])} open>
+      <Group title="Shipping and tax" note={subtotal(e, ["shipping", "tax"])} startOpen>
         <div className="cost-pair">
           <Amount field="shippingUsd" label="Shipping" hint="Type 0 if it is free." costs={costs} />
           <Amount field="taxUsd" label="Tax" hint="Type 0 if there is none." costs={costs} />
