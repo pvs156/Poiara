@@ -9,6 +9,7 @@ vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {})
 import { PartsStep } from "@/ui/steps/Parts";
 import { EXT } from "@/ui/ext";
 import type { AppEvents } from "@/ui/ext/events";
+import { closeChecks } from "@/ui/sourcing/actions";
 import { KitRow } from "@/ui/sourcing/KitRow";
 import { SourcingUpkeep } from "@/ui/sourcing/SourcingUpkeep";
 import { useProject } from "@/model/store";
@@ -18,7 +19,7 @@ import { partSpec } from "@/catalog/partSpecs";
 import { SUBSTITUTES } from "@/catalog/substitutes";
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../_kit/docs";
+import { designWith, saved } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign } from "../_kit/screens";
 
@@ -100,6 +101,30 @@ describe("parts:bought", () => {
   });
 });
 
+describe("ordering more at a changed design", () => {
+  const twelve = () => change(() => useProject.getState().set({ parts: doc().parts.map((l) => (l.partId === "screws-m2x8" ? { ...l, qty: 12 } : l)) }));
+  it("I ordered 2 more announces the new revision once, with the design those parts are for", async () => {
+    await open();
+    await pick("screws-m2x8", "ordered");
+    expect(bought).toHaveLength(1);
+    await twelve();
+    await click(button(m.host.querySelector(".src-changes")!, "I ordered 2 more"));
+    expect(bought).toHaveLength(2);
+    expect(bought[1]).toMatchObject({ designId: useProject.getState().openId, revision: revisionOf(doc()), snapshot: designSnapshot(doc()) });
+    expect(doc().sourcing!.bought).toEqual(bought.map((e) => e.revision));
+    await pick("servo-sg90", "ordered");
+    expect(bought).toHaveLength(2);
+  });
+  it("does not announce it again when another part was already ordered at that revision", async () => {
+    await open();
+    await pick("screws-m2x8", "ordered");
+    await twelve();
+    await pick("servo-sg90", "ordered");
+    await click(button(m.host.querySelector(".src-changes")!, "I ordered 2 more"));
+    expect(bought).toHaveLength(2);
+  });
+});
+
 describe("receiving a part", () => {
   it("Received opens the part's own checks; all yes gives Checked by you", async () => {
     await open();
@@ -159,6 +184,48 @@ describe("receiving a part", () => {
     await pick("screws-m2x8", "ordered");
     expect(button(row(SCREEN).querySelector('[data-check="driver"]')!, "No")!.getAttribute("aria-pressed")).toBe("true");
   });
+  it("Not now keeps the answers given so far, and so does a reload", async () => {
+    await open();
+    await pick(SCREEN, "received");
+    await answer(SCREEN, "driver", true);
+    const pressed = () => button(row(SCREEN).querySelector('[data-check="driver"]')!, "Yes")!.getAttribute("aria-pressed");
+    await click(button(row(SCREEN), "Not now"));
+    await click(button(row(SCREEN), "Check it"));
+    expect(pressed()).toBe("true");
+    const back = saved(doc());
+    await m.unmount();
+    closeChecks(); // which checks are open is page state: a reload starts with none
+    await open(back);
+    await click(button(row(SCREEN), "Check it"));
+    expect(pressed()).toBe("true");
+  });
+  it("changing a part that was checked asks first; keeping it changes nothing", async () => {
+    const checked: ProjectDoc = { ...designWith(["clock", "face", "nod"]), sourcing: { lines: { [SCREEN]: { status: "verified", qty: 1, specRev: 1, updatedAt: "x" } } } };
+    await open(checked);
+    for (const [value, label] of [["ordered", "Ordered"], ["received", "Received"], ["needed", "Not ordered"]] as const) {
+      await pick(SCREEN, value);
+      expect(status(SCREEN)).toBe("verified");
+      expect(row(SCREEN).textContent).toContain(`Change it to “${label}”?`);
+      await click(button(row(SCREEN), "Keep the result"));
+      expect(row(SCREEN).textContent).not.toContain("Change it to");
+      expect(status(SCREEN)).toBe("verified");
+    }
+    await pick(SCREEN, "ordered");
+    await click(button(row(SCREEN), "Change to Ordered"));
+    expect(status(SCREEN)).toBe("ordered");
+    expect(row(SCREEN).textContent).not.toContain("Change it to");
+  });
+  it("a part that did not match asks only before its result is forgotten: ordering again remembers what failed", async () => {
+    const bad = { status: "mismatch" as const, qty: 1, specRev: 1, updatedAt: "x", failedChecks: ["driver"] };
+    await open({ ...designWith(["clock", "face", "nod"]), sourcing: { lines: { [SCREEN]: bad, "servo-sg90": { ...bad, failedChecks: ["model"] } } } });
+    await pick(SCREEN, "ordered");
+    expect(status(SCREEN)).toBe("ordered");
+    expect(doc().sourcing!.replacing?.[SCREEN]).toEqual(["driver"]);
+    await pick("servo-sg90", "needed");
+    expect(status("servo-sg90")).toBe("mismatch");
+    await click(button(row("servo-sg90"), "Change to Not ordered"));
+    expect(status("servo-sg90")).toBeUndefined();
+  });
   it("Not now closes the checks and leaves the part Received, with a way back", async () => {
     await open();
     await pick(SCREEN, "received");
@@ -180,6 +247,22 @@ describe("a row's details", () => {
     expect(detail.textContent).toContain("Search (not an approved listing)");
     expect(detail.querySelectorAll("a")).toHaveLength(2);
     expect(detail.textContent).toContain("No approved alternative yet");
+  });
+});
+
+describe("the jumper wires", () => {
+  const WIRES = "wires-dupont-ff-20" as const;
+  it("the row, its details and its checks say how many this design uses", async () => {
+    await open();
+    const n = doc().pins.length;
+    expect(row(WIRES).textContent).toContain(`1 pack, at least ${n} wires`);
+    expect(m.host.querySelector(`[data-spec="${WIRES}"]`)!.textContent).toContain(`at least ${n} in all`);
+    await pick(WIRES, "received");
+    expect(row(WIRES).querySelector('[data-check="count"]')!.textContent).toContain(`at least ${n} in all`);
+    await answer(WIRES, "count", false);
+    await click(button(row(WIRES), "Save checks"));
+    expect(row(WIRES).querySelector(".src-bad")!.textContent).toContain(`at least ${n} in all`);
+    expect(row("screws-m2x8").textContent).not.toContain("pack");
   });
 });
 

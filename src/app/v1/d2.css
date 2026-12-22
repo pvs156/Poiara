@@ -22,6 +22,8 @@
 /* a delivery that did not match, and what its replacement has to get right */
 .src-bad, .src-replace { width: 100%; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 8px; font-size: 0.85rem; }
 .src-replace { border-left-color: var(--accent); }
+.src-ask { width: 100%; display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; font-size: 0.85rem; }
+.src-ask p { margin: 0; }
 .src-bad ul, .src-replace ul { margin: 0; padding-left: 18px; }
 
 /* a row's Details */
@@ -50,6 +52,7 @@
 .sub-table tr > :first-child { width: 5.5rem; }
 .sub-table ul { margin: 0; padding-left: 16px; }
 .sub-panel .sub-built { font-weight: 600; font-size: 0.85rem; }
+.sub-panel .sub-bought { margin: 0; font-size: 0.85rem; }
 .sub-refused, .sub-row .sub-refused, .sub-panel .sub-refused, .sub-panel .sub-refused p { margin: 0; color: var(--bad); font-size: 0.85rem; }
 
 /* above the list, while a swap is in it */

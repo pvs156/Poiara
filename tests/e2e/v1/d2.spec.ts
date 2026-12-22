@@ -74,6 +74,34 @@ test("every check passed reads Checked by you, there and in the guide's kit step
   await expect(kit.getByRole("listitem").filter({ hasText: "Dupont" })).not.toContainText(/Ordered|Received|Checked|match/);
 });
 
+test("answers given before a reload are still there after it, and a checked part asks before its result goes", async ({ page }) => {
+  await seedDesign(page, nodding(), { tab: "parts" });
+  await statusOf(page, SCREEN).selectOption("Received");
+  const row = rowOf(page, "ips-2.4-st7789");
+  const checks = row.getByRole("group", { name: /^Check what arrived/ });
+  const yes = (id: string) => checks.locator(`[data-check="${id}"]`).getByRole("button", { name: "Yes" });
+  await yes("driver").click();
+  await expect(checks.getByText("3 left to answer.")).toBeVisible();
+  await page.reload();
+  await row.getByRole("button", { name: "Check it" }).click();
+  await expect(yes("driver")).toHaveAttribute("aria-pressed", "true");
+  for (const id of ["size", "pins", "header"]) await yes(id).click();
+  await checks.getByRole("button", { name: "Save checks" }).click();
+  await expect(statusOf(page, SCREEN)).toHaveValue("verified");
+
+  await statusOf(page, SCREEN).selectOption("Ordered");
+  const ask = row.getByRole("group", { name: /^Change the status of/ });
+  await expect(ask).toContainText("Change it to “Ordered”?");
+  await expect(statusOf(page, SCREEN)).toHaveValue("verified");
+  await ask.screenshot({ path: test.info().outputPath("ask.png") });
+  await ask.getByRole("button", { name: "Keep the result" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(statusOf(page, SCREEN)).toHaveValue("verified");
+  await statusOf(page, SCREEN).selectOption("Ordered");
+  await ask.getByRole("button", { name: "Change to Ordered" }).click();
+  await expect(statusOf(page, SCREEN)).toHaveValue("ordered");
+});
+
 test("order the servo, then untick nodding: the banner says it is no longer in the design, until dismissed", async ({ page }) => {
   await seedDesign(page, nodding(), { tab: "parts" });
   await statusOf(page, "SG90 micro servo").selectOption("Ordered");
@@ -102,6 +130,8 @@ test("the shopping checklist downloads, and the build pack carries it with the s
   expect(html).toContain(buildRevisionOf(doc));
   expect(html).toContain("USB-C, two ports");
   expect(html).toContain("ST7789");
+  expect(html).toContain(`Need 1 pack, at least ${doc.pins.length} wires`);
+  await expect(rowOf(page, "wires-dupont-ff-20")).toContainText(`1 pack, at least ${doc.pins.length} wires`);
   await page.getByRole("tab", { name: "Export", exact: true }).click();
   const button = page.getByRole("button", { name: "Download build pack" });
   await expect(button).toBeEnabled({ timeout: 90_000 });

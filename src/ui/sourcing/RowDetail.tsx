@@ -1,14 +1,15 @@
 "use client";
-import { partSpec } from "@/catalog/partSpecs";
 import type { BomRow } from "@/derive/selectParts";
+import { useProject } from "@/model/store";
 import { partDrawing } from "@/sourcing/drawing";
+import { specFor } from "@/sourcing/need";
 import { SOLDER_TEXT } from "@/sourcing/solder";
 import { SearchLinks } from "./SearchLinks";
 import { SubstituteEntry } from "./SubstituteEntry";
 
 /** What to buy, in a row's Details: the exact spec, a drawing, soldering, the searches and the alternative. */
 export function RowDetail({ row }: { row: BomRow }) {
-  const spec = partSpec(row.partId);
+  const spec = specFor(useProject((s) => s.project), row.partId);
   return (
     <div className="src-detail" data-spec={row.partId}>
       {/* The drawing is made only from the catalogue's own numbers and labels (src/sourcing/drawing.ts). */}

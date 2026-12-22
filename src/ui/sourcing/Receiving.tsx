@@ -1,14 +1,17 @@
 "use client";
-import { useState } from "react";
-import { partSpec } from "@/catalog/partSpecs";
 import type { PartId } from "@/model/ids";
+import { useProject } from "@/model/store";
+import { specFor } from "@/sourcing/need";
 import { outcomeOf, type Answers } from "@/sourcing/status";
-import { closeChecks, recordChecks } from "./actions";
+import { answerCheck, closeChecks, recordChecks } from "./actions";
 
-/** The checks for a part that has arrived: a yes or no for each, saved together. */
+const NONE: Answers = {};
+
+/** The checks for a part that has arrived: a yes or no for each. The answers are kept as they are given; the result is saved together. */
 export function Receiving({ partId, name }: { partId: PartId; name: string }) {
-  const [answers, setAnswers] = useState<Answers>({});
-  const checks = partSpec(partId)?.checks ?? [];
+  const project = useProject((s) => s.project);
+  const answers = project.sourcing?.answers?.[partId] ?? NONE;
+  const checks = specFor(project, partId)?.checks ?? [];
   const outcome = outcomeOf(partId, answers);
   const left = checks.filter((c) => answers[c.id] === undefined).length;
   return (
@@ -19,10 +22,10 @@ export function Receiving({ partId, name }: { partId: PartId; name: string }) {
           <li key={c.id} data-check={c.id}>
             <span id={`src-${partId}-${c.id}`}>{c.text}</span>
             <span className="yn" role="group" aria-labelledby={`src-${partId}-${c.id}`}>
-              <button type="button" className={answers[c.id] === true ? "chip on" : "chip"} aria-pressed={answers[c.id] === true} onClick={() => setAnswers({ ...answers, [c.id]: true })}>
+              <button type="button" className={answers[c.id] === true ? "chip on" : "chip"} aria-pressed={answers[c.id] === true} onClick={() => answerCheck(partId, c.id, true)}>
                 Yes
               </button>
-              <button type="button" className={answers[c.id] === false ? "chip bad" : "chip"} aria-pressed={answers[c.id] === false} onClick={() => setAnswers({ ...answers, [c.id]: false })}>
+              <button type="button" className={answers[c.id] === false ? "chip bad" : "chip"} aria-pressed={answers[c.id] === false} onClick={() => answerCheck(partId, c.id, false)}>
                 No
               </button>
             </span>
