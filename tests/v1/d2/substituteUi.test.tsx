@@ -16,7 +16,7 @@ import { shownDone, tick } from "@/guide/progress";
 import { useProject } from "@/model/store";
 import { designSnapshot, type DesignSnapshot } from "@/model/v1/revision";
 import type { PartId } from "@/model/ids";
-import type { ProjectDoc } from "@/model/project";
+import { ProjectDocSchema, type ProjectDoc } from "@/model/project";
 import { designWith, saved } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign } from "../_kit/screens";
@@ -185,6 +185,17 @@ describe("the row above the list", () => {
     await m.unmount();
     await open(back);
     expect(row()!.textContent).toContain("Using the 1.69-inch screen.");
+  });
+  it("is still there when account sync hands the design back", async () => {
+    await open();
+    await use();
+    const { designs, openId } = useProject.getState();
+    const synced = saved(designs).map((d) => ({ ...d, doc: ProjectDocSchema.parse(d.doc) }));
+    await change(() => useProject.getState().apply({ designs: synced, openId }));
+    expect(ids()).toContain(SMALL);
+    expect(row()!.textContent).toContain("Using the 1.69-inch screen.");
+    await click(button(row()!, "Switch back"));
+    expect(fake.restoreVersion).toHaveBeenCalledWith("v-1");
   });
   it("is hidden while the design has no screen, and says so when the alternative was withdrawn", async () => {
     await open();
