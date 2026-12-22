@@ -44,7 +44,7 @@ Files: `I` = `tests/v1/c/intent.test.ts`, `S` = `tests/v1/c/summary.test.ts`, `M
 - My Workshop opens from inside the Requirements dialog. Check the two dialogs together once stream-owned content fills the slot.
 - An unclear first sentence waits for `/api/map` (at most 8 s) and then for `/api/chat`. A sentence the rules understand whole doesn't wait for the map before it asks for a reply.
 - The chat's Undo also restores `unsupported`. It keeps the answers, so nothing is asked twice.
-- Unsupported wording is keyword based when Claude is not reachable. "A study lamp" is read as "study" and the lamp isn't listed; loosely worded "with …" phrases may be listed as left out.
+- Unsupported wording is keyword based when Claude is not reachable. See "Still true after the round" below.
 
 ## Open: needs hardware, real users or the owner
 
@@ -52,7 +52,7 @@ Files: `I` = `tests/v1/c/intent.test.ts`, `S` = `tests/v1/c/summary.test.ts`, `M
 - Whether beginners find the questions clear: needs first-time users.
 - Owner: the budget bands ($40, $60, $80, $120), and decision 7 (the gate).
 
-## Checks at hand-off
+## Checks at the first hand-off
 
 The machine was shared with nine other streams (load average 50 to 180), so slow tests timed out.
 
@@ -65,3 +65,48 @@ The machine was shared with nine other streams (load average 50 to 180), so slow
 | Browser tests | 117 passed, 3 failed. "An unknown passkey" and "Shape gives the real height" passed alone |
 
 The third browser failure, `landing.spec.ts` "the 3D stops drawing while the story is scrolled out of view", is an existing flake: it expects drawing to stop within a fixed 400 ms and sees one more frame. In fresh copies it failed 1 of 8 on the foundation commit and 1 of 8 on this branch. In this worktree it failed more often (6 of 14 in repeated runs); the likely cause is the larger dev cache, which was not confirmed.
+
+## Review round
+
+New test files: `R` = `tests/v1/c/reviewRound.test.ts`, `W` = `tests/v1/c/reading.test.ts`. E now has nine tests.
+
+| Finding | Fix | Tests |
+|---|---|---|
+| I1 Undo, then "Change them" | A saved card keeps its sentence, body, choice, behaviours and what is left out, and reopens from them while the design has no parts | R "Undo, then Change them" (four); U "after Undo, Change them brings the whole card back…"; E "after an Undo…" (with a reload) |
+| I2 vague sentence after Undo | A design with no parts starts over with the next description. Only an answer to something Claude just said goes on as chat. The rules also read the clarify table on an empty design | R "a new sentence after an Undo starts the bot again" (four); W "the rules answer the same way on an empty design"; E "after an Undo…" |
+| I3 questions and greetings | `src/intake/message.ts` tells a question, a greeting and a request apart. Claude answers a question. Without Claude, and for a greeting, the chat says what Poiara can build and offers the alternatives. Nothing is quoted, named or mapped. "Can you build me a lamp?" is read as "a lamp" | W "a question or a greeting is not a request"; R "a question or greeting as the first message"; E "a question first is answered…" |
+| I4 supported things listed as left out | What follows "remind me to/of …" is reminder content until a new request starts. "Who …" about a person, looks, and words about a topic are not listed | W "supported requests are never listed as left out" |
+| I5 unsupported things not listed | The thing beside a topic word is listed ("a morning coffee maker"), and so is a timer beside a clock. An ambiguous sentence with other words in it asks `/api/map` for the left-out list only. The chat names what can't be built before it asks which is closest | W "what can't be built is always listed"; R "an ambiguous sentence with something else in it" |
+| M1 first unchanged save | Writes nothing. The card then says "Nothing to change." | R "saving a card nobody changed…"; S "nothing, on a design whose card was never saved before either"; U "saved with nothing changed says so…" |
+| M2 near-identical choices | The texts now say that both show the time and remind, and that the second adds the face. No new choice | text only |
+| M3 long card | "All optional", and the button row stays in view | U "says that every question is optional"; E "the card and the dialog fit…" |
+| M4 parts added during the wait | The message is treated as chat about that design | R "parts added while the first message is read…" |
+| M5 "without sound" | What is said not to be wanted is not added | W "what is said not to be wanted…" |
+| M6 "$500 rent" | Not a budget inside a reminder | W "an amount inside a reminder is not a budget" |
+| M7 "You said there is none" | Now "Without it, that won't work." | S "does not say the person has no Wi-Fi…" |
+| M8 budget wording | "What you still need costs about …" | S "over budget…" |
+
+Two tests of this stream changed what they expect: S "the first confirmation is stored…" asserted the M1 behaviour and was replaced, and the exact texts of M7 and M8 were updated.
+
+### Still true after the round
+
+- `c-01.md` still needs an answer. Questions, greetings and words that ask for nothing no longer become names.
+- Without Claude the left-out list comes from word lists, so unusual wording can still be missed or listed by mistake. After "remind me to …", a later "and play music" is read as part of the reminder. In a clause that names a feature, other nouns are not checked: "a white noise machine" reads as the alarm sound.
+- `checkpoint()`'s answer is still not checked. The stub returns null, so a null can't yet mean "failed".
+- My Workshop opening on top of the Requirements dialog is still untested.
+
+### Checks after the round
+
+Load average 45 to 85.
+
+| Check | Result |
+|---|---|
+| Ownership | clean |
+| Type checks (app, Worker) | clean |
+| Lint outside `worker/.wrangler` | 18 errors, 14 warnings: the baseline |
+| Unit tests | 1533 passed, 2 failed, 1 skipped. "no drift" for the Pod timed out at 60 s and passed alone. The 50 ms speed test measured 52 ms, then 75 ms alone, then passed alone on a third run |
+| Browser tests | 121 passed, 1 failed: `account.spec.ts` "a session that ends while editing falls back to signed out" |
+
+The browser failure is not from this branch. It passes alone (once, then 6 of 6). With the whole file run twice over, it failed 2 of 2 on this round's source, on the source before this round, and on the unchanged foundation source.
+
+In a later run of that file, "signing in keeps this browser's designs…" also failed, 2 of 2, at its 2-minute limit. It takes 1.2 to 1.9 minutes on every version here, and passed in the full run.
