@@ -111,7 +111,7 @@ describe("the questions", () => {
     await open("A clock for under $40, no Wi-Fi at my desk");
     expect(asked()).toEqual(["skill", "tools", "ownsParts", "printerAccess", "canSolder"]);
     expect(card()!.textContent).toContain("Up to $40");
-    expect(texts(all(card()!, ".intake-conflicts li")).join(" ")).toContain("The clock needs Wi-Fi to keep time. You said there is none.");
+    expect(texts(all(card()!, ".intake-conflicts li")).join(" ")).toContain("The clock needs Wi-Fi to keep time. Without it, that won't work.");
   });
   it("Skip is stored as an answer and not asked again; Change opens it, with the focus kept on the row", async () => {
     await open("a clock");
@@ -155,6 +155,34 @@ describe("the questions", () => {
     expect(card()).toBeNull();
     await click(button("Check this build fits you"));
     expect(card()!.textContent).toContain("Up to $60");
+  });
+});
+
+describe("a saved card", () => {
+  it("after Undo, Change them brings the whole card back, and Choose parts builds the same bot", async () => {
+    await chat("a retro tv to help me focus and play music");
+    await click(button(/^A big clock/));
+    await click(button("Choose parts"));
+    const built = doc();
+    await click(button("Undo"));
+    expect(doc().parts).toEqual([]);
+    await click(button("Change them"));
+    expect(button(/^A big clock/)!.getAttribute("aria-pressed")).toBe("true");
+    expect(texts(all(card()!, ".intake-out li"))).toEqual(["play music"]);
+    await click(button("Choose parts"));
+    expect(doc()).toMatchObject({ prompt: built.prompt, shell: built.shell, features: built.features, unsupported: ["play music"] });
+  });
+  it("saved with nothing changed says so, and does not claim answers were saved", async () => {
+    await chat("a clock");
+    await click(button("Check this build fits you"));
+    await click(button("Save"));
+    expect(m!.host.textContent).toContain("Nothing to change.");
+    expect(m!.host.textContent).not.toContain("Your answers are saved");
+  });
+  it("says that every question is optional", async () => {
+    await chat("a clock");
+    await click(button("Check this build fits you"));
+    expect(card()!.textContent).toContain("All optional.");
   });
 });
 

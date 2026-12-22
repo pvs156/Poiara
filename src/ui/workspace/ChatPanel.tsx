@@ -28,7 +28,7 @@ export function withEmphasis(text: string): ReactNode {
 export async function send(text: string): Promise<void> {
   const message = text.trim();
   if (!message) return;
-  await (isFirstMessage() ? startChat(message) : sendChat(message));
+  await (isFirstMessage(message) ? startChat(message) : sendChat(message));
 }
 
 function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {

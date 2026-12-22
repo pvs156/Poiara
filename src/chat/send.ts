@@ -5,9 +5,11 @@ import { fitIssuesFor } from "@/geometry/fit";
 import type { ChatTurn } from "@/ai/chatPrompt";
 import { mapPrompt, mapPromptRules } from "@/ai/mapPrompt";
 import { restyle } from "@/derive/design";
-import { explainUnsupported, TOPICS } from "@/intake/clarify";
+import { cantBuild, clarify, explainUnsupported, TIMER, waysTo } from "@/intake/clarify";
 import { gatedDraft, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent, type Intent } from "@/intake/intent";
+import { answerFor, readMessage, type Message } from "@/intake/message";
+import { onlyTopics } from "@/intake/words";
 import { allWants, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
@@ -76,15 +78,19 @@ type Extra = {
   always?: boolean;
   /** Put "Check this build fits you" under the reply, once the design has parts. */
   offer?: boolean;
+  /** Claude's own words: on a design left without parts, the next message may be an answer to them. */
+  talk?: boolean;
 };
 
 /** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. When the edits
  * change nothing, just the reply and any notes (a refusal's reason): no Undo. */
-function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false }: Extra = {}): void {
+function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false }: Extra = {}): void {
   const s = project();
   const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, s.project[k as keyof ProjectDoc])));
-  const say = (m: Partial<ChatMessage>) =>
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...m, ...(offer && project().project.parts.length ? { intake: openDraft("offer") } : {}) });
+  const say = (m: Partial<ChatMessage>) => {
+    const hasParts = project().project.parts.length > 0;
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...m, ...(offer && hasParts ? { intake: openDraft("offer") } : {}), ...(talk && !hasParts ? { talk } : {}) });
+  };
   const nothing = (m: Partial<ChatMessage> = {}) => {
     if (always && Object.keys(changed).length) s.set(changed);
     say(m);
@@ -142,18 +148,19 @@ async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edi
   }
 }
 
-/** Asks for a reply to the design's last message and applies it. */
-async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>): Promise<void> {
-  const turns: ChatTurn[] = (useChat.getState().byDesign[designId] ?? [])
+const turnsOf = (designId: string): ChatTurn[] =>
+  (useChat.getState().byDesign[designId] ?? [])
     .filter((m): m is ChatMessage & { role: "user" | "assistant" } => m.role !== "system")
     .slice(-MAX_TURNS)
     .map((m) => ({ role: m.role, text: m.text }));
 
-  const answer = await askServer(turns);
+/** Asks for a reply to the design's last message and applies it. */
+async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>): Promise<void> {
+  const answer = await askServer(turnsOf(designId));
   const more = await extra?.();
   if (answer) {
     if (answer.rules) noteOffline(designId);
-    return handleReply(designId, answer.reply, answer.edits, more);
+    return handleReply(designId, answer.reply, answer.edits, { ...more, talk: !answer.rules });
   }
 
   noteOffline(designId);
@@ -189,14 +196,41 @@ const CHECKPOINT_LABEL = "Before changing the requirements";
 /** A card that came before any parts, on a message that built nothing. */
 const gated = (m: ChatMessage): boolean => Boolean(m.intake && m.intake.why !== "fit");
 
-/** No parts, and nothing has been built or answered in the chat yet (a requirements card doesn't count). */
-export function isFirstMessage(): boolean {
-  const s = project();
-  return !s.project.parts.length && (useChat.getState().byDesign[s.openId] ?? []).every((m) => m.role !== "assistant" || gated(m) || m.text === SWITCHED);
+/**
+ * Does this message start the bot? Yes on a design with no parts, also after an Undo has emptied it. Not while a
+ * question waits for a yes, and not when it may answer what Claude just said, unless it is the first description.
+ */
+export function isFirstMessage(message: string): boolean {
+  const { project: doc, openId } = project();
+  if (doc.parts.length) return false;
+  const last = [...(useChat.getState().byDesign[openId] ?? [])].reverse().find((m) => m.role === "assistant");
+  if (last?.pending) return false;
+  if (!last?.talk) return true;
+  const said = readMessage(message);
+  return !doc.prompt.trim() && said.kind === "request" && (clarify(said.text) !== null || mapPromptRules(said.text).features.length > 0);
 }
 
-const cardText = (intent: Intent): string =>
-  intent.ambiguity ? `There are a few ways to ${TOPICS.find((t) => t.id === intent.ambiguity!.topic)!.way}. Which is closest?` : `${explainUnsupported(intent.unsupported)} You could start from one of these:`;
+function cardText(intent: Intent): string {
+  if (!intent.ambiguity) return `${explainUnsupported(intent.unsupported)} You could start from one of these:`;
+  // the card itself says that there is no timer yet
+  const cant = intent.unsupported.filter((u) => u !== TIMER);
+  return `${cant.length ? `${cantBuild(cant)} ` : ""}${waysTo(intent.ambiguity.topic)}. Which is closest?`;
+}
+
+/** A question or a greeting before there is a bot: Claude answers a question. Otherwise, what Poiara can build and where to start. */
+async function answerTalk(designId: string, message: string, said: Exclude<Message, { kind: "request" }>): Promise<void> {
+  project().set({}); // saves a design that has never been changed, so a reload keeps the chat with it
+  if (said.kind === "question") {
+    const answer = await askServer(turnsOf(designId));
+    if (answer && !answer.rules) return handleReply(designId, answer.reply, answer.edits, { offer: true, talk: true });
+    noteOffline(designId);
+  }
+  const s = project();
+  const cardOpen = (useChat.getState().byDesign[designId] ?? []).some((m) => m.intake && gated(m) && m.intake.stage === "open");
+  if (s.openId !== designId || s.project.parts.length || cardOpen) return say(designId, "assistant", answerFor(said));
+  const nothing: Intent = { features: [], unsupported: [], ambiguity: null, answers: {}, styleId: s.project.shell.styleId };
+  say(designId, "assistant", `${answerFor(said)} You could start from one of these:`, gatedDraft(nothing, message));
+}
 
 /**
  * The first message on an empty design. When the sentence could mean several things, or nothing in it can be built, a
@@ -204,34 +238,44 @@ const cardText = (intent: Intent): string =>
  * sentence as its description (and so its name) unless it has one, and is built at once.
  */
 export async function startChat(text: string): Promise<void> {
-  const message = text.trim();
-  if (!message) return;
+  const typed = text.trim();
+  if (!typed) return;
   const designId = project().openId;
-  // an earlier card is answered by describing the bot again
-  let previous: string | undefined;
-  for (const m of useChat.getState().byDesign[designId] ?? [])
-    if (m.intake && gated(m) && m.intake.stage !== "replaced") {
-      previous = m.intake.sentence;
-      useChat.getState().update(designId, m.id, { intake: { ...m.intake, stage: "replaced" } });
+  const said = readMessage(typed);
+  const before = useChat.getState().byDesign[designId] ?? [];
+  say(designId, "user", typed);
+  if (said.kind !== "request") return answerTalk(designId, typed, said);
+  const message = said.text;
+
+  // Describing the bot again answers every earlier card, and replaces a description that came from this chat.
+  const earlier = new Set(before.flatMap((m) => (m.intake?.sentence ? [m.intake.sentence] : [])));
+  for (const m of before) {
+    if (m.role === "user") {
+      const was = readMessage(m.text);
+      if (was.kind === "request") earlier.add(was.text);
     }
-  say(designId, "user", message);
+    if (m.intake && m.intake.stage !== "replaced") useChat.getState().update(designId, m.id, { intake: { ...m.intake, stage: "replaced" } });
+  }
 
   const rules = mapPromptRules(message);
   let intent = readIntent(message, rules);
   // A sentence the rules understand whole isn't held up: Claude's reading of it (for what is left out) comes with the reply.
-  const clean = !intent.ambiguity && intent.features.length > 0 && !intent.unsupported.length;
-  const mapped = intent.ambiguity ? Promise.resolve(rules) : mapPrompt(message);
-  if (!clean) intent = readIntent(message, await mapped);
+  const clear = intent.ambiguity ? onlyTopics(message) : intent.features.length > 0 && !intent.unsupported.length;
+  const mapped = intent.ambiguity && clear ? Promise.resolve(rules) : mapPrompt(message);
+  if (!clear) intent = readIntent(message, await mapped);
 
   const s = project();
   if (s.openId !== designId) return say(designId, "assistant", SWITCHED);
-  const said = s.project.prompt.trim();
-  const unnamed = !said || said === previous;
+  // It got its parts some other way meanwhile: this is an ordinary message about that design.
+  if (s.project.parts.length) return answerChat(designId, typed);
+  const prompt = s.project.prompt.trim();
+  const unnamed = !prompt || earlier.has(prompt);
 
   if (!intent.features.length) {
-    // Kept as the description so the bot can be found again in My bots; an ambiguous one is named once it is chosen.
+    // Something Poiara can't build is kept as the description, so the bot can be found again in My bots; an ambiguous
+    // one is named once it is chosen, and words that ask for nothing name nothing.
     // The set also saves a design that has never been changed: without it a reload would lose the card with its design.
-    s.set(!intent.ambiguity && unnamed ? { prompt: message } : {});
+    s.set(!intent.ambiguity && intent.unsupported.length && unnamed ? { prompt: message } : {});
     return say(designId, "assistant", cardText(intent), gatedDraft(intent, message));
   }
 

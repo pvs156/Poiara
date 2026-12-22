@@ -20,6 +20,8 @@ export type ChatMessage = {
   undoId?: string;
   /** Edits waiting for the person's yes (a built design). `wants`: they come from the requirements card. */
   pending?: { edits: Edit[]; wants?: Wants };
+  /** Claude said this while the design had no parts, so the next message may be an answer to it (see `isFirstMessage`). */
+  talk?: boolean;
   /** The requirements card under this message, as far as it has been filled in (read it with IntakeDraftSchema). */
   intake?: IntakeDraft;
 };

@@ -3,38 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { STYLES } from "@/geometry/styles";
 import { DEFAULT_SHELL_PARAMS } from "@/model/project";
 import { STARTERS } from "@/ui/workspace/ChatPanel";
+import { json, load } from "./_load";
 import type { IntakeDraft } from "@/intake/draft";
 
 const checkpoints = vi.hoisted(() => [] as unknown[][]);
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: (...a: unknown[]) => (checkpoints.push(a), "v1"), restoreVersion: () => false }));
-
-function fakeStorage() {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
-}
-type Answer = (url: string) => Promise<Response> | Response;
-const json = (b: unknown) => new Response(JSON.stringify(b), { headers: { "content-type": "application/json" } });
-
-async function load(answer: Answer = () => Promise.reject(new Error("offline")), storage = fakeStorage()) {
-  vi.resetModules();
-  vi.stubGlobal("localStorage", storage);
-  vi.stubGlobal("navigator", { language: "en-US" });
-  const fetchMock = vi.fn(async (url: string) => answer(url));
-  vi.stubGlobal("fetch", fetchMock);
-  const { send } = await import("@/ui/workspace/ChatPanel");
-  const chat = await import("@/chat/send");
-  const { useProject } = await import("@/model/store");
-  const { useChat } = await import("@/chat/store");
-  const { pickChoice, choicesOf } = await import("@/intake/summary");
-  const s = () => useProject.getState();
-  const history = () => useChat.getState().byDesign[s().openId] ?? [];
-  const last = () => history()[history().length - 1];
-  const card = () => [...history()].reverse().find((m) => m.intake)!;
-  const change = (patch: Partial<IntakeDraft>) => useChat.getState().update(s().openId, card().id, { intake: { ...card().intake!, ...patch } });
-  const pick = (label: string) => change(pickChoice(card().intake!, choicesOf(card().intake!).find((c) => c.label === label)!.id));
-  const on = () => s().project.features.filter((f) => f.enabled).map((f) => f.id);
-  return { send, ...chat, useProject, useChat, s, history, last, card, change, pick, on, fetchMock, storage };
-}
 
 beforeEach(() => {
   vi.unstubAllGlobals();

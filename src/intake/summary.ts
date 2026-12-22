@@ -14,7 +14,7 @@ import type { OwnedItem } from "@/inventory/types";
 import { FEATURE_IDS, type FeatureId, type PartId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { ALTERNATIVES, alternativeSource, TOPICS, type Choice } from "./clarify";
-import type { IntakeDraft, Mark } from "./draft";
+import { openDraft, type IntakeDraft, type Mark } from "./draft";
 import { ANSWER_KEYS, type AnswerKey, type Answers } from "./extract";
 
 /* ---------- What it should do ---------- */
@@ -84,6 +84,21 @@ export function pickChoice(draft: IntakeDraft, id: string): IntakeDraft {
   const named = draft.styleId && draft.styleId !== "rounded-cube";
   return { ...draft, choice: id, marks, ...(from.styleId && !named ? { styleId: from.styleId } : {}) };
 }
+
+/**
+ * What a saved card keeps: enough to build the same bot again should its parts be undone. The answers are not among
+ * them: they are stored with the design, and Undo leaves them there.
+ */
+export function savedDraft(draft: IntakeDraft, doc: ProjectDoc): IntakeDraft {
+  const wants = wantsOf(doc, openDraft());
+  const marks: IntakeDraft["marks"] = {};
+  for (const id of wants.nice) marks[id] = "nice";
+  for (const id of wants.must) marks[id] = "must";
+  return { ...draft, stage: "done", marks, answers: {}, styleId: doc.shell.styleId, unsupported: doc.unsupported };
+}
+
+/** "Change them" on a saved card: the design as it is now, or, once its parts are gone, the card as it was saved. */
+export const reopenedDraft = (draft: IntakeDraft, doc: ProjectDoc): IntakeDraft => (doc.parts.length ? openDraft() : { ...draft, stage: "open" });
 
 /* ---------- The questions ---------- */
 
@@ -172,7 +187,7 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
     ...(timed.length ? [needWifi(timed, "to keep time")] : []),
     ...(served.length ? [needWifi(served, "to reach Poiara's server")] : []),
   ];
-  if (needs.length && answers.wifi === "no") out.push({ id: "wifi", text: `${needs.join(". ")}. You said there is none.` });
+  if (needs.length && answers.wifi === "no") out.push({ id: "wifi", text: `${needs.join(". ")}. Without it, that won't work.` });
   if (needs.length && answers.wifi === "restricted") out.push({ id: "wifi", text: `${needs.join(". ")}. The bot joins with a network name and password, so a network with a sign-in page may not let it on.` });
 
   const priceOf = (d: ProjectDoc) => cost({ doc: d, inventory, pieceVolumesMm3: null });
@@ -190,7 +205,7 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
       const not = est.unknown.length ? `; not counted: ${est.unknown.join(", ")}` : "";
       out.push({
         id: "budget",
-        text: `The parts come to about ${formatUsd(est.remainingCents)}, over your ${dollars(answers.budgetUsd)} budget (${est.basis}${not}). ${saves.length ? `Leaving out ${list(saves)}.` : "Nothing here marked Nice to have would lower it."}`,
+        text: `What you still need costs about ${formatUsd(est.remainingCents)}, over your ${dollars(answers.budgetUsd)} budget (${est.basis}${not}). ${saves.length ? `Leaving out ${list(saves)}.` : "Nothing here marked Nice to have would lower it."}`,
       });
     }
   }
@@ -239,7 +254,7 @@ export function planSave(doc: ProjectDoc, draft: IntakeDraft): SavePlan {
   const picked = choicesOf(draft).find((c) => c.id === draft.choice);
   const unsupported = draft.unsupported && !same(draft.unsupported, doc.unsupported) ? draft.unsupported : undefined;
   const sameWants = same(wants, wantsOf(doc, { ...draft, marks: {}, choice: undefined }));
-  if (!edits.length && !Object.keys(answers).length && sameWants && !unsupported && doc.intake?.confirmedAt) return { kind: "unchanged" };
+  if (!edits.length && !Object.keys(answers).length && sameWants && !unsupported) return { kind: "unchanged" };
 
   // The description, and so the name: the person's own sentence, or what the bot is when that sentence can't be built.
   const said = doc.prompt.trim();

@@ -78,7 +78,7 @@ test("a stated budget and no Wi-Fi are not asked again, and the summary says wha
   await expect(row(page, "What would you like to spend on parts?")).toHaveCount(0);
   await expect(row(page, "Is there Wi-Fi where the bot will sit?")).toHaveCount(0);
   await expect(row(page, "Can you solder?")).toBeVisible();
-  await expect(card(page)).toContainText("The clock needs Wi-Fi to keep time. You said there is none.");
+  await expect(card(page)).toContainText("The clock needs Wi-Fi to keep time. Without it, that won't work.");
   await expect(card(page)).toContainText("over your $5 budget");
 });
 
@@ -107,12 +107,52 @@ test("Requirements in Adjust: saving unchanged answers keeps hand edits; a chang
   await expect.poll(async () => (await doc(page)).shell.params).toMatchObject({ width: 131, color: "#112233" });
 });
 
+test("after an Undo, Change them builds the same bot again, and a vague sentence still gets its card", async ({ page }) => {
+  await fresh(page);
+  await say(page, "a retro tv to help me focus and play music");
+  await expect(chat(page)).toContainText('Poiara can\'t build "play music" yet. There are a few ways to help you focus.');
+  await card(page).getByRole("button", { name: /^A big clock/ }).click();
+  await card(page).getByRole("button", { name: "Choose parts" }).click();
+  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play music");
+  await chat(page).getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
+
+  await page.reload();
+  await chat(page).getByRole("button", { name: "Change them" }).click();
+  await expect(card(page).locator(".intake-out")).toContainText("play music");
+  await card(page).getByRole("button", { name: "Choose parts" }).click();
+  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play music");
+  await expect.poll(async () => (await doc(page)).unsupported).toEqual(["play music"]);
+  expect((await doc(page)).shell.styleId).toBe("retro-tv");
+
+  await chat(page).getByRole("button", { name: "Undo" }).click();
+  await say(page, "Help me focus");
+  await expect(chat(page)).toContainText("There are a few ways to help you focus. Which is closest?");
+  await expect(card(page)).toHaveCount(1);
+  await expect(chat(page)).not.toContainText('build "Help me focus"');
+});
+
+test("a question first is answered, not read as a product, and names nothing", async ({ page }) => {
+  await fresh(page);
+  await say(page, "What can you build?");
+  await expect(chat(page)).toContainText("Poiara builds small desk bots that can show the time");
+  await expect(chat(page)).not.toContainText("can't build");
+  await expect(card(page).getByRole("group", { name: "Pick one" }).getByRole("button")).toHaveCount(3);
+  await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
+  await say(page, "Remind me to stretch and drink water");
+  await expect(chat(page)).toContainText("added Reminders");
+  await expect(chat(page)).not.toContainText("I couldn't do");
+  expect((await doc(page)).unsupported).toEqual([]);
+});
+
 for (const viewport of [{ width: 412, height: 860 }, { width: 1024, height: 720 }]) {
   test(`the card and the dialog fit at ${viewport.width} px`, async ({ page }, info) => {
     await page.setViewportSize(viewport);
     await fresh(page);
     await say(page, "Help me focus and play music");
     await card(page).getByRole("button", { name: /^A clock with break reminders/ }).click();
+    // the button stays in reach while the card is longer than the chat
+    await expect(card(page).getByRole("button", { name: "Choose parts" })).toBeInViewport();
     await page.screenshot({ path: info.outputPath("card.png") });
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await overflow()).toBeLessThanOrEqual(0);

@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { FEATURES } from "@/catalog/features";
 import { saveRequirements, type RequirementsResult } from "@/chat/send";
 import { TIMER_NOT_YET } from "@/intake/clarify";
-import { openDraft, type IntakeDraft, type Mark } from "@/intake/draft";
+import type { IntakeDraft, Mark } from "@/intake/draft";
 import type { AnswerKey, Answers } from "@/intake/extract";
-import { addable, allWants, answersOf, answerText, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, wantsOf, type Question, type Wants } from "@/intake/summary";
+import { addable, allWants, answersOf, answerText, choicesOf, conflictsFor, neededBy, pickChoice, planSave, QUESTIONS, reopenedDraft, savedDraft, wantsOf, type Question, type Wants } from "@/intake/summary";
 import type { FeatureId } from "@/model/ids";
 import { useProject } from "@/model/store";
 import { useInventory } from "@/stores/inventory";
@@ -205,6 +205,7 @@ export function IntakeCard({ draft, onChange, onSaved, onClose, closeLabel, onDe
           )}
 
           <h3 className="intake-h">About you and your desk</h3>
+          <p className="note intake-line">All optional. Skip any you like.</p>
           <ul className="intake-questions">
             {QUESTIONS.map((q) => (
               <QuestionRow key={q.key} q={q} value={answers[q.key]} onAnswer={answer} />
@@ -258,6 +259,7 @@ export function IntakeCard({ draft, onChange, onSaved, onClose, closeLabel, onDe
 /** The card's place in the chat: a line that offers it, the card itself, or what became of it. */
 export function ChatIntake({ draft, onChange, onDescribe }: { draft: IntakeDraft; onChange: SetDraft; onDescribe: () => void }) {
   const hasParts = useProject((s) => s.project.parts.length > 0);
+  const answered = useProject((s) => Object.keys(s.project.intake ?? {}).length > 0);
   const ref = useRef<HTMLLIElement>(null);
   const onPress = useKeepFocus(ref);
   const opened = useRef(false);
@@ -280,12 +282,12 @@ export function ChatIntake({ draft, onChange, onDescribe }: { draft: IntakeDraft
         </button>
       )}
       {draft.stage === "open" && (
-        <IntakeCard draft={draft} onChange={onChange} onSaved={() => onChange(openDraft("done"))} onDescribe={onDescribe} {...(draft.why === "fit" ? { onClose: () => onChange({ ...draft, stage: "offer" }), closeLabel: "Not now" } : {})} />
+        <IntakeCard draft={draft} onChange={onChange} onSaved={() => onChange(savedDraft(draft, useProject.getState().project))} onDescribe={onDescribe} {...(draft.why === "fit" ? { onClose: () => onChange({ ...draft, stage: "offer" }), closeLabel: "Not now" } : {})} />
       )}
       {draft.stage === "done" && (
         <p className="intake-done">
-          Your answers are saved with this design.{" "}
-          <button className="msg-btn" onClick={() => open(openDraft())}>
+          {answered ? "Your answers are saved with this design." : "Nothing to change."}{" "}
+          <button className="msg-btn" onClick={() => open(reopenedDraft(draft, useProject.getState().project))}>
             Change them
           </button>
         </p>

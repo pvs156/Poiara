@@ -78,7 +78,7 @@ describe("honest conflicts", () => {
   it("no Wi-Fi with a clock", () => {
     const doc = { ...designWith(["clock"]), intake: { budgetUsd: 40, wifi: "no" as const } };
     expect(conflicts(doc, openDraft()).map((c) => c.id)).toEqual(["wifi"]);
-    expect(conflicts(doc, openDraft())[0].text).toBe("The clock needs Wi-Fi to keep time. You said there is none.");
+    expect(conflicts(doc, openDraft())[0].text).toBe("The clock needs Wi-Fi to keep time. Without it, that won't work.");
   });
   it("no Wi-Fi with reminders and voice names both reasons; a face alone has no conflict", () => {
     const doc = { ...designWith(["voice"]), intake: { wifi: "no" as const } };
@@ -86,6 +86,11 @@ describe("honest conflicts", () => {
     expect(text).toContain("The clock and reminders need Wi-Fi to keep time");
     expect(text).toContain("Speaking out loud and voice commands need Wi-Fi to reach Poiara's server");
     expect(conflicts({ ...designWith(["face"]), intake: { wifi: "no" } }, openDraft())).toEqual([]);
+  });
+  it("does not say the person has no Wi-Fi when they only asked for a clock that works offline", () => {
+    const s = "a clock that works offline";
+    const doc = { ...designWith(["clock"]), intake: readIntent(s, mapPromptRules(s)).answers };
+    expect(conflicts(doc, openDraft())[0].text).not.toMatch(/you said/i);
   });
   it("a network with a sign-in page is a warning, not a no", () => {
     expect(conflicts({ ...designWith(["clock"]), intake: { wifi: "restricted" } }, openDraft())[0]).toMatchObject({ id: "wifi" });
@@ -95,7 +100,7 @@ describe("honest conflicts", () => {
     const prices = cost({ "esp32s3-devkitc1": 38, "servo-sg90": 6 });
     const [c] = conflicts(doc, openDraft(), { cost: prices });
     expect(c.id).toBe("budget");
-    expect(c.text).toBe('The parts come to about $44.00, over your $40 budget (US catalogue estimate; not counted: shipping, tax). Leaving out Nodding head would save about $6.00.');
+    expect(c.text).toBe('What you still need costs about $44.00, over your $40 budget (US catalogue estimate; not counted: shipping, tax). Leaving out Nodding head would save about $6.00.');
     // leaving it out clears the conflict before anything is saved
     expect(conflicts(doc, { ...openDraft(), marks: { nod: "out" } }, { cost: prices })).toEqual([]);
   });
@@ -135,8 +140,9 @@ describe("what saving changes", () => {
     const noFace = { ...designWith(["clock"]), intake: doc.intake };
     expect(planSave(noFace, openDraft())).toEqual({ kind: "unchanged" });
   });
-  it("the first confirmation is stored even when nothing was changed", () => {
-    expect(planSave(designWith(["clock"]), openDraft())).toEqual({ kind: "save", edits: [], answers: {}, wants: { must: ["clock"], nice: [] } });
+  it("nothing, on a design whose card was never saved before either", () => {
+    expect(planSave(designWith(["clock"]), openDraft())).toEqual({ kind: "unchanged" });
+    expect(planSave({ ...designWith(["clock"]), intake: { budgetUsd: 40 } }, openDraft())).toEqual({ kind: "unchanged" });
   });
   it("only the behaviour that changed becomes an edit", () => {
     expect(planSave(confirmed(), { ...openDraft(), marks: { nod: "nice", face: "out" } })).toMatchObject({ kind: "save", edits: [{ kind: "set_features", add: ["nod"], remove: ["face"] }] });
