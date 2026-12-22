@@ -20,7 +20,7 @@ export const withDependencies = (ids: FeatureId[], excluded: readonly ExclusionI
 function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
   if (w.some((x) => ["pod", "pods"].includes(x))) return "pod";
-  if (w.some((x) => ["retro", "tv", "television", "vintage", "crt"].includes(x))) return "retro-tv";
+  if (w.some((x) => ["retro", "tv", "telly", "television", "vintage", "crt"].includes(x))) return "retro-tv";
   return "rounded-cube";
 }
 

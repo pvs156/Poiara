@@ -107,5 +107,14 @@ export const HARD: Brief[] = [
   then("lost its clock", "I don't want the clock", { off: ["clock"], says: [/“Stretch” can't run now/] }),
   { id: "sound after all", turns: [[STRETCH, {}], ["with sound please", { on: ["alarm-sound"], says: [/alarm/i] }], ["I changed my mind, no sound", { off: ["alarm-sound"], rules: [["15:00", WORK, "Stretch"]] }]] },
   then("printer later", "I have a Voron 2.4", { printer: null, says: [/bed size of your Voron 2\.4/], rules: [["15:00", WORK, "Stretch"]] }),
+  // and a fourth
+  one("pings her", "Hey, could you design a tiny telly for my mum that pings her at 8am and 8pm to take her tablets? She hates beeping noises", { exclude: ["buzzer"], body: "retro-tv", rules: [["08:00", ALL, "Take her tablets"], ["20:00", ALL, "Take her tablets"]] }),
+  one("says at 8", "A robot that says good morning at 8 every day", { on: ["speech"], rules: [["08:00", ALL, "Good morning"]], never: /can't build/ }),
+  one("goes off", "I want an alarm that goes off at 6 on weekdays and 9 on weekends", { on: ["alarm-sound"], rules: [["06:00", WORK, "Alarm"], ["09:00", [0, 6], "Alarm"]], never: /can't build/ }),
+  one("absolutely no", "make me a pod: clock, face, voice control, but absolutely no moving parts", { exclude: ["motion"], on: ["clock", "face", "voice"], never: /can't build/ }),
+  one("that is quiet", "A clock robot that is quiet", { exclude: ["sound"], never: /can't build/ }),
+  one("never reminds", "A bot that never reminds me of anything, just shows the time", { on: ["clock"], off: ["reminders"], rules: [], never: /can't build/ }),
+  then("time and words", "actually do it at 3:15 and make the text \"Stand tall\"", { rules: [["15:15", WORK, "Stand tall"]] }),
+  then("sound but no buzzer", "add sound but no buzzer", { exclude: ["buzzer"] }),
   one("no printer", "A silent clock. I don't have a Bambu A1 mini, I have no printer", { printer: null, never: /recognized/ }),
 ];

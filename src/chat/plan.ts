@@ -105,7 +105,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
     }
     const after = now();
     // "With sound, please": the messages there are get it too.
-    if (wanted.includes("alarm-sound") && lift.length && !change && !b.schedules.length)
+    if (wanted.includes("alarm-sound") && (lift.length || b.allow.includes("sound")) && !change && !b.schedules.length)
       for (const r of rulesNow) if (r.do.some((a) => a.kind === "message") && !r.do.some((a) => a.kind === "sound")) louder.push({ kind: "set_rule", id: r.id, on: r.on, when: r.when, do: [...r.do, { kind: "sound", sound: "alarm" }] });
     if (b.schedules.length && scheduleNeeds(b, after).length < 3) add = add.filter((f) => !["reminders", "dismiss-button", "alarm-sound"].includes(f));
     // What a planner added by itself and the person has ruled out is dropped without a word; what they named is explained.

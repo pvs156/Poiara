@@ -187,8 +187,10 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
   return { moment: null, rest: text };
 }
 
-const CUE = /\breminders?(?:\s+\w+)?\s*:|\balarms?(?=\s+(?:at|for|set\s+(?:at|for))\s+(?:\d|noon|midday|midnight))|\bwak(?:e|es|ing)\s+(?:me|us)(?:\s+up)?\b|\breminders?(?=\s+(?:at|every|on)\b)|\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?)\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
+const CUE = /\breminders?(?:\s+\w+)?\s*:|\balarms?(?:\s+(?:that\s+|which\s+)?(?:goes\s+off|go\s+off|rings?|sounds?))?(?=\s+(?:at|for|set\s+(?:at|for))\s+(?:\d|noon|midday|midnight))|\bwak(?:e|es|ing)\s+(?:me|us)(?:\s+up)?\b|\breminders?(?=\s+(?:at|every|on)\b)|\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?|ping(?:s|ing)?|notif(?:y|ies|ying)|pok(?:e|es|ing))\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
 const SHOW = /\b(?:show(?:s|ing)?|say(?:s|ing)?|display(?:s|ing)?|flash(?:es|ing)?)\b(?:\s+(?:a\s+|the\s+)?(?:message|words?|text))?\s*(?:saying\s+|that\s+says\s+)?["“']([^"”]{1,80}?)["”']/i;
+/** "Says good morning at 8": words without quotes, when a time comes with them. */
+const SAYS = /\b(?:says?|shows?|displays?)\s+(?!(?:me|my|it|that|the\s+(?:time|date|weather|hour|temperature)|time|a\s+(?:clock|face)|reminders?|when|if)\b)/i;
 const MESSAGE_MAX = 47;
 /** Nothing but words that join: what is left of "and 5 pm on Fridays". */
 const JOINERS = /^(?:(?:and|but|or|then|also|again|to|at|on|by|for|from|the|every|each|in|of|a|an|it|only|just|as|well|too)\b[\s,&]*)*$/i;
@@ -260,6 +262,7 @@ const shiftTimes = (text: string): string =>
     return `at ${hour12(toHhMm(m)).toLowerCase()}`;
   });
 
+const NEVER_REMINDS = /\b(?:that|which|it)\s+(?:never|doesn't|does\s+not)\s+(?:remind|alert|nudge)s?\s+(?:me|us)(?:\s+(?:of|about)\s+\w+)?/i;
 /** A "no" said of the reminder itself: "don't remind me at 3 pm" asks for none. */
 const NONE = /\b(?:not|never|\w+n't|no|without|stop|cancel|remove|delete|no\s+longer)\s+(?:\w+\s+){0,1}$/i;
 const BARE_TIME = /^\d{1,2}(?::\d{2})?(?=$|\s*(?:o'?clock|[ap]m\b|at\b|in\b|to\b|on\b|every\b|each\b|\u0001|and\b))/i;
@@ -278,13 +281,14 @@ export function statedSchedules(text: string): SaidSchedules {
   const untimed: string[] = [];
   const never = new Set<number>();
   const left: string[] = [];
+  let cut = false;
   const whole = shiftTimes(dropOldTimes(plainTimes(text)).text).replace(NOT_MISSING, " ");
   for (const full of sentencesOf(whole)) {
     const odd = full.match(ODD);
     const perDay = full.match(PER_DAY);
     const sentence = full.replace(ODD, (m) => ` ${new RegExp(String.raw`^every\s+other\s+(${DAY})$`, "i").exec(m)?.[1] ?? ""} `).replace(PER_DAY, " ");
     const show = sentence.match(SHOW);
-    const cue = show ?? sentence.match(CUE);
+    const cue = show ?? sentence.match(CUE) ?? (AT.test(sentence) ? sentence.match(SAYS) : null);
     // "Wake me up in the morning" could be a light, a sound or a face: that is asked, not scheduled
     if (!cue || (/^wak/i.test(cue[0]) && !AT.test(sentence))) {
       const { off, rest } = readDays(sentence);
@@ -295,7 +299,9 @@ export function statedSchedules(text: string): SaidSchedules {
     const before = sentence.slice(0, cue.index);
     if (NONE.test(before)) {
       for (const d of readDays(sentence).off) never.add(d);
-      left.push(full);
+      const kept = full.replace(NEVER_REMINDS, " ");
+      if (kept !== full) cut = true;
+      left.push(kept);
       continue;
     }
     const after = sentence.slice(cue.index! + cue[0].length);
@@ -318,7 +324,9 @@ export function statedSchedules(text: string): SaidSchedules {
     for (const raw of all) {
       // "at 10, 1 and 4": the "at" is said once
       const last = out.length > first ? out[out.length - 1] : null;
-      const piece = last?.when.kind === "at" && BARE_TIME.test(raw.trim()) ? `at ${raw.trim()}` : raw;
+      const listed = last?.when.kind === "at" && BARE_TIME.test(raw.trim()) ? `at ${raw.trim()}` : raw;
+      // Six is early when it wakes someone
+      const piece = /^(?:wak|alarm)/i.test(cue[0]) ? listed.replace(/\bat\s+([4-6](?::[0-5]\d)?)(?![:\d]|\s*[ap]m\b)/i, "at $1 am") : listed;
       const d = readDays(piece);
       const t = readTime(d.rest);
       const words = messageFrom(t.rest);
@@ -381,12 +389,12 @@ export function statedSchedules(text: string): SaidSchedules {
     }
     // What was read here is no request of its own; the words "remind me" and "alarm" still name a feature.
     const about = before.trim() ? leadDays.rest.replace(WHOSE, " ").replace(/(?:\s*\b(?:and|it|that|which|should|must|can|will|would|also|to|please|i|want|need|you)\b)+\s*$/i, "") : "";
-    const names = /remind|^alarm/i.test(cue[0]) ? cue[0] : "";
-    left.push(out.length > first ? [`${about}${names && about ? " that " : ""}${names}`, ...all.slice(read)].join(", ") : full);
+    const names = /^alarm/i.test(cue[0]) ? "alarm" : /remind|^say/i.test(cue[0]) ? cue[0] : "";
+    left.push(out.length > first ? [`${about}${names && names !== "alarm" && about ? " that " : " "}${names}`, ...all.slice(read)].join(", ") : full);
   }
   if (never.size) for (const s of out) {
     s.when = { ...s.when, days: s.when.days.filter((d) => !never.has(d)) };
     s.assumed = s.assumed.filter((a) => a !== "every day");
   }
-  return { schedules: out.filter((s) => s.message && s.when.days.length), rest: out.length || never.size ? left.join(". ") : text, untimed };
+  return { schedules: out.filter((s) => s.message && s.when.days.length), rest: out.length || never.size || cut ? left.join(". ") : text, untimed };
 }

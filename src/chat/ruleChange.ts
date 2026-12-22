@@ -29,7 +29,8 @@ const ON = /\b(?:turn|switch)\s+(?:\w+\s+){0,4}?on\b|\b(?:enable|resume|unpause)
 /** With one rule there is, "it" is that rule. */
 const IT = /^\W*(?:please\s+|and\s+|then\s+)*(?:pause|resume|unpause|disable|enable|turn|switch)\s+(?:it|that|this)\b/i;
 const RENAME = /\brename\s+(?:the|my)\s+(?:message|text|words?|reminder)\s+(?:to|as)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
-const RETEXT = /\b(?:make|change|have|let|set)\s+(?:it|the\s+(?:message|text|words?|reminder))\s+(?:to\s+)?(?:say|read|show|to)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
+const RETEXT = /\b(?:make|change|set)\s+(?:the|its)\s+(?:message|text|words?)\s+(?:to\s+)?(?=["'])["']([^"]+?)["']\s*[.!]?$/i;
+const RETEXT_SAY = /\b(?:make|change|have|let|set)\s+(?:it|the\s+(?:message|text|words?|reminder))\s+(?:to\s+)?(?:say|read|show|to)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
 const SMALL = new Set("a an the to my your our of for and on in at up out take go do".split(" "));
 
 const wordsOf = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
@@ -82,6 +83,7 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
     if (meant.length === 1) return { edits: [{ kind: "remove_rule", id: meant[0].id }] };
     return ask(meant.length ? meant : rules);
   }
+  const say = text.match(RETEXT) ?? text.match(RETEXT_SAY) ?? text.match(RENAME);
   if (moment || days || off.length) {
     const timed = rules.filter((r) => r.when.kind === "at" || r.when.kind === "every");
     // "on Monday" alone says nothing about a rule; a time does when there is a rule it can be about
@@ -93,10 +95,10 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
       const set = daysFrom(said, had) ?? had;
       const next = ALSO.test(text) && days ? ALL_DAYS.filter((x) => had.includes(x) || set.includes(x)) : set;
       const when = moment ? moment.when(next) : { ...(r.when as Extract<Rule["when"], { kind: "at" }>), days: next };
-      return again(r, { when, ...(moment?.unclear ? { on: false } : {}) });
+      const words = say && messageFrom(readTime(readDays(say[1]).rest).rest);
+      return again(r, { when, ...(words ? { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: words } : a)) } : {}), ...(moment?.unclear ? { on: false } : {}) });
     });
   }
-  const say = text.match(RETEXT) ?? text.match(RENAME);
   if (say && messageFrom(say[1])) {
     const shown = rules.filter((r) => textOf(r));
     if (shown.length) return one(shown, (r) => again(r, { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: messageFrom(say[1]) } : a)) }));
