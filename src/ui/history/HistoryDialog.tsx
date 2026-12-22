@@ -123,6 +123,7 @@ function VersionRow({ v, isOpen, onCompare, onRestore, onDuplicate, onSaid }: Ro
   const rename = (e: FormEvent) => {
     e.preventDefault();
     if (draft?.trim()) renameVersion(v.designId, v.id, draft);
+    onSaid(null);
     setDraft(null);
   };
   const remove = () => {
