@@ -29,6 +29,8 @@ export const COULDNT = "I couldn't do that:";
 const couldnt = (refused: string[]) => `${COULDNT} ${refused.join(" ")}`;
 /** A first message whose design was closed before it could be read. */
 export const SWITCHED = "You opened another bot before I could start this one. Send your message again.";
+/** The same for a reply that would have changed a design with parts. */
+export const SWITCHED_CHANGE = "You opened another bot before I could change this one. Send your message again.";
 const MAX_TURNS = 12;
 
 /** `renamed`: the reply changed the name, so undo puts the old one back (otherwise a later hand rename stays).
@@ -119,8 +121,9 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
 function handleReply(designId: string, reply: string, edits: Edit[], extra?: Extra): void {
   const text = reply.trim() || DEFAULT_REPLY;
   if (project().openId !== designId) {
-    // the person switched designs while waiting: don't change the one now open
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text });
+    // the person switched designs while waiting: don't change the one now open, and don't say that this one was changed
+    const hasParts = project().designs.find((d) => d.id === designId)?.doc.parts.length;
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text: !edits.length ? text : hasParts ? SWITCHED_CHANGE : SWITCHED });
     return;
   }
   if (edits.length && needsConfirm(project().project, edits)) {
