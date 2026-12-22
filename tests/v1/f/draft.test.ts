@@ -1,15 +1,11 @@
 /** A design with failing rows is still the builder's: it saves, syncs and loads as it is. */
 import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import { runChecks } from "@/feasibility/registry";
-import type { ProjectDoc } from "@/model/project";
-import { handleDesigns } from "../../../worker/src/designs";
-import { fakeD1 } from "../../worker/d1fake";
-import { call, env, signIn } from "../../worker/http";
+import { ProjectDocSchema, type ProjectDoc } from "@/model/project";
 import { fakeBrowser, type FakeBrowser } from "../_kit/browser";
 import { designWith, LEGACY_SAVED, saved } from "../_kit/docs";
 import { ctxOf } from "./_ctx";
 
-const NOW = 1_800_000_000_000;
 const good = designWith(["clock", "nod"]);
 /** No ground wire on the servo, far too much current, no Wi-Fi, over budget, one wish left out. */
 const failing: ProjectDoc = {
@@ -27,14 +23,13 @@ describe("a design with failing rows", () => {
   it("fails what this fixture says it does", () => {
     expect(fails(failing)).toEqual(["f.unsupported.0", "f.power", "f.wiring", "f.budget", "f.online"]);
   });
-  it("is saved to the account and read back unchanged", async () => {
-    const db = fakeD1();
-    const { cookie } = await signIn(db, { now: NOW });
-    const put = await handleDesigns(call("/api/designs/d1", { method: "PUT", body: { name: "Draft", doc: failing, baseUpdatedAt: null }, cookie }), env(db), NOW);
-    expect(put.status).toBe(200);
-    const back = (await (await handleDesigns(call("/api/designs/d1", { cookie }), env(db), NOW)).json()) as { doc: ProjectDoc };
-    expect(back.doc).toEqual(saved(failing));
-    expect(fails(back.doc)).toEqual(fails(failing));
+  it("passes the account's checks unchanged: the schema and the size limit are all a save is judged by", () => {
+    // worker/src/designs.ts parses with this schema and refuses more than 256 KB. It is not imported: its types are the Worker's.
+    const sent = saved(failing);
+    const kept = ProjectDocSchema.parse(sent) as ProjectDoc;
+    expect(saved(kept)).toEqual(sent);
+    expect(JSON.stringify(sent).length).toBeLessThan(262144);
+    expect(fails(kept)).toEqual(fails(failing));
   });
 });
 

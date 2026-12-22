@@ -1,7 +1,8 @@
 /** Stream F's rows, one block per id in the spec's table: what makes each pass, fail or stay unknown, and what blocks. */
 import { describe, it, expect } from "vitest";
 import type { PartSpec } from "@/catalog/partSpecs";
-import { budgetCheck, checks, solderingCheck } from "@/feasibility/checks/f";
+import { budgetCheck, solderingCheck } from "@/check/rows";
+import { checks } from "@/feasibility/checks/f";
 import { runChecksWith } from "@/feasibility/registry";
 import type { Check } from "@/feasibility/types";
 import { estimateCost } from "@/cost/estimate";

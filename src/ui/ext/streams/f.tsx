@@ -4,7 +4,7 @@ import { CheckTab } from "../../check/CheckTab";
 import { MeasuredSync } from "../../check/MeasuredSync";
 import type { StreamExt } from "../types";
 
-export function ReportInPack() {
+function ReportInPack() {
   return <li>📋 Feasibility report — what passes, what fails and what is unknown</li>;
 }
 
