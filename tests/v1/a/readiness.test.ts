@@ -31,7 +31,8 @@ describe("readinessOf with sizes and evidence", () => {
   });
   it("an entry without sizes still matches any size, as before", () => {
     const { params: _p, evidence: _e, ...old } = ENTRY;
-    void _p, void _e;
+    void _p;
+    void _e;
     expect(read(sized({ width: 140 }), [old])).toBe("tested");
   });
   it("the shipped list is empty, so no template reads tested", () => {
