@@ -28,24 +28,35 @@ afterEach(async () => {
 });
 
 describe("the shipped registry", () => {
+  // Only what stays true whatever the streams put in their files. What a stream registers is that stream's to test.
   it("has the ten streams in the fixed order", () => {
     expect(EXT.map((e) => e.id)).toEqual(["a", "b", "c", "d1", "d2", "e", "f", "g", "h", "i"]);
+    expect(EXT.map((e) => e.id)).toEqual([...STREAM_IDS]);
   });
-  it("every stub is empty except stream I's, which only registers the install panel", () => {
-    for (const { id, ext } of EXT) {
-      if (id === "i") expect(Object.keys(ext), id).toEqual(["slots"]);
-      else expect(ext, id).toEqual({});
+  it("holds one extension object per stream", () => {
+    for (const { id, ext } of EXT) expect(ext !== null && typeof ext === "object" && !Array.isArray(ext), id).toBe(true);
+  });
+});
+
+describe("a registry with nothing registered", () => {
+  const none = reg({});
+  it("shows the five tabs the app always had, and no stream tab has a panel", () => {
+    expect(visibleTabs(none)).toEqual(["bot", "parts", "wiring", "code", "export"]);
+    for (const id of ["check", "behavior", "simulate"] as const) expect(tabPanel(id, none)).toBeNull();
+  });
+  it("fills no slot, and has nothing in the top bar and no mount", () => {
+    const slots: SlotId[] = ["topbar.afterBadge", "empty.main", "parts.top", "parts.rowBadge", "parts.rowDetail", "parts.total", "parts.bottom", "export.top", "export.packList", "export.costLine", "export.bottom", "workshop.section", "guide.top", "guide.kitRow", "guide.install"];
+    for (const s of slots) {
+      expect(slotFilled(s, none), s).toBe(false);
+      expect(slotComponents(s, none), s).toEqual([]);
     }
-    expect(Object.keys(EXT.find((e) => e.id === "i")!.ext.slots!)).toEqual(["guide.install"]);
+    expect(topbarItems(none)).toEqual([]);
+    expect(mounts(none)).toEqual([]);
   });
-  it("so the tabs are the five the app always had, no slot but the install step is filled, and nothing is in the top bar", () => {
-    expect(visibleTabs()).toEqual(["bot", "parts", "wiring", "code", "export"]);
-    for (const id of ["check", "behavior", "simulate"] as const) expect(tabPanel(id)).toBeNull();
-    const slots: SlotId[] = ["topbar.afterBadge", "empty.main", "parts.top", "parts.rowBadge", "parts.rowDetail", "parts.total", "parts.bottom", "export.top", "export.packList", "export.costLine", "export.bottom", "workshop.section", "guide.top", "guide.kitRow"];
-    for (const s of slots) expect(slotFilled(s), s).toBe(false);
-    expect(slotFilled("guide.install")).toBe(true);
-    expect(topbarItems()).toEqual([]);
-    expect(mounts()).toEqual([]);
+  it("a slot is filled once a stream registers a component for it", () => {
+    const one = reg({ i: { slots: { "guide.install": text("install") } } });
+    expect(slotFilled("guide.install", one)).toBe(true);
+    expect(slotFilled("guide.top", one)).toBe(false);
   });
 });
 

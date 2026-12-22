@@ -1,4 +1,8 @@
-/** With every stream still a stub, the wired-in contracts change nothing the app produced before. */
+/**
+ * The wired-in contracts change nothing for a design that does not use them: one with no behavior, no substitutes
+ * and no purchases gets what the app produced before V1. (What they change for a design that does use them is
+ * proven with injected fakes in wiring.settings.test.ts and wiring.substitutes.test.ts.)
+ */
 import { describe, it, expect } from "vitest";
 import { settingsFor, encodeSettings, crc32 } from "@/firmware/settings";
 import { deriveFor, restyle } from "@/derive/design";
@@ -41,13 +45,16 @@ describe("settingsFor without the new options", () => {
     expect(JSON.stringify(s)).toBe(json);
     expect(crc32(encodeSettings(s)).toString(16)).toBe(crc);
   });
-  it("a design carrying every V1 field gives the same image as one without (the stubs add nothing)", () => {
+  it("the V1 fields other than behavior never reach the image: a design carrying all nine gives the same one", () => {
     const [doc, opts, json] = PINNED[0];
-    expect(JSON.stringify(settingsFor({ ...doc, ...GOOD }, opts))).toBe(json);
+    const { behavior: _behavior, ...others } = GOOD;
+    void _behavior;
+    expect(Object.keys(others)).toHaveLength(9);
+    expect(JSON.stringify(settingsFor({ ...doc, ...others }, opts))).toBe(json);
   });
 });
 
-describe("deriving parts with the substitution stub", () => {
+describe("deriving parts for a design with no substitutes", () => {
   const cases: [FeatureId[], StyleId][] = [
     [["clock", "face"], "rounded-cube"],
     [["clock", "face", "nod", "reminders"], "retro-tv"],
@@ -55,7 +62,7 @@ describe("deriving parts with the substitution stub", () => {
   ];
   it.each(cases)("%j in %s: parts and pins are exactly selectParts and assignPins", (features, styleId) => {
     const start = newProject("x");
-    const doc = { ...start, ...restyle(start, styleId).patch, substitutes: GOOD.substitutes };
+    const doc = { ...start, ...restyle(start, styleId).patch };
     const parts = selectParts(allowedFeatures(styleId, withDependencies(features)), styleId);
     const change = deriveFor(doc, features, styleId);
     expect(change.refusals).toEqual([]);
@@ -81,6 +88,6 @@ describe("load-time upgrades with no purchases and no substitutes", () => {
   it("a current design is returned as it is", () => {
     const doc = designWith(["clock", "face", "nod"]);
     expect(upgradeSaved(doc, NOW)).toBe(doc);
-    expect(upgradeSaved({ ...doc, ...GOOD, sourcing: undefined }, NOW).parts).toEqual(doc.parts);
+    expect(upgradeSaved({ ...doc, ...GOOD, sourcing: undefined, substitutes: undefined }, NOW).parts).toEqual(doc.parts);
   });
 });

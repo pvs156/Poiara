@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-/** A stream's registration appears exactly where the contract says. The streams' stub files are replaced by fakes. */
+/**
+ * A stream's registration appears exactly where the contract says. Every stream's extensions and checks are replaced
+ * by the fakes below (or by nothing), so the result does not depend on what the streams' own files hold.
+ */
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act } from "react";
 
@@ -15,6 +18,16 @@ vi.mock("@/export/buildPack", async (original) => ({
   ...(await original<typeof import("@/export/buildPack")>()),
   buildPack: async (...args: unknown[]) => (spy.packArgs.push(args), new Blob(["zip"])),
 }));
+vi.mock("@/feasibility/checks/a", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/b", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/c", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/d1", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/d2", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/e", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/g", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/h", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/i", () => ({ checks: [] }));
+vi.mock("@/ui/ext/streams/c", () => ({ ext: {} }));
 vi.mock("@/feasibility/checks/f", () => ({
   checks: [() => (spy.blocking ? [{ id: "f.power", group: "power", label: "Power", status: "fail", detail: "Over the limit, from datasheet figures.", blocks: true }] : [{ id: "f.power", group: "power", label: "Power", status: "pass", detail: "Within the limit, from datasheet figures." }])],
 }));

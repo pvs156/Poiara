@@ -1,5 +1,19 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import JSZip from "jszip";
+
+// The core pack: what buildPack writes itself. The V1 streams add and replace files through src/export/contrib, and
+// each tests its own; here every contributor adds nothing.
+vi.mock("@/export/contrib/a", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/b", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/c", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/d1", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/d2", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/e", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/f", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/g", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/h", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/i", () => ({ pack: { files: () => [] } }));
+
 import { buildPack, threeMf, packName, printSettings } from "@/export/buildPack";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { selectParts } from "@/derive/selectParts";

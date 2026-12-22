@@ -12,6 +12,14 @@ import { join } from "node:path";
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
+// Three streams fill the three slots with markers; the other seven register nothing here, whatever their own files hold.
+vi.mock("@/ui/ext/streams/a", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/c", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/d2", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/e", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/f", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/g", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/h", () => ({ ext: {} }));
 vi.mock("@/ui/ext/streams/b", async () => {
   const { createElement: h } = await import("react");
   return { ext: { slots: { "guide.top": ({ step }: { step: { id: string } }) => h("span", { "data-slot": "guide.top" }, step.id) } } };

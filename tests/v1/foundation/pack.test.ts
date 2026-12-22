@@ -1,5 +1,21 @@
-import { describe, it, expect } from "vitest";
+/**
+ * The build pack's own machinery. Every stream's contributor file is replaced by an empty one, so "no contributions"
+ * is set up here and does not depend on what the streams' files hold.
+ */
+import { describe, it, expect, vi } from "vitest";
 import JSZip from "jszip";
+
+vi.mock("@/export/contrib/a", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/b", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/c", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/d1", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/d2", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/e", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/f", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/g", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/h", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/i", () => ({ pack: { files: () => [] } }));
+
 import { buildPack, printSettings } from "@/export/buildPack";
 import { CONTRIBUTORS } from "@/export/contrib";
 import { addContributions, mayWrite, PackPathError } from "@/export/contrib/run";
@@ -24,9 +40,9 @@ const ctx = (over: Partial<PackContext> = {}): PackContext => ({ doc, designName
 const by = (list: Partial<Record<StreamId, PackContributor>>) => STREAM_IDS.map((stream) => ({ stream, pack: list[stream] ?? { files: () => [] } }));
 
 describe("the build pack with no contributions", () => {
-  it("every stream has a contributor, in the fixed order, and each adds nothing", async () => {
+  it("every stream has a contributor, in the fixed order", async () => {
     expect(CONTRIBUTORS.map((c) => c.stream)).toEqual(["a", "b", "c", "d1", "d2", "e", "f", "g", "h", "i"]);
-    for (const c of CONTRIBUTORS) expect(await c.pack.files(ctx()), c.stream).toEqual([]);
+    for (const c of CONTRIBUTORS) expect(Array.isArray(await c.pack.files(ctx())), c.stream).toBe(true);
   });
   it("holds exactly the files it always did, plus MANIFEST.json, and no PACK-ERRORS.txt", async () => {
     const { names } = await unpack(await buildPack(doc, FAKE_PIECES, FAKE_FIRMWARE, {}, "Europe/London", "experimental"));
@@ -62,7 +78,11 @@ describe("MANIFEST.json", () => {
     const m = JSON.parse(await pack.text("MANIFEST.json"));
     expect(m.designName).toBe("a desk bot that nods");
     expect(m.firmwareVersion).toBeNull();
-    expect(m.template).toEqual({ id: "desk-clock", version: 1, status: "none", label: null });
+    // id and version are the design's own; status and label are whatever the template contract (stream A) says of it
+    expect(Object.keys(m.template)).toEqual(["id", "version", "status", "label"]);
+    expect(m.template).toMatchObject({ id: "desk-clock", version: 1 });
+    expect(["none", "matches", "modified", "older"]).toContain(m.template.status);
+    expect(m.template.label === null || typeof m.template.label === "string").toBe(true);
     expect(typeof m.createdAt).toBe("string");
     expect(Number.isNaN(Date.parse(m.createdAt))).toBe(false);
   });

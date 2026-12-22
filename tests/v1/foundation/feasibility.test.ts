@@ -4,6 +4,7 @@ import type { Check, CheckContext, CheckProvider } from "@/feasibility/types";
 import { deriveProject } from "@/ui/derive";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
+import { STREAM_IDS } from "@/model/v1/streams";
 import { allowedFeatures } from "@/geometry/styles";
 import { designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
@@ -20,9 +21,14 @@ describe("the check registry", () => {
     for (const p of PROVIDERS) expect(Array.isArray(p.checks), p.stream).toBe(true);
   });
   it("with no provider registered there are no checks, for any design", () => {
-    expect(PROVIDERS.flatMap((p) => p.checks)).toEqual([]);
-    expect(runChecks(ctxOf(newProject("")))).toEqual([]);
-    expect(runChecks(ctxOf({ ...designWith(["clock", "face", "nod"]), ...GOOD }))).toEqual([]);
+    const none: StreamChecks[] = STREAM_IDS.map((stream) => ({ stream, checks: [] }));
+    expect(runChecksWith(none, ctxOf(newProject("")))).toEqual([]);
+    expect(runChecksWith(none, ctxOf({ ...designWith(["clock", "face", "nod"]), ...GOOD }))).toEqual([]);
+    expect(runChecksWith([], ctxOf(designWith(["clock"])))).toEqual([]);
+  });
+  it("runChecks is runChecksWith over the shipped providers", () => {
+    const ctx = ctxOf({ ...designWith(["clock", "face", "nod"]), ...GOOD });
+    expect(runChecks(ctx)).toEqual(runChecksWith(PROVIDERS, ctx));
   });
   it("runs every provider in stream order, whatever order they were listed in", () => {
     const providers: StreamChecks[] = [

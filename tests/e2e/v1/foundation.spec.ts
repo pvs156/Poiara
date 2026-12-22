@@ -1,4 +1,4 @@
-/** The V1 foundation in a real browser: nothing new shows while no stream is registered, and the shared kit works. */
+/** The V1 foundation in a real browser: the shared kit works, and designs with the new fields load and save. */
 import { test, expect } from "@playwright/test";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
@@ -26,28 +26,28 @@ test("the API answers through this run's own Worker", async ({ page }) => {
   expect(me.headers()["content-type"]).toContain("application/json");
 });
 
-test("seedDesign() opens a saved design; with no stream registered the tabs and the top bar are the old ones", async ({ page }) => {
+// These two say nothing about which stream tabs, top-bar items or slots are showing: that changes as streams land,
+// and this file is frozen. What a stream adds is checked in its own spec (tests/e2e/v1/<id>.spec.ts).
+test("seedDesign() opens a saved design, with the app's own tabs and top bar around whatever the streams add", async ({ page }) => {
   const id = await seedDesign(page, clock(), { name: "Desk clock" });
   expect(id).toBe("seeded-design");
   await expect(page.getByTestId("design-name")).toHaveText("Desk clock");
-  await expect(page.getByRole("tab")).toHaveText(["Bot", "Parts", "Wiring", "Code", "Export"]);
-  await expect(page.locator(".topbar-right .topbar-ext")).toHaveCount(0);
-  await expect(page.locator('.topbar-right button:text-is("Build guide") + button')).toHaveText("My bots");
-  await expect(page.getByRole("button", { name: "More" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "My Workshop" })).toHaveCount(0);
-  const badge = page.getByTestId("readiness-badge");
-  await expect(badge).toHaveText("Experimental");
-  expect(await badge.evaluate((el) => el.tagName)).toBe("SPAN");
+  const tabs = await page.getByRole("tab").allTextContents();
+  expect(tabs.filter((t) => ["Bot", "Parts", "Wiring", "Code", "Export"].includes(t))).toEqual(["Bot", "Parts", "Wiring", "Code", "Export"]);
+  expect(tabs.filter((t) => !["Bot", "Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export"].includes(t))).toEqual([]);
+  await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
+  for (const name of ["Build guide", "My bots", "New project"]) await expect(page.locator(".topbar-right").getByRole("button", { name, exact: true })).toBeVisible();
+  await expect(page.getByTestId("readiness-badge")).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/\bVerified\b|\bQualified\b|\bSynced\b/);
 });
 
-test("seedDesign() can open on a tab; a tab no stream fills yet falls back to Bot", async ({ page }) => {
+test("seedDesign() can open on a tab", async ({ page }) => {
   await seedDesign(page, clock(), { tab: "parts" });
-  await expect(page.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("table.bom tfoot tr")).toHaveCount(1);
-  await expect(page.locator("table.bom details")).toHaveCount(0);
-  await seedDesign(page, clock(), { tab: "check" });
-  await expect(page.getByRole("tab", { name: "Bot" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Parts", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("table.bom tbody tr").first()).toBeVisible();
+  // a tab id the app does not know cannot break it: it opens on Bot
+  await seedDesign(page, clock(), { tab: "no-such-tab" });
+  await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("a design carrying every V1 field loads, and one with garbage in them loads with those fields dropped", async ({ page }) => {

@@ -3,6 +3,15 @@ import { describe, it, expect, vi } from "vitest";
 import type { PackContext } from "@/export/contrib/types";
 
 const seen = vi.hoisted(() => ({ ctx: [] as PackContext[] }));
+// The other eight add nothing here, whatever their own files hold.
+vi.mock("@/export/contrib/a", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/b", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/c", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/d2", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/e", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/g", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/h", () => ({ pack: { files: () => [] } }));
+vi.mock("@/export/contrib/i", () => ({ pack: { files: () => [] } }));
 vi.mock("@/export/contrib/d1", () => ({
   pack: { files: (ctx: PackContext) => (seen.ctx.push(ctx), [{ path: "parts/bom.csv", data: "Part,Group\nfrom the cost stream" }, { path: "parts/COSTS.txt", data: "Currency: USD" }]) },
 }));

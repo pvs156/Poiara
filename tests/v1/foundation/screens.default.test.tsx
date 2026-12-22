@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-/** With no stream registered, the shared screens show exactly what they showed before the extension points went in. */
+/**
+ * With no stream registered, the shared screens show exactly what they showed before the extension points went in.
+ * "No stream registered" is set up here, not read from the streams' files: each stream's extensions and checks are
+ * replaced by empty ones, so this stays true (and this test stays green) once the streams fill their files.
+ */
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { act } from "react";
 
@@ -9,6 +13,27 @@ vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null,
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 vi.mock("@/account/AccountButton", () => ({ AccountButton: () => null, SyncStatus: () => null }));
 vi.mock("@/ui/workspace/ChatPanel", () => ({ ChatPanel: () => null }));
+vi.mock("@/ui/ext/streams/a", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/b", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/c", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/d1", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/d2", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/e", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/f", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/g", () => ({ ext: {} }));
+vi.mock("@/ui/ext/streams/h", () => ({ ext: {} }));
+// Stream I keeps the one registration the foundation made for it: the install panel, moved there unchanged.
+vi.mock("@/ui/ext/streams/i", async () => ({ ext: { slots: { "guide.install": (await import("@/ui/robots/InstallPanel")).InstallPanel } } }));
+vi.mock("@/feasibility/checks/a", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/b", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/c", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/d1", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/d2", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/e", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/f", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/g", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/h", () => ({ checks: [] }));
+vi.mock("@/feasibility/checks/i", () => ({ checks: [] }));
 
 import { Studio } from "@/ui/Studio";
 import { PartsStep } from "@/ui/steps/Parts";
@@ -90,12 +115,12 @@ describe("the tabs", () => {
     await key("Home");
     expect(selected()).toBe("Bot");
   });
-  it.each(["check", "behavior", "simulate"] as const)("a saved %s tab, which no stream fills yet, falls back to Bot", async (saved) => {
+  it.each(["check", "behavior", "simulate"] as const)("a saved %s tab, which no stream fills here, falls back to Bot", async (saved) => {
     openDesign(doc, saved);
     m = await mount(<BotTabs onStartGuide={() => {}} />);
     expect(selected()).toBe("Bot");
     expect(m.host.querySelector('[role="tabpanel"]')!.id).toBe("panel-bot");
-    expect(useUi.getState().tab).toBe(saved); // nothing is rewritten: the tab shows again once its stream lands
+    expect(useUi.getState().tab).toBe(saved); // nothing is rewritten: the tab shows once its stream registers a panel
   });
 });
 
