@@ -10,6 +10,8 @@ import { bomRows } from "@/derive/selectParts";
 import type { Tab } from "../state";
 import type { Blocker } from "../workspace/blockers";
 import { ReadinessNote, useReadiness } from "../Readiness";
+import { StatusLines } from "../check/StatusLines";
+import { useStatus } from "../check/useStatus";
 import { ExportBlockers } from "../workspace/ExportBlockers";
 import { Slot } from "../ext/Slot";
 import { emit } from "../ext/events";
@@ -39,6 +41,7 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
   const checks = useChecks();
+  const status = useStatus();
 
   const download = async () => {
     setBusy("Packing…");
@@ -76,6 +79,8 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
         <li>📖 A printable copy of the build guide</li>
         <Slot name="export.packList" />
       </ul>
+      {/* Beside the button: what is still a risk is read before the pack is made. */}
+      {project.parts.length > 0 && <StatusLines status={status} />}
       <button className="primary big" disabled={!ready || !!busy} onClick={download}>
         {busy ?? "Download build pack"}
       </button>

@@ -13,6 +13,8 @@ import { timeZoneNote } from "@/firmware/settings";
 import { versionText } from "@/firmware/releases";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
 import { addFirmware } from "@/export/buildPack";
+import { StatusLines } from "../check/StatusLines";
+import { useStatus } from "../check/useStatus";
 import { useChecks } from "../ext/useChecks";
 import { BotLog } from "../guide/BotLog";
 import { blockingOnly } from "./blocking";
@@ -34,6 +36,7 @@ export function InstallPanel() {
   const { on: busy, pct, run } = useInstalling();
   const { devices, pending } = useDevices((s) => s.data);
   const blocking = blockingOnly(useChecks());
+  const status = useStatus();
   /** The keep box as the person set it for this design; until then, null. */
   const [chosen, setChosen] = useState<{ designId: string; keep: boolean } | null>(null);
   const own = chosen?.designId === openId ? chosen.keep : pending?.designId === openId ? (pending.keep ?? null) : null;
@@ -87,6 +90,7 @@ export function InstallPanel() {
             unknown={!known}
           />
           {timeZoneNote(zone) && <p className="issue" role="note">{timeZoneNote(zone)}</p>}
+          <StatusLines status={status} />
           <InstallBlockers checks={blocking} />
           <button className="primary big" onClick={() => start(target())} disabled={busy || fwState === "missing" || blocking.length > 0}>
             {busy ? `Installing… ${pct}%` : phase === "done" ? "Installed ✓ — install again" : "Install to my bot"}
@@ -113,6 +117,7 @@ export function InstallPanel() {
           <p className="issue" role="alert">
             {support.reason}
           </p>
+          <StatusLines status={status} />
           <InstallBlockers checks={blocking} />
         </>
       )}

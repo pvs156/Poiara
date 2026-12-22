@@ -5,13 +5,14 @@
  */
 import type { PieceName } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
+import type { Origin } from "@/model/v1/brief";
 import type { TabId } from "@/model/v1/tabs";
 import type { OwnedItem } from "@/inventory/types";
 
 export type CheckStatus = "pass" | "fail" | "unknown";
 export type CheckGroup = "requirements" | "parts" | "power" | "wiring" | "fit" | "motion" | "printer" | "budget" | "soldering" | "online" | "measurements" | "behavior" | "purchases";
-/** A way out: a tab to go to, or a pure patch the report applies after the usual built-bot confirm. */
-export type CheckFix = { label: string; tab?: TabId; patch?: (doc: ProjectDoc) => Partial<ProjectDoc> };
+/** A way out: a tab to go to (`ruleId`: the rule Behavior should open), or a pure patch the report applies after the usual built-bot confirm. */
+export type CheckFix = { label: string; tab?: TabId; ruleId?: string; patch?: (doc: ProjectDoc) => Partial<ProjectDoc> };
 export type Check = {
   /** "<stream>.<name>": unique and stable. */
   id: string;
@@ -21,6 +22,8 @@ export type Check = {
   /** One plain sentence. It says "from datasheet figures" or "you confirmed" where that is the source. */
   detail: string;
   fix?: CheckFix;
+  /** Where a request came from, and the person's own words, when they are known. */
+  asked?: { origin: Origin; said?: string };
   /** true: a "fail" also stops export and install. */
   blocks?: boolean;
 };

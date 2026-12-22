@@ -186,29 +186,33 @@ describe("f.budget", () => {
     expect(row(all, "f.budget").status).toBe("unknown");
     expect(row({ ...all, intake: { budgetUsd: "unknown" } }, "f.budget").status).toBe("unknown");
   });
-  it("passes within it and fails over it, names the estimate, and never blocks", () => {
-    const within = row({ ...all, intake: { budgetUsd: cents / 100 } }, "f.budget");
-    const over = row({ ...all, intake: { budgetUsd: cents / 100 - 5 } }, "f.budget");
-    expect(within.status).toBe("pass");
-    expect(over.status).toBe("fail");
-    expect(over.detail).toContain("$5.00 over");
-    for (const r of [within, over]) {
+  /** The estimate with only these lines left without a price. */
+  const leaving = (unpriced: string[]) => (i: Parameters<typeof estimateCost>[0]) => {
+    const e = estimateCost(i);
+    return { ...e, lines: e.lines.map((l) => (unpriced.includes(l.key) ? { ...l, remainingCents: null } : { ...l, remainingCents: l.remainingCents ?? 0 })) };
+  };
+  const at = (budgetUsd: number, unpriced: string[]) => budgetCheck(ctxOf({ ...all, intake: { budgetUsd } }), leaving(unpriced));
+  it("passes within it only when everything has a price, fails over it, names the estimate, and never blocks", () => {
+    const within = at(cents / 100, []);
+    const over = at(cents / 100 - 5, []);
+    const open = at(cents / 100, ["tax"]);
+    expect([within.status, over.status, open.status]).toEqual(["pass", "fail", "unknown"]);
+    expect(over.detail).toContain("$5 over");
+    for (const r of [within, over, open]) {
       expect(r.detail).toMatch(/US catalogue estimate/);
       expect(r.blocks).toBeFalsy();
     }
+    for (const r of [over, open]) expect(r.fix).toMatchObject({ tab: "parts" });
   });
-  it("names every cost the estimate leaves out", () => {
-    const doc = { ...all, intake: { budgetUsd: 500 } };
-    const c = budgetCheck(ctxOf(doc), (i) => ({ ...estimateCost(i), unknown: ["shipping", "tax", "filament"] }));
-    expect(c.detail).toMatch(/not counting shipping, tax and filament/);
+  it("names what has no price yet, says what is left for it, and claims no fit", () => {
+    const { detail } = at(cents / 100 + 4.5, ["shipping", "tax", "print"]);
+    expect(detail).toMatch(/leaving \$4\.50 of your .* for what has no price yet: shipping, tax and printing\. I can't confirm the full budget yet\./);
+    expect(detail).not.toMatch(/within/);
   });
-  it("names the big costs left out and counts the rest when the list is long", () => {
-    const said = (unknown: string[]) => budgetCheck(ctxOf({ ...all, intake: { budgetUsd: 500 } }), (i) => ({ ...estimateCost(i), unknown })).detail;
-    expect(said(["shipping", "tax", "printing", "small Phillips screwdriver", "flush cutters or pliers", "hot glue or double-sided tape", "USB-C data cable", "small cable ties"])).toMatch(/not counting shipping, tax, printing and 5 other items\.$/);
-    expect(said(["filament", "flush cutters or pliers"])).toMatch(/not counting filament and flush cutters or pliers\.$/);
-    expect(said(["shipping", "tax", "print service", "USB-C data cable"])).toMatch(/not counting shipping, tax, print service and USB-C data cable\.$/);
-    expect(said(["glue", "tape", "ties", "cutters"])).toMatch(/not counting 4 other items\.$/);
-    expect(said([])).not.toMatch(/not counting/);
+  it("names the first few and counts the rest when the list is long", () => {
+    const keys = estimateCost({ doc: all, inventory: [], pieceVolumesMm3: null }).lines.filter((l) => l.group === "tools").map((l) => l.key);
+    expect(keys.length).toBeGreaterThan(2);
+    expect(at(500, ["shipping", "tax", "print", ...keys]).detail).toContain(`shipping, tax, printing and ${keys.length} more.`);
   });
   it("prices the built pieces once the model is ready", () => {
     const seen: (number[] | null)[] = [];

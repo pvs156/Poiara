@@ -6,6 +6,7 @@ import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import { partSpec, type PartSpec } from "@/catalog/partSpecs";
 import type { Edit } from "@/chat/edits";
+import { allowanceOf, allowanceText, type Allowance } from "@/cost/allowance";
 import { withExtra, withPrinting } from "@/cost/edit";
 import { estimateCost, formatUsd } from "@/cost/estimate";
 import type { CostEstimate, CostInput } from "@/cost/types";
@@ -218,9 +219,9 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
 
   const priceOf = (d: ProjectDoc) => cost({ doc: d, inventory, pieceVolumesMm3: null });
   if (typeof answers.budgetUsd === "number") {
-    const budget = answers.budgetUsd * 100;
     const est = priceOf(made.doc);
-    if (est.remainingCents > budget) {
+    const allowance = allowanceOf(est, answers.budgetUsd);
+    if (allowance.kind === "over") {
       const saves = wants.nice.flatMap((id) => {
         if (neededBy(id, wants).length) return [];
         const without = candidate(doc, features.filter((f) => f !== id), styleId);
@@ -228,10 +229,9 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
         const cents = features.length > 1 && !without.refusals.length ? est.remainingCents - priceOf(without.doc).remainingCents : 0;
         return cents > 0 ? [`${FEATURES[id].name} would save about ${formatUsd(cents)}`] : [];
       });
-      const not = est.unknown.length ? `; not counted: ${est.unknown.join(", ")}` : "";
       out.push({
         id: "budget",
-        text: `What you still need costs about ${formatUsd(est.remainingCents)}, over your ${dollars(answers.budgetUsd)} budget (${est.basis}${not}). ${saves.length ? `Leaving out ${list(saves)}.` : "Nothing here marked Nice to have would lower it."}`,
+        text: `${allowanceText(allowance)} ${saves.length ? `Leaving out ${list(saves)}.` : "Nothing here marked Nice to have would lower it."}`,
       });
     }
   }
@@ -250,6 +250,15 @@ export function conflictsFor(doc: ProjectDoc, draft: IntakeDraft, deps: Deps = {
   const missing = Array.isArray(tools) ? GUIDE_TOOLS.filter((t) => !tools.includes(t.value)).map((t) => t.name) : [];
   if (missing.length) out.push({ id: "tools", text: `The build guide also asks for ${list(missing)}.` });
   return out;
+}
+
+/** What the card's design leaves of the budget, or null: no budget, or nothing that can be priced. Over it, `conflictsFor` says so. */
+export function allowanceFor(doc: ProjectDoc, draft: IntakeDraft, { inventory = [], cost = estimateCost }: Deps = {}): Allowance | null {
+  const { budgetUsd } = answersOf(doc, draft);
+  const features = allWants(wantsOf(doc, draft));
+  if (typeof budgetUsd !== "number" || !features.length) return null;
+  const made = candidate(doc, features, styleFor(doc, draft));
+  return made.refusals.length ? null : allowanceOf(cost({ doc: made.doc, inventory, pieceVolumesMm3: null }), budgetUsd);
 }
 
 /* ---------- Saving ---------- */

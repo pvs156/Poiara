@@ -28,12 +28,16 @@ describe("budgetState", () => {
   });
   it("compares the remaining estimate with the budget, to the cent", () => {
     const usd = total(all) / 100;
-    expect(budgetState(input(all, usd)).kind).toBe("within");
+    // The estimate has things without a price in it, so an amount that covers the priced ones is not "within".
+    expect(budgetState(input(all, usd)).kind).toBe("unknown");
+    const complete: PriceFn = (i) => ({ ...estimateCost(i), lines: [], unknown: [] });
+    expect(budgetState(input(all, usd), complete).kind).toBe("within");
+    expect(budgetState(input(all, usd - 0.01), complete).kind).toBe("over");
     expect(budgetState(input(all, usd - 0.01)).kind).toBe("over");
     expect(budgetState(input(all, 0)).kind).toBe("over");
   });
   it("uses what is left to pay, not the full price", () => {
-    const owned: PriceFn = (i) => ({ ...estimateCost(i), fullCents: 9000, remainingCents: 1000 });
+    const owned: PriceFn = (i) => ({ ...estimateCost(i), lines: [], fullCents: 9000, remainingCents: 1000 });
     expect(budgetState(input(all, 20), owned).kind).toBe("within");
   });
 });

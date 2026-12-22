@@ -103,12 +103,13 @@ test("over budget: a cheaper version says what you lose, and using it brings the
   const cheaper = page.getByRole("region", { name: "Nothing fits this budget" });
   await expect(cheaper).toContainText(/cheapest possible total is about \$\d+\.\d\d/);
   // A budget just under what the design costs now, read from the row itself.
-  const now = Number(/costs about \$(\d+\.\d\d)/.exec((await row(page, "f.budget").textContent()) ?? "")![1]);
+  const now = Number(/Priced parts are about \$(\d+(?:\.\d\d)?)/.exec((await row(page, "f.budget").textContent()) ?? "")![1]);
   await budget.fill(String(now - 0.5));
   const version = page.getByRole("region", { name: "Cheaper versions" }).getByRole("listitem").first();
   await expect(version).toContainText(/About \$\d+\.\d\d.*You lose: /);
   await version.getByRole("button", { name: "Use this version" }).click();
-  await expect(status(page, "f.budget")).toHaveText("Pass");
+  // No longer over, but shipping and tax have no price yet, so it is not a pass.
+  await expect(status(page, "f.budget")).toHaveText("Unknown");
   await expect(page.getByRole("region", { name: "Cheaper versions" })).toHaveCount(0);
   expect((await savedDoc(page)).features.length).toBeLessThan(4);
 });

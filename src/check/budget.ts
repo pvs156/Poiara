@@ -1,9 +1,10 @@
 /** The builder's budget against what the design still costs. Pure. The estimate is stream D1's. */
 import { estimateCost } from "@/cost/estimate";
+import { allowanceOf, type Allowance } from "@/cost/allowance";
 import type { CostEstimate, CostInput } from "@/cost/types";
 
 export type PriceFn = (input: CostInput) => CostEstimate;
-export type BudgetState = { kind: "none" } | { kind: "within" | "over"; budgetCents: number; estimate: CostEstimate };
+export type BudgetState = { kind: "none" } | { /** "unknown": nothing is over yet, but something still has no price. */ kind: Allowance["kind"]; budgetCents: number; estimate: CostEstimate; allowance: Allowance };
 
 /** What the budget is compared with. The estimate counts shipping and tax once the builder has typed them. */
 export function budgetNote(unknown: string[]): string {
@@ -17,7 +18,7 @@ export function budgetNote(unknown: string[]): string {
 export function budgetState(input: CostInput, price: PriceFn = estimateCost): BudgetState {
   const usd = input.doc.intake?.budgetUsd;
   if (typeof usd !== "number") return { kind: "none" };
-  const budgetCents = Math.round(usd * 100);
   const estimate = price(input);
-  return { kind: estimate.remainingCents > budgetCents ? "over" : "within", budgetCents, estimate };
+  const allowance = allowanceOf(estimate, usd);
+  return { kind: allowance.kind, budgetCents: allowance.budgetCents, estimate, allowance };
 }
