@@ -1,9 +1,17 @@
-import type { ProjectDoc } from "./project";
+import type { ProjectDoc, ShellParams } from "./project";
 
 export type Readiness = "draft" | "invalid" | "experimental" | "tested";
 
 /** A body style + sorted enabled-feature ids + sorted part ids that a real build has passed. */
-export type TestedConfig = { styleId: string; features: string[]; parts: string[] };
+export type TestedConfig = {
+  styleId: string;
+  features: string[];
+  parts: string[];
+  /** The sizes it was built at. With them, a design matches only at exactly the same sizes. Colour is not one. */
+  params?: Omit<ShellParams, "color">;
+  /** The build behind the entry: when, what was noted, and the library template and version it was made from. */
+  evidence?: { builtOn: string; notes: string; templateId: string; templateVersion: number };
+};
 
 /** Shipped empty. The owner adds an entry in a reviewed commit after a real build passes. */
 export const TESTED_CONFIGS: TestedConfig[] = [];
@@ -19,11 +27,15 @@ export const READINESS_LABEL: Record<Readiness, string> = { draft: "Draft", inva
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+const sameSizes = (want: TestedConfig["params"], have: ShellParams) => !want || (Object.keys(want) as (keyof typeof want)[]).every((k) => want[k] === have[k]);
+
 /** Draft (no parts) > Invalid (fit issue or export blocker) > Tested (exact TESTED_CONFIGS match) > Experimental. */
 export function readinessOf(doc: ProjectDoc, issues: unknown[], blockers: unknown[], tested: TestedConfig[] = TESTED_CONFIGS): Readiness {
   if (!doc.parts.length) return "draft";
   if (issues.length || blockers.length) return "invalid";
   const features = doc.features.filter((f) => f.enabled).map((f) => f.id).sort();
   const parts = doc.parts.map((p) => p.partId).sort();
-  return tested.some((t) => t.styleId === doc.shell.styleId && same([...t.features].sort(), features) && same([...t.parts].sort(), parts)) ? "tested" : "experimental";
+  const matches = (t: TestedConfig) =>
+    t.styleId === doc.shell.styleId && same([...t.features].sort(), features) && same([...t.parts].sort(), parts) && sameSizes(t.params, doc.shell.params);
+  return tested.some(matches) ? "tested" : "experimental";
 }
