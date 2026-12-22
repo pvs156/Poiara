@@ -1,6 +1,7 @@
 /** Item 5, behaviour 3: which owned parts a design can use. */
 import { describe, it, expect } from "vitest";
-import { classifyItem, matchInventory, matchKind } from "@/inventory/match";
+import { classifyItem, matchKind } from "@/inventory/fit";
+import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
 import { buildGuide } from "@/guide/steps";
 import type { PartId } from "@/model/ids";

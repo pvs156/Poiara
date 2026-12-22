@@ -1,5 +1,5 @@
 "use client";
-import { matchKind } from "@/inventory/match";
+import { matchKind } from "@/inventory/fit";
 import type { PartId } from "@/model/ids";
 import { useInventoryMatch } from "./useInventoryMatch";
 

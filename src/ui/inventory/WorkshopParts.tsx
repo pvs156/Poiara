@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import { getPart } from "@/catalog/parts";
-import { classifyItem } from "@/inventory/match";
+import { classifyItem } from "@/inventory/fit";
 import { addItem, isFull, removeItem, updateItem, type OwnedDraft } from "@/inventory/model";
 import { MAX_OWNED_ITEMS, type OwnedItem } from "@/inventory/types";
 import { useInventory } from "@/stores/inventory";

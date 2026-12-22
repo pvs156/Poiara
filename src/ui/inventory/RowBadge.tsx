@@ -1,7 +1,7 @@
 "use client";
 import { getPart } from "@/catalog/parts";
 import type { BomRow } from "@/derive/selectParts";
-import { firstOf, matchKind } from "@/inventory/match";
+import { firstOf, matchKind } from "@/inventory/fit";
 import { openWorkshop } from "../ext/Workshop";
 import { editRequest } from "./requests";
 import { useInventoryMatch } from "./useInventoryMatch";
