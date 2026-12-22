@@ -206,7 +206,10 @@ function toMesh(shape: Shape3D): PieceMesh {
   return { positions, normals };
 }
 
-export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltPiece[]; solids: Partial<Record<PieceName, Shape3D>> }> {
+export type Solids = Partial<Record<PieceName, Shape3D>>;
+
+/** This design's pieces, in order, each with the function that builds its solid. */
+function pieceMakers(project: ProjectDoc): [PieceName, () => Shape3D][] {
   const s = STYLES[project.shell.styleId];
   const servo = project.parts.some((x) => x.partId === "servo-sg90");
   const make: Record<PieceName, () => Shape3D> = s.pieces.includes("head")
@@ -224,11 +227,19 @@ export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltP
         neck: () => { throw new Error("no neck"); },
         pin: () => { throw new Error("no pin"); },
       };
-  const solids: Partial<Record<PieceName, Shape3D>> = {};
+  return PIECE_NAMES.filter((name) => s.pieces.includes(name) && (name !== "pin" || servo)).map((name) => [name, make[name]]);
+}
+
+/** Only the solids, without the meshes and STL files (the fit-test pieces are cut from them: ./coupons.ts). */
+export function buildSolids(project: ProjectDoc): Solids {
+  return Object.fromEntries(pieceMakers(project).map(([name, make]) => [name, make()]));
+}
+
+export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltPiece[]; solids: Solids }> {
+  const solids: Solids = {};
   const pieces: BuiltPiece[] = [];
-  for (const name of PIECE_NAMES) {
-    if (!s.pieces.includes(name) || (name === "pin" && !servo)) continue;
-    const shape = (solids[name] = make[name]());
+  for (const [name, make] of pieceMakers(project)) {
+    const shape = (solids[name] = make());
     const blob = shape.blobSTL({ binary: true });
     pieces.push({ name, mesh: toMesh(shape), stl: new Uint8Array(await blob.arrayBuffer()), volume: measureVolume(shape) });
   }
