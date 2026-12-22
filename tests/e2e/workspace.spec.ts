@@ -92,10 +92,10 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("make it wider");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("width 109 → 114");
+  await expect(chatLog(page)).toContainText("Width 109 → 114 mm.");
   await box.fill("make it blue");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("color #3b82f6");
+  await expect(chatLog(page)).toContainText("Changed the colour.");
   await expect(chatLog(page).getByText("Undo isn't available after later changes.").first()).toBeVisible();
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();

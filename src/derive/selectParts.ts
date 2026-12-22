@@ -26,6 +26,9 @@ export function drawLine(parts: PartLine[]): string {
   return `Draws about ${b.typicalMa} mA, up to ${b.peakMa} mA`;
 }
 
+/** Without a servo the screws hold only the back plate. */
+const roleOf = (id: PartId, servo: boolean): string | undefined => (id === "screws-m2x8" && !servo ? "Holds the back plate in place" : ROLE[id]);
+
 export function validateFeatures(features: FeatureId[]): string | null {
   return features.length === 0 ? "Pick at least one feature" : null;
 }
@@ -47,7 +50,7 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
       add(partId, 1, `Needed for: ${FEATURES[f].name}`);
     }
   add("wires-dupont-ff-20", 1, ROLE["wires-dupont-ff-20"]!);
-  add("screws-m2x8", 10, ROLE["screws-m2x8"]!);
+  add("screws-m2x8", 10, roleOf("screws-m2x8", lines.has("servo-sg90"))!);
   if (opts.power !== false) {
     add("usbc-power-in", 1, ROLE["usbc-power-in"]!);
     add("power-hub", 1, ROLE["power-hub"]!);
@@ -62,10 +65,11 @@ export type BomRow = { partId: PartId; name: string; qty: number; unitPrice: num
 
 /** Roles of fixed parts come from ROLE, not the saved line, so older projects pick up copy fixes. Prices are the catalog's US numbers whatever the country; only the store links change. */
 export function bomRows(parts: PartLine[], country: Country): BomRow[] {
+  const servo = parts.some((l) => l.partId === "servo-sg90");
   return parts.map((l) => {
     const p = getPart(l.partId);
     const name = l.partId === "adapter-usbc-5v3a" ? ADAPTER_LINE : p.name;
-    return { partId: l.partId, name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: ROLE[l.partId] ?? l.role };
+    return { partId: l.partId, name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: roleOf(l.partId, servo) ?? l.role };
   });
 }
 
