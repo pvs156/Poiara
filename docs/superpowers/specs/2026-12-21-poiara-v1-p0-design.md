@@ -1377,3 +1377,4 @@ What changed in the frozen files after the review, all before the ten streams st
 - **`connectLink` / `connect`** take `pick` (seam 7). **`useFakeDevice`** takes several bots.
 - **My Workshop**'s dialog is mounted in `Studio` (seam 2).
 - **Contracts between streams' own files** are listed at the end of seam 6.
+- **The whole Playwright suite is green on the streams' own configuration** (`playwright.v1.config.ts`, the development server). Three older tests were red there and had been since before V1: `Studio.tsx` added the "This is …" note more than once in React's development mode (fixed in `Studio.tsx`), and the pin-shortage helper in `tests/e2e/workspace.spec.ts` matched only the production build's script and broke when the page reloaded mid-load (the helper was repaired; no assertion changed). A red Playwright test in your worktree is yours to explain.
