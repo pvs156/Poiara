@@ -239,7 +239,7 @@ export type StreamExt = {
 
 `src/ui/ext/Slot.tsx`: `<Slot name="parts.top" />` renders each stream's component for that slot in the fixed order a, b, c, d1, d2, e, f, g, h, i. Each one is wrapped in an error boundary that renders nothing and logs, so one stream's bug cannot blank a shared screen. For the three REPLACES slots only the owner's component is used (`parts.total` and `export.costLine`: D1; `guide.install`: I); with none registered the default content shows.
 
-`src/ui/ext/TopbarDialogButton.tsx`: `<TopbarDialogButton label="Library" Dialog={LibraryDialog} />` — a ghost button plus a native `<dialog className="sheet">`, the same pattern as `MyBots`. The foundation lays the top bar out: stream items come before "My bots"; below 1100 px they move into one "More" disclosure. The foundation adds "My Workshop" itself (`src/ui/ext/Workshop.tsx`), which renders the `workshop.section` slot and is hidden while no stream fills it. Its button is in the design's top bar; its dialog is mounted once in `Studio`, beside the streams' mounts, so `openWorkshop()` shows it from the build guide too.
+`src/ui/ext/TopbarDialogButton.tsx`: `<TopbarDialogButton label="Library" Dialog={LibraryDialog} />` — a ghost button plus a native `<dialog className="sheet">`, the same pattern as `MyBots`. The foundation lays the top bar out: stream items come before "My bots"; below 1280 px (request a-03) they move into one "More" disclosure. The foundation adds "My Workshop" itself (`src/ui/ext/Workshop.tsx`), which renders the `workshop.section` slot and is hidden while no stream fills it. Its button is in the design's top bar; its dialog is mounted once in `Studio`, beside the streams' mounts, so `openWorkshop()` shows it from the build guide too.
 
 **Where the foundation puts slots.** It rewrites these once, with no change to what they show today:
 
@@ -396,6 +396,9 @@ Foundation wiring that uses these, done once:
 | H, `BotLog.tsx`, `linkSession.ts` | I, `src/flash/flasher.ts` | `canFlash(nav?): { ok: boolean; reason?: string }` |
 | I (`mod_ident.h`, `ident_core.h`, `mod_web.h`) | G, `firmware/poiara/settings_core.h` | `struct Settings` keeps its current fields with their types (`features`, `pins`, `tz`, `name`, `nod`, `blink`, `body`, `display`, `tft`, `amp`, `mic`, `server`, `device`, `unset`) and `has()`; `static bool settingsFromJson(const char* json, size_t len, Settings* out)`; `static size_t settingsToJson(const Settings& s, char* out, size_t cap)`; `static void clamp_nod(NodCfg& n)` |
 | I (`mod_ident.h`, `mod_web.h`) | G, `firmware/poiara/settings.h` | the global `Settings S`, `void load_settings()`, `bool save_settings()` |
+| D2 (swap preview) | G, `src/firmware/settings.ts` | `settingsFor(project, opts?)` |
+| D2 (swap preview) | H, `src/guide/steps.ts` | `buildGuide(p: ProjectDoc): GuideStep[]` |
+| D2 (swap preview), `src/chat/summary.ts` | H, `src/guide/progress.ts` | `shownDone(p, steps): Set<string>`, `stepFingerprint(step): string` |
 
 G adds fields to `Settings` (the rules) and may change what the two JSON functions read and write for those new fields only. `settings.set` (I) changes name, tz, blink and nod on `S` and calls `save_settings()`; because `settingsToJson` writes the rules back, that does not erase them (G's scope item 7).
 
@@ -734,7 +737,7 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 
 1. Pure `src/intake/`: `readIntent(prompt, map)` returns the supported features, the unsupported clauses, an optional ambiguity `{ topic, choices }`, and answers already stated in the sentence ("under $40", "no Wi-Fi", "I have a printer").
 2. A curated clarify table runs before any AI guess. Focus, study, break, stretch, water and morning words map to concrete choices built only from real features: "Break reminders at times you set" (reminders, clock), "A big clock to keep time in view" (clock, face). A countdown or pomodoro timer is listed as "not available yet".
-3. **The gate (decision 7).** On the first message of an empty design: if the sentence is ambiguous, or nothing in it is supported, show the intake card in the chat and select no parts, apply no body, save no name. Otherwise build at once, exactly as today.
+3. **The gate (decision 7).** On the first message of an empty design: if the sentence is ambiguous, or nothing in it is supported, show the intake card in the chat and select no parts, apply no body, save no `name`. An unsupported sentence is kept as the prompt, so the header shows it; an ambiguous one is not kept until "Choose parts" (request c-01). Otherwise build at once, exactly as today.
 4. Nothing supported: the card explains what Poiara can build, names the unsupported part, and offers explicit alternatives (a desk clock, a reminder bot, an animated face) plus "describe it differently".
 5. Ambiguous: the card shows the choice chips. Picking one feeds the summary.
 6. Questions, only those not yet answered, as chip rows on the same card, each with "Skip / not sure" (stored, so never asked again): budget band, experience, tools on hand, do you already own some parts, printer access, Wi-Fi where the bot will sit, can you solder.
@@ -780,7 +783,7 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 | `f.requirement.<feature>` | pass for each enabled feature | no |
 | `f.unsupported.<n>` | fail for each `doc.unsupported` entry ("not supported; it is left out") | no |
 | `f.availability` | always unknown ("open the store links to confirm stock") | no |
-| `f.power`, `f.pins`, `f.hub` | fail from `budgetIssues(parts)`, else pass "from datasheet figures" | yes |
+| `f.power`, `f.pins`, `f.hub` | fail from `budgetIssues(parts)`; `f.power` is unknown when a powered part has no current figure (request d2-01); else pass "from datasheet figures" | yes |
 | `f.wiring` | fail when the wiring table is not whole (rule 3) | yes |
 | `f.fit`, `f.pin-assignment` | fail from `ctx.fitIssues` and `ctx.pinError` | no (already core blockers) |
 | `f.motion` | only with a servo: pass or fail from the nod sweep check, "from datasheet figures" | no |
@@ -855,7 +858,7 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 
 1. `estimateCost(input)` in `src/cost/estimate.ts`, pure, in integer cents. A `CostLine` is `{ key, group: "electronics" | "connectors" | "tools" | "print" | "shipping" | "tax" | "recurring", name, qtyNeeded, qtyAcquired, packSize, packsToBuy, unitCents: number | null, fullCents: number | null, remainingCents: number | null, source: "catalog" | "yours" | "unknown" }`. `null` is unknown and is never added as 0.
 2. Two totals, both labelled. **Full replacement**: whole packs to build from nothing. **Remaining**: whole packs after subtracting what is acquired, which is `matchInventory(...).reuse` plus `acquiredQty(doc.sourcing, partId)`.
-3. `src/catalog/packs.ts`: pack sizes, only where the catalogue name states one (the 20-wire jumper pack). No invented pack prices.
+3. `src/catalog/packs.ts`: pack sizes, only where the catalogue name states one. None does today: the 20 in the jumper wires' name is their length (request d1-01). No invented pack prices.
 4. `src/catalog/extras.ts`: the tools and consumables the guide names (screwdriver, flush cutters, glue or tape, USB data cable, cable ties for nodding bodies). `unitCents` is `null` (unknown) unless the user types a price. Each has an "I have this" tick (`costs.haveExtras`).
 5. Print. "My printer": grams = solid volume × `MATERIAL_DENSITY_G_CM3[printerOf(doc).material]`, priced from `costs.spoolUsd` per kilogram, unknown until the user types it; labelled "from solid volume, not sliced". "Print service": `costs.serviceQuoteUsd`, else unknown. "Not decided", or the model not built yet: unknown.
 6. Shipping and tax are always rows. Unknown until typed; 0 is a valid entry. While any cost is unknown the headline reads "US estimate $X + unknown: shipping, tax".
@@ -1078,7 +1081,7 @@ Each item has: the V1 scope as numbered behaviours, what software tests must pro
 4. Wiring steps get a draw-on animation per wire, so Replay works where it matters.
 5. Checks. `src/commission/checks.ts`, pure: one list for the design. Each check is `pass`, `fail`, `recheck` or not checked; has a source, `device` or `person`; and carries a fingerprint of its wording and of the part ids and pins it depends on. Existing Yes/No answers in `guide.tests` are read as person checks and left in place.
 6. A failed check never disappears. When its fingerprint changes, or it is invalidated, it shows "needs recheck".
-7. Invalidation. `invalidateFor(doc, partIds)` returns the patch that clears those parts' wire-step ticks, sets their checks and every device result to `recheck`, and clears the Test tick. It is used by D2's substitution, by a new "I replaced this part" action on a part's step (recorded in `commission.replaced`), and by H's listener for `install:succeeded`. That event can arrive for a design that is no longer the open one (the builder switched designs while the install ran). `useProject.set` patches only the open design, and `markInstalled` is the store's only by-id write, so the listener applies its patch to the design named by `payload.designId`: with `set` when it is the open one, and otherwise by replacing that one design in the list through `useProject.getState().apply(...)`, with its `updatedAt` and `dirty` set the way `markInstalled` sets them. It never patches whichever design happens to be open.
+7. Invalidation. `invalidateFor(doc, partIds)` returns the patch that clears those parts' wire-step ticks (and, for a swap, the install step's, because the bot needs new settings), sets their checks and every device result to `recheck`, and clears the Test tick. It is used by D2's substitution, by a new "I replaced this part" action on a part's step (recorded in `commission.replaced`), and by H's listener for `install:succeeded`. That event can arrive for a design that is no longer the open one (the builder switched designs while the install ran). `useProject.set` patches only the open design, and `markInstalled` is the store's only by-id write, so the listener applies its patch to the design named by `payload.designId`: with `set` when it is the open one, and otherwise by replacing that one design in the list through `useProject.getState().apply(...)`, with its `updatedAt` and `dirty` set the way `markInstalled` sets them. It never patches whichever design happens to be open.
 8. The Test step keeps decision 12.
 9. Device checks over the link. A "Run checks" button calls `hello` and `check.run` and fills: board identity (the MAC, compared with the device record for this design through `deviceForDesign`; a different board is flagged), firmware version (compared with the manifest), Wi-Fi up, clock synced with its time, and button ("press the button now", counted by the bot). What cannot be sensed (screen, sound, motion) stays a person check. Nothing sensed stays "not checked". A bot that has never joined Wi-Fi does not answer `hello` while its Wi-Fi setup portal is open (up to 180 s: `setup_link()` runs after `setup_wifi()`). When `hello` times out, say so in plain words: "Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again." Never report it as a failed check.
 10. Firmware: `check_core.h` and `mod_check.h` with `check.run`, replying `{ wifi, ip, clockSynced, time, buttonPresses, uptimeMs }`.
@@ -1312,7 +1315,7 @@ Written by the foundation, after building sections 4 and 5. Everything in those 
 - Slot shapes, where the text above left them open: `parts.total` is rendered inside `<tfoot>` and returns one or more `<tr>` of three cells; `export.packList` is inside the `<ul>` and returns `<li>`; `export.costLine` is inline inside the parts-list `<li>`; `empty.main` comes after the "describe your bot" card; `guide.top` is above the step's title. `guide.install` has no default content of its own: with no owner registered the install step's body is empty.
 - `<Slot>` takes an optional `exts` prop, and `tabPanel`, `visibleTabs`, `slotComponents`, `slotFilled`, `topbarItems`, `mounts` take an optional registry, for tests. `emitTo(exts, type, payload)` is the injectable form of `emit`. `ExtBoundary` is exported from `Slot.tsx`.
 - A stream that registers a tab it does not own in `EXT_TAB_OWNER` is ignored.
-- Top bar: stream items and My Workshop are always rendered inside `.topbar-ext-items`. Below 1100 px CSS hides them behind one "More" button (a menu fixed to the viewport, so the narrow bar's scrolling cannot clip it). Nothing is rendered while no stream has an item.
+- Top bar: stream items and My Workshop are always rendered inside `.topbar-ext-items`. Below 1280 px CSS hides them behind one "More" button (a menu fixed to the viewport, so the narrow bar's scrolling cannot clip it). Nothing is rendered while no stream has an item.
 - The readiness badge, once the Check tab is visible, is a `<button>` with the same class, label, title and test id, plus the class `readiness-button`.
 - `exportBlockers(d, checks)`: a blocker's text is `"<label>: <detail>"`. A design with no parts still gets only the one "no parts yet" blocker.
 - `useDeviceLink()` returns `{ supported, link, connect(mayAsk, pick?), release }`. Each component holds the page's link from its `connect` until it unmounts or calls `release`; the port is let go when the last holder leaves.
@@ -1378,3 +1381,42 @@ What changed in the frozen files after the review, all before the ten streams st
 - **My Workshop**'s dialog is mounted in `Studio` (seam 2).
 - **Contracts between streams' own files** are listed at the end of seam 6.
 - **The whole Playwright suite is green on the streams' own configuration** (`playwright.v1.config.ts`, the development server). Three older tests were red there and had been since before V1: `Studio.tsx` added the "This is …" note more than once in React's development mode (fixed in `Studio.tsx`), and the pin-shortage helper in `tests/e2e/workspace.spec.ts` matched only the production build's script and broke when the page reloaded mid-load (the helper was repaired; no assertion changed). A red Playwright test in your worktree is yours to explain.
+
+## Integration notes
+
+The ten branches are merged on `feat/v1-p0`. Each request file ends with its full answer; this is the list. "Owner" means the safest reading was built and the owner still has to confirm it.
+
+| Request | Ruling | Owner |
+|---|---|---|
+| a-01 | Applied: opening an identical design rebuilds its model. | No |
+| a-02 | Applied: on a phone the empty chat has a button to the ready designs. | Yes |
+| a-03 | Applied: "More" below 1280 px, and the labels stay on one line from 640 px up. | No |
+| b-01 | Undo still never changes the guide or the install date. A project file asks before it replaces a started build. | Yes |
+| b-02 | Confirmed: a duplicate drops purchases, measurements and check results. | Yes |
+| c-01 | Accepted as built; behaviour 3 of item 3 is amended. | Yes |
+| d1-01 | The rule stands, the 20-wire example is corrected. Real pack sizes and prices are missing. | Yes |
+| d1-02 | "To buy" takes orders off. The sum stays, with a warning on the receiving screen. | Yes |
+| d2-01 | `f.power` is unknown when a powered part has no current figure. The 1.69-inch screen's figure is missing. | Yes |
+| d2-02 | Applied: four names added to seam 6. | No |
+| f-01 | Closed: the merged tree already does it. | No |
+| f-02 | Ruled against for V1: the fix lists every wire that moves. | No |
+| f-03 | No change: fit errors stop the export, not the install. | Yes |
+| g-01 | Applied by hand: the hook tests check contracts, not empty modules. | No |
+| g-02 | Already met by stream I; now tested. | No |
+| g-03 | Applied: the readiness text points to the Export tab. | No |
+| h-01 | Applied with g-01. | No |
+| h-02 | Applied: the chat summary counts steps with `shownDone`. | No |
+| i-01 | Applied with g-01. | No |
+
+Faults that only showed on the merged tree, fixed with a test:
+
+- Stream G's host tests did not compile next to stream H's real check module. The test now writes its own empty hook.
+- `useFirmware` wrote the firmware status into a design that was already saved to the account, which marked it as changed just by opening it. It now leaves a saved, unchanged design alone.
+- The simulator showed the old fixed address. It now shows `poiara-xxxx.local` and `Poiara-Setup-XXXX`, as stream I's firmware does.
+
+Behaviour to know:
+
+- A part swap also clears the tick of the install step, because the bot needs the design's new settings. Item 12, scope 7 now says so.
+- `f.hub` rests on catalogue figures, and `e.bed` is unknown until the builder picks a printer.
+- The hydration preset needs the Alarm sound. The desk clock has none, so its preset button is off, with the reason below it, until Alarm sound is added.
+- `tests/e2e/v1/journey.spec.ts` is the walk of section 10, item 10. It uses a fake installer and a fake bot; no board was involved.
