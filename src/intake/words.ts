@@ -98,13 +98,14 @@ const contentOf = (text: string): string[] =>
 /** Does the clause ask for anything once those are gone? */
 export const asksSomething = (clause: string): boolean => contentOf(clause).length > 0;
 
-const NEGATOR = set("without no not never don't dont doesn't doesnt won't can't cannot");
+const NEGATOR = set("without no not never neither nor don't dont doesn't doesnt won't can't cannot isn't isnt aren't arent wasn't wasnt shouldn't shouldnt");
 /** May stand between "doesn't" and what it denies: "doesn't make any noise". */
-const BETWEEN = set("a an the any its it to make need want have show use");
+const BETWEEN = set("a an the any its it to make need want have show use be too very");
 
 /** The text without what the person says they don't want: "a clock without sound" → "a clock". */
 export function dropDenied(text: string): string {
-  const tokens = [...text.matchAll(/[a-z0-9'-]+/gi)].map((m) => ({ w: m[0].toLowerCase(), at: m.index, end: m.index + m[0].length }));
+  // phones type "isn’t" with a curly apostrophe
+  const tokens = [...text.matchAll(/[a-z0-9'’-]+/gi)].map((m) => ({ w: m[0].toLowerCase().replace(/’/g, "'"), at: m.index, end: m.index + m[0].length }));
   const cuts: [number, number][] = [];
   for (let i = 0; i < tokens.length; i++) {
     if (!NEGATOR.has(tokens[i].w)) continue;
