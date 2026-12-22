@@ -51,29 +51,31 @@ function Event({ rule }: { rule: Rule }) {
       <p className="pr-event">
         <strong>{sayRule(rule)}</strong> <span>{shortWhen(rule.when)}</span>
       </p>
-      {shown?.kit.screen && (
-        <div className="pr-screen">
-          <BotScreen view={shown.view} kind={shown.kit.screen} time={{ ms: 0, blinkS: shown.kit.blink }} />
-        </div>
-      )}
-      {said !== null && (
-        <label className="pr-message">
-          <span>What the screen says</span>
-          <input
-            type="text"
-            className="beh-text"
-            aria-label="What the screen says"
-            maxLength={MAX_TEXT}
-            value={draft ?? said}
-            onChange={(e) => setDraft(plain(e.target.value))}
-            onBlur={save}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
-              if (e.key === "Escape") setDraft(null);
-            }}
-          />
-        </label>
-      )}
+      <div className="pr-glance">
+        {shown?.kit.screen && (
+          <div className="pr-screen">
+            <BotScreen view={shown.view} kind={shown.kit.screen} time={{ ms: 0, blinkS: shown.kit.blink }} />
+          </div>
+        )}
+        {said !== null && (
+          <label className="pr-message">
+            <span>What the screen says</span>
+            <input
+              type="text"
+              className="beh-text"
+              aria-label="What the screen says"
+              maxLength={MAX_TEXT}
+              value={draft ?? said}
+              onChange={(e) => setDraft(plain(e.target.value))}
+              onBlur={save}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) save();
+                if (e.key === "Escape") setDraft(null);
+              }}
+            />
+          </label>
+        )}
+      </div>
       {refused.map((r) => (
         <p key={r} className="issue" role="alert">
           {r}

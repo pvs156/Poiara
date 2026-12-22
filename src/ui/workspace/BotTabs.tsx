@@ -36,6 +36,7 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
       <div className="stage" aria-label="3D view" role="region">
         {hasParts ? (
           <Viewer
+            overlay={240}
             pieces={model.pieces}
             placements={d.placements}
             color={p.color}
