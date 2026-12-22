@@ -19,10 +19,13 @@ export type Extra = {
 
 const hasAny = (doc: Design, ids: string[]) => doc.parts.some((p) => ids.includes(p.partId));
 
+/** A head without a servo: the guide's "Glue the head to the body" step. */
+const headIsGlued = (doc: Design) => STYLES[doc.shell.styleId].nods && !hasAny(doc, ["servo-sg90"]);
+
 export const EXTRAS: Extra[] = [
   { id: "screwdriver", name: "Small Phillips screwdriver", why: "For the small screws that close the shell." },
   { id: "flush-cutters", name: "Flush cutters or pliers", why: "To clean up the printed pieces." },
-  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a"]) },
+  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a"]) || headIsGlued(doc) },
   { id: "usb-data-cable", name: "USB-C data cable", why: "Installs the software from your computer. A charge-only cable does not work." },
   { id: "cable-ties", name: "Small cable ties", why: "Two of them hold the wires at the neck.", needed: (doc) => STYLES[doc.shell.styleId].nods },
 ];

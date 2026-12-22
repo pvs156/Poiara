@@ -159,10 +159,13 @@ describe("tools and supplies", () => {
     expect(Object.keys(NAMED).sort()).toEqual(EXTRAS.map((x) => x.id).sort());
     expect(extrasFor(d).map((x) => x.id).sort()).toEqual(Object.keys(NAMED).filter((id) => NAMED[id].test(text)).sort());
   });
-  it("a design from before the power hub needs no glue", () => {
-    const old = LEGACY_DOC as unknown as ProjectDoc;
-    expect(extrasFor(old).map((x) => x.id)).not.toContain("glue-or-tape");
-    expect(guideText(old)).not.toMatch(/hot glue/i);
+  it("a design from before the power hub needs no glue when a servo holds its head, and needs it when nothing else does", () => {
+    const fixed = LEGACY_DOC as unknown as ProjectDoc;
+    const nods: ProjectDoc = { ...fixed, parts: [...fixed.parts, { partId: "servo-sg90", qty: 1, role: "Nods the head" }] };
+    expect(extrasFor(nods).map((x) => x.id)).not.toContain("glue-or-tape");
+    expect(guideText(nods)).not.toMatch(/hot glue/i);
+    expect(extrasFor(fixed).map((x) => x.id)).toContain("glue-or-tape");
+    expect(guideText(fixed)).toMatch(/hot glue/i);
   });
   it("unknown until a price is typed; I have this takes it off Remaining only", () => {
     expect(est().unknown).toContain("small Phillips screwdriver");

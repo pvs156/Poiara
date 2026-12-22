@@ -386,6 +386,26 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       },
     });
 
+  // Without a servo there is no hinge post, horn or pin: the printed pieces have nothing that holds the neck.
+  if (style.nods && !servo) {
+    const gap = `${+p.shell.params.neckGap.toFixed(1)} mm`;
+    steps.push({
+      id: "fixed-head",
+      section: 10,
+      title: "Glue the head to the body",
+      instructions: [
+        "Unplug the bot.",
+        "Lower the neck through the opening in the top of the body, with the head facing straight forward. Guide the wires in so none is pinched.",
+        `Put a support ${gap} high under the head on each side, so the head sits level ${gap} above the body.`,
+        "Run hot glue along both sides of the neck where it passes through the opening: from above, then from below through the open back.",
+        "Leave it until the glue is cold and hard. Then take the supports out and check that the head does not move.",
+      ],
+      needs: ["Hot glue", `2 supports, each ${gap} high: stacked coins or folded card`],
+      warning: "This design has no servo, so only the glue holds the head up. Pick the bot up by its body, not its head.",
+      scene: { pieces: ["body", "head", "neck"], parts: "none", anim: [{ target: "head", kind: "slide", from: [0, 0, 45], ms: 1800 }], camera: "left" },
+    });
+  }
+
   steps.push({
     id: "close",
     section: 11,
