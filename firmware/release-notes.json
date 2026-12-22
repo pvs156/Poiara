@@ -1,0 +1,8 @@
+{
+  "notes": [
+    "Each robot has its own address (poiara-xxxx.local) and its own Wi-Fi setup network, so two robots can share a home.",
+    "Name, time zone, blink and nod can be read and changed over USB, from My robots.",
+    "The robot says which firmware version it runs, so this page can check it after an install.",
+    "The robot's own page shows its ID and its firmware version."
+  ]
+}

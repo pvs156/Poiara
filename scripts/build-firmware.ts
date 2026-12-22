@@ -6,13 +6,16 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, copyFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeManifest } from "../src/firmware/manifest";
+import { CHIP, MIN_FLASH_BYTES, SETTINGS_FORMAT, makeManifest } from "../src/firmware/manifest";
+import { ReleaseNotesSchema } from "../src/firmware/releases";
 
 const FQBN = "esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=custom,PSRAM=opi";
 const SKETCH = "firmware/poiara";
 const BUILD = ".firmware-build";
 
 async function main() {
+  // Read first: notes that don't parse stop the build before the long part.
+  const { notes } = ReleaseNotesSchema.parse(JSON.parse(readFileSync("firmware/release-notes.json", "utf8")));
   rmSync(BUILD, { recursive: true, force: true });
   const version = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
   // The version goes into the start-up line the bot prints at boot.
@@ -30,7 +33,7 @@ async function main() {
     { name: "app" as const, bytes: read("poiara.ino.bin"), offset: 0x10000 },
   ];
   const sourceFiles = readdirSync(SKETCH).filter((f) => /\.(ino|h|csv)$/.test(f)).sort();
-  const manifest = await makeManifest({ version, coreVersion, builtAt: new Date().toISOString(), images, partitionTable: partitions, sourceFiles });
+  const manifest = await makeManifest({ version, coreVersion, builtAt: new Date().toISOString(), images, partitionTable: partitions, sourceFiles, chip: CHIP, minFlashBytes: MIN_FLASH_BYTES, settingsFormat: SETTINGS_FORMAT, notes });
 
   const out = join("public/firmware", version);
   rmSync("public/firmware", { recursive: true, force: true });
