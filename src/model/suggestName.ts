@@ -7,7 +7,7 @@ const MAX = 40;
 const SMALL = new Set("a an the to my your our of for and on in at some up out go take do have".split(" "));
 
 /** Words a name can't end on. */
-const LOOSE = new Set("a an the and or but that which who with for to of in on at by my your it is when so".split(" "));
+const LOOSE = new Set("a an the and or but that which who with for to of my your".split(" "));
 
 /** The first words, never cut inside one. */
 export function firstWords(text: string, max = MAX): string {
