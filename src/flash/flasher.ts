@@ -27,6 +27,8 @@ type LoaderLike = {
   writeFlash: (o: Pick<FlashOptions, "fileArray" | "reportProgress"> & Partial<FlashOptions>) => Promise<void>;
   after: () => Promise<void>;
   disconnect: () => Promise<void>;
+  /** The chip's MAC, in any usual form. Optional: a loader without it still installs. */
+  mac?: () => Promise<string>;
 };
 export type Deps = { requestPort: () => Promise<SerialPort>; makeLoader: (port: SerialPort) => LoaderLike | Promise<LoaderLike> };
 
@@ -48,6 +50,7 @@ async function defaultDeps(): Promise<Deps> {
         writeFlash: (o) => loader.writeFlash({ flashSize: "keep", flashMode: "keep", flashFreq: "keep", eraseAll: false, compress: true, ...o } as FlashOptions),
         after: () => loader.after(),
         disconnect: () => transport.disconnect(),
+        mac: () => loader.chip.readMac(loader),
       };
     },
   };
@@ -55,7 +58,11 @@ async function defaultDeps(): Promise<Deps> {
 
 export type FlashImage = { data: Uint8Array; address: number };
 /** What a write plan can do on the open connection before anything is written. */
-export type FlashIO = { readFlash(addr: number, size: number): Promise<Uint8Array> };
+export type FlashIO = {
+  readFlash(addr: number, size: number): Promise<Uint8Array>;
+  /** The chip's MAC as the loader gives it, or null when it can't tell. Never throws. */
+  mac(): Promise<string | null>;
+};
 
 /**
  * Writes each image at its address (one connection), then resets the board. Progress is over all bytes.
@@ -69,7 +76,7 @@ export async function flash(plan: FlashImage[] | ((io: FlashIO) => Promise<Flash
     loader = await d.makeLoader(port);
     await loader.main();
     const l = loader;
-    const images = typeof plan === "function" ? await plan({ readFlash: (addr, size) => l.readFlash(addr, size) }) : plan;
+    const images = typeof plan === "function" ? await plan({ readFlash: (addr, size) => l.readFlash(addr, size), mac: async () => (await l.mac?.().catch(() => null)) ?? null }) : plan;
     const total = images.reduce((a, i) => a + i.data.length, 0) || 1;
     const before = images.map((_, i) => images.slice(0, i).reduce((a, x) => a + x.data.length, 0));
     await loader.writeFlash({
