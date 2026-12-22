@@ -3,11 +3,12 @@ import { useState } from "react";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
 import { addressOf, changedOnRobot, firmwareOf, keepRobotValues, replaceValues, statusText, suffixOf, removeDevice, UNKNOWN_VERSION, upsertDevice } from "@/devices/logic";
-import { PENDING_NOTE, pendingFor, type PendingKind } from "@/devices/pending";
+import { keptOnRobot, PENDING_NOTE, pendingFor, type PendingKind } from "@/devices/pending";
 import type { DeviceRecord } from "@/devices/types";
 import { displayName, type LocalDesign } from "@/model/designs";
 import { useDevices } from "@/stores/devices";
 import { ApplyOverUsb } from "./ApplyOverUsb";
+import { browserZone } from "./files";
 import { useInstalling } from "./installing";
 import { UpdatePanel } from "./UpdatePanel";
 import type { Look, RobotUsb } from "./useRobotUsb";
@@ -45,7 +46,9 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
   const busy = usb.busy?.on === mac ? usb.busy.text : null;
   const notice = usb.notice?.on === mac ? usb.notice : null;
   const changed = changedOnRobot(record);
-  const pending = design ? pendingFor(design.doc, record, { name: displayName(design), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }) : [];
+  const here = { name: design ? displayName(design) : "", timeZone: browserZone() };
+  const pending = design ? pendingFor(design.doc, record, here) : [];
+  const kept = design ? keptOnRobot(design.doc, record, here) : [];
   const save = (fn: (list: DeviceRecord[]) => DeviceRecord[]) => useDevices.getState().setData((s) => ({ ...s, devices: fn(s.devices) }));
   const off = !usb.supported || !!usb.busy || installing;
   /** Opens the update panel and asks the robot what it runs, in the press itself: the port picker needs one. */
@@ -150,15 +153,29 @@ export function RobotCard({ record, design, usb }: { record: DeviceRecord; desig
           <h4>Pending</h4>
           {!design || !installed ? (
             <p>Nothing to compare.</p>
-          ) : pending.length === 0 ? (
+          ) : pending.length + kept.length === 0 ? (
             <p>Nothing pending. The saved design is the one that was installed.</p>
           ) : (
-            KINDS.filter((k) => pending.some((c) => c.kind === k)).map((k) => (
-              <div key={k}>
-                <Changes list={pending.filter((c) => c.kind === k)} />
-                <p className="note">This {PENDING_NOTE[k]}.</p>
-              </div>
-            ))
+            <>
+              {KINDS.filter((k) => pending.some((c) => c.kind === k)).map((k) => (
+                <div key={k}>
+                  <Changes list={pending.filter((c) => c.kind === k)} />
+                  <p className="note">This {PENDING_NOTE[k]}.</p>
+                </div>
+              ))}
+              {kept.length > 0 && (
+                <div>
+                  <ul className="robot-changes">
+                    {kept.map((c) => (
+                      <li key={c.field}>
+                        {c.label}: the design has {c.from}, the robot keeps {c.to}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="note">These were changed on the robot itself. To use the design&apos;s, install from the build guide with &quot;Keep the settings I changed on the bot&quot; unticked.</p>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

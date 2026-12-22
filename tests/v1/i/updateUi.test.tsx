@@ -105,6 +105,7 @@ afterEach(async () => {
 
 describe("before the button: what will change", () => {
   const FOUR = "Its name, time zone, blink and nod";
+  const CHANGED = "Its name, time zone, blink or nod, if you changed them on the bot";
   it("two lists that follow the keep box, and the old sentence stays", async () => {
     await show(<InstallPanel />);
     expect(text()).toContain("This replaces settings changed on the bot.");
@@ -114,7 +115,16 @@ describe("before the button: what will change", () => {
     await click(box());
     expect(text()).toContain("This replaces settings changed on the bot.");
     expect(list("Replaced")).toEqual(["The firmware", "Features and pins, from your design"]);
-    expect(list("Kept")).toEqual(["Wi-Fi", "Reminders", "The bot's key", FOUR]);
+    expect(list("Kept")).toEqual(["Wi-Fi", "Reminders", "The bot's key", CHANGED]);
+  });
+  it("says that a robot this browser did not install keeps all four: there is nothing to compare them with", async () => {
+    await show(<InstallPanel />);
+    const line = "On a robot this browser didn't install, all four stay.";
+    expect(text()).not.toContain(line);
+    await click(box());
+    expect(text()).toContain(line);
+    await change(() => known());
+    expect(text()).not.toContain(line);
   });
   it("the box is ticked for a design whose robot is known, and the bot's own values stay", async () => {
     known();
@@ -139,10 +149,14 @@ describe("before the button: what will change", () => {
     known({ designId: "another" });
     await show(<InstallPanel />);
     expect(box().checked).toBe(false);
-    expect(text()).toContain("A robot that is already in My robots keeps its own.");
+    expect(text()).toContain("A robot that is already in My robots keeps what you changed on it.");
+    // The list does not say the opposite of the line below it.
+    expect(list("Replaced")).toContain(`${FOUR}, unless the robot is in My robots`);
+    expect(list("Replaced")).not.toContain(FOUR);
     await click(box());
     await click(box());
-    expect(text()).not.toContain("already in My robots keeps its own");
+    expect(text()).not.toContain("already in My robots keeps");
+    expect(list("Replaced")).toContain(FOUR);
   });
   it("shows the version, what is new, and that there is no earlier version", async () => {
     await show(<InstallPanel />);
@@ -157,6 +171,46 @@ describe("before the button: what will change", () => {
     expect(button("Install to my bot").disabled).toBe(true);
     expect(text()).toContain("Rules: Two rules run at 9:00.");
     expect(text()).not.toContain("Only a hint.");
+  });
+});
+
+describe("reinstalling a robot after its design changed", () => {
+  const same = { zone: "America/New_York" };
+  /** The design, renamed and moved to London. */
+  const editDesign = () => {
+    useProject.getState().rename(useProject.getState().openId, "Kitchen");
+    useProject.getState().set({ behavior: { timeZone: "Europe/London", rules: [] } });
+  };
+  const pendingText = () => [...m.host.querySelectorAll(".robot-states section")].at(-1)!.textContent!;
+  it("a robot nobody changed gets the new name and time zone, and then nothing is pending", async () => {
+    known(same);
+    board({}, encodeSettings({ ...settingsOf(POD), device: KEY }));
+    editDesign();
+    await show(<InstallPanel />);
+    expect(box().checked).toBe(true);
+    await install();
+    expect(written()).toMatchObject({ name: "Kitchen", tz: LONDON, device: KEY });
+    expect(data().devices[0]).toMatchObject({ nickname: "Kitchen", overrides: {}, zone: "Europe/London" });
+    expect(spy.events).toMatchObject([{ timeZone: "Europe/London" }]);
+    await m.unmount();
+    await show(<MyRobots onClose={() => {}} />);
+    expect(pendingText()).toContain("Nothing pending");
+  });
+  it("a robot with values of its own keeps them; the card says where they differ, and the event has the zone that was installed", async () => {
+    known(same);
+    board({}, encodeSettings({ ...settingsOf(POD, "Rosie", "JST-9"), device: KEY }));
+    editDesign();
+    await show(<InstallPanel />);
+    await install();
+    expect(written()).toMatchObject({ name: "Rosie", tz: "JST-9" });
+    expect(data().devices[0].overrides).toEqual({ name: "Rosie", tz: "JST-9" });
+    expect(spy.events).toMatchObject([{ timeZone: "Asia/Tokyo" }]);
+    await m.unmount();
+    await show(<MyRobots onClose={() => {}} />);
+    expect(pendingText()).not.toContain("Nothing pending");
+    expect(pendingText()).toContain("Name: the design has Kitchen, the robot keeps Rosie");
+    expect(pendingText()).toContain("Time zone: the design has Europe/London, the robot keeps Asia/Tokyo");
+    expect(pendingText()).toContain("Keep the settings I changed on the bot");
   });
 });
 
@@ -329,7 +383,7 @@ describe("Update or reinstall, from the robot's card", () => {
     expect(text()).toContain("abc1234");
     expect(text()).toContain("It blinks better.");
     expect(text()).toContain("No earlier version available yet.");
-    expect(list("Kept")).toContain("Its name, time zone, blink and nod");
+    expect(list("Kept")).toContain("Its name, time zone, blink or nod, if you changed them on the bot");
     expect(writes).toBe(0);
     const { shell } = useProject.getState().project;
     await change(() => useProject.getState().set({ shell: { ...shell, params: { ...shell.params, width: shell.params.width + 5 } } }));
@@ -398,4 +452,3 @@ describe("Update or reinstall, from the robot's card", () => {
 });
 
 it("the store keeps its key", () => expect(DEVICES_KEY).toBe("poiara.devices.v1"));
-void settingsOf;

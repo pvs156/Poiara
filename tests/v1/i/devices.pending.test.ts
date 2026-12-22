@@ -1,11 +1,11 @@
 /** Saved, installed and pending: what the draft has that the robot does not, field by field. */
 import { describe, it, expect } from "vitest";
-import { pendingFor, PENDING_NOTE } from "@/devices/pending";
+import { keptOnRobot, pendingFor, PENDING_NOTE } from "@/devices/pending";
 import { revisionOf } from "@/model/v1/revision";
 import type { ProjectDoc } from "@/model/project";
 import { designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
-import { MAC_A, NODDER, NYC, POD, robot } from "./fixtures";
+import { LATER, LONDON, MAC_A, NODDER, NYC, POD, robot, settingsOf } from "./fixtures";
 
 const here = { name: "Clocky", timeZone: "America/New_York" };
 const kinds = (doc: ProjectDoc, r = robot(), opts = here) => Object.fromEntries(pendingFor(doc, r, opts).map((c) => [c.field, c.kind]));
@@ -59,5 +59,30 @@ describe("pendingFor", () => {
   });
   it("a robot with nothing installed from here has nothing to compare", () => {
     expect(pendingFor(POD, robot(MAC_A, POD, { installed: null }), here)).toEqual([]);
+  });
+});
+
+describe("keptOnRobot: where the design and the robot's own value differ", () => {
+  const moved = { ...POD, behavior: { timeZone: "Europe/London", rules: [] } };
+  it("lists the design's value and the one the robot keeps", () => {
+    const own = robot(MAC_A, POD, { overrides: { name: "Bob", tz: NYC } });
+    expect(keptOnRobot(moved, own, here)).toEqual([
+      { field: "name", label: "Name", from: "Clocky", to: "Bob" },
+      { field: "tz", label: "Time zone", from: "Europe/London", to: "America/New_York" },
+    ]);
+  });
+  it("a value that only the design changed is pending, not kept", () => {
+    expect(keptOnRobot(moved, robot(), here)).toEqual([]);
+    expect(pendingFor(moved, robot(), here).map((c) => c.field)).toContain("tz");
+  });
+  it("a change seen in the last reading counts as the robot's own, and is not pending as well", () => {
+    const read = robot(MAC_A, POD, { lastRead: { settings: settingsOf(POD, "Clocky", LONDON), at: LATER } });
+    const tokyo = { ...POD, behavior: { timeZone: "Asia/Tokyo", rules: [] } };
+    expect(keptOnRobot(tokyo, read, here)).toMatchObject([{ field: "tz", from: "Asia/Tokyo", to: "Europe/London" }]);
+    expect(pendingFor(tokyo, read, here).map((c) => c.field)).not.toContain("tz");
+  });
+  it("says nothing for a robot that has the design's values, or was not installed from here", () => {
+    expect(keptOnRobot(POD, robot(MAC_A, POD, { overrides: { name: "Clocky" } }), here)).toEqual([]);
+    expect(keptOnRobot(moved, robot(MAC_A, POD, { installed: null, overrides: { name: "Bob" } }), here)).toEqual([]);
   });
 });

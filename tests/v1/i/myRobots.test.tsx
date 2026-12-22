@@ -103,7 +103,10 @@ describe("a card", () => {
     expect(b.textContent).not.toContain(".local");
   });
   it("keeps the three states apart: editing the open draft changes Pending, and Installed stays deep-equal", async () => {
-    await show([robot(MAC_A, POD, { designId: useProject.getState().openId, zone: undefined, overrides: { tz: settingsOf(POD).tz } })]);
+    // The design has a zone of its own, so the answer does not depend on where this test runs.
+    const zoned = { ...POD, behavior: { timeZone: "America/New_York", rules: [] } };
+    await change(() => useProject.getState().set({ behavior: zoned.behavior }));
+    await show([robot(MAC_A, zoned, { designId: useProject.getState().openId })]);
     expect(card("E4F5").textContent).toContain("Nothing pending");
     const before = JSON.stringify(stored(MAC_A));
     const { shell } = useProject.getState().project;

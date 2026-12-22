@@ -133,6 +133,11 @@ export function changedOnRobot(r: DeviceRecord): FieldChange[] {
 
 const pick = (from: Editable, fields: string[]): Partial<Editable> => Object.fromEntries(EDITABLE_FIELDS.filter((f) => fields.includes(f)).map((f) => [f, from[f]]));
 
+/** The robot's own values, which an install that keeps them leaves alone: those kept here before, and those the last reading shows were changed on it. */
+export function ownOf(r: DeviceRecord): DeviceOverrides {
+  return { ...r.overrides, ...(r.lastRead && pick(editableOf(r.lastRead.settings), changedOnRobot(r).map((c) => c.field))) };
+}
+
 /** "Keep the robot's values": they become its own, so the next install keeps them. Nothing is sent. */
 export function keepRobotValues(r: DeviceRecord): DeviceRecord {
   if (!r.lastRead) return r;

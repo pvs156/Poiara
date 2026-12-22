@@ -8,15 +8,15 @@ import { layoutOf } from "@/model/built";
 import { FEATURE_IDS, PART_IDS } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { revisionOf } from "@/model/v1/revision";
-import { editableDiff, editableOf, fitName } from "./fields";
-import { expectedSettings } from "./logic";
+import { editableDiff, editableOf, fitName, type Editable, type FieldChange } from "./fields";
+import { expectedSettings, ownOf } from "./logic";
 import type { DeviceRecord } from "./types";
 
 /** settings: name, time zone, blink, nod. install: only a full install brings it. rebuild: the robot itself changes. */
 export type PendingKind = "settings" | "install" | "rebuild";
 export type PendingChange = { field: string; label: string; from: string; to: string; kind: PendingKind };
 export const PENDING_NOTE: Record<PendingKind, string> = {
-  settings: "comes with an install that does not keep the robot's own settings, or change it below",
+  settings: "comes with the next install from the build guide, or change it below",
   install: "needs a full install",
   rebuild: "needs rewiring or reprinting, then a full install",
 };
@@ -56,23 +56,38 @@ function buildChanges(was: Built, now: Built): PendingChange[] {
   return out;
 }
 
+type Here = { /** The design's display name. */ name?: string; /** The browser's zone, for a design without one. */ timeZone?: string };
+
+/** The four settings an install of `draft` would write on a robot with no values of its own. */
+function fromDesign(draft: ProjectDoc, has: Editable, opts: Here): { values: Editable; zone: string } {
+  const zone = designTimeZone(draft, opts.timeZone ?? "");
+  return { zone, values: editableOf(settingsFor(draft, { name: fitName(opts.name ?? "") || has.name, tz: zone ? posixTz(zone) : has.tz })) };
+}
+
+/**
+ * Where the design and the robot's own value differ. `from` is the design's, `to` the one the robot keeps on an
+ * install, unless the builder unticks the keep box.
+ */
+export function keptOnRobot(draft: ProjectDoc, record: DeviceRecord, opts: Here = {}): FieldChange[] {
+  const has = expectedSettings(record);
+  if (!has) return [];
+  const own = ownOf(record);
+  const { values, zone } = fromDesign(draft, has, opts);
+  return editableDiff(values, { ...values, ...own }, { from: zone, to: record.zone });
+}
+
 /**
  * What installing `draft` on this robot now would change on it. `name` is the design's display name and `timeZone`
- * the browser's zone, as the install would use them; a value of the robot's own wins over both, as it does there.
+ * the browser's zone, as the install would use them. A value of the robot's own is not pending: see keptOnRobot.
  * Empty when nothing was installed from here: there is nothing to compare with.
  */
-export function pendingFor(draft: ProjectDoc, record: DeviceRecord, opts: { name?: string; timeZone?: string } = {}): PendingChange[] {
-  const { installed, overrides } = record;
+export function pendingFor(draft: ProjectDoc, record: DeviceRecord, opts: Here = {}): PendingChange[] {
+  const { installed } = record;
   const has = expectedSettings(record);
   if (!installed || !has) return [];
-  const zone = designTimeZone(draft, opts.timeZone ?? "");
-  const next = settingsFor(draft, {
-    name: overrides.name ?? (fitName(opts.name ?? "") || has.name),
-    tz: overrides.tz ?? (zone ? posixTz(zone) : has.tz),
-    blink: overrides.blink,
-    nod: overrides.nod,
-  });
-  const settings = editableDiff(has, editableOf(next), { from: record.zone, to: overrides.tz ? record.zone : zone }).map((c) => ({ ...c, kind: "settings" as const }));
+  const own = ownOf(record);
+  const { values, zone } = fromDesign(draft, has, opts);
+  const settings = editableDiff(has, values, { from: record.zone, to: zone }).filter((c) => own[c.field] === undefined).map((c) => ({ ...c, kind: "settings" as const }));
   // A stored snapshot always has its layout; one that does not is read as a new design's.
   const was = { ...installed.snapshot, layout: installed.snapshot.layout ?? "zones" };
   const changes = buildChanges(was, { ...draft, layout: layoutOf(draft) });

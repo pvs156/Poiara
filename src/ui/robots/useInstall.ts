@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { findDevice, recordContact, recordInstall, suffixOf, wrongRobot } from "@/devices/logic";
 import { finishInstall, startInstall, type InstallTarget } from "@/devices/recovery";
+import { tzText } from "@/devices/timezone";
 import { versionAfterRestart, type VersionReport } from "@/devices/usb";
 import { installFirmware, wantsDevice, type Board, type InstallResult } from "@/firmware/install";
 import { FlashError } from "@/flash/flasher";
@@ -71,6 +72,7 @@ export function useInstall(): UseInstall {
           version: target.version,
           refuse: (mac) => (target.mac && mac && mac !== target.mac ? wrongRobot(store().data.devices, mac, `${record(target.mac)?.nickname ?? designName} (${suffixOf(target.mac)})`) : null),
           overridesFor: (mac) => record(mac)?.overrides ?? {},
+          installedFor: (mac) => record(mac)?.installed?.settings ?? null,
           keepBot: (mac) => target.keep ?? !!record(mac),
           backupFor: (mac) => (unfinished && unfinished.mac === (mac ?? "") ? (unfinished.backup?.settings ?? null) : null),
           onBoard: (board) => patch({ board }),
@@ -84,13 +86,15 @@ export function useInstall(): UseInstall {
       );
       const { mac, firmwareVersion } = res;
       const at = new Date().toISOString();
+      const ownZone = record(mac)?.zone;
       // Built now: this design keeps its parts from here on. By id: another design may be open by the time it ends.
       useProject.getState().markInstalled(designId, at);
       store().setData((s) => ({
         devices: mac ? recordInstall(s.devices, { ...pressed, mac, designName, settings: res.settings, firmwareVersion, at, timeZone, ownAddress: res.ownAddress, own: res.own, backup: res.backup }) : s.devices,
         pending: finishInstall(unfinished, mac),
       }));
-      emit("install:succeeded", { ...pressed, at, firmwareVersion, mac, timeZone });
+      // The zone that went on the robot: its own, when it kept one.
+      emit("install:succeeded", { ...pressed, at, firmwareVersion, mac, timeZone: tzText(res.settings.tz, res.own.tz ? ownZone : timeZone) });
       patch({ phase: "done", result: res, needsKey: res.device === "none" && wantsDevice(doc) });
       void confirm(res, false);
     } catch (e) {

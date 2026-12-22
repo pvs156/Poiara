@@ -12,10 +12,10 @@ import type { UseInstall } from "./useInstall";
 
 const FOUR = "Its name, time zone, blink and nod";
 
-/** The two lists, following the keep box. */
-export function WhatChanges({ keep, onKeep, disabled, hint }: { keep: boolean; onKeep: (keep: boolean) => void; disabled?: boolean; hint?: string }) {
-  const replaced = ["The firmware", "Features and pins, from your design", ...(keep ? [] : [FOUR])];
-  const kept = ["Wi-Fi", "Reminders", "The bot's key", ...(keep ? [FOUR] : [])];
+/** The two lists, following the keep box. `unsure`: the box is unticked, but a robot from My robots keeps what is its own. `unknown`: no robot here has this design, so there may be nothing to compare its settings with. */
+export function WhatChanges({ keep, onKeep, disabled, unsure, unknown }: { keep: boolean; onKeep: (keep: boolean) => void; disabled?: boolean; unsure?: boolean; unknown?: boolean }) {
+  const replaced = ["The firmware", "Features and pins, from your design", ...(keep ? [] : [unsure ? `${FOUR}, unless the robot is in My robots` : FOUR])];
+  const kept = ["Wi-Fi", "Reminders", "The bot's key", ...(keep ? ["Its name, time zone, blink or nod, if you changed them on the bot"] : [])];
   return (
     <div className="fw-changes">
       {([["Replaced", replaced], ["Kept", kept]] as const).map(([title, items]) => (
@@ -34,7 +34,8 @@ export function WhatChanges({ keep, onKeep, disabled, hint }: { keep: boolean; o
         <input type="checkbox" checked={keep} disabled={disabled} onChange={(e) => onKeep(e.target.checked)} />
         Keep the settings I changed on the bot
       </label>
-      {hint && <p className="note">{hint}</p>}
+      {unsure && <p className="note">A robot that is already in My robots keeps what you changed on it.</p>}
+      {keep && unknown && <p className="note">On a robot this browser didn&apos;t install, all four stay.</p>}
     </div>
   );
 }

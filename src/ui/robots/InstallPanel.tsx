@@ -36,7 +36,8 @@ export function InstallPanel() {
   /** The keep box as the person set it for this design; until then, null. */
   const [chosen, setChosen] = useState<{ designId: string; keep: boolean } | null>(null);
   const own = chosen?.designId === openId ? chosen.keep : pending?.designId === openId ? (pending.keep ?? null) : null;
-  const keep = own ?? !!deviceForDesign(devices, openId);
+  const known = !!deviceForDesign(devices, openId);
+  const keep = own ?? known;
 
   const download = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -71,13 +72,14 @@ export function InstallPanel() {
         <>
           <Recovery onRetry={canRetry ? (p: PendingInstall) => start(p.designId === openId ? target() : other!) : null} blocked={fwState === "missing" || (!other && blocking.length > 0)} />
           <p className="small">
-            This replaces settings changed on the bot.{keep && " Its own name, time zone, blink and nod are the exception: the box below keeps them."}
+            This replaces settings changed on the bot.{keep && " The exception is a name, time zone, blink or nod you changed on it: the box below keeps those."}
           </p>
           <WhatChanges
             keep={keep}
             onKeep={(k) => setChosen({ designId: openId, keep: k })}
             disabled={busy}
-            hint={own === null && !keep && devices.length > 0 ? "A robot that is already in My robots keeps its own." : undefined}
+            unsure={own === null && !keep && devices.length > 0}
+            unknown={!known}
           />
           {timeZoneNote(zone) && <p className="issue" role="note">{timeZoneNote(zone)}</p>}
           <InstallBlockers checks={blocking} />

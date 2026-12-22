@@ -65,6 +65,10 @@ describe("what to install again", () => {
     expect(reinstallOf({ ...r, zone: undefined }, "Asia/Tokyo")!.timeZone).toBe("Asia/Tokyo");
     expect(reinstallOf({ ...r, installed: null }, "Asia/Tokyo")).toBeNull();
   });
+  it("the zone picked for the robot itself is not taken for the design's", () => {
+    const r = robot(MAC_A, POD, { overrides: { tz: LONDON }, zone: "Europe/London" });
+    expect(reinstallOf(r, "Asia/Tokyo")!.timeZone).toBe("Asia/Tokyo");
+  });
   it("a retry is the design that was being installed, with the same choice about the bot's settings", () => {
     const t = retryOf(started(MAC_A, { keep: false }), "Asia/Tokyo")!;
     expect(t).toMatchObject({ designId: "d-1", designName: "Clocky", mac: MAC_A, keep: false, timeZone: "Europe/London" });

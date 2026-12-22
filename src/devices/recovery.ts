@@ -40,7 +40,9 @@ export const docOf = (s: DesignSnapshot): ProjectDoc => ({ ...newProject(s.promp
 export function reinstallOf(r: DeviceRecord, browserZone: string): InstallTarget | null {
   if (!r.installed) return null;
   const doc = docOf(r.installed.snapshot);
-  return { doc, designId: r.designId ?? "", designName: r.designName ?? r.nickname, timeZone: designTimeZone(doc, r.zone ?? browserZone), mac: r.mac, keep: true };
+  // With a time zone of the robot's own, `zone` names that one, not the design's.
+  const zone = (r.overrides.tz ? undefined : r.zone) ?? browserZone;
+  return { doc, designId: r.designId ?? "", designName: r.designName ?? r.nickname, timeZone: designTimeZone(doc, zone), mac: r.mac, keep: true };
 }
 
 /** The install that did not finish, again. Null when the design was not kept with it. */

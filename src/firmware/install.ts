@@ -6,7 +6,7 @@ import { fitName, storedSettings } from "@/devices/logic";
 import { StoredSettingsSchema, type DeviceOverrides, type StoredSettings } from "@/devices/types";
 import { checkCompatibility, chipFamily, settingsFormatOf, type BoardFacts, type Unidentified } from "./compat";
 import { FirmwareManifestSchema, imageFits, overlapsNvs, sha256Hex, type FirmwareManifest } from "./manifest";
-import { editableFrom, mergeSettings, ownValues } from "./merge";
+import { changedOnBot, mergeSettings, ownValues } from "./merge";
 import { decodeSettings, encodeSettings, settingsFor, SETTINGS_SIZE } from "./settings";
 
 export const FIRMWARE_BASE = "/firmware/";
@@ -87,6 +87,8 @@ export type InstallOptions = {
   name?: string;
   /** What the builder changed on the bot with this MAC. Kept, like what is found on the bot, unless `keepBot` says no. */
   overridesFor?: (mac: string | null) => DeviceOverrides;
+  /** The settings last installed on the bot with this MAC. A value found on it that is still the same is the design's, not its own. */
+  installedFor?: (mac: string | null) => StoredSettings | null;
   /** Whether this bot keeps its own name, time zone, blink and nod. Default: yes. */
   keepBot?: (mac: string | null) => boolean;
   /** The settings saved before an install on this bot that did not finish: they win over what it holds now. */
@@ -140,10 +142,12 @@ export async function installFirmware(
       opts.onBoard?.(board);
 
       const found = decodeSettings(image);
-      const backup = opts.backupFor?.(mac) ?? (found && StoredSettingsSchema.safeParse(found).data) ?? null;
+      const saved = opts.backupFor?.(mac) ?? null;
+      const backup = saved ?? (found && StoredSettingsSchema.safeParse(found).data) ?? null;
       const remembered = opts.overridesFor?.(mac) ?? {};
       const keep = opts.keepBot?.(mac) ?? true;
-      const its = keep ? { ...remembered, ...editableFrom(found), ...editableFrom(backup) } : {};
+      // With a backup from an install that broke, what the bot holds now may be what that install wrote.
+      const its = keep ? { ...remembered, ...changedOnBot(saved ?? found, opts.installedFor?.(mac), remembered) } : {};
       const design = settingsFor(project, { timeZone, name: fitName(opts.name ?? "") || undefined });
       const settings = mergeSettings(design, its, keep);
 
