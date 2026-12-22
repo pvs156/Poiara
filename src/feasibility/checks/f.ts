@@ -9,9 +9,11 @@ import { hasHub } from "@/derive/assignPins";
 import { hubPorts, pinBudget, powerBudget } from "@/derive/budgets";
 import { checkNodSweep, NOD_RANGE } from "@/geometry/checks";
 import { STYLES } from "@/geometry/styles";
+import { leftToBuy } from "@/inventory/fit";
 import { matchInventory } from "@/inventory/match";
 import { FEATURE_IDS, type FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
+import { acquiredQty } from "@/model/v1/sourcing";
 import type { Check, CheckContext, CheckFix, CheckProvider } from "../types";
 
 const DATASHEET = "from datasheet figures";
@@ -32,9 +34,13 @@ function unsupported({ doc }: CheckContext): Check[] {
 }
 
 function availability({ doc, inventory }: CheckContext): Check[] {
-  const toBuy = matchInventory(doc.parts, inventory).filter((m) => m.toBuy > 0).length;
+  const matches = matchInventory(doc.parts, inventory);
+  // Counted as the Parts tab does: what is ordered, received or checked for this design is not still to buy.
+  const toBuy = matches.filter((m) => leftToBuy(m, acquiredQty(doc.sourcing, m.partId)) > 0).length;
+  const base = { id: "f.availability", group: "parts", label: "Store stock", status: "unknown", fix: GO_PARTS } as const;
+  if (matches.length && !toBuy) return [{ ...base, detail: "There is nothing left to buy: you own, ordered or received every part. Poiara can't see store stock or your orders." }];
   const what = toBuy ? `the ${toBuy} ${toBuy === 1 ? "part" : "parts"} you still need` : "these parts";
-  return [{ id: "f.availability", group: "parts", label: "Store stock", status: "unknown", detail: `Poiara can't see store stock for ${what}: open the store links to confirm.`, fix: GO_PARTS }];
+  return [{ ...base, detail: `Poiara can't see store stock for ${what}: open the store links to confirm.` }];
 }
 
 function power({ doc }: CheckContext): Check[] {
