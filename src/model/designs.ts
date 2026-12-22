@@ -1,6 +1,8 @@
 /** Several designs in one browser: a list plus the open one. Pure functions, no React. */
 import { z } from "zod";
 import { isCountry } from "@/catalog/regions";
+import type { Version } from "@/history/types";
+import { restoreInto } from "@/history/version";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 
 export const LocalDesignSchema = z.object({
@@ -58,6 +60,34 @@ export function updateOpen(s: DesignsState, doc: ProjectDoc, now: string): Desig
 
 export function addDesign(s: DesignsState, id: string, now: string, prompt?: string): DesignsState {
   return { designs: [...s.designs, fresh(id, now, prompt)], openId: id };
+}
+
+const NAME_MAX = 80;
+/** "<name> copy", then "<name> copy 2", …: the first one no design has yet. */
+function copyName(s: DesignsState, name: string): string {
+  const taken = new Set(s.designs.map(displayName));
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? " copy" : ` copy ${n}`;
+    const full = `${name.slice(0, NAME_MAX - suffix.length).trim()}${suffix}`;
+    if (!taken.has(full)) return full;
+  }
+}
+
+/**
+ * A deep copy of design `id` as a new design at the end of the list, not opened. With `version`, the copy has that
+ * version's design. It is a bot nobody has built: the guide is empty, nothing is installed, and the checks made on
+ * the first bot stay behind. The account doesn't know it yet. Returns `s` when there is no design `id`.
+ */
+export function duplicateDesign(s: DesignsState, id: string, newId: string, now: string, version?: Pick<Version, "snapshot" | "designName">): DesignsState {
+  const from = s.designs.find((d) => d.id === id);
+  if (!from) return s;
+  const { installedAt: _installed, commission: _checks, ...rest } = structuredClone(from.doc);
+  let doc: ProjectDoc = { ...rest, guide: { completed: [], current: 0 } };
+  if (version) doc = { ...restoreInto(doc, version), layout: version.snapshot.layout ?? doc.layout };
+  // The way back from a part swap is a version of the first design: the copy has no history.
+  if (doc.substitutes) doc.substitutes = doc.substitutes.map(({ checkpoint: _checkpoint, ...swap }) => swap);
+  const name = copyName(s, version?.designName ?? displayName(from));
+  return { ...s, designs: [...s.designs, { id: newId, name, doc, updatedAt: now, baseUpdatedAt: null, dirty: true }] };
 }
 
 export function openDesign(s: DesignsState, id: string): DesignsState {
