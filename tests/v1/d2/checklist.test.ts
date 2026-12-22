@@ -7,6 +7,7 @@ import { getPart } from "@/catalog/parts";
 import { buildRevisionOf } from "@/model/v1/revision";
 import { markOrdered, saveChecks, setReceived } from "@/sourcing/status";
 import { buildPack } from "@/export/buildPack";
+import { previewSubstitute } from "@/substitution/preview";
 import { designWith } from "../_kit/docs";
 import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
 
@@ -99,5 +100,14 @@ describe("in the build pack", () => {
     expect(text).toBe(html());
     expect(JSON.parse(await pack.text("MANIFEST.json")).buildRevision).toBe(buildRevisionOf(doc));
     expect(text).toContain(buildRevisionOf(doc));
+  });
+  it("a part chosen in place of another says so, with the label it was offered under", () => {
+    const doc = designWith(["clock", "face"]);
+    const swapped = previewSubstitute(doc, "ips-2.4-st7789").nextDoc;
+    const text = shoppingChecklistHtml({ doc: swapped, designName: "Swapped", createdAt: "2026-12-21T10:00:00.000Z", inventory: [] });
+    const section = text.split("<section").find((x) => x.includes('data-part="ips-1.69-st7789"'))!;
+    expect(section).toContain("Chosen in place of the 2.4-inch screen. Alternative screen. Not built and tested.");
+    expect(text).not.toContain('data-part="ips-2.4-st7789"');
+    expect(shoppingChecklistHtml({ doc, designName: "Plain", createdAt: "2026-12-21T10:00:00.000Z", inventory: [] })).not.toContain("Chosen in place of");
   });
 });

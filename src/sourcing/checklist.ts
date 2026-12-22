@@ -2,6 +2,7 @@
 import { getPart } from "@/catalog/parts";
 import { partSpec } from "@/catalog/partSpecs";
 import { buyLinks } from "@/catalog/regions";
+import { SUBSTITUTES, partWord } from "@/catalog/substitutes";
 import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
 import type { PartLine, ProjectDoc } from "@/model/project";
@@ -42,9 +43,12 @@ function partSection(l: PartLine, { doc, inventory }: ChecklistInput): string {
   const need = `Need ${l.qty}${match && match.reuse > 0 && !owned ? `, you have ${match.reuse}, buy ${match.toBuy}` : ""}`;
   const links = buyLinks(part, doc.region ?? "US").map((x) => `<a href="${esc(x.url)}">${esc(x.label)}</a>`).join(" · ");
   const solder = spec ? `<p><b>${esc(SOLDER_TEXT[spec.solder].badge)}.</b> ${esc(SOLDER_TEXT[spec.solder].note)}</p>` : "";
+  const swap = doc.substitutes?.find((s) => s.to === l.partId);
+  const label = swap && SUBSTITUTES.find((s) => s.from === swap.from && s.to === swap.to)?.label;
   return `<section data-part="${l.partId}">
 <h2><label><input type="checkbox"${bought || (status === "needed" && owned) ? " checked" : ""}> ${esc(part.name)}</label></h2>
 <p class="line"><b>${esc(need)}</b> · Status: ${esc(statusText)}</p>
+${swap ? `<p><b>Chosen in place of the ${esc(partWord(swap.from))}.${label ? ` ${esc(label)}` : ""}</b></p>` : ""}
 ${failures.length ? `<div class="bad" data-failed><b>${status === "mismatch" ? "The one you received does not match" : "The last one did not match. The next one must pass this"}:</b>${list(failures)}</div>` : ""}
 <div class="cols"><div>
 ${spec ? `<h3>Must match</h3>${list(spec.mustMatch)}<h3>Don't buy it if</h3>${list(spec.rejectIf)}${solder}` : ""}
