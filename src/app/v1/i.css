@@ -45,6 +45,7 @@
 .fw-differs { color: var(--bad); font-weight: 600; }
 .fw-ask { display: grid; justify-items: start; gap: 6px; margin: 6px 0; }
 .fw-ask p { margin: 0; }
+.fw-off { color: var(--muted); }
 .fw-about { margin: 12px 0; font-size: 0.88rem; }
 .fw-about > summary { cursor: pointer; color: var(--muted); }
 .fw-about > p, .fw-about > ul { margin: 8px 0 0; }

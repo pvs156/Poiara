@@ -44,6 +44,7 @@ export function InstallPanel() {
 
   const download = async (e: React.MouseEvent) => {
     e.preventDefault();
+    if (blocking.length) return;
     const f = await loadFirmware();
     if (!f) {
       setNote("The firmware isn't available right now. Check your connection and try again.");
@@ -102,16 +103,21 @@ export function InstallPanel() {
           )}
         </>
       ) : (
-        <p className="issue" role="alert">
-          {support.reason}
-        </p>
+        <>
+          <p className="issue" role="alert">
+            {support.reason}
+          </p>
+          <InstallBlockers checks={blocking} />
+        </>
       )}
       {note && <p className="issue">{note}</p>}
       <p className="small">
-        <a href="#" onClick={download}>
+        {/* It writes the same settings as the button above, so the same checks stop it. */}
+        <a className={blocking.length ? "fw-off" : undefined} href={blocking.length ? undefined : "#"} role="link" aria-disabled={blocking.length ? true : undefined} onClick={download}>
           Download firmware
         </a>{" "}
         — the three firmware files, your settings and FLASH.txt with the esptool command, if you&apos;d rather install by hand.
+        {blocking.length > 0 && " Off until the problems listed above are fixed."}
       </p>
     </div>
   );
