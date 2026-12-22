@@ -149,6 +149,7 @@ test.describe("the Simulate tab", () => {
     await expect(page.getByText("Nothing should happen at 10:00: quiet hours hold rule 1 back.")).toBeVisible();
     await page.getByRole("button", { name: "Set the bot's test clock to Mon 09:59:55" }).click();
     await expect(page.getByText("Watching for 10 seconds")).toBeVisible();
+    await page.locator(".sim-compare").screenshot({ path: "test-results/simulate-compare.png" });
     await expect(page.getByText("Your bot matches the simulation")).toBeVisible({ timeout: 20_000 });
     await page.getByRole("tab", { name: "Behavior" }).click();
     await expect.poll(sent).toEqual([{ d: 1, t: "09:59:55" }, { off: true }]);
