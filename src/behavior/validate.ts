@@ -2,6 +2,7 @@
 import type { ProjectDoc } from "@/model/project";
 import { encodeSettings, hasTimeZoneRule, settingsFor } from "@/firmware/settings";
 import { ruleErrors } from "./rules";
+import { DAY_MINUTES, toHhMm, toMinutes } from "./schedule";
 
 export type BehaviorIssue = { /** The rule it is about, or null for the whole behavior. */ ruleId: string | null; severity: "error" | "warning"; message: string };
 
@@ -31,6 +32,8 @@ export function validateBehavior(doc: ProjectDoc): BehaviorIssue[] {
     if (!r.on) continue;
     const odd = [...new Set(r.do.flatMap((a) => (a.kind === "message" ? (a.text.match(UNDRAWABLE) ?? []) : [])))];
     if (odd.length) out.push({ ruleId: r.id, severity: "warning", message: `The bot's screen can't show ${odd.slice(0, 5).join(" ")}. Use plain letters, numbers and punctuation.` });
+    if (r.when.kind === "every" && r.when.from === r.when.to)
+      out.push({ ruleId: r.id, severity: "warning", message: `Starts and ends at ${r.when.from}, so it runs once a day. For the whole day, end at ${toHhMm((toMinutes(r.when.from) + DAY_MINUTES - 1) % DAY_MINUTES)}.` });
   }
   if (b.quietHours && b.quietHours.from === b.quietHours.to) out.push({ ruleId: null, severity: "warning", message: "Quiet hours start and end at the same time, so the bot has none." });
   if (b.timeZone && !hasTimeZoneRule(b.timeZone))
