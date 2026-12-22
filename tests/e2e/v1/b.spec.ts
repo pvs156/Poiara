@@ -187,9 +187,13 @@ test("when the browser refuses to save, the dialog and the top bar say so", asyn
 test("undo after opening a built bot's file says the guide stays the file's, and the old design can still be its own unbuilt bot", async ({ page }) => {
   await seedDesign(page, { ...clock(), guide: { completed: ["kit"], current: 1 } }, { tab: "export" });
   const file = { ...designWith(["reminders"], "pod", "from a file"), guide: { completed: ["kit", "flash"], current: 2 }, installedAt: "2026-12-01T00:00:00.000Z" };
+  // the open design has a ticked step, so the file asks first (request b-01)
+  let asked = "";
+  page.once("dialog", (d) => ((asked = d.message()), void d.accept()));
   await page.locator('input[type="file"]').setInputFiles({ name: "bot.poiara.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await expect(page.getByText("Project opened.")).toBeVisible();
-  let asked = "";
+  expect(asked).toContain("This replaces the open design and its build progress");
+  asked = "";
   page.once("dialog", (d) => ((asked = d.message()), void d.dismiss()));
   await topbar(page, "Undo");
   expect(asked).toContain("ticked steps and install date");

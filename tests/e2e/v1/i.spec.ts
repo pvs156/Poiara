@@ -75,9 +75,16 @@ async function fakeInstaller(page: Page, opts: { mac: string; fail?: boolean }) 
     });
   }, opts);
 }
+/** The guide's steps: a rail, or below 640 px (stream H) a select in its place. */
+const goToStep = async (page: Page, title: string) => {
+  if (page.viewportSize()!.width >= 640) return page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: title }).click();
+  const select = page.getByRole("combobox", { name: "Guide step" });
+  const option = await select.getByRole("option", { name: title }).textContent();
+  await select.selectOption({ label: option! });
+};
 const openInstall = async (page: Page) => {
   await page.getByRole("button", { name: "Build guide" }).click();
-  await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
+  await goToStep(page, "Install the software");
 };
 
 test("an install puts the robot in My robots, and it is still there after a reload", async ({ page }) => {
@@ -351,7 +358,7 @@ for (const width of [1280, 1024, 412]) {
     await expect(page.getByRole("button", { name: "Installing… 40%" })).toBeVisible();
     const status = page.getByRole("group", { name: "Install", exact: true });
     await expect(status).toHaveCount(0); // the step itself shows it
-    await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button").first().click();
+    await goToStep(page, "Check your kit");
     await expect(status).toBeVisible();
     // Next can be pressed: a click there would fail if the notice covered it
     await page.getByRole("button", { name: "Next", exact: true }).click({ trial: true });

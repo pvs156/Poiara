@@ -1412,6 +1412,7 @@ Faults that only showed on the merged tree, fixed with a test:
 
 - Stream G's host tests did not compile next to stream H's real check module. The test now writes its own empty hook.
 - `useFirmware` wrote the firmware status into a design that was already saved to the account, which marked it as changed just by opening it. It now leaves a saved, unchanged design alone.
+- Stream I's browser tests at 412 px looked for the guide's step rail, which stream H replaces with a select below 640 px. The tests use the select there.
 - The simulator showed the old fixed address. It now shows `poiara-xxxx.local` and `Poiara-Setup-XXXX`, as stream I's firmware does.
 
 Behaviour to know:

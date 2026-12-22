@@ -28,6 +28,12 @@ function useModelBuilder() {
   useEffect(() => {
     if (!project.parts.length || issues.length) return;
     const id = ++latest.current;
+    // The model on show can already be this design's (the same template opened again): keep it.
+    const shown = useModel.getState();
+    if (shown.pieces && shown.builtKey === key) {
+      if (shown.status !== "ready") set({ status: "ready", error: undefined });
+      return;
+    }
     const t = setTimeout(() => {
       set({ status: "building" });
       buildInWorker(project)

@@ -6,13 +6,16 @@ import { act } from "react";
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 vi.mock("@/geometry/client", async () => {
   const { FAKE_PIECES } = await import("../_kit/pack");
-  return { buildInWorker: () => Promise.resolve(FAKE_PIECES) };
+  return { buildInWorker: vi.fn(() => Promise.resolve(FAKE_PIECES)) };
 });
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 
 import { exportProjectJson, useProject } from "@/model/store";
 import type { ProjectDoc } from "@/model/project";
 import { modelIsCurrent, modelKey, useModel, useUi } from "@/ui/state";
+import { buildInWorker } from "@/geometry/client";
+import { TEMPLATES } from "@/catalog/templates";
+import { openTemplate } from "@/ui/library/openTemplate";
 import { InstallPanel } from "@/ui/robots/InstallPanel";
 import { MyBots } from "@/ui/MyBots";
 import { Receiving } from "@/ui/sourcing/Receiving";
@@ -57,6 +60,17 @@ it("My bots, Open: a design with the same shape as the one on show gets its mode
   await settle();
   expect(store().openId).toBe(other);
   expect([useModel.getState().status, modelIsCurrent(useModel.getState(), modelKey(store().project), 0)]).toEqual(["ready", true]);
+});
+
+it("the same template opened again keeps the model it already has: a build takes many seconds (a-01)", async () => {
+  m = await mount(<Studio />);
+  await change(() => openTemplate(TEMPLATES[0], "bot"));
+  await settle();
+  const builds = vi.mocked(buildInWorker).mock.calls.length;
+  await change(() => openTemplate(TEMPLATES[0], "export"));
+  await settle();
+  expect([useModel.getState().status, modelIsCurrent(useModel.getState(), modelKey(store().project), 0)]).toEqual(["ready", true]);
+  expect(vi.mocked(buildInWorker).mock.calls.length).toBe(builds);
 });
 
 describe("the empty chat's way to the ready designs (a-02)", () => {
