@@ -1,4 +1,4 @@
-/** Stream D2 in a real browser. Item 11: buying parts, checking what arrives, and what a design change does to them. */
+/** Stream D2 in a real browser. Item 11: buying parts, checking what arrives, and what a design change does to them. Item 6: swapping the screen. */
 import { test, expect, type Page } from "@playwright/test";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
@@ -125,4 +125,89 @@ test("on a phone the parts list with open checks and details has no page-wide sc
   expect(wide.page).toBeLessThanOrEqual(0);
   expect(wide.panel).toBeLessThanOrEqual(0);
   await page.screenshot({ path: test.info().outputPath("phone.png") });
+});
+
+const screenDetails = (page: Page, id: string) => page.locator("tr", { has: rowOf(page, id) }).locator("details.row-details");
+async function openPreview(page: Page) {
+  const d = screenDetails(page, "ips-2.4-st7789");
+  await d.getByText("Details", { exact: true }).click();
+  await d.getByRole("button", { name: "See what changes" }).click();
+  return d.getByRole("group", { name: /^Swap preview/ });
+}
+const swapRow = (page: Page) => page.getByRole("region", { name: "Swapped part: 1.69-inch screen" });
+
+test("swap the screen: the preview changes nothing, Cancel leaves the design alone, the swap survives a reload, and Switch back undoes it", async ({ page }) => {
+  await seedDesign(page, nodding(), { tab: "parts" });
+  const before = await stored(page);
+  const preview = await openPreview(page);
+  await expect(preview).toContainText("Alternative screen. Not built and tested.");
+  await expect(preview).toContainText("31.5 × 39 × 4.5 mm");
+  await expect(preview).toContainText("No wire moves to another board pin.");
+  await preview.screenshot({ path: test.info().outputPath("preview.png") });
+  await preview.getByRole("button", { name: "Cancel" }).click();
+  await expect(preview).toHaveCount(0);
+  expect(await stored(page)).toEqual(before);
+
+  await screenDetails(page, "ips-2.4-st7789").getByRole("button", { name: "See what changes" }).click();
+  await preview.getByRole("button", { name: "Use this screen" }).click();
+  await expect(swapRow(page)).toContainText("Using the 1.69-inch screen. Reprint: head.");
+  await expect(swapRow(page)).toBeFocused();
+  await expect(rowOf(page, "ips-1.69-st7789")).toBeVisible();
+  await expect(rowOf(page, "ips-2.4-st7789")).toHaveCount(0);
+  await page.reload();
+  await expect(swapRow(page)).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("swapped.png") });
+  await page.getByRole("tab", { name: "Wiring", exact: true }).click();
+  await expect(page.getByText(/1\.69" IPS colour screen/).first()).toBeAttached();
+  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+
+  await swapRow(page).getByRole("button", { name: "Switch back" }).click();
+  await expect(page.getByText("Switched back to the 2.4-inch screen.")).toBeVisible();
+  await expect(swapRow(page)).toHaveCount(0);
+  const after = await stored(page);
+  expect({ parts: after.parts, pins: after.pins, shell: after.shell }).toEqual({ parts: before.parts, pins: before.pins, shell: before.shell });
+  expect(after.substitutes ?? []).toEqual([]);
+});
+
+test("a swap outlives a later feature, the pack names the new screen, and switching back keeps the later feature", async ({ page }) => {
+  await seedDesign(page, nodding(), { tab: "parts" });
+  await (await openPreview(page)).getByRole("button", { name: "Use this screen" }).click();
+  await page.getByRole("tab", { name: "Bot", exact: true }).click();
+  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Alarm sound" }).check();
+  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await expect(rowOf(page, "buzzer-passive-12mm")).toBeVisible();
+  await expect(rowOf(page, "ips-1.69-st7789")).toBeVisible();
+  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  const button = page.getByRole("button", { name: "Download build pack" });
+  await expect(button).toBeEnabled({ timeout: 90_000 });
+  const [pack] = await Promise.all([page.waitForEvent("download"), button.click()]);
+  const zip = await JSZip.loadAsync(await readFile((await pack.path())!));
+  expect(zip.file("PACK-ERRORS.txt")).toBeNull();
+  const csv = await zip.file("parts/bom.csv")!.async("string");
+  expect(csv).toContain("240×280");
+  expect(csv).not.toContain("320×240");
+  expect(await zip.file("parts/shopping-checklist.html")!.async("string")).toContain("Chosen in place of the 2.4-inch screen.");
+
+  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await swapRow(page).getByRole("button", { name: "Switch back" }).click();
+  await expect(swapRow(page)).toContainText("You changed the design after this swap.");
+  await swapRow(page).getByRole("button", { name: "Switch back and keep my changes" }).click();
+  await expect(rowOf(page, "ips-2.4-st7789")).toBeVisible();
+  await expect(rowOf(page, "buzzer-passive-12mm")).toBeVisible();
+});
+
+test("on a phone the swap preview has no page-wide scroll", async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 860 });
+  await seedDesign(page, nodding(), { tab: "parts" });
+  await page.getByRole("button", { name: "Bot", exact: true }).click();
+  const preview = await openPreview(page);
+  await preview.scrollIntoViewIfNeeded();
+  const wide = await page.evaluate(() => {
+    const panel = document.querySelector(".tabpanel.page")!;
+    return { page: document.documentElement.scrollWidth - innerWidth, panel: panel.scrollWidth - panel.clientWidth };
+  });
+  expect(wide.page).toBeLessThanOrEqual(0);
+  expect(wide.panel).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: test.info().outputPath("phone-swap.png") });
 });
