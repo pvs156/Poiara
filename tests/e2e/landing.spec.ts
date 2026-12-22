@@ -27,24 +27,30 @@ test("landing hero has the headline and one button", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Print something\s*that does something\./);
   await expect(hero(page).locator("[data-cta]")).toHaveCount(1);
-  await expect(hero(page).locator("[data-cta]")).toHaveText("Start with a sentence");
+  await expect(hero(page).locator("[data-cta]")).toHaveText("Start this Rounded cube");
 });
 
-test("start with a sentence opens the chat and keeps the project", async ({ page }) => {
+test("Start opens the chat on a new project and keeps the last one, which Resume names and opens", async ({ page }) => {
   await page.goto("/");
   await page.evaluate((proj) => {
     localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { tab: "code", mode: "design" }, version: 0 }));
     localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
   }, newProject("x"));
   await page.reload();
-  await hero(page).getByRole("link", { name: "Start with a sentence" }).click();
+  await hero(page).getByRole("button", { name: "Retro TV" }).click();
+  await hero(page).getByRole("link", { name: "Start this Retro TV" }).click();
   await expect(page).toHaveURL(/\/make$/);
   await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+  await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
+  await expect(page.getByText("This is a new Retro TV project.")).toBeVisible();
+  await page.goto("/");
+  await hero(page).getByRole("link", { name: "Resume x" }).click();
+  await expect(page).toHaveURL(/\/make$/);
   await expect(page.getByTestId("design-name")).toHaveText("x");
 });
 
-test("start with a sentence opens the chat even if the build guide was open", async ({ page }) => {
+test("Start opens the chat even if the build guide was open", async ({ page }) => {
   await page.goto("/");
   await page.evaluate((proj) => {
     localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
@@ -54,7 +60,7 @@ test("start with a sentence opens the chat even if the build guide was open", as
   await hero(page).locator("[data-cta]").click();
   await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
-  await expect(page.getByTestId("design-name")).toHaveText("keep me");
+  await expect(page.getByRole("button", { name: "Resume keep me" })).toBeVisible();
 });
 
 // ---------- the story ----------
@@ -147,12 +153,13 @@ test("the word goes quiet while the camera is close", async ({ page }) => {
   await expect.poll(() => hero(page).locator(".story-word").evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(0.6);
 });
 
-test("Build shows real facts: guide steps, time and printer bed", async ({ page }) => {
+test("Build shows real facts: guide steps, print time apart from hands-on time, and this body's bed", async ({ page }) => {
   await ready(page);
   await scrollStory(page, REST[4]);
   const facts = hero(page).locator(".story-facts");
   await expect(facts).toContainText(`Guide steps${buildGuide(heroProject("rounded-cube")).length}`);
-  await expect(facts).toContainText("Printer bed220 × 220 mm");
+  await expect(facts).toContainText("Printer bedAt least 119 × 119 mm");
+  await expect(facts).toContainText("Hands-on timeNot timed yet");
   await expect(facts).not.toContainText(/\bYes\b/);
 });
 

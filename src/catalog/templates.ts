@@ -32,7 +32,8 @@ export type Template = {
 
 /** What both Pod templates need besides the parts list. The parts list has the power adapter. */
 const POD_EQUIPMENT = [
-  "3D printer with a bed of at least 220 × 220 mm, and PLA",
+  // Its own pieces need this much (tests/promise/front/figures.test.ts builds and measures them).
+  "3D printer with a bed of at least 151 × 151 mm and 109 mm of height, and PLA",
   "Small screwdriver",
   "Flush cutters and a wire stripper",
   "Hot glue or double-sided tape",

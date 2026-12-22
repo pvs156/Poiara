@@ -54,7 +54,7 @@ describe("story timeline", () => {
 });
 
 describe("chapter facts", () => {
-  const data = { styleName: "Rounded cube", size: [80, 80, 127] as [number, number, number], pieces: 5, parts: 5, wires: 11, solder: "Some displays ship with loose pins.", lines: 83, guideSteps: 13 };
+  const data = { styleName: "Rounded cube", size: [80, 80, 127] as [number, number, number], pieces: 5, parts: 5, wires: 11, solder: "Some displays ship with loose pins.", lines: 83, guideSteps: 13, bed: "119 × 119 mm", printTime: "7.5–21.5 h", handsOn: "Not timed yet" };
 
   it("are real values, never filler", () => {
     for (const id of ["shape", "wire", "code", "build"] as const) {
@@ -64,10 +64,12 @@ describe("chapter facts", () => {
     }
   });
 
-  it("Build shows the guide step count and the printer bed", () => {
+  it("Build shows the guide step count, this body's printer bed, and printing apart from hands-on time", () => {
     const f = Object.fromEntries(factsFor("build", data));
     expect(f["Guide steps"]).toBe("13");
-    expect(f["Printer bed"]).toBe("220 × 220 mm");
+    expect(f["Printer bed"]).toBe("At least 119 × 119 mm");
+    expect(f["Print time"]).toBe("7.5–21.5 h, estimate");
+    expect(f["Hands-on time"]).toBe("Not timed yet");
   });
 
   it("Shape shows the size in millimetres", () => {

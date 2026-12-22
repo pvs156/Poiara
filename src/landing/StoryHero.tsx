@@ -9,13 +9,15 @@ import { placementsFor } from "@/geometry/fit";
 import { STYLE_IDS, type StyleId, type PartId } from "@/model/ids";
 import { getPart } from "@/catalog/parts";
 import { buildGuide } from "@/guide/steps";
-import { startFresh } from "@/ui/state";
 import { PartModel, Wire } from "@/ui/parts3d";
 import { wireEnds } from "@/ui/wireEnds";
-import { NO_SOLDER_VERIFIED } from "./claims";
+import { HANDS_ON, NO_SOLDER_VERIFIED } from "./claims";
+import { BODY_FIGURES, printText } from "./figures";
+import { startHref } from "./links";
+import { ResumeLink } from "./ResumeLink";
 import { decodeF32, HERO_PARAMS, heroProject, type LandingMesh, type HeroPieceName } from "./meshData";
 import { makeFaceTexture } from "./faceTexture";
-import { CHAPTERS, storyState, restScroll, factsFor, type FactData } from "./story";
+import { CHAPTERS, storyState, restScroll, factsFor, wordOf, bodyOf, type FactData } from "./story";
 
 /** Mutable state shared by the scroll/pointer handlers and the render loop (never React state: it changes every frame). */
 type Live = {
@@ -521,6 +523,9 @@ export function StoryHero() {
       solder: NO_SOLDER_VERIFIED ? "None" : "Flagged on your parts list",
       lines: mesh ? mesh.firmware.split("\n").length : 0,
       guideSteps: buildGuide(proj).length,
+      bed: `${BODY_FIGURES[shownStyle].side} × ${BODY_FIGURES[shownStyle].side} mm`,
+      printTime: printText(BODY_FIGURES[shownStyle]),
+      handsOn: HANDS_ON,
     };
   }, [mesh, shownStyle]);
 
@@ -553,18 +558,18 @@ export function StoryHero() {
   const nodNow = () => startNod(live.current, performance.now());
 
   const ch = CHAPTERS[chapter];
+  const nods = STYLES[styleId].nods;
   const cta = (
     <Link
-      href="/make"
+      href={startHref(styleId)}
       data-cta
       className="story-cta"
-      onClick={startFresh}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches) nodNow();
       }}
       onFocus={nodNow}
     >
-      Start with a sentence
+      Start this {STYLES[styleId].name}
     </Link>
   );
   const factRows = factsFor(ch.id, facts).map(([k, v]) => (k === "Lines of code" && v === "0" ? null : [k, v])).filter(Boolean) as [string, string][];
@@ -572,11 +577,11 @@ export function StoryHero() {
   return (
     <section id="story" ref={rootRef} data-hero className="story" data-style={shownStyle} data-chapter="0">
       <div className="story-stage">
-        <div className={`story-word${chapter === 2 || chapter === 3 ? " quiet" : ""}`} aria-hidden key={ch.word}>
-          {ch.word}
+        <div className={`story-word${chapter === 2 || chapter === 3 ? " quiet" : ""}`} aria-hidden key={wordOf(ch, nods)}>
+          {wordOf(ch, nods)}
         </div>
         <div className="story-sentence" aria-hidden>
-          “a robot that tells the time and nods at me”
+          “a robot that tells the time and {nods ? "nods" : "smiles"} at me”
         </div>
 
         <div className="story-canvas" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -613,6 +618,7 @@ export function StoryHero() {
             <p>Tell us what it should do. We work out the parts, the wiring and the code. You print it and put it together.</p>
             <div className="story-actions" inert={chapter !== 0}>
               {cta}
+              <ResumeLink />
               <div className="story-bodies" role="group" aria-label="Body">
                 <span>Body</span>
                 {STYLE_IDS.map((id) => (
@@ -621,6 +627,7 @@ export function StoryHero() {
                   </button>
                 ))}
               </div>
+              <p className="story-starts">Starts a new project in this body. You say what it should do.</p>
             </div>
             <div className="story-hint" aria-hidden>
               Scroll to take it apart · drag to turn it
@@ -632,7 +639,7 @@ export function StoryHero() {
               {ch.n}
             </div>
             <h2 aria-hidden>{ch.title}</h2>
-            <p aria-hidden>{ch.body}</p>
+            <p aria-hidden>{bodyOf(ch, nods)}</p>
             {ch.id === "build" && cta}
           </div>
         )}
@@ -662,7 +669,7 @@ export function StoryHero() {
           {CHAPTERS.slice(1).map((c) => (
             <li key={c.n}>
               <h2>{c.title}</h2>
-              <p>{c.body}</p>
+              <p>{bodyOf(c, nods)}</p>
             </li>
           ))}
         </ol>

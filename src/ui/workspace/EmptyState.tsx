@@ -7,7 +7,13 @@ import { newProject } from "@/model/project";
 import type { StyleId } from "@/model/ids";
 import { deriveFor } from "@/derive/design";
 import { Viewer } from "../Viewer";
+import { useChat } from "@/chat/store";
+import { isBlank } from "@/landing/links";
+import { openProject } from "@/landing/start";
+import { useLastProject } from "@/landing/useLastProject";
+import { useProject } from "@/model/store";
 import { Slot } from "../ext/Slot";
+import { PrinterLine } from "../print/PrinterLine";
 
 export const EMPTY_COPY = "Describe your bot on the left to start";
 const GREY = "#d9d3c8";
@@ -39,6 +45,10 @@ export function EmptyState({ styleId }: { styleId: StyleId }) {
     };
   }, [styleId]);
   const style = STYLES[styleId];
+  const openId = useProject((s) => s.openId);
+  const open = useProject((s) => s.designs.find((d) => d.id === s.openId));
+  const chats = useChat((s) => s.byDesign);
+  const last = useLastProject();
   const p = style.defaults;
   return (
     <div className="empty-state">
@@ -49,7 +59,14 @@ export function EmptyState({ styleId }: { styleId: StyleId }) {
       </div>
       <div className="empty-copy">
         <p className="empty-title">{EMPTY_COPY}</p>
+        {open && isBlank(open, chats) && <p className="empty-sub">This is a new {style.name} project.</p>}
         <p className="empty-sub">Say what it should do, in your own words. Poiara picks the parts, the wiring and a body you can print.</p>
+        <PrinterLine />
+        {last && last.id !== openId && (
+          <button className="secondary print-resume" title={last.name} onClick={() => void openProject(last.id)}>
+            Resume {last.name}
+          </button>
+        )}
       </div>
       <Slot name="empty.main" />
     </div>
