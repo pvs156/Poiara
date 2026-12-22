@@ -484,6 +484,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           className="beh-select"
           aria-label="Start day"
           value={start.day}
+          disabled={!!ruleRun}
           onChange={(e) => {
             save(script, { ...start, day: Number(e.target.value) });
             reset();
@@ -501,6 +502,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           type="time"
           aria-label="Start time"
           value={start.time}
+          disabled={!!ruleRun}
           onChange={(e) => {
             if (!e.target.value) return;
             save(script, { ...start, time: e.target.value });
