@@ -9,13 +9,17 @@ export const CLEARED = "cleared";
  * Unticks these steps. A design counts as built once its install step or a later one is ticked, and a built design is
  * never changed on load (src/model/built.ts): when taking a tick away would make it look unbuilt, the tick stays on
  * record with a stamp that matches nothing, so the step still shows as not done. Empty when none of them is ticked.
+ * The ids in `changed` always stay on record that way: the guide then lists them as changed since they were ticked.
  */
-export function clearTicks(doc: ProjectDoc, ids: string[]): Partial<Pick<ProjectDoc, "guide">> {
+export function clearTicks(doc: ProjectDoc, ids: string[], changed: string[] = []): Partial<Pick<ProjectDoc, "guide">> {
   const gone = doc.guide.completed.filter((id) => ids.includes(id) && doc.guide.stamps?.[id] !== CLEARED);
   if (!gone.length) return {};
-  const stamps = { ...doc.guide.stamps };
-  for (const id of gone) delete stamps[id];
-  const guide = { ...doc.guide, completed: doc.guide.completed.filter((id) => !gone.includes(id)), stamps };
-  if (!isBuilt(doc) || isBuilt({ ...doc, guide })) return { guide };
-  return { guide: { ...doc.guide, stamps: { ...stamps, ...Object.fromEntries(gone.map((id) => [id, CLEARED])) } } };
+  const without = (keep: string[]) => {
+    const stamps = { ...doc.guide.stamps };
+    for (const id of gone) delete stamps[id];
+    for (const id of keep) stamps[id] = CLEARED;
+    return { ...doc.guide, completed: doc.guide.completed.filter((id) => !gone.includes(id) || keep.includes(id)), stamps };
+  };
+  const guide = without(gone.filter((id) => changed.includes(id)));
+  return { guide: !isBuilt(doc) || isBuilt({ ...doc, guide }) ? guide : without(gone) };
 }

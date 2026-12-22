@@ -2,6 +2,8 @@
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { CommissionCheck } from "@/model/v1/commission";
+import { buildGuide } from "@/guide/steps";
+import { staleSteps, tick } from "@/guide/progress";
 import { checksFor, stateOf } from "./checks";
 import { clearTicks } from "./ticks";
 
@@ -22,7 +24,13 @@ export function recheck(doc: ProjectDoc, partIds: PartId[]): Patch {
   return Object.keys(more).length ? { commission: { ...doc.commission, checks: { ...entries, ...more } } } : {};
 }
 
-/** The patch after an install: every result from the bot, and the Test step, are from before it. */
+/**
+ * The patch after an install: every result from the bot, and the Test step, are from before it. An install step that
+ * a change of the design had undone is done again: this install put the new settings on the bot.
+ */
 export function invalidateAfterInstall(doc: ProjectDoc): Patch {
-  return { ...clearTicks(doc, ["test"]), ...recheck(doc, []) };
+  const steps = buildGuide(doc);
+  const flash = steps.find((s) => s.action === "flash" && staleSteps(doc, steps).has(s.id));
+  const again = flash ? tick(doc, flash, true) : {};
+  return { ...again, ...clearTicks({ ...doc, ...again }, ["test"]), ...recheck(doc, []) };
 }

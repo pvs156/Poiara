@@ -22,8 +22,9 @@ export function RevisionNote({ steps, onGo, onAccept }: { steps: ChangedStep[]; 
           </ul>
         </>
       ) : (
-        <p>The design changed since you left. None of the steps you finished needs rechecking.</p>
+        <p>The design changed since you left. No step&apos;s instructions changed.</p>
       )}
+      <p>If you changed the body or its size, print the pieces again: the old ones no longer match.</p>
       <button className="msg-btn" onClick={onAccept}>
         Got it
       </button>

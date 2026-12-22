@@ -6,7 +6,8 @@ import { deviceForDesign } from "@/devices/query";
 import { loadFirmware } from "@/firmware/useFirmware";
 import type { DeviceLink } from "@/flash/deviceLink";
 import { PortBusyError } from "@/flash/serialLog";
-import type { GuideStep } from "@/guide/steps";
+import { staleSteps } from "@/guide/progress";
+import { buildGuide, type GuideStep } from "@/guide/steps";
 import { useProject } from "@/model/store";
 import { useDevices } from "@/stores/devices";
 import { useDeviceLink } from "../ext/useDeviceLink";
@@ -17,6 +18,8 @@ const WORD: Record<CheckState, string> = { pass: "Pass", fail: "Fail", recheck: 
 /** How long the bot is asked whether its button was pressed, and how often. */
 const PRESS_WAIT_MS = 20_000;
 const PRESS_POLL_MS = 500;
+/** How long the bot's version waits for this app's own. It comes with the whole firmware, which can be slow to load. */
+const VERSION_WAIT_MS = 15_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function State({ state }: { state: CheckState }) {
@@ -37,7 +40,7 @@ function Fixes({ lines }: { lines: string[] }) {
   );
 }
 
-const recheckText = (r: CheckResult) => `Something this depends on changed.${r.was === "fail" ? " It failed before." : r.was === "pass" ? " It passed before." : ""}`;
+const recheckText = (r: CheckResult) => `${r.detail ?? "Something this depends on changed."}${r.was === "fail" ? " It failed before." : r.was === "pass" ? " It passed before." : ""}`;
 
 function PersonCheck({ check, result }: { check: BuildCheck; result: CheckResult }) {
   const answer = (a: "yes" | "no") => {
@@ -103,6 +106,8 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
   const [problem, setProblem] = useState<string | null>(null);
   /** Counts runs: a run that is no longer the current one (skipped, or the step was left) stops by itself. */
   const run = useRef(0);
+  /** The same for the wait for a press, which can be skipped on its own. */
+  const pressRun = useRef(0);
   useEffect(
     () => () => {
       run.current++;
@@ -125,7 +130,7 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
       if (n > base) return { status: "pass", seen: "The bot counted your press." };
       base = n; // lower: it restarted meanwhile and counts from nothing
     }
-    return { status: "unchecked", seen: "No press reached the bot. If you did press it, check the button's two wires, then run the checks again." };
+    return { status: "recheck", seen: "No press reached the bot. If you did press it, check the button's two wires, then run the checks again." };
   }, []);
 
   const ask = async (pick: boolean) => {
@@ -147,21 +152,37 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
       const hello = await link.hello();
       if (!live()) return;
       if (!hello.ok) return setProblem(linkProblem(hello.code));
-      const [reply, firmware] = await Promise.all([link.request("check.run"), loadFirmware().catch(() => null)]);
+      const reply = await link.request("check.run");
       if (!live()) return;
       const facts = reply.ok ? parseRun(reply.data) : null;
-      const findings = judge({
+      const design = useProject.getState().designs.find((d) => d.id === designId)?.doc;
+      const said = {
         hello: hello.data,
         run: facts,
-        installVersion: firmware?.manifest.version ?? null,
         knownMac: deviceForDesign(useDevices.getState().data.devices, designId)?.mac ?? null,
-      });
+        settingsOld: !!design && staleSteps(design, buildGuide(design)).has("flash"),
+      };
+      // What the bot said counts at once; only its version waits, for this app's own to load.
+      const findings = judge({ ...said, installVersion: undefined });
       record(findings);
+      if (findings["device.board"]?.status !== "fail") {
+        const compare = (installVersion: string | null) => {
+          if (live()) record({ "device.firmware": judge({ ...said, installVersion })["device.firmware"] });
+        };
+        const late = setTimeout(() => compare(null), VERSION_WAIT_MS);
+        void loadFirmware()
+          .catch(() => null)
+          .then((f) => {
+            clearTimeout(late);
+            compare(f?.manifest.version ?? null);
+          });
+      }
       if (!reply.ok && reply.code !== "unknown-command") return setProblem(linkProblem(reply.code));
       const presses = facts?.buttonPresses;
       if (presses === undefined || findings["device.board"]?.status === "fail" || !checks.some((c) => c.id === "device.button")) return;
       setPhase("press");
-      const press = await waitForPress(link, presses, live);
+      const wait = ++pressRun.current;
+      const press = await waitForPress(link, presses, () => live() && pressRun.current === wait);
       if (press) record({ "device.button": press });
     } catch (e) {
       if (!live()) return;
@@ -173,7 +194,7 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
   };
 
   const skipPress = () => {
-    run.current++;
+    pressRun.current++;
     setPhase("idle");
   };
 
@@ -226,7 +247,7 @@ function DeviceChecks({ checks, results, hub }: { checks: BuildCheck[]; results:
                   {now.status === "unchecked" && r.state !== "unchecked" && " The result from before still stands."}
                 </p>
               )}
-              {!now?.seen && r.state === "recheck" && <p className="gd-why">{recheckText(r)} Run the checks again.</p>}
+              {!now?.seen && r.state === "recheck" && <p className="gd-why">{recheckText(r)}{!r.detail && " Run the checks again."}</p>}
               {r.state === "fail" && <Fixes lines={c.fixes} />}
             </li>
           );

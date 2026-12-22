@@ -12,6 +12,8 @@ import { answerCheck, checksFor, guideTicks, orphanFails, recordFindings, settle
 import { invalidateAfterInstall } from "@/commission/afterInstall";
 import { invalidateFor } from "@/commission/invalidate";
 import { judge, linkProblem, NOT_ANSWERING, parseRun, type Findings } from "@/commission/device";
+import { replaceableParts, wiredPins } from "@/commission/operations";
+import { revisionNote, savePosition } from "@/commission/resume";
 import { designWith, saved, LEGACY_DOC } from "../_kit/docs";
 
 const AT = "2026-12-21T10:00:00.000Z";
@@ -48,6 +50,11 @@ describe("one list of checks", () => {
     const ids = checksFor(designWith(["speech"], "pod")).map((c) => c.id);
     expect(ids).not.toContain("device.button");
     expect(ids).not.toContain("device.clock");
+  });
+  it("names a step by its title, not by a number: the phone's list and the desktop's rail count differently", () => {
+    for (const d of [cube, designWith(["clock", "speech", "voice"], "pod")]) for (const c of checksFor(d)) for (const line of c.fixes) expect(line).not.toMatch(/\bstep \d/i);
+    expect(check(cube, "device.wifi").fixes[0]).toBe("Redo “Connect to Wi-Fi”.");
+    expect(check(cube, "person.time").fixes.join(" ")).toContain("redo “Connect to Wi-Fi”");
   });
   it("reads an answer saved before this list existed, and leaves it in place", () => {
     const t = testsFor(cube).find((x) => x.id === "nod")!;
@@ -153,6 +160,46 @@ describe("invalidateFor", () => {
     const doc = ticked(cube, "kit", "power", wire, "servo");
     expect([...guideTicks(with_(doc, invalidateFor(doc, ["power-hub"])))]).toEqual(["kit"]);
   });
+  it.each([["a nodding design", cube], ["a Pod", designWith(["clock", "speech", "voice"], "pod")], ["a design from before the power hub", LEGACY_DOC as unknown as ProjectDoc]] as const)(
+    "%s: every part the guide offers to replace has all its wiring undone, and the Test step with it",
+    (_n, doc) => {
+      const steps = buildGuide(doc);
+      const all = ticked(doc, ...steps.map((s) => s.id));
+      const offered = new Set(steps.flatMap(replaceableParts));
+      expect(offered.size).toBeGreaterThan(1);
+      for (const part of offered) {
+        const ends = (x: (typeof doc.pins)[number]) => [x.partId, x.boardPin.startsWith("HUB-") ? "power-hub" : "esp32s3-devkitc1"];
+        const wiring = steps.filter((s) => wiredPins(doc, s).some((x) => ends(x).includes(part))).map((s) => s.id);
+        expect(wiring.length, part).toBeGreaterThan(0);
+        const done = guideTicks(with_(all, invalidateFor(all, [part])));
+        for (const id of [...wiring, "test"]) expect(done.has(id), `${part}: ${id}`).toBe(false);
+        expect(done.has("kit"), part).toBe(true);
+      }
+    },
+  );
+  it("a different part needs its settings installed: the install step is undone and the changed-design note lists it", () => {
+    const doc = ticked(cube, "kit", "display", wire, "servo", "flash", "wifi", "head", "close", "test");
+    const left = with_(doc, savePosition(doc, 0));
+    for (const next of [
+      swapScreen(with_(left, invalidateFor(left, [SCREEN, "ips-1.69-st7789"]))),
+      with_(swapScreen(left), invalidateFor(swapScreen(left), [SCREEN, "ips-1.69-st7789"])),
+    ]) {
+      const done = guideTicks(next);
+      expect([...done].sort()).toEqual(["close", "head", "servo"]); // the others name or show the screen itself
+      expect(revisionNote(next)!.steps.map((s) => s.id)).toEqual(expect.arrayContaining(["wire-ips-1.69-st7789", "flash", "test"]));
+      expect(guideTicks(ticked(next, "flash")).has("flash")).toBe(true);
+    }
+    // the same part again needs no new settings
+    expect(guideTicks(with_(left, invalidateFor(left, [SCREEN]))).has("flash")).toBe(true);
+  });
+  it("an install that succeeds ticks an install step the design's change had undone, and no other", () => {
+    const doc = ticked(cube, "kit", "flash");
+    const swapped = swapScreen(with_(doc, invalidateFor(doc, [SCREEN, "ips-1.69-st7789"])));
+    expect(guideTicks(swapped).has("flash")).toBe(false);
+    expect(guideTicks(with_(swapped, invalidateAfterInstall(swapped))).has("flash")).toBe(true);
+    const never = ticked(cube, "kit");
+    expect(guideTicks(with_(never, invalidateAfterInstall(never))).has("flash")).toBe(false);
+  });
   it("never makes a built design look unbuilt: an upgrade on load would then change its parts", () => {
     const doc = ticked(cube, "test");
     expect(isBuilt(doc)).toBe(true);
@@ -185,7 +232,7 @@ describe("invalidateFor", () => {
 describe("what the bot answers", () => {
   const hello = { proto: 1, fw: "v7", chip: "ESP32-S3", mac: "A0B1C2D3E4F5", settingsFormat: 1, unset: false };
   const run = { wifi: true, ip: "192.168.1.20", clockSynced: true, time: "2026-12-21 14:05:09", buttonPresses: 0, uptimeMs: 60_000 };
-  const ask = (over: Partial<Parameters<typeof judge>[0]> = {}) => judge({ hello, run, installVersion: "v7", knownMac: hello.mac, ...over });
+  const ask = (over: Partial<Parameters<typeof judge>[0]> = {}) => judge({ hello, run, installVersion: "v7", knownMac: hello.mac, settingsOld: false, ...over });
   it("fills board, software, Wi-Fi and clock; the button waits for a press", () => {
     const f = ask();
     expect(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.status]))).toEqual({ "device.board": "pass", "device.firmware": "pass", "device.wifi": "pass", "device.clock": "pass", "device.button": "unchecked" });
@@ -208,6 +255,28 @@ describe("what the bot answers", () => {
     expect(ask({ hello: { ...hello, unset: true } })["device.firmware"]!.status).toBe("fail");
     expect(ask({ installVersion: null })["device.firmware"]!.status).toBe("unchecked");
   });
+  it("the right version with an older design's settings is not a pass", () => {
+    const f = ask({ settingsOld: true })["device.firmware"]!;
+    expect(f.status).toBe("unchecked");
+    expect(f.seen).toMatch(/Redo “Install the software”/);
+    expect(ask({ settingsOld: true, installVersion: "v8" })["device.firmware"]!.status).toBe("fail");
+  });
+  it("while this app's version is still loading, the software waits and the rest is answered", () => {
+    const f = ask({ installVersion: undefined });
+    expect(f["device.firmware"]).toMatchObject({ status: "unchecked", seen: expect.stringMatching(/Comparing/) });
+    expect(f["device.wifi"]!.status).toBe("pass");
+  });
+  it("no press takes back an earlier pass; it never makes a pass or a fail out of nothing", () => {
+    const none: Findings = { "device.button": { status: "recheck", seen: "No press reached the bot." } };
+    const after = (before: "pass" | "fail" | null) => {
+      const doc = before ? with_(cube, recordFindings(cube, { "device.button": { status: before } }, AT)) : cube;
+      return with_(doc, recordFindings(doc, none, "2026-12-22T10:00:00.000Z"));
+    };
+    expect(stateOf(after("pass"), check(cube, "device.button"))).toEqual({ state: "recheck", was: "pass", at: "2026-12-22T10:00:00.000Z", detail: "No press reached the bot." });
+    expect(CommissionSchema.parse(saved(after("pass").commission))).toEqual(saved(after("pass").commission));
+    expect(state(after("fail"), "device.button")).toBe("fail");
+    expect(state(after(null), "device.button")).toBe("unchecked");
+  });
   it("no Wi-Fi fails Wi-Fi and the clock; a clock still syncing just after a start is not checked", () => {
     const off = ask({ run: { ...run, wifi: false, ip: "", clockSynced: false, time: "" } });
     expect([off["device.wifi"]!.status, off["device.clock"]!.status]).toEqual(["fail", "fail"]);
@@ -226,7 +295,7 @@ describe("what the bot answers", () => {
     expect(parseRun({ wifi: true, buttonPresses: 2 })).toEqual({ wifi: true, buttonPresses: 2 });
     expect(parseRun({ wifi: "yes", buttonPresses: -1, time: 4 })).toEqual({});
     expect(parseRun("x")).toBeNull();
-    expect(judge({ hello, run: parseRun({ wifi: true }), installVersion: "v7", knownMac: null })["device.clock"]!.status).toBe("unchecked");
+    expect(judge({ hello, run: parseRun({ wifi: true }), installVersion: "v7", knownMac: null, settingsOld: false })["device.clock"]!.status).toBe("unchecked");
   });
   it("a bot that does not answer is never a failed check: the words name the Wi-Fi setup", () => {
     expect(NOT_ANSWERING).toBe("Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again.");

@@ -2,22 +2,18 @@
 import { useState } from "react";
 import { getPart } from "@/catalog/parts";
 import { invalidateFor } from "@/commission/invalidate";
+import { replaceableParts } from "@/commission/operations";
 import type { GuideStep } from "@/guide/steps";
 import type { PartId } from "@/model/ids";
 import { useProject } from "@/model/store";
 
-/** The parts a step mounts or wires. The install, Wi-Fi and Test steps only point at parts. */
-function partsOf(step: GuideStep): PartId[] {
-  if (step.action) return [];
-  return [...new Set([...(step.scene.highlight ?? []), ...(step.scene.highlightPins ?? []).map((x) => x.partId)])];
-}
 const nameOf = (id: PartId) => getPart(id).name.split(" (")[0];
 
 /** "I replaced this part": a new one in place of a broken one means its wiring and its checks are to be done again. */
 export function ReplacedPart({ step }: { step: GuideStep }) {
   const project = useProject((s) => s.project);
   const [asking, setAsking] = useState<PartId | null>(null);
-  const parts = partsOf(step).filter((id) => project.parts.some((l) => l.partId === id));
+  const parts = replaceableParts(step).filter((id) => project.parts.some((l) => l.partId === id));
   if (!parts.length) return null;
 
   const replace = (id: PartId) => {

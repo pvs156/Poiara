@@ -9,7 +9,7 @@ import type { ProjectDoc } from "@/model/project";
 import type { CommissionCheck } from "@/model/v1/commission";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { hash, sameQuestion, setAnswer, shownDone } from "@/guide/progress";
-import { stepRef, testsFor, type BotTest } from "@/guide/troubleshoot";
+import { testsFor, type BotTest } from "@/guide/troubleshoot";
 import { clearTicks } from "./ticks";
 import type { DeviceCheckId, Findings } from "./device";
 
@@ -68,24 +68,26 @@ export function checksFor(doc: ProjectDoc, steps: GuideStep[] = buildGuide(doc))
     const pins = doc.pins.filter((x) => parts.includes(x.partId)).map((x) => `${x.partId}.${x.partPin}→${x.boardPin}`).sort();
     return { id, source, label, fixes, parts, fp: hash(JSON.stringify([id, label, fixes, lines, pins])), ...(test ? { test } : {}) };
   };
-  const step = (id: string) => stepRef(steps, id) ?? "the guide";
+  // By title: a phone numbers the steps one by one, the desktop's rail by section.
+  const title = (id: string) => `“${steps.find((s) => s.id === id)?.title ?? id}”`;
+  const byTitle = (line: string) => line.replace(/\bstep \d+, ([^.,]+)/g, "“$1”");
   const device = (id: DeviceCheckId, fixes: string[], own: PartId[] = []) => make(id, "device", SHORT[id], fixes, own);
   return [
-    ...testsFor(doc, steps).map((t) => make(personId(t), "person", t.question, t.onNo, [...PERSON_PARTS[t.id], ...(t.id === "reminder" && on.has("nod") ? (["servo-sg90"] as PartId[]) : [])], t)),
-    device("device.board", [`Plug in the bot you installed this design on, or redo ${step("flash")} with this one.`]),
-    device("device.firmware", [`Redo ${step("flash")}: it puts this app's software and your design's settings on the bot.`]),
-    device("device.wifi", [`Redo ${step("wifi")}.`, "Move the bot closer to your router. It only joins 2.4 GHz Wi-Fi."]),
+    ...testsFor(doc, steps).map((t) => make(personId(t), "person", t.question, t.onNo.map(byTitle), [...PERSON_PARTS[t.id], ...(t.id === "reminder" && on.has("nod") ? (["servo-sg90"] as PartId[]) : [])], t)),
+    device("device.board", [`Plug in the bot you installed this design on, or redo ${title("flash")} with this one.`]),
+    device("device.firmware", [`Redo ${title("flash")}: it puts this app's software and your design's settings on the bot.`]),
+    device("device.wifi", [`Redo ${title("wifi")}.`, "Move the bot closer to your router. It only joins 2.4 GHz Wi-Fi."]),
     ...(on.has("clock") || on.has("voice") ? [device("device.clock", ["The clock sets itself over the internet: get Wi-Fi working first.", "Then wait a minute and run the checks again."])] : []),
     ...(has("button-tact-12mm") ? [device("device.button", ["Check the button's two wires, then reseat the button in its hole."], ["button-tact-12mm"])] : []),
   ];
 }
 
-export type CheckResult = { state: CheckState; /** For a recheck: what it was. */ was?: "pass" | "fail"; at?: string };
+export type CheckResult = { state: CheckState; /** For a recheck: what it was. */ was?: "pass" | "fail"; at?: string; /** For a recheck: why, when no change of the design is the reason. */ detail?: string };
 
 /** How a check stands on the design as it is now. */
 export function stateOf(doc: ProjectDoc, check: BuildCheck): CheckResult {
   const entry = doc.commission?.checks?.[check.id];
-  if (entry?.status === "recheck") return { state: "recheck", was: entry.was, at: entry.at };
+  if (entry?.status === "recheck") return { state: "recheck", was: entry.was, at: entry.at, ...(entry.detail ? { detail: entry.detail } : {}) };
   if (entry) return entry.fp === check.fp ? { state: entry.status, at: entry.at } : { state: "recheck", was: entry.status, at: entry.at };
   // An answer from before this list: the wording is all it recorded.
   const saved = check.test && doc.guide.tests?.[check.test.id];
@@ -115,13 +117,18 @@ export function answerCheck(doc: ProjectDoc, check: BuildCheck, answer: "yes" | 
   return { guide: setAnswer(doc, check.test, answer).guide, ...withChecks(doc, { [check.id]: { status: answer === "yes" ? "pass" : "fail", source: "person", fp: check.fp, at } }) };
 }
 
-/** Records what the bot answered. Only what was sensed: anything else keeps the result it had. */
+/**
+ * Records what the bot answered. Only what was sensed: anything else keeps the result it had. A finding of "recheck"
+ * (the bot was asked and nothing came) takes back an earlier pass, and only that: it is no failure either.
+ */
 export function recordFindings(doc: ProjectDoc, findings: Findings, at: string): Patch {
   const more: Record<string, CommissionCheck> = {};
   for (const c of checksFor(doc)) {
-    const status = c.source === "device" ? findings[c.id as DeviceCheckId]?.status : undefined;
+    const found = c.source === "device" ? findings[c.id as DeviceCheckId] : undefined;
+    const status = found?.status;
     // `seen` (the board's MAC, its address) stays on the screen: the design is synced and shared.
     if (status === "pass" || status === "fail") more[c.id] = { status, source: "device", fp: c.fp, at };
+    if (status === "recheck" && stateOf(doc, c).state === "pass") more[c.id] = { status, source: "device", fp: c.fp, at, was: "pass", ...(found?.seen ? { detail: found.seen } : {}) };
   }
   return withChecks(doc, more);
 }
