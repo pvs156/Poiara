@@ -87,8 +87,20 @@ describe("the Parts footer", () => {
     const rows = [...document.querySelectorAll("tfoot tr")].map((r) => r.textContent);
     expect(rows[0]).toContain("Full replacement");
     expect(rows[1]).toContain("Remaining");
-    for (const r of rows) expect(r).toContain("+ unknown: shipping, tax, printing, tools");
+    for (const r of rows) expect(r).toContain("+ unknown: shipping, tax, printing, tools, jumper wires");
     for (const r of document.querySelectorAll("tfoot tr")) expect(r.children).toHaveLength(3);
+  });
+  it("says why the column above does not add up to it: the wires left out, and your own prices", async () => {
+    await show();
+    const first = () => document.querySelector("tfoot tr")!.textContent!;
+    expect(first()).toContain("Leaves out the $0.10 above for jumper wires");
+    expect(first()).not.toContain("your own prices");
+    await change(() => useProject.getState().set({ costs: { overrides: { amazon: { [BOARD]: 11.5 } } } }));
+    expect(first()).toContain("Uses your own prices");
+    expect(first()).toContain("Leaves out the $0.10");
+    await change(() => useProject.getState().set({ costs: { overrides: { amazon: { "wires-dupont-ff-20": 6 } } } }));
+    expect(first()).toContain("Uses your own prices");
+    expect(first()).not.toContain("Leaves out");
   });
   it("follows the parts the builder records", async () => {
     await show();
@@ -104,11 +116,11 @@ describe("the cost panel", () => {
     await show();
     const text = panel().textContent!;
     const e = estimate();
-    expect(head()).toBe(`US estimate ${formatUsd(e.remainingCents)} + unknown: shipping, tax, printing, tools`);
+    expect(head()).toBe(`US estimate ${formatUsd(e.remainingCents)} + unknown: shipping, tax, printing, tools, jumper wires`);
     expect(text).toContain("US dollars · US catalogue estimate · prices not yet checked against a store");
     for (const g of ["Electronics", "Wires and screws", "Tools and supplies", "Printing", "Shipping and tax", "Running costs"]) expect([...panel().querySelectorAll("h3")].map((h) => h.textContent)).toContain(g);
     for (const name of e.unknown) expect(panel().querySelector(".cost-unknown")!.textContent).toContain(name);
-    expect(text).toContain("Full $0.60 · Remaining $0.60"); // wires and screws
+    expect(text).toContain("Full $0.50 · Remaining $0.50 + 1 unknown"); // wires and screws
     expect(text).not.toMatch(/\b(tested|verified|qualified)\b/i);
   });
   it("shipping: unknown until a number is typed; 0 takes it off the headline; emptied, it is unknown again", async () => {
@@ -202,12 +214,37 @@ describe("the cost panel", () => {
     expect(priceOf(BOARD).placeholder).toBe("15.00");
     await type(priceOf(BOARD), "11.5");
     expect(now().costs).toEqual({ overrides: { amazon: { [BOARD]: 11.5 } } });
-    expect(panel().textContent).toContain("Your price for Amazon.com");
+    expect(panel().textContent).toContain("Your price for Amazon");
     expect(foot()[0]).toBe(formatUsd(estimate().fullCents));
     await click(button(`Reset ${getPart(BOARD).name} to catalogue`));
     expect(now().costs).toBeUndefined();
     expect(priceOf(BOARD).value).toBe("");
     expect(document.activeElement).toBe(priceOf(BOARD)); // the button is gone; the keyboard is not lost
+  });
+  it("screws ask for the price of a bag and count one; wires ask for the price of a pack", async () => {
+    await show(doc, [owned("screws-m2x8", { qty: 4 })]);
+    await open("Wires and screws");
+    const bag = field(`Your price for a full bag of ${getPart("screws-m2x8").name}`);
+    const pack = field(`Your price for a full pack of ${getPart("wires-dupont-ff-20").name}`);
+    expect([bag.placeholder, pack.placeholder]).toEqual(["", ""]); // no price per screw, or per wire, where a bag's goes
+    expect(panel().textContent).toContain("Need 1 · Have or ordered 0 · To buy 1");
+    expect(pack.closest("li")!.textContent).toContain("Price unknown");
+    expect(pack.closest("li")!.textContent).not.toContain("$0.00");
+    const without = estimate().fullCents - 50;
+    await typeKeys(bag, "6.99");
+    expect(panel().textContent).toContain("Need 10 · Have or ordered 4 · Bags to buy 1");
+    expect(panel().textContent).toContain("$6.99 · Your price for Amazon");
+    expect(foot()[0]).toBe(formatUsd(without + 699));
+    await typeKeys(pack, "5.49");
+    expect(foot()[0]).toBe(formatUsd(without + 699 + 549));
+    expect(head()).not.toContain("jumper wires");
+  });
+  it("after a change of country, the price you typed is still yours and is not called that country's", async () => {
+    await show({ ...doc, costs: { overrides: { amazon: { [BOARD]: 11.5 } } } });
+    await open("Electronics");
+    await change(() => useProject.getState().set({ region: "IN" }));
+    expect(panel().textContent).toContain("$11.50 · Your price for Amazon");
+    expect(panel().textContent).not.toContain("Your price for Amazon.in");
   });
   it("switching supplier switches to that supplier's prices", async () => {
     await show({ ...doc, region: "IN", costs: { overrides: { amazon: { [BOARD]: 12 }, aliexpress: { [BOARD]: 7 } } } });
@@ -226,10 +263,10 @@ describe("the cost panel", () => {
   it("I have this, on a tool, takes it off what is still unknown", async () => {
     await show();
     for (const name of ["Small Phillips screwdriver", "Flush cutters or pliers", "Hot glue or double-sided tape", "USB-C data cable", "Small cable ties"]) await check(`I have this: ${name}`);
-    expect(head()).toMatch(/unknown: shipping, tax, printing$/);
+    expect(head()).toMatch(/unknown: shipping, tax, printing, jumper wires$/);
     expect(now().costs!.haveExtras).toHaveLength(5);
     await check("I have this: USB-C data cable");
-    expect(head()).toMatch(/printing, tools$/);
+    expect(head()).toMatch(/printing, tools, jumper wires$/);
   });
   it("printing: my printer asks for the filament price, a service for its quote", async () => {
     await show();
@@ -280,7 +317,7 @@ describe("the cost panel", () => {
 
 describe("one estimate on every surface", () => {
   it("the Parts tab, the Export line, bom.csv and COSTS.txt agree to the cent", async () => {
-    const costs = { printing: "own", spoolUsd: 21.37, shippingUsd: 4.99, taxUsd: 3.33, haveExtras: ["screwdriver"], overrides: { amazon: { [BOARD]: 11.49, screwdriver: 6.15, "screws-m2x8": 0.07 } } } as const;
+    const costs = { printing: "own", spoolUsd: 21.37, shippingUsd: 4.99, taxUsd: 3.33, haveExtras: ["screwdriver"], overrides: { amazon: { [BOARD]: 11.49, screwdriver: 6.15, "screws-m2x8": 6.99, "wires-dupont-ff-20": 5.49 } } } as const;
     const items = [owned("screws-m2x8", { qty: 3 }), owned("servo-sg90")];
     await show({ ...doc, costs: costs as unknown as ProjectDoc["costs"] }, items);
     const [full, remaining] = foot();

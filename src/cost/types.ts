@@ -11,6 +11,7 @@ export type CostLine = {
   qtyNeeded: number;
   /** Owned and fitting, plus ordered, received or checked for this design. Can be more than is needed. */
   qtyAcquired: number;
+  /** Pieces in one pack. For a `soldBy` "bag" at the builder's own price: the fewest the bag must hold. */
   packSize: number;
   /** Whole packs still to buy, after what is acquired. */
   packsToBuy: number;
@@ -19,6 +20,8 @@ export type CostLine = {
   fullCents: number | null;
   remainingCents: number | null;
   source: "catalog" | "yours" | "unknown";
+  /** A shop sells this by the pack or bag, of a size nobody has given: the builder's own price is for a whole one. */
+  soldBy?: "pack" | "bag";
   /** One plain sentence about this line, where there is something to say. */
   note?: string;
 };

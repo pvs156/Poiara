@@ -18,7 +18,7 @@ export function costCsv(doc: ProjectDoc, e: CostEstimate): string {
   const lines = e.lines.map((l) => {
     const part = parts.find((r) => r.partId === l.key);
     const notes = [part?.role, l.note].filter(Boolean).join(". ");
-    return [l.name, GROUP_LABEL[l.group], l.qtyNeeded, l.qtyAcquired, l.packSize, l.packsToBuy, money(l.unitCents), money(l.fullCents), money(l.remainingCents), sourceText(l, doc), part?.links[0].url ?? "", part?.links[1].url ?? "", notes];
+    return [l.name, GROUP_LABEL[l.group], l.qtyNeeded, l.qtyAcquired, l.soldBy === "bag" && l.source === "yours" ? `${l.packSize} or more` : l.packSize, l.packsToBuy, money(l.unitCents), money(l.fullCents), money(l.remainingCents), sourceText(l, doc), part?.links[0].url ?? "", part?.links[1].url ?? "", notes];
   });
   const missing = unknownNames(e, "full");
   const total = ["Total", "", "", "", "", "", "", money(e.fullCents), money(e.remainingCents), "", "", "", missing.length ? `Not included: ${missing.join(", ")}` : ""];

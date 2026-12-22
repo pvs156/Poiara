@@ -2,7 +2,7 @@
 import { COUNTRIES } from "@/catalog/regions";
 import type { ProjectDoc } from "@/model/project";
 import { formatUsd } from "./money";
-import { FULL_MEANS, GROUPS, GROUP_LABEL, REMAINING_MEANS, RUNNING_MEANS, basisLine, headline, sourceText, storeName, unknownNames } from "./text";
+import { FULL_MEANS, GROUPS, GROUP_LABEL, REMAINING_MEANS, RUNNING_MEANS, basisLine, headline, SUPPLIER_NAME, sourceText, unknownNames } from "./text";
 import type { CostEstimate, CostLine } from "./types";
 
 const money = (cents: number | null) => (cents === null ? "unknown" : formatUsd(cents));
@@ -11,7 +11,7 @@ function lineText(l: CostLine, doc: ProjectDoc): string {
   const note = l.note ? ` ${l.note}` : "";
   if (l.group === "recurring") return `- ${l.name}.${note}`;
   const counts = l.qtyNeeded > 1 || l.qtyAcquired > 0 ? ` (need ${l.qtyNeeded}, have or ordered ${l.qtyAcquired})` : "";
-  if (l.source === "unknown") return `- ${l.name}: price unknown${l.qtyAcquired ? ", and you have it" : ""}.${note}`;
+  if (l.source === "unknown") return `- ${l.name}: price unknown${l.qtyAcquired ? ", and you have or ordered it" : ""}.${note}`;
   return `- ${l.name}${counts}: full ${money(l.fullCents)}, remaining ${money(l.remainingCents)}. ${sourceText(l, doc)}.${note}`;
 }
 
@@ -27,7 +27,7 @@ export function costsText(doc: ProjectDoc, e: CostEstimate, designName: string):
     "",
     "Currency: US dollars (USD)",
     `Buying in: ${COUNTRIES.find((c) => c.code === region)?.name ?? region}`,
-    `Prices from: ${storeName(doc.costs?.supplier ?? "amazon", region)}, where you typed your own. Every other part has the US reference price.`,
+    `Prices from: ${SUPPLIER_NAME[doc.costs?.supplier ?? "amazon"]}, where you typed your own. Every other part has the US reference price, or none.`,
     `Basis: ${basisLine(e, region)}`,
     "",
     `Full replacement: ${formatUsd(e.fullCents)}`,

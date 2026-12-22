@@ -39,13 +39,18 @@ describe("parts/bom.csv", () => {
       "Price source": "US reference price",
     });
     const board = table.find((r) => r.Part === getPart(BOARD).name)!;
-    expect(board).toMatchObject({ "Unit price (US)": "11.50", "Price source": "Your price for Amazon.com" });
+    expect(board).toMatchObject({ "Unit price (US)": "11.50", "Price source": "Your price for Amazon" });
     expect(board.Notes).toContain("The brain");
   });
   it("writes unknown for a price nobody gave, never 0", async () => {
     const { table } = await pack(doc);
-    for (const part of ["Tax", "Small Phillips screwdriver", "Wi-Fi"]) expect(table.find((r) => r.Part === part), part).toMatchObject({ "Unit price (US)": "unknown", "Full (US)": "unknown", "Remaining (US)": "unknown" });
+    for (const part of [getPart("wires-dupont-ff-20").name, "Tax", "Small Phillips screwdriver", "Wi-Fi"]) expect(table.find((r) => r.Part === part), part).toMatchObject({ "Unit price (US)": "unknown", "Full (US)": "unknown", "Remaining (US)": "unknown" });
     expect(table.find((r) => r.Part === "Shipping")).toMatchObject({ "Full (US)": "4.99", "Price source": "Your figure" });
+  });
+  it("your price for a bag of screws is one bag, and does not pretend to know what it holds", async () => {
+    const { table, costs } = await pack({ ...doc, costs: { overrides: { amazon: { "screws-m2x8": 6.99 } } } });
+    expect(table.find((r) => r.Part === getPart("screws-m2x8").name)).toMatchObject({ Qty: "10", "Pack size": "10 or more", "Packs to buy": "1", "Unit price (US)": "6.99", "Full (US)": "6.99", "Remaining (US)": "6.99" });
+    expect(costs).toContain("full $6.99, remaining $6.99");
   });
   it("its last row holds both totals and names what they leave out; the column above adds up to them", async () => {
     const { table, estimate } = await pack(doc, [owned(BOARD)]);
@@ -84,6 +89,18 @@ describe("parts/COSTS.txt", () => {
     expect(costs).toContain("Buying in: India");
     expect(costs).toContain("US catalogue estimate");
     expect(costs).toContain("local price, shipping and import charges not included");
+  });
+  it("a price typed before the country changed is not called another store's", async () => {
+    const { costs, table } = await pack({ ...doc, region: "IN" });
+    expect(costs).toContain("Your price for Amazon.");
+    expect(costs).toContain("Prices from: Amazon, where you typed your own");
+    expect(costs).not.toContain("Amazon.in");
+    expect(table.map((r) => r["Price source"]).join()).not.toContain("Amazon.in");
+  });
+  it("wires you have or ordered, at no known price, read that way", async () => {
+    const { costs } = await pack(doc, [owned("wires-dupont-ff-20")]);
+    expect(costs).toContain("price unknown, and you have or ordered it.");
+    expect(costs).toMatch(/Not in these totals: .*jumper wires/);
   });
   it("claims nothing about a physical build, and a design name cannot add lines", async () => {
     const { costs } = await pack(doc, [], "My\nRemaining: $0.00");

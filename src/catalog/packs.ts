@@ -8,5 +8,14 @@ import type { PartId } from "@/model/ids";
  */
 export const PACK_SIZES: Partial<Record<PartId, number>> = {};
 
+/**
+ * Parts a shop sells by the pack or the bag, with no size known (an entry in PACK_SIZES replaces this). The builder's
+ * own price for one is the price of a whole pack or bag, bought once.
+ * - "pack": the parts list already counts packs, and the catalogue's price is far below what one costs. It is not
+ *   counted: the line is unknown until the builder types a price.
+ * - "bag": the parts list counts single pieces, and the catalogue's price is for one piece.
+ */
+export const SOLD_BY: Partial<Record<PartId, "pack" | "bag">> = { "wires-dupont-ff-20": "pack", "screws-m2x8": "bag" };
+
 /** The day the owner last compared the catalogue prices with a store (YYYY-MM-DD). Null: not yet, and every screen says so. */
 export const PRICE_CHECKED_ON: string | null = null;

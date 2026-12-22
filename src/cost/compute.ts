@@ -1,7 +1,7 @@
 /** How the cost estimate is worked out, in whole US cents. Pure. Owner: stream D1. (estimate.ts exports only its contract.) */
 import { extrasFor } from "@/catalog/extras";
 import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
-import { PACK_SIZES, PRICE_CHECKED_ON } from "@/catalog/packs";
+import { PACK_SIZES, PRICE_CHECKED_ON, SOLD_BY } from "@/catalog/packs";
 import { getPart } from "@/catalog/parts";
 import { ADAPTER_LINE } from "@/derive/selectParts";
 import { matchInventory } from "@/inventory/match";
@@ -11,6 +11,7 @@ import type { Costs } from "@/model/v1/costs";
 import { acquiredQty } from "@/model/v1/sourcing";
 import { MATERIAL_DENSITY_G_CM3, printerOf } from "@/print/profile";
 import { unknownNames } from "./text";
+import { formatUsd } from "./money";
 import type { CostEstimate, CostInput, CostLine } from "./types";
 
 /** The catalogue facts only the owner can supply (src/catalog/packs.ts). */
@@ -26,11 +27,12 @@ function merged(parts: PartLine[]): PartLine[] {
   return [...byId.values()];
 }
 
-function partNote(doc: ProjectDoc, partId: PartId, packSize: number): string | undefined {
-  if (packSize > 1) return undefined;
-  if (partId === "wires-dupont-ff-20" && doc.pins.length) return `Your wiring uses ${doc.pins.length} wires. Check how many come in a pack before you order.`;
-  if (partId === "screws-m2x8") return "Priced per screw. A shop may only sell a full bag.";
-  return undefined;
+/** What to know about a part sold by the pack or the bag. `priced`: the builder gave a price for a whole one. */
+function soldByNote(doc: ProjectDoc, soldBy: CostLine["soldBy"], qty: number, price: number, priced: boolean): string | undefined {
+  if (soldBy === "bag") return priced ? `Counted as one full bag, so pick a bag with at least ${qty} screws.` : `Counted at ${formatUsd(price)} each. Shops often sell only a full bag: type what the bag costs.`;
+  if (soldBy !== "pack") return undefined;
+  const wires = doc.pins.length ? `Your wiring uses ${doc.pins.length} wires. Check how many come in a pack before you order.` : "";
+  return [wires, priced ? "" : `The US price of ${formatUsd(price)} is far below what a pack costs, so it is not counted.`].filter(Boolean).join(" ") || undefined;
 }
 
 /** One thing, bought once, at the builder's own figure. */
@@ -70,11 +72,15 @@ export function computeEstimate({ doc, inventory, pieceVolumesMm3 }: CostInput, 
   const matches = matchInventory(parts, inventory);
   const lines: CostLine[] = parts.map(({ partId, qty }, i) => {
     const part = getPart(partId);
-    const packSize = facts.packSizes[partId] ?? 1;
+    const own = mine[partId];
+    const known = facts.packSizes[partId];
+    const soldBy = known === undefined ? SOLD_BY[partId] : undefined;
+    // Your price for a bag buys one bag, which must hold all this design needs.
+    const packSize = known ?? (soldBy === "bag" && own !== undefined ? qty : 1);
     const qtyAcquired = matches[i].reuse + acquiredQty(doc.sourcing, partId);
     const packsToBuy = Math.ceil(Math.max(0, qty - qtyAcquired) / packSize);
-    const unitCents = cents(mine[partId] ?? part.price);
-    const note = partNote(doc, partId, packSize);
+    const unitCents = own !== undefined ? cents(own) : soldBy === "pack" ? null : cents(part.price);
+    const note = soldByNote(doc, soldBy, qty, cents(part.price), own !== undefined);
     return {
       key: partId,
       group: part.category === "consumable" && partId !== "adapter-usbc-5v3a" ? "connectors" : "electronics",
@@ -84,9 +90,11 @@ export function computeEstimate({ doc, inventory, pieceVolumesMm3 }: CostInput, 
       packSize,
       packsToBuy,
       unitCents,
-      fullCents: Math.ceil(qty / packSize) * unitCents,
-      remainingCents: packsToBuy * unitCents,
-      source: mine[partId] === undefined ? "catalog" : "yours",
+      fullCents: unitCents === null ? null : Math.ceil(qty / packSize) * unitCents,
+      // With nothing left to buy, nothing is left to pay, whatever the price.
+      remainingCents: packsToBuy === 0 ? 0 : unitCents === null ? null : packsToBuy * unitCents,
+      source: own !== undefined ? "yours" : unitCents === null ? "unknown" : "catalog",
+      ...(soldBy ? { soldBy } : {}),
       ...(note ? { note } : {}),
     };
   });

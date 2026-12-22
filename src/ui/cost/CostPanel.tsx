@@ -19,21 +19,26 @@ function edit(change: (costs: Costs | undefined) => Costs | undefined) {
 const priceIn = (costs: Costs | undefined, key: string) => costs?.overrides?.[costs.supplier ?? "amazon"]?.[key];
 const lineCost = (l: CostLine) => (l.fullCents === l.remainingCents ? formatUsd(l.fullCents ?? 0) : `Full ${formatUsd(l.fullCents ?? 0)} · Remaining ${formatUsd(l.remainingCents ?? 0)}`);
 
+const priceLine = (l: CostLine, doc: ProjectDoc) => (l.unitCents === null ? sourceText(l, doc) : `${lineCost(l)} · ${sourceText(l, doc)}`);
+
 /** One part: what is needed, whose price it is, and a box for the builder's own. */
 function PartPrice({ line, doc }: { line: CostLine; doc: ProjectDoc }) {
   const box = useRef<HTMLInputElement>(null);
-  const each = line.packSize > 1 ? `, per pack of ${line.packSize}` : line.qtyNeeded > 1 ? " each" : "";
   const mine = priceIn(doc.costs, line.key);
+  // A part sold by the pack or the bag, of a size nobody gave, is priced by the whole one. A price per piece is no example of that.
+  const each = line.soldBy ? ` for a full ${line.soldBy}` : line.packSize > 1 ? `, per pack of ${line.packSize}` : line.qtyNeeded > 1 ? " each" : "";
+  const toBuy = line.packSize === 1 ? "To buy" : line.soldBy === "bag" ? "Bags to buy" : "Packs to buy";
+  const example = mine === undefined && line.unitCents !== null && !line.soldBy ? (line.unitCents / 100).toFixed(2) : undefined;
   return (
     <li className="cost-line">
       <div className="cost-line-main">
         <strong>{line.name}</strong>
-        <span className="cost-hint">{`Need ${line.qtyNeeded} · Have or ordered ${line.qtyAcquired} · ${line.packSize > 1 ? "Packs to buy" : "To buy"} ${line.packsToBuy}`}</span>
-        <span className="cost-hint">{`${lineCost(line)} · ${sourceText(line, doc)}`}</span>
+        <span className="cost-hint">{`Need ${line.qtyNeeded} · Have or ordered ${line.qtyAcquired} · ${toBuy} ${line.packsToBuy}`}</span>
+        <span className="cost-hint">{priceLine(line, doc)}</span>
         {line.note && <span className="cost-hint">{line.note}</span>}
       </div>
       <div className="cost-line-price">
-        <MoneyField label={`Your price${each}`} name={`Your price${each} for ${line.name}`} value={mine} placeholder={mine === undefined && line.unitCents !== null ? (line.unitCents / 100).toFixed(2) : undefined} inputRef={box} onChange={(usd) => edit((c) => withPrice(c, line.key, usd))} />
+        <MoneyField label={`Your price${each}`} name={`Your price${each} ${line.soldBy ? "of" : "for"} ${line.name}`} value={mine} placeholder={example} inputRef={box} onChange={(usd) => edit((c) => withPrice(c, line.key, usd))} />
         {mine !== undefined && (
           <button
             className="linkish cost-reset"
@@ -60,7 +65,7 @@ function ToolPrice({ line, doc }: { line: CostLine; doc: ProjectDoc }) {
       <div className="cost-line-main">
         <strong>{line.name}</strong>
         <span className="cost-hint">{line.note}</span>
-        <span className="cost-hint">{line.unitCents === null ? sourceText(line, doc) : `${lineCost(line)} · ${sourceText(line, doc)}`}</span>
+        <span className="cost-hint">{priceLine(line, doc)}</span>
         <label className="cost-tick">
           <input type="checkbox" aria-label={`I have this: ${line.name}`} checked={line.qtyAcquired > 0} onChange={(e) => edit((c) => withExtra(c, line.key, e.target.checked))} />
           I have this
@@ -156,7 +161,7 @@ function Body({ doc, estimate: e }: { doc: ProjectDoc; estimate: CostEstimate })
           ))}
         </select>
       </label>
-      <p className="note">Type what you really pay, in US dollars. Your prices are kept for each store. A part without one keeps the US reference price.</p>
+      <p className="note">Type what you really pay, in US dollars. Your prices are kept for each store. A part without one keeps the US reference price, if it has one.</p>
       {(["electronics", "connectors"] as const).map((g) => (
         <Group key={g} title={GROUP_LABEL[g]} note={subtotal(e, [g])}>
           <ul className="cost-lines">

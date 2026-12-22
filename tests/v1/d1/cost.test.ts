@@ -22,12 +22,14 @@ import { AT, owned } from "./items";
 const doc = designWith(["clock", "face", "nod"]);
 const BOARD = "esp32s3-devkitc1";
 const SCREWS = "screws-m2x8";
+const WIRES = "wires-dupont-ff-20";
 /** 100 cm³ of solid model: 124 g of PLA, 127 g of PETG. */
 const VOLUMES = [60_000, 40_000];
 const est = (costs: Costs = {}, over: { doc?: ProjectDoc; inventory?: OwnedItem[]; volumes?: number[] | null } = {}): CostEstimate =>
   estimateCost({ doc: { ...(over.doc ?? doc), costs }, inventory: over.inventory ?? [], pieceVolumesMm3: over.volumes === undefined ? VOLUMES : over.volumes });
 const line = (e: CostEstimate, key: string) => e.lines.find((l) => l.key === key)!;
-const partsCents = (d: ProjectDoc) => Math.round(bomRows(d.parts, "US").reduce((a, r) => a + r.total, 0) * 100);
+/** The parts table's own column, without the jumper wires: their catalogue price is not the price of a pack. */
+const partsCents = (d: ProjectDoc) => Math.round(bomRows(d.parts, "US").reduce((a, r) => a + (r.partId === WIRES ? 0 : r.total), 0) * 100);
 
 describe("the lines", () => {
   it("one line per part, at the catalogue price, in whole cents, plus tools, printing, shipping, tax and Wi-Fi", () => {
@@ -42,7 +44,7 @@ describe("the lines", () => {
   });
   it("a price nobody gave is null and is not added as 0", () => {
     const e = est();
-    for (const key of ["screwdriver", "print", "shipping", "tax", "wifi"]) expect(line(e, key), key).toMatchObject({ unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
+    for (const key of [WIRES, "screwdriver", "print", "shipping", "tax", "wifi"]) expect(line(e, key), key).toMatchObject({ unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
     for (const total of ["fullCents", "remainingCents"] as const) expect(e[total]).toBe(e.lines.reduce((a, l) => a + (l[total] ?? 0), 0));
   });
   it("two saved lines of the same part make one line with a unique key", () => {
@@ -99,8 +101,47 @@ describe("pack sizes", () => {
     expect(getPart("wires-dupont-ff-20").name).toContain("20 cm");
   });
   it("the wires line says how many wires the design uses, since nobody knows what a pack holds", () => {
-    expect(line(est(), "wires-dupont-ff-20").note).toContain(`Your wiring uses ${doc.pins.length} wires`);
-    expect(line(est({}, { doc: { ...doc, pins: [] } }), "wires-dupont-ff-20").note).toBeUndefined();
+    expect(line(est(), WIRES).note).toContain(`Your wiring uses ${doc.pins.length} wires`);
+    expect(line(est({}, { doc: { ...doc, pins: [] } }), WIRES).note).not.toContain("Your wiring uses");
+  });
+});
+
+describe("wires and screws: a shop sells them by the pack or the bag", () => {
+  it("wires: the catalogue's $0.10 is not the price of a pack, so the line is unknown, named everywhere, and says why", () => {
+    const e = est();
+    expect(line(e, WIRES)).toMatchObject({ qtyNeeded: 1, packsToBuy: 1, unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
+    expect(line(e, WIRES).note).toContain("$0.10");
+    expect(line(e, WIRES).note).toContain("not counted");
+    expect(e.unknown).toContain("jumper wires");
+    expect(headline(e)).toContain("jumper wires");
+  });
+  it("wires: your price for a pack is counted once; a pack you have or ordered leaves nothing to pay", () => {
+    const mine = est({ overrides: { amazon: { [WIRES]: 6.98 } } });
+    expect(line(mine, WIRES)).toMatchObject({ unitCents: 698, fullCents: 698, remainingCents: 698, source: "yours" });
+    expect(line(mine, WIRES).note).not.toContain("not counted");
+    expect(mine.unknown).not.toContain("jumper wires");
+    const have = est({}, { inventory: [owned(WIRES)] });
+    expect(line(have, WIRES)).toMatchObject({ packsToBuy: 0, fullCents: null, remainingCents: 0 });
+    expect(unknownNames(have, "remaining")).not.toContain("jumper wires");
+    expect(have.unknown).toContain("jumper wires");
+  });
+  it("wires: once the owner gives a pack size with its price, the catalogue price counts", () => {
+    const e = computeEstimate({ doc, inventory: [], pieceVolumesMm3: null }, { packSizes: { [WIRES]: 40 }, checkedOn: null });
+    expect(line(e, WIRES)).toMatchObject({ packSize: 40, unitCents: 10, source: "catalog" });
+  });
+  it("screws: your price is for one whole bag, never ten of them", () => {
+    const costs = { overrides: { amazon: { [SCREWS]: 6.99 } } };
+    const e = est(costs);
+    expect(line(e, SCREWS)).toMatchObject({ qtyNeeded: 10, packsToBuy: 1, unitCents: 699, fullCents: 699, remainingCents: 699, source: "yours" });
+    expect(line(e, SCREWS).note).toContain("at least 10 screws");
+    // some of the screws: a whole bag is still needed; all of them: nothing
+    expect(line(est(costs, { inventory: [owned(SCREWS, { qty: 4 })] }), SCREWS)).toMatchObject({ qtyAcquired: 4, packsToBuy: 1, fullCents: 699, remainingCents: 699 });
+    expect(line(est(costs, { inventory: [owned(SCREWS, { qty: 10 })] }), SCREWS)).toMatchObject({ packsToBuy: 0, fullCents: 699, remainingCents: 0 });
+  });
+  it("screws: without your price they are counted one by one, and the line asks what a bag costs", () => {
+    expect(line(est(), SCREWS)).toMatchObject({ unitCents: 5, fullCents: 50, source: "catalog" });
+    expect(line(est(), SCREWS).note).toContain("$0.05 each");
+    expect(line(est(), SCREWS).note).toContain("full bag");
   });
 });
 
@@ -185,10 +226,10 @@ describe("shipping and tax", () => {
     expect(typed.lines.some((l) => l.key === "shipping") && typed.lines.some((l) => l.key === "tax")).toBe(true);
   });
   it("with every price known the headline names nothing", () => {
-    const all = { screwdriver: 1, "flush-cutters": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
+    const all = { [WIRES]: 5, screwdriver: 1, "flush-cutters": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
     const e = est({ printing: "service", serviceQuoteUsd: 10, shippingUsd: 0, taxUsd: 0, overrides: { amazon: all } });
     expect(e.unknown).toEqual([]);
-    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 1500) / 100).toFixed(2)}`);
+    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 2000) / 100).toFixed(2)}`);
   });
 });
 
@@ -216,11 +257,12 @@ describe("suppliers and your own prices", () => {
     expect(amazon.fullCents - ali.fullCents).toBe(425 + 50);
     expect(est({ overrides }).fullCents).toBe(amazon.fullCents); // Amazon until the builder picks
   });
-  it("a line with no entry says US reference price; yours names the store", () => {
+  it("a line with no entry says US reference price; yours names the store, and not a country's: another country does not make it that store's price", () => {
     const e = est({ overrides });
     expect(sourceText(line(e, SCREWS), { costs: {}, region: "IN" })).toBe("US reference price");
-    expect(sourceText(line(e, BOARD), { costs: {}, region: "IN" })).toBe("Your price for Amazon.in");
+    expect(sourceText(line(e, BOARD), { costs: {}, region: "IN" })).toBe("Your price for Amazon");
     expect(sourceText(line(e, BOARD), { costs: { supplier: "aliexpress" }, region: "IN" })).toBe("Your price for AliExpress");
+    for (const region of ["US", "IN", "other"] as const) expect(sourceText(line(e, BOARD), { costs: {}, region })).toBe("Your price for Amazon");
     expect(sourceText(line(e, "screwdriver"), {})).toBe("Price unknown");
   });
 });
