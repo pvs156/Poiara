@@ -1,6 +1,6 @@
 # Stream G handoff
 
-Item 9 (Behavior builder) is built. Item 10 (Behavior simulation) is not started; notes for it are at the end.
+Item 9 (Behavior builder) and item 10 (Behavior simulation) are built. What only hardware can prove is still open.
 
 ## Item 9: numbered behaviours and their tests
 
@@ -29,6 +29,31 @@ The "software must prove" list, where the table does not name it:
 - No second firing after a restart in the same minute: `firmware.test.ts` "a restart inside the firing minute does not fire again…".
 - An image without rules is byte-identical: `settings.test.ts` "without rules is byte-identical…" and the foundation's `wiring.unchanged.test.ts`.
 
+## Item 10: numbered behaviours and their tests
+
+| # | Behaviour | Proved by |
+|---|---|---|
+| 1 | `src/sim/engine.ts`: pure, follows the firmware (boot, rules, alerts, button, voice, clock, Wi-Fi) | `engine.test.ts` (whole file); purity: "the engine reads no clock and sets no timers"; `parity.test.ts` "agree on 60 made-up days" |
+| 2 | Script events, and the ones a bot can't do are greyed out with the reason | `script.test.ts` "what this bot can do now"; `simtab.test.tsx` "events this bot can't do are off, with the reason" and "adds a reminder for the simulation only" |
+| 3 | The Simulate tab: Play, Pause, Reset, 1x and 60x, +1 min, +1 h, Skip to next event, go to HH:MM, screen, 3D head, log | `simtab.test.tsx` "plays at 1x and 60x, pauses, and Reset goes back but keeps the script", "+1 min and +1 h move the clock…", "Skip to next event stops where something happens", "goes to a time, today or tomorrow", "the head turns on a bot that nods…"; `screen.test.ts`; `player.test.ts`; e2e "shows its three labels, moves the virtual clock…" |
+| 4 | Sound previews, off until switched on; speech as "Would say: …" | `player.test.ts` "sound previews"; `simtab.test.tsx` "hold and talk shows what the bot would say"; e2e "a sound preview starts only after Sound is switched on" |
+| 5 | The three fixed labels | `simtab.test.tsx` "is registered, and shows its three labels at once, whatever the bot has"; e2e "shows its three labels…" |
+| 6 | The script in `doc.sim`; `sim/script.json` and `sim/expected-log.txt` in the pack | `script.test.ts` "doc.sim" and "sim/ in the build pack"; e2e "…keeps the script through a reload" |
+| 7 | `src/sim/trace.ts` and "Compare with my bot", live or from a pasted log | `trace.test.ts`; `simtab.test.tsx` "compare with my bot"; e2e "compares with a bot over USB, and names the first difference in a pasted log" |
+| 8 | `sim.time`: memory only, "TEST CLOCK" on the screen, cleared by a restart | `testclock.test.ts` (the real firmware modules in the host program) |
+
+The "software must prove" list:
+
+- Same input, same timeline: `engine.test.ts` "the same settings, rules and script always give the same timeline".
+- The hydration preset's scripted day, with skipped quiet hours and a dismissal: `engine.test.ts` "a scripted day: …"; `script.test.ts` "the log reads like the tab's…".
+- Wi-Fi off at boot: `engine.test.ts` "without Wi-Fi it waits three minutes…"; `simtab.test.tsx` "Wi-Fi off at the start: …".
+- Wi-Fi lost after the clock was set: `engine.test.ts` "keeps running when Wi-Fi is lost after the clock was set".
+- A matching trace matches, a changed one names its first mismatch: `trace.test.ts` "a matching trace matches…" and the "names …" tests.
+- The engine agrees with the C++ core: `engine.test.ts` runs every timed vector of `vectors.json`; `parity.test.ts` runs whole scripts through the firmware's own files.
+- Readiness does not depend on `doc.sim`: `script.test.ts` "readiness is the same whatever the script holds".
+- Nothing in the simulator writes readiness, guide answers or `commission`: `simtab.test.tsx` "only ever changes the script: …".
+- A `sim`-only patch does not bump `rev`: `script.test.ts` "saving a script does not count as a change of the design".
+
 ## Not done, and why
 
 - **The install is not blocked** by a rule that can't run. The install button belongs to stream I: see `requests/g-02.md`.
@@ -46,24 +71,34 @@ The "software must prove" list, where the table does not name it:
 - A rule that fires while a reminder is showing takes turns with it on the screen, 4 seconds each.
 - `FiringMoment` has one more optional field, `day`, so a weekly rule is not taken for already fired a week later.
 - The Code step no longer says the firmware is "tested".
+- Item 10 changed one thing of item 9 on the bot's screen: "time not set" used to take the clock's place. It is now a
+  small line of its own at the top, and the clock's place says "syncing time...", as item 10 asks.
+- On the test clock, reminders on the bot go off too. They are not used up, and nothing that runs meanwhile is stored.
+- "+1 h" and Play past the end of the script make the script longer; Reset goes back to its start and keeps it. The
+  position itself is not saved: after a reload the script starts from the beginning.
+- A nod, a smile and a spoken line last as long as on a real bot, also at 60x or after a jump. After a jump only the last
+  sound plays.
+- A simulation runs for 14 virtual days at most.
+- `doc.sim` has one more optional field than the foundation's: `start` (day and time). Older designs load as before.
+- The made-up voice answer is always the time: typed phrases are out of scope.
+
+## What the parity test does not cover
+
+`parity.test.ts` runs `mod_behavior.h`, `mod_button.h`, `mod_buzzer.h` and `mod_reminders.h`. Start-up timing, joining
+Wi-Fi, the setup network and talking are modelled from reading the firmware, not run against it. The host program places
+the start and the clock's setting where the engine expects them.
 
 ## Hardware only: open
 
 - Verify the schedule on hardware after a restart: a power cycle, with and without Wi-Fi, across the firing minute.
 - Sound, button dismissal and screen text on a built bot. The new screen layouts in `mod_display.h` have only been compiled.
 - Nod as a rule action is unqualified motion. It ships labelled "Experimental".
-- Owner: decision 10 (quiet hours), and a published firmware rebuild. Until then the published firmware ignores `beh`.
+- Item 10: replay the same script on a reference device and compare. Real loudness, screen look, servo motion, button
+  bounce and Wi-Fi drops. The simulated screen uses the browser's font, so words can wrap at another place than on the bot.
+- `sim.time` has run in the host program and compiled for the board. No board has answered it yet.
+- Owner: decision 10 (quiet hours), and a published firmware rebuild. Until then the published firmware ignores `beh` and
+  answers `sim.time` with an unknown command; the tab then says to install again.
 
-## For item 10
+## Notes
 
-- `rulesFiring` in `src/behavior/eval.ts` is the only evaluator; `src/behavior/schedule.ts` has `ruleMoments` (every minute of the week a rule fires) for "Skip to next event".
-- `mod_behavior.h` already sends the events: `boot {rules}`, `beh.fire {rule}`, `alert.start {from: "rule"|"reminder", text, sound}`,
-  `alert.stop`, `button`. Once the clock is set each also has `d` (weekday, 0 = Sunday) and `t` ("HH:MM"). A press that
-  dismisses an alert sends `alert.stop` and no `button`, because the hook is asked only after the dismiss branch.
-- `sim.time`: add a row to `BEHAVIOR_COMMANDS` and put the offset in `beh_clock()`, the only place rules read the time.
-  On-bot reminders read the clock themselves in `mod_reminders.h`. `behavior_status()` is the place for "TEST CLOCK"; the
-  screen shows it where the time goes, so a bot without a clock needs its own line.
-- While timed rules wait for the clock the screen says "time not set"; without timed rules it says "syncing time..." as before.
-- `tests/v1/g/host/module_host.cpp` runs the module step by step and prints the events: a ready source of traces for `trace.ts`.
-- Not registered yet: the `simulate` tab and the `sim/` pack files (`src/ui/ext/streams/g.tsx`, `src/export/contrib/g.ts`).
 - Do not run two firmware compiles of this worktree at once (`firmware:build` and `tests/firmware/universal.test.ts`): they share a build folder and one fails to link.
