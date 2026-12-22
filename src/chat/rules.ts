@@ -3,6 +3,7 @@ import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
 import { askWhich, clarify, explainUnsupported } from "@/intake/clarify";
 import { answerFor, readMessage } from "@/intake/message";
+import { featuresNamed } from "@/intake/words";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Edit, SizeParam } from "@/chat/edits";
@@ -62,10 +63,6 @@ function colorIn(clause: string[]): string | undefined {
   return clause.join(" ").match(COLOR_SWITCH)?.[1];
 }
 
-function featuresIn(clause: string[]): FeatureId[] {
-  return FEATURE_IDS.filter((id) => FEATURES[id].keywords.some((k) => clause.some((x) => x === k || x.startsWith(k))));
-}
-
 const list = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Simple commands for when no AI is available: same word-matching style as mapPromptRules. */
@@ -107,7 +104,7 @@ export function chatRules(message: string, doc: ProjectDoc): { reply: string; ed
   for (const clause of clauses) {
     if (clause.some((x) => NEGATIVE.has(x))) mode = "remove";
     else if (clause.some((x) => POSITIVE.has(x))) mode = "add";
-    const ids = featuresIn(clause);
+    const ids = featuresNamed(clause.join(" "));
     if (!ids.length || !mode) continue;
     if (mode === "remove") ids.forEach((id) => remove.add(id));
     else withDependencies(ids).forEach((id) => add.add(id));

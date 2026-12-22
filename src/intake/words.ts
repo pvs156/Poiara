@@ -13,7 +13,7 @@ const FILLER = set(
 const STYLE = set("style styled looks look retro tv vintage shaped pod");
 /** The noun a sentence starts from ("a small buddy that …") and loose praise or places ("looks nice on my shelf"). */
 const SOFT = set(
-  "buddy companion friend pal helper assistant mate box cube toy character creature gift one really very nice good great cool pretty simple easy fun big small bright modern clean lovely beautiful sits sit stands lives fits goes at by next near home office work room bedroom kitchen table shelf desktop red orange yellow green blue purple pink white black grey gray colour color coloured colored case body shell helps help keeps keep lets let",
+  "buddy companion friend pal helper assistant mate pet box cube toy character creature gift one really very nice good great cool pretty simple easy fun big small bright modern clean lovely beautiful sits sit stands lives fits goes at by next near home office work room bedroom kitchen table shelf desktop red orange yellow green blue purple pink white black grey gray colour color coloured colored case body shell helps help keeps keep lets let",
 );
 /** People the bot is for, and everyday words around a habit ("take more breaks", "stay awake"): not things to build. */
 const PEOPLE = set("grandma grandpa grandmother grandfather grandparents mum mom mother dad father parents wife husband partner son daughter kid kids child children family friends boss colleague colleagues student students people someone everyone person");
@@ -49,12 +49,46 @@ export function topicIn(text: string): TopicId | null {
   return (Object.keys(TOPIC_WORDS) as TopicId[]).find((t) => !(t === "water" && plants) && w.some((x) => TOPIC_WORDS[t].has(x))) ?? null;
 }
 
-/** The catalogue features the text names, by their keywords. A timer, and the minutes that go with it, is not a clock. */
-export function featuresNamed(text: string): FeatureId[] {
+/** The endings a keyword may have ("clocks", "watches", "nodded", "talking"). A longer word is another word: a headphone is not a head. */
+const inflects = (x: string, k: string): boolean => {
+  if (!x.startsWith(k)) return false;
+  const end = x.slice(k.length);
+  return /^(?:|'?s|es|d|ed|ing)$/.test(end) || (end[0] === k[k.length - 1] && /^.(?:ed|ing)$/.test(end));
+};
+const keywordOf = (x: string, id: FeatureId): boolean => FEATURES[id].keywords.some((k) => inflects(x, k));
+
+/** Keywords that only say which kind of thing is meant when one of these follows: "a mic stand" is a stand. */
+const KIND_OF = set("mic mics microphone watch head face eye eyes ring tap press motion sound noise button speaker wave");
+const OTHER_THING = set("stand stands holder holders charger mount dock rack hook mask lamp light lights sensor sensors fan fountain bar");
+const NOISE_COLOR = set("white pink brown");
+/** "motion-activated", "noise-cancelling": how something works, not what it does. */
+const HOW = /-(?:\w+ed|\w+ing|like|proof|free|style)$/;
+
+function named(text: string): FeatureId[] {
   const all = words(text);
   const timer = all.some((x) => TIMER.has(x));
-  const w = timer ? all.filter((x) => !TIMER.has(x) && !DURATION.has(x)) : all;
-  return FEATURE_IDS.filter((id) => FEATURES[id].keywords.some((k) => w.some((x) => x === k || x.startsWith(k))));
+  const w = all.flatMap((x, i) => {
+    if (timer && (TIMER.has(x) || DURATION.has(x))) return [];
+    if (KIND_OF.has(x) && OTHER_THING.has(all[i + 1])) return [];
+    if (x === "noise" && NOISE_COLOR.has(all[i - 1])) return [];
+    if (!x.includes("-")) return [x];
+    const parts = x.split("-");
+    return [x, ...(HOW.test(x) ? parts.slice(-1) : parts)];
+  });
+  return FEATURE_IDS.filter((id) => w.some((x) => keywordOf(x, id)));
+}
+
+/** Looks, and when something happens: they name a feature only when the text asks for nothing else. */
+const IN_PASSING = /\bcute\b|\bscheduled\b|\b(?:on|by)\s+(?:(?:a|the|my)\s+)?schedule\b|\b(?:on|at)\s+(?:(?:a|the|my)\s+)?(?:(?:same|right|set)\s+)?time\b|\b(?:every|each|per)\s+(?:(?:\d+|few|other|couple\s+of)\s+)?(?:hour|minute)s?\b/gi;
+
+/**
+ * The catalogue features the text names, by their keywords. A timer, and the minutes that go with it, is not a clock,
+ * and "a cute lamp" or "waters my plants on schedule" asks for no face and no reminders.
+ */
+export function featuresNamed(text: string): FeatureId[] {
+  const all = named(text);
+  const rest = text.replace(IN_PASSING, " ");
+  return rest === text || !all.length || named(rest).length || !asksSomething(rest) ? all : [];
 }
 
 /** Words that name something to build or do, once filler, praise, people and habits are gone. */

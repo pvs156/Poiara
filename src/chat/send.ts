@@ -154,9 +154,10 @@ const turnsOf = (designId: string): ChatTurn[] =>
     .slice(-MAX_TURNS)
     .map((m) => ({ role: m.role, text: m.text }));
 
-/** Asks for a reply to the design's last message and applies it. */
-async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>): Promise<void> {
+/** Asks for a reply to the design's last message and applies it. `instead`: says whether it has answered the message itself. */
+async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>, instead?: () => Promise<boolean>): Promise<void> {
   const answer = await askServer(turnsOf(designId));
+  if (await instead?.()) return;
   const more = await extra?.();
   if (answer) {
     if (answer.rules) noteOffline(designId);
@@ -280,8 +281,22 @@ export async function startChat(text: string): Promise<void> {
   }
 
   const stated = Object.keys(intent.answers).length ? { intake: { ...s.project.intake, ...intent.answers } } : {};
+  const { shell, intake } = s.project;
   s.set({ ...(unnamed ? { prompt: message } : {}), ...restyle(s.project, s.project.shell.styleId).patch, ...stated });
-  await answerChat(designId, message, async () => ({ patch: { unsupported: readIntent(message, await mapped).unsupported }, always: true, offer: true }));
+  const begun = project().project;
+  // Claude's reading arrives only now. When it finds nothing Poiara can build, the card comes after all, and the
+  // body and the answers go back to what they were, unless the person changed them meanwhile.
+  const gate = async (): Promise<boolean> => {
+    const map = await mapped;
+    const now = project();
+    if (map.source !== "claude" || map.features.length || !map.unsupported.length || now.openId !== designId || now.project.parts.length) return false;
+    const read = readIntent(message, map);
+    if (read.ambiguity || !read.unsupported.length) return false;
+    now.set({ ...(now.project.shell === begun.shell ? { shell } : {}), ...(now.project.intake === begun.intake ? { intake } : {}) });
+    say(designId, "assistant", cardText(read), gatedDraft(read, message));
+    return true;
+  };
+  await answerChat(designId, message, async () => ({ patch: { unsupported: readIntent(message, await mapped).unsupported }, always: true, offer: true }), gate);
 }
 
 export type RequirementsResult = { status: "applied" | "asked" | "saved" | "unchanged" } | { status: "refused"; reasons: string[] };
