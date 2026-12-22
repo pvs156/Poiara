@@ -13,7 +13,11 @@ export type TestedConfig = {
   evidence?: { builtOn: string; notes: string; templateId: string; templateVersion: number };
 };
 
-/** Shipped empty. The owner adds an entry in a reviewed commit after a real build passes. */
+/**
+ * Shipped empty. The owner adds an entry in a reviewed commit after a real build passes. An entry does not record the
+ * wiring: a design with the same parts on other pins would match it. Settle that before the first entry
+ * (docs/superpowers/v1/handoff/a.md, "Review round").
+ */
 export const TESTED_CONFIGS: TestedConfig[] = [];
 
 export const READINESS_COPY: Record<Readiness, string> = {
