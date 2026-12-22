@@ -1,12 +1,13 @@
 /** Fit-test pieces cut from the real solids, for every body, at its own and at grown sizes. */
 import { describe, it, expect, beforeAll } from "vitest";
 import { makeBox, measureVolume, type Shape3D } from "replicad";
-import { buildCoupons, couponCuts } from "@/geometry/coupons";
-import { buildSolids } from "@/geometry/build";
-import { STYLES } from "@/geometry/styles";
+import { buildCoupons, couponCuts, type BuiltCoupon, type CouponId } from "@/geometry/coupons";
+import { buildSolids, type Solids } from "@/geometry/build";
+import { CLEAR as C, WALL as W } from "@/geometry/checks";
+import { BOARD_LIFT, HINGE, PIN_DEPTH, POD, SERVO, STYLES, bossPositions, displayOf, neckFor, screenWindow } from "@/geometry/styles";
 import { STYLE_IDS, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { bot, boundsOf, enclosed, grown, loadCad, meshFaults, solidCount } from "./mesh";
+import { bot, boundsOf, enclosed, grown, inside, loadCad, meshFaults, solidCount } from "./mesh";
 
 beforeAll(loadCad, 120_000);
 
@@ -26,11 +27,68 @@ const cases: [string, () => ProjectDoc][] = STYLE_IDS.flatMap((id): [string, () 
   ...(STYLES[id].nods ? ([[`${id}, an old bot with the OLED`, () => oled(id)]] as [string, () => ProjectDoc][]) : []),
 ]);
 
+type Point = [number, number, number];
+/** Points of each slice that must be plastic, and ones that must be open, worked out from the design's sizes. */
+function features(doc: ProjectDoc): Partial<Record<CouponId, { solid: Record<string, Point>; open: Record<string, Point> }>> {
+  const s = STYLES[doc.shell.styleId], p = doc.shell.params;
+  const hd = p.depth / 2;
+  const floor = s.nods ? 0 : POD.foot;
+  const pcb = floor + W + BOARD_LIFT + PIN_DEPTH; // the underside of the board
+  const [bx, bossZ] = bossPositions(p, s.nods)[0];
+  const bz = bossZ + floor;
+  const ring = (y: number, where: string): Record<string, Point> => ({
+    [`screw post, left, ${where}`]: [bx - 1.7, y, bz],
+    [`screw post, right, ${where}`]: [bx + 1.7, y, bz],
+    [`screw post, above, ${where}`]: [bx, y, bz + 1.7],
+    [`screw post, below, ${where}`]: [bx, y, bz - 1.7],
+  });
+  const yb = hd - W - C - 10;
+  const board = {
+    solid: { ...ring(hd - W - 1, "at its mouth"), ...ring(hd - W - 7, "at its foot"), "left rail": [-(13 + C + 1), yb, pcb + 3] as Point, "right rail": [13 + C + 1, yb, pcb + 3] as Point, "end post": [0, hd - W - C - 2, pcb - 1] as Point },
+    open: { "screw hole, mouth": [bx, hd - W - 1, bz] as Point, "screw hole, foot": [bx, hd - W - 7, bz] as Point, "room for the board": [0, hd - W - C - 2, pcb + 1] as Point },
+  };
+
+  const win = screenWindow(s.id, p, displayOf(doc.parts)!);
+  const [x0, , z0] = win.board.min, [x1, , z1] = win.board.max;
+  const wall = -hd + (s.nods ? W : POD.lip + 1); // the inside of the front
+  const stops = wall + C + (win.board.max[1] - win.board.min[1]);
+  const mid = (wall + stops) / 2, low = z0 + (z1 - z0) / 4;
+  const screen = {
+    solid: {
+      "left rail": [x0 - C - 1, mid, low] as Point,
+      "right rail": [x1 + C + 1, mid, low] as Point,
+      ledge: [(x0 + x1) / 2, mid, z0 - C - 0.5] as Point,
+      "left back stop": [x0 - C + 1.5, stops + 0.75, low] as Point,
+      "right back stop": [x1 + C - 1.5, stops + 0.75, low] as Point,
+    },
+    open: { "room for the screen": [(x0 + x1) / 2, mid, low] as Point, window: [win.cx, wall - 0.5, win.cz - win.h / 4] as Point },
+  };
+  if (!s.nods) return { "board-corner": board, "screen-mount": screen };
+
+  const zp = s.pivotZ(p);
+  const sx = -(neckFor(doc.parts).halfX + SERVO.hornGap) - SERVO.H; // the servo's far side
+  const sy = SERVO.shaftFromEnd - SERVO.L - SERVO.tab; // and its front end
+  return {
+    "board-corner": board,
+    "screen-mount": screen,
+    "servo-cradle": {
+      solid: { "cradle side": [sx - C - 1, sy + 10, zp], "cradle front": [sx + 10, sy - C - 1, zp], "cradle floor": [sx + 10, sy + 10, zp - SERVO.W / 2 - C - 0.75], "hinge post, front": [15, -3.5, zp], "hinge post, back": [15, 3.5, zp] },
+      open: { "room for the servo": [sx + 10, sy + 10, zp], "hinge hole": [15, 0, zp] },
+    },
+    "hinge-pin": { solid: { pin: [10, 0, zp], cap: [HINGE.outerX + 0.75, 2.5, zp] }, open: {} },
+  };
+}
+
 describe.each(cases)("fit-test pieces: %s", (_name, make) => {
+  let doc: ProjectDoc, solids: Solids, coupons: BuiltCoupon[];
+  beforeAll(async () => {
+    await loadCad();
+    doc = make();
+    solids = buildSolids(doc);
+    coupons = buildCoupons(doc, solids);
+  }, 400_000);
+
   it("are each one closed solid with something in it, cut from the piece itself", () => {
-    const doc = make();
-    const solids = buildSolids(doc);
-    const coupons = buildCoupons(doc, solids);
     const servo = STYLES[doc.shell.styleId].nods;
     expect(coupons.map((c) => c.id)).toEqual(servo ? ["screen-mount", "board-corner", "servo-cradle", "hinge-pin"] : ["screen-mount", "board-corner"]);
     const cuts = couponCuts(doc);
@@ -42,16 +100,29 @@ describe.each(cases)("fit-test pieces: %s", (_name, make) => {
       // Exactly the material the real piece has inside the cut: the slice cannot drift from what gets printed.
       const { box, from } = cuts[i];
       const real = solids[from]!;
-      const inside = box ? measureVolume(real.intersect(makeBox(box.min, box.max)) as Shape3D) : measureVolume(real);
-      // (Loose tips of a neighbour's mount that the box also catches are left out: a few percent at most.)
-      expect(c.volume, c.id).toBeLessThanOrEqual(inside + 1e-3);
-      expect(c.volume, c.id).toBeGreaterThan(inside * 0.9);
+      const inBox = box ? measureVolume(real.intersect(makeBox(box.min, box.max)) as Shape3D) : measureVolume(real);
+      // (Loose tips of a neighbour's mount that the box also catches are left out: a few percent at most. That none of
+      // the mounts themselves are among them is the next test.)
+      expect(c.volume, c.id).toBeLessThanOrEqual(inBox + 1e-3);
+      expect(c.volume, c.id).toBeGreaterThan(inBox * 0.9);
       // Much smaller than printing the shell.
       if (box) expect(c.volume, c.id).toBeLessThan(measureVolume(real) * 0.3);
       const { min, max } = boundsOf(c.positions);
       for (let k = 0; k < 3; k++) expect(max[k] - min[k], `${c.id} axis ${k}`).toBeLessThan(115);
     });
   }, 240_000);
+
+  it("the finished pieces hold what FIT-TEST.txt says to try: rails, ledge, back stops, screw post with its hole, servo cradle and hinge post", () => {
+    const wanted = features(doc);
+    expect(Object.keys(wanted).sort()).toEqual(coupons.map((c) => c.id).sort());
+    for (const c of coupons) {
+      const { solid, open } = wanted[c.id]!;
+      const found = (points: Record<string, Point>) => Object.fromEntries(Object.entries(points).map(([name, at]) => [name, inside(c.positions, at)]));
+      const all = (points: Record<string, Point>, v: boolean) => Object.fromEntries(Object.keys(points).map((name) => [name, v]));
+      expect(found(solid), `${c.id}: plastic`).toEqual(all(solid, true));
+      expect(found(open), `${c.id}: open`).toEqual(all(open, false));
+    }
+  }, 120_000);
 });
 
 describe("which fit-test pieces a design has", () => {
@@ -63,20 +134,5 @@ describe("which fit-test pieces a design has", () => {
   });
   it("builds the solids itself when none are given", () => {
     expect(buildCoupons(bot("retro-tv", ["clock"])).map((c) => c.id)).toEqual(["screen-mount", "board-corner"]);
-  }, 120_000);
-  it("the slices hold the features they are for", () => {
-    const doc = bot("rounded-cube");
-    const solids = buildSolids(doc);
-    const probe = (id: string, at: [number, number, number], size: number) => {
-      const cut = couponCuts(doc).find((c) => c.id === id)!;
-      const slice = solids[cut.from]!.intersect(makeBox(cut.box!.min, cut.box!.max)) as Shape3D;
-      return measureVolume(slice.intersect(makeBox([at[0] - size / 2, at[1] - size / 2, at[2] - size / 2], [at[0] + size / 2, at[1] + size / 2, at[2] + size / 2])) as Shape3D);
-    };
-    const p = doc.shell.params, zp = STYLES["rounded-cube"].pivotZ(p);
-    // the hinge post round its pin hole, and the hole itself
-    expect(probe("servo-cradle", [15, 3.5, zp], 1)).toBeGreaterThan(0.5);
-    expect(probe("servo-cradle", [15, 0, zp], 1)).toBe(0);
-    // both board rails
-    for (const x of [-14.4, 14.4]) expect(probe("board-corner", [x, p.depth / 2 - 10, 20], 1), `rail at ${x}`).toBeGreaterThan(0.5);
   }, 120_000);
 });
