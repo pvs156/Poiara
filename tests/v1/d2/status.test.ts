@@ -4,7 +4,7 @@ import { ProjectDocSchema } from "@/model/project";
 import { SourcingSchema, acquiredQty, type Sourcing } from "@/model/v1/sourcing";
 import { partSpec } from "@/catalog/partSpecs";
 import { revisionOf } from "@/model/v1/revision";
-import { STATUS_LABEL, failedTexts, markOrdered, orderReplacement, resetPart, saveChecks, setReceived, statusOf, summaryOf } from "@/sourcing/status";
+import { STATUS_LABEL, failedTexts, markOrdered, orderReplacement, resetPart, saveChecks, setAnswer, setReceived, statusOf, summaryOf } from "@/sourcing/status";
 import type { OwnedItem } from "@/inventory/types";
 import { designWith, saved } from "../_kit/docs";
 
@@ -81,6 +81,28 @@ describe("receiving", () => {
   });
 });
 
+describe("answers given before the checks are saved", () => {
+  const received = setReceived(ordered(SCREEN), SCREEN, 1, NOW);
+  const half = setAnswer(setAnswer(received, SCREEN, "driver", true), SCREEN, "size", false);
+  it("are kept with the design, through a save and reload, and change no status", () => {
+    expect(half.answers?.[SCREEN]).toEqual({ driver: true, size: false });
+    expect(statusOf(half, SCREEN)).toBe("received");
+    expect(ProjectDocSchema.parse(saved({ ...doc, sourcing: half })).sourcing).toEqual(half);
+    expect(received.answers).toBeUndefined();
+  });
+  it("are forgotten once saved, or when the part's status changes; another part's stay", () => {
+    const two = setAnswer(half, "servo-sg90", "model", true);
+    const later = [
+      saveChecks(two, SCREEN, { size: false }, NOW),
+      markOrdered({ ...doc, sourcing: two }, SCREEN, 1, NOW).sourcing,
+      setReceived(two, SCREEN, 1, NOW),
+      resetPart(two, SCREEN),
+      orderReplacement(two, SCREEN),
+    ];
+    for (const s of later) expect(s.answers).toEqual({ "servo-sg90": { model: true } });
+  });
+});
+
 describe("the revision a purchase belongs to", () => {
   it("the first part ordered at a revision is announced; the next one at the same revision is not", () => {
     const first = markOrdered(doc, "servo-sg90", 1, NOW);
@@ -126,10 +148,11 @@ describe("the summary above the parts list", () => {
 describe("the saved field", () => {
   it("a bad value in one of the added keys is dropped alone; the lines survive", () => {
     const lines = ordered("servo-sg90").lines;
-    const parsed = SourcingSchema.parse({ lines, bought: "x", replacing: 4, spareOk: { "servo-sg90": -1, "screws-m2x8": 2 } });
+    const parsed = SourcingSchema.parse({ lines, bought: "x", replacing: 4, answers: "yes", spareOk: { "servo-sg90": -1, "screws-m2x8": 2 } });
     expect(parsed.lines).toEqual(lines);
     expect(parsed.bought).toBeUndefined();
     expect(parsed.replacing).toBeUndefined();
+    expect(parsed.answers).toBeUndefined();
     expect(parsed.spareOk).toEqual({ "screws-m2x8": 2 });
   });
 });

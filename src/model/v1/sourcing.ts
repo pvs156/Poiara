@@ -29,6 +29,8 @@ export const SourcingSchema = z.object({
   bought: soft(softArray(z.string(), MAX_BOUGHT)),
   /** Parts being replaced after a delivery that did not match: the ids of the checks it failed. */
   replacing: soft(softRecord(z.enum(PART_IDS), z.array(z.string()))),
+  /** Yes and No answers to a part's receiving checks, by check id, until they are saved as a result. */
+  answers: soft(softRecord(z.enum(PART_IDS), z.record(z.string(), z.boolean()))),
   /** How many spare ones of a part the builder has said are fine. */
   spareOk: soft(softRecord(z.enum(PART_IDS), z.number().int().min(1))),
 });

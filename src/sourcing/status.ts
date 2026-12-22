@@ -1,5 +1,5 @@
 /** Buying and receiving one part: every change to `doc.sourcing`, as pure functions. Owner: stream D2. */
-import { partSpec } from "@/catalog/partSpecs";
+import { partSpec, type PartSpec } from "@/catalog/partSpecs";
 import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
 import type { PartId } from "@/model/ids";
@@ -34,8 +34,11 @@ const without = <V>(record: Partial<Record<PartId, V>> | undefined, partId: Part
   return rest;
 };
 
+/** Answers belong to the delivery being checked: they go when the part's status changes. */
+const withoutAnswers = (s: Sourcing, partId: PartId): Sourcing => (s.answers ? { ...s, answers: without(s.answers, partId) } : s);
+
 function withLine(s: Sourcing, partId: PartId, line: Omit<SourcingLine, "specRev">): Sourcing {
-  return { ...s, lines: { ...s.lines, [partId]: { ...line, specRev: currentSpecRev(partId) } } };
+  return { ...withoutAnswers(s, partId), lines: { ...s.lines, [partId]: { ...line, specRev: currentSpecRev(partId) } } };
 }
 
 /** What a replacement for this part has to get right: carried over from a line that did not match. */
@@ -45,17 +48,22 @@ function rememberFailure(s: Sourcing, partId: PartId): Sourcing {
   return { ...s, replacing: { ...s.replacing, [partId]: line.failedChecks ?? [] } };
 }
 
+export type Ordered = { sourcing: Sourcing; newRevision: string | null };
+
 /**
- * Marks a part Ordered. `newRevision` is the design's revision when this is the first part ordered at it (the caller
- * then announces "parts:bought"), else null.
+ * For every way of ordering something: `next` is the purchases after it. `newRevision` is the design's revision when
+ * this is the first order at it (the caller then announces "parts:bought"), else null.
  */
-export function markOrdered(doc: ProjectDoc, partId: PartId, qty: number, now: string): { sourcing: Sourcing; newRevision: string | null } {
-  const before = doc.sourcing ?? EMPTY;
+export function orderedAt(doc: ProjectDoc, next: Sourcing): Ordered {
   const revision = revisionOf(doc);
-  const known = before.bought ?? [];
-  const isNew = !known.includes(revision);
-  const next = withLine(rememberFailure(before, partId), partId, { status: "ordered", qty, updatedAt: now });
-  return { sourcing: isNew ? { ...next, bought: [...known, revision].slice(-MAX_BOUGHT) } : next, newRevision: isNew ? revision : null };
+  const known = next.bought ?? [];
+  if (known.includes(revision)) return { sourcing: next, newRevision: null };
+  return { sourcing: { ...next, bought: [...known, revision].slice(-MAX_BOUGHT) }, newRevision: revision };
+}
+
+/** Marks a part Ordered. */
+export function markOrdered(doc: ProjectDoc, partId: PartId, qty: number, now: string): Ordered {
+  return orderedAt(doc, withLine(rememberFailure(doc.sourcing ?? EMPTY, partId), partId, { status: "ordered", qty, updatedAt: now }));
 }
 
 /** Marks a part Received: the quantity stays what was ordered; `qty` is used when nothing was. */
@@ -66,18 +74,24 @@ export function setReceived(sourcing: Sourcing | undefined, partId: PartId, qty:
 
 /** Back to Not ordered, with nothing remembered. */
 export function resetPart(sourcing: Sourcing | undefined, partId: PartId): Sourcing {
-  const s = sourcing ?? EMPTY;
+  const s = withoutAnswers(sourcing ?? EMPTY, partId);
   return { ...s, lines: without(s.lines, partId), ...(s.replacing ? { replacing: without(s.replacing, partId) } : {}) };
 }
 
 /** A delivery that did not match: back to Not ordered, remembering what the next one has to get right. */
 export function orderReplacement(sourcing: Sourcing, partId: PartId): Sourcing {
-  const s = rememberFailure(sourcing, partId);
+  const s = withoutAnswers(rememberFailure(sourcing, partId), partId);
   return { ...s, lines: without(s.lines, partId) };
 }
 
 /** Answers to a part's receiving checks, by check id. A missing answer is "not answered yet". */
 export type Answers = Record<string, boolean>;
+
+/** Keeps one answer until the checks are saved, so closing them or reloading the page loses nothing. */
+export function setAnswer(sourcing: Sourcing | undefined, partId: PartId, checkId: string, yes: boolean): Sourcing {
+  const s = sourcing ?? EMPTY;
+  return { ...s, answers: { ...s.answers, [partId]: { ...s.answers?.[partId], [checkId]: yes } } };
+}
 
 /** What saving these answers would record, or null while there is nothing to record: no failure, and something unanswered. */
 export function outcomeOf(partId: PartId, answers: Answers): "verified" | "mismatch" | null {
@@ -97,8 +111,8 @@ export function saveChecks(sourcing: Sourcing, partId: PartId, answers: Answers,
 }
 
 /** The failed requirements in words. An id this version of the spec does not have is left out. */
-export function failedTexts(partId: PartId, failed: string[] | undefined): string[] {
-  return (partSpec(partId)?.checks ?? []).filter((c) => failed?.includes(c.id)).map((c) => c.text);
+export function failedTexts(partId: PartId, failed: string[] | undefined, spec: PartSpec | null = partSpec(partId)): string[] {
+  return (spec?.checks ?? []).filter((c) => failed?.includes(c.id)).map((c) => c.text);
 }
 
 /** How many to order: what the inventory match says to buy, or the whole line when it says none is missing. */
