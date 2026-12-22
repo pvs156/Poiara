@@ -30,10 +30,13 @@ const HAVE = String.raw`(?:i|we)(?:\s+already)?(?:\s+have|'ve\s+got|\s+own|\s+go
 const HAVENT = String.raw`(?:i|we)\s+(?:don't|do not|haven't|have not)\s+(?:have|own|got)|(?:i|we)\s+have\s+no|without|no`;
 const BE = String.raw`(?:(?:i'm|i am|we're)\s+)?(?:(?:a|an|the|my|total|complete|absolute)\s+)*`;
 
+/** "that works", "which still runs": the verb goes with the answer, or it would be left behind as a request of its own. */
+const RUNS = String.raw`(?:(?:that|which)\s+)?(?:(?:can|could|will|would|should|still|also|just|fully|completely)\s+)*(?:works?|working|runs?|running)\s+`;
+
 /** In order: the first rule that matches answers its key, so a "no" is tried before the "yes" it contains. */
 const RULES: Rule[] = [
-  { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:there(?:'s| is)\s+)?(?:${HAVENT})\s+(?:any\s+|a\s+)?${NET}${PLACE}`, "i") },
-  { key: "wifi", value: "no", re: /\b(?:(?:works?|working|runs?|fully|completely)\s+)*offline\b/i },
+  { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:${RUNS}(?:with\s+)?|there(?:'s| is)\s+)?(?:${HAVENT})\s+(?:any\s+|a\s+)?${NET}${PLACE}`, "i") },
+  { key: "wifi", value: "no", re: new RegExp(String.raw`\b(?:${RUNS})?(?:(?:fully|completely)\s+)?offline\b`, "i") },
   { key: "wifi", value: "restricted", re: new RegExp(String.raw`\b(?:(?:for|on|with|using|over)\s+)?(?:(?:my|the|our)\s+)?(?:office|school|work|university|college|campus|hotel|guest|corporate|company|dorm)\s+${NET}`, "i") },
   { key: "wifi", value: "yes", re: new RegExp(String.raw`\b(?:${HAVE}|there(?:'s| is)|with)\s+(?:good\s+|fast\s+|home\s+)?${NET}${PLACE}`, "i") },
   { key: "printerAccess", value: "service", re: /\b(?:i'll\s+|i will\s+)?(?:(?:use|using|order from|with|through)\s+)?(?:a\s+)?(?:3d[- ])?print(?:ing)?\s+service\b/i },

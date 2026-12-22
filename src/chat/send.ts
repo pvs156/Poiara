@@ -10,7 +10,7 @@ import { gatedDraft, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent, type Intent } from "@/intake/intent";
 import { answerFor, readMessage, type Message } from "@/intake/message";
 import { onlyTopics } from "@/intake/words";
-import { allWants, planSave, wantsOf, type Wants } from "@/intake/summary";
+import { allWants, conflictsFor, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
 import { checkpoint } from "@/stores/checkpoint";
@@ -76,11 +76,14 @@ type Extra = {
   patch?: Partial<ProjectDoc>;
   /** Write the patch even when the edits change nothing. */
   always?: boolean;
-  /** Put "Check this build fits you" under the reply, once the design has parts. */
+  /** Put "Check this build fits you" under the reply, once the design has parts, and say what won't work without Wi-Fi. */
   offer?: boolean;
   /** Claude's own words: on a design left without parts, the next message may be an answer to them. */
   talk?: boolean;
 };
+
+/** What this design can't do in a place the person said has no Wi-Fi. */
+const noWifi = (doc: ProjectDoc): string | undefined => (doc.intake?.wifi === "no" ? conflictsFor(doc, openDraft()).find((c) => c.id === "wifi")?.text : undefined);
 
 /** Step 5: snapshot, one `set` (so `rev` moves once), the undo entry, and the reply with its notes. When the edits
  * change nothing, just the reply and any notes (a refusal's reason): no Undo. */
@@ -89,7 +92,8 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
   const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, s.project[k as keyof ProjectDoc])));
   const say = (m: Partial<ChatMessage>) => {
     const hasParts = project().project.parts.length > 0;
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text, ...m, ...(offer && hasParts ? { intake: openDraft("offer") } : {}), ...(talk && !hasParts ? { talk } : {}) });
+    const offline = offer && hasParts ? noWifi(project().project) : undefined;
+    useChat.getState().push(designId, { id: newId(), role: "assistant", ...m, text: [m.text ?? text, offline].filter(Boolean).join("\n\n"), ...(offer && hasParts ? { intake: openDraft("offer") } : {}), ...(talk && !hasParts ? { talk } : {}) });
   };
   const nothing = (m: Partial<ChatMessage> = {}) => {
     if (always && Object.keys(changed).length) s.set(changed);
