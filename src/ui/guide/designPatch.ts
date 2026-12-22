@@ -1,13 +1,15 @@
 /** Writing to a design by its id, whichever design is open by then, and the guide's reaction to an install. */
 import { useProject } from "@/model/store";
+import { currentId } from "@/stores/history";
 import type { ProjectDoc } from "@/model/project";
 import { invalidateAfterInstall } from "@/commission/afterInstall";
 
 /**
- * Applies `make(doc)` to the design `id`. The store's `set` only reaches the open design; another one is replaced in
+ * Applies `make(doc)` to the design `designId`. The store's `set` only reaches the open design; another one is replaced in
  * the list, marked changed the way `markInstalled` marks it. Nothing happens for a design that is gone, or an empty patch.
  */
-export function patchDesign(id: string, make: (doc: ProjectDoc) => Partial<ProjectDoc>, at = new Date().toISOString()): void {
+export function patchDesign(designId: string, make: (doc: ProjectDoc) => Partial<ProjectDoc>, at = new Date().toISOString()): void {
+  const id = currentId(designId); // the account may have given it a new one meanwhile
   const s = useProject.getState();
   const design = s.designs.find((d) => d.id === id);
   if (!design) return;

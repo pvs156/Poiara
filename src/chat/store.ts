@@ -31,6 +31,8 @@ type ChatState = {
   push: (designId: string, m: ChatMessage) => void;
   update: (designId: string, id: string, patch: Partial<ChatMessage>) => void;
   clear: (designId: string) => void;
+  /** The design's id changed: its messages go with it. */
+  move: (from: string, to: string) => void;
 };
 
 type Persisted = { byDesign: Record<string, ChatMessage[]> };
@@ -78,6 +80,12 @@ export const useChat = create<ChatState>()(
           if (!(designId in s.byDesign)) return s;
           const { [designId]: _gone, ...rest } = s.byDesign;
           return { byDesign: rest };
+        }),
+      move: (from, to) =>
+        setState((s) => {
+          if (from === to || !(from in s.byDesign)) return s;
+          const { [from]: messages, ...rest } = s.byDesign;
+          return { byDesign: { ...rest, [to]: messages } };
         }),
     }),
     { name: CHAT_KEY, storage: chatStorage, partialize: (s) => ({ byDesign: s.byDesign }) },

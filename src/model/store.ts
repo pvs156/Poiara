@@ -11,7 +11,8 @@ import { recordedWith } from "@/history/recorded";
 import type { Version } from "@/history/types";
 import { isEmptyDesign, restoreInto, sameDesign, versionsInUse, withDesign } from "@/history/version";
 import { DESIGN_KEYS, designSnapshot, type DesignSnapshot } from "./v1/revision";
-import { forgetHistory, moveHistory, saveBefore, saveMakingRoom, versionsOf, within } from "@/stores/history";
+import { moveDevices } from "@/stores/devices";
+import { currentId, forgetHistory, moveHistory, saveBefore, saveMakingRoom, versionsOf, within } from "@/stores/history";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
 export const STORAGE_KEY = "poiara.project.v1";
@@ -113,7 +114,7 @@ type Store = DesignsState & AllSteps & {
   restore: (version: Pick<Version, "snapshot">) => void;
   /** Adds a copy of design `id` (or of one of its versions) without opening it. Its new id, or null. */
   duplicate: (id: string, version?: Pick<Version, "snapshot" | "designName">) => string | null;
-  /** The account gave design `from` the id `to`: its versions and undo steps go with it. Call before `apply`. */
+  /** The account gave design `from` the id `to`: its versions, undo steps, robots and chat go with it. Call before `apply`. */
   followId: (from: string, to: string) => void;
   /** Records that design `id` was installed to a bot at `at` (whichever design is open by then). */
   markInstalled: (id: string, at: string) => void;
@@ -256,6 +257,8 @@ export const useProject = create<Store>()(
         },
         followId: (from, to) => {
           moveHistory(from, to);
+          moveDevices(from, to);
+          useChat.getState().move(from, to);
           const move = (all: Steps): Steps => (all[from] ? { ...without(all, from), [to]: all[from] } : all);
           setState({ past: move(get().past), future: move(get().future) });
         },
@@ -288,7 +291,8 @@ export const useProject = create<Store>()(
           // sync or another tab replaced the open design's contents: that counts as a change
           show(p, p.openId === get().openId && JSON.stringify(openDoc(p)) !== JSON.stringify(before), steps);
         },
-        markInstalled: (id, at) => {
+        markInstalled: (installed, at) => {
+          const id = currentId(installed); // the account may have given it a new one meanwhile
           const s = cur();
           if (!s.designs.some((d) => d.id === id)) return;
           go({ ...s, designs: s.designs.map((d) => (d.id === id ? { ...d, doc: { ...d.doc, installedAt: at }, updatedAt: at, dirty: true } : d)) });
