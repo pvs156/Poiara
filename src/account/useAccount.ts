@@ -3,10 +3,12 @@
 import { create } from "zustand";
 import { useProject } from "@/model/store";
 import type { DesignsState, LocalDesign } from "@/model/designs";
-import { deleteAccount as apiDeleteAccount, designsApi, getMe, logout, SignedOutError, type Me } from "./api";
+import { ApiError, deleteAccount as apiDeleteAccount, designsApi, getMe, logout, SignedOutError, type Me } from "./api";
 import { syncAll } from "./sync";
 
-export type SyncState = "idle" | "saving" | "saved" | "offline";
+export type SyncState = "idle" | "saving" | "saved" | "offline" | "full";
+/** Why a save didn't get through: the account has no room, which waiting won't change, or it can't be reached. */
+export const notSaved = (e: unknown): "full" | "offline" => (e instanceof ApiError && e.status === 403 && (e.error === "too many designs" || e.error === "account full") ? "full" : "offline");
 type Account = {
   status: "checking" | "signedOut" | "signedIn";
   me: Me | null;
@@ -60,7 +62,7 @@ export const useAccount = create<Account>()((set, get) => {
       set({ sync: "saved" });
     } catch (e) {
       if (e instanceof SignedOutError) get().ended();
-      else set({ sync: "offline" });
+      else set({ sync: notSaved(e) });
     }
   };
   return {

@@ -165,9 +165,11 @@ input.bot-name { padding: 4px 6px; border: 1px solid var(--line); border-radius:
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sheet-warning { color: var(--bad); background: #fdf0ee; border-radius: 8px; padding: 8px 10px; }
 .sheet-error { color: var(--bad); margin: 12px 0 0; }
+.sheet-privacy { margin: 16px 0 0; color: var(--muted); }
+.sheet-privacy a { color: inherit; }
 .danger { background: none; border: 1px solid var(--bad); color: var(--bad); padding: 10px 18px; border-radius: 999px; }
 .sync-status { align-self: center; font-size: 0.8rem; color: var(--muted); }
-.sync-status.offline { color: var(--bad); }
+.sync-status:is(.offline, .full) { color: var(--bad); }
 
 /* ---------- Shared by the page, the guide and the dialogs. The /make page itself: src/ui/make/make.css ---------- */
 .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; border-radius: 10px; color: var(--muted); padding: 0; }

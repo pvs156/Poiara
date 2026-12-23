@@ -173,7 +173,7 @@ test("sign out and delete my account", async ({ browser }) => {
   await accountPanel(a.page).getByRole("button", { name: "Delete my account" }).click();
   await openMore(a.page);
   await expect(header(a.page).getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-  expect(confirmText).toBe("Delete your account? Designs saved to it are deleted and your bots are unlinked. Designs in this browser stay.");
+  expect(confirmText).toBe("Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. Designs in this browser stay.");
   expect(await me(a.page)).toEqual({ user: null });
   expect(await botNames(a.page)).toContain("a lamp");
 });

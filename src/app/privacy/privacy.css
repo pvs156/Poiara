@@ -1,0 +1,19 @@
+/* A page to read: the landing page's type and its white "Before you start" section, nothing that moves. */
+.privacy { min-height: 100%; padding: 24px clamp(20px, 3.4vw, 56px) 12svh; background: #fff; color: #1d1f24; font: 400 17px/1.55 var(--font-geologica), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.privacy header a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; }
+.privacy header .mark { display: block; width: 132px; height: auto; }
+.privacy h1 { max-width: 12em; margin: 9svh 0 28px; font-size: clamp(40px, 5.6vw, 88px); font-weight: 600; line-height: 1; letter-spacing: -0.045em; text-wrap: balance; }
+.privacy .pv-lead { max-width: 30em; margin: 0; font-size: 21px; letter-spacing: -0.015em; }
+.privacy .pv-date { margin: 14px 0 9svh; color: #5f636b; font-size: 15px; }
+.privacy section { display: grid; grid-template-columns: 1fr 1.6fr; gap: 14px 6vw; padding: 34px 0 38px; border-top: 1px solid #1d1f2433; }
+.privacy h2 { margin: 0; font-size: clamp(24px, 2.2vw, 32px); font-weight: 600; line-height: 1.15; letter-spacing: -0.035em; }
+.privacy section p, .privacy li { max-width: 38em; margin: 0; color: #3c4048; text-wrap: pretty; }
+.privacy section p + :is(p, ul), .privacy section ul + p { margin-top: 16px; }
+.privacy ul { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
+.privacy b { color: #1d1f24; font-weight: 600; }
+.privacy a { color: inherit; text-underline-offset: 4px; }
+.privacy a:focus-visible { outline: 2.5px solid currentColor; outline-offset: 4px; border-radius: 8px; }
+@media (max-width: 860px) {
+  .privacy section { grid-template-columns: 1fr; }
+  .privacy .pv-lead { font-size: 19px; }
+}

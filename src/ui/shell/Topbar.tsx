@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { AccountButton, SyncStatus } from "@/account/AccountButton";
 import { guideTicks } from "@/commission/checks";
@@ -81,6 +82,9 @@ function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects
             </button>
             <AccountButton />
           </div>
+          <Link className="mk-more-small" href="/privacy" prefetch={false}>
+            Privacy and terms
+          </Link>
         </div>
       </div>
     </div>

@@ -133,16 +133,18 @@ describe("POST /api/voice", () => {
     expect(n).toBe(VOICE_LIMIT.site);
     expect((await handleVoice(voiceReq(wav({ seconds: 0.1 }), keys[10]), e)).status).toBe(429);
   }, 60000);
-  it("Workers AI failing gives the canned clip, never a bare 500", async () => {
+  it("Workers AI's free day being spent gives the canned clip, never a bare 500", async () => {
     const db = fakeD1();
     const r = await handleVoice(voiceReq(wav({ seconds: 1 }), await newKey(db)), envWith(db, { run: async () => { throw new Error("4006: daily free allocation exceeded"); } }));
     expect(r.status).toBe(503);
     expect(await r.json()).toMatchObject({ audioUrl: "/voice/cant-talk.wav" });
     expect(CANNED).toEqual({ intent: "unknown", args: {}, say: "I can't talk right now, try again tomorrow.", audioUrl: "/voice/cant-talk.wav" });
   });
-  it("no AI binding gives the canned clip too", async () => {
+  it("no AI binding says that it is not available, never a bare 500", async () => {
     const db = fakeD1();
-    expect((await handleVoice(voiceReq(wav({ seconds: 1 }), await newKey(db)), envWith(db))).status).toBe(503);
+    const r = await handleVoice(voiceReq(wav({ seconds: 1 }), await newKey(db)), envWith(db));
+    expect(r.status).toBe(503);
+    expect(await r.json()).toMatchObject({ intent: "unknown", say: "I can't talk right now. Try again in a while." });
   });
   it("speech failing after the command still answers, without audio", async () => {
     const db = fakeD1();

@@ -5,11 +5,11 @@
 import { sessionUser, withCookies } from "./authSession";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
-import { allow, visitorKey } from "./rate";
+import { allow, DAY, visitorKey } from "./rate";
+import { logFailure } from "./watch";
 
 /** New bots per day: per visitor, and for the whole site. */
 export const BOTS_LIMIT = { perVisitor: 5, site: 100 };
-const DAY = 24 * 3600;
 
 export async function hashKey(key: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
@@ -48,6 +48,7 @@ export async function handleBots(
       .run();
     return withCookies(json({ id, key }), s?.setCookie);
   } catch {
+    logFailure("database", "bots", { reason: "failed" });
     return json({ error: "unavailable" }, 500);
   }
 }

@@ -1,5 +1,6 @@
 import type { FlashOptions } from "esptool-js";
 import { md5Hex } from "@/firmware/md5";
+import { checkRelease, UPDATED } from "@/release/check";
 
 export class FlashError extends Error {
   constructor(message: string, public hint: string) {
@@ -40,11 +41,25 @@ export type Deps = { requestPort: () => Promise<SerialPort>; makeLoader: (port: 
 
 type TestHook = { __poiaraTestLoader?: () => LoaderLike };
 
+/**
+ * The installer and what it needs for this board's chip, which would otherwise load in the middle of an install. The
+ * install step asks for it when it opens: a page that stays open for days has it before a new release takes it away.
+ */
+export async function loadInstaller(): Promise<typeof import("esptool-js")> {
+  try {
+    const esptool = await import("esptool-js");
+    await esptool.getStubJsonByChipName("ESP32-S3", 0);
+    return esptool;
+  } catch {
+    throw new FlashError("The installer couldn't load.", (await checkRelease()) ? UPDATED : "Check your connection, then try again. Nothing was written.");
+  }
+}
+
 async function defaultDeps(): Promise<Deps> {
   // End-to-end tests install a fake loader here (no USB in a test browser). Unset in real use.
   const hook = (globalThis as TestHook).__poiaraTestLoader;
   if (hook) return { requestPort: async () => ({}) as SerialPort, makeLoader: () => hook() };
-  const { ESPLoader, Transport } = await import("esptool-js");
+  const { ESPLoader, Transport } = await loadInstaller();
   return {
     requestPort: () => (navigator as Navigator & { serial: { requestPort: () => Promise<SerialPort> } }).serial.requestPort(),
     makeLoader: (port) => {

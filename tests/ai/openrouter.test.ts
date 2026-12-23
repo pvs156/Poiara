@@ -72,3 +72,21 @@ describe("a reminder it forgot", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("one time limit for the whole answer", () => {
+  const FACE = { stop_reason: "tool_use", content: [{ type: "text", text: "Done." }, { type: "tool_use", id: "1", name: "set_features", input: { add: ["face"], remove: [] } }] };
+  const ask = async (tookMs: number) => {
+    let clock = 0;
+    const create = vi.fn(async (_req: Record<string, unknown>, _opts?: { timeout?: number; maxRetries?: number }) => ((clock += tookMs), FACE));
+    const r = await chatWithClaude([{ role: "user", text: "something cute that wakes my daughter up at 7 am" }], "", false, { create }, undefined, () => clock);
+    return { r, opts: create.mock.calls.map((c) => c[1]) };
+  };
+  it("the second call gets what the first left of the 25 seconds, and neither is retried", async () => {
+    expect((await ask(10_000)).opts).toEqual([{ timeout: 25_000, maxRetries: 0 }, { timeout: 15_000, maxRetries: 0 }]);
+  });
+  it("a first answer that took nearly all of it is given as it is", async () => {
+    const { r, opts } = await ask(24_000);
+    expect(opts).toHaveLength(1);
+    expect(r).toMatchObject({ source: "claude", edits: [{ kind: "set_features" }] });
+  });
+});

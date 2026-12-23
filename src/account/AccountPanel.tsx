@@ -1,9 +1,10 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { addPasskey, PASSKEY_MESSAGES, PasskeyError } from "./passkey";
 import { useAccount } from "./useAccount";
 
-export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted and your bots are unlinked. Designs in this browser stay.";
+export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. Designs in this browser stay.";
 
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -84,6 +85,9 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           {error}
         </p>
       )}
+      <p className="small sheet-privacy">
+        <Link href="/privacy" prefetch={false}>Privacy and terms</Link>
+      </p>
     </dialog>
   );
 }

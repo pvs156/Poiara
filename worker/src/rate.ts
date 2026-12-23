@@ -1,18 +1,28 @@
 /** Fixed-window rate limits kept in D1 (works on the free plan). */
 
-/** Returns true when the request is allowed. Every call counts. */
-export async function allow(db: D1Database, key: string, limit: number, windowSec: number, now = Date.now()): Promise<boolean> {
+export const DAY = 24 * 3600;
+
+/**
+ * Takes `amount` from what this window allows. True when all of it fitted; otherwise nothing is taken and nothing is
+ * written, so a flood of refused requests costs no database writes.
+ */
+export async function spend(db: D1Database, key: string, amount: number, limit: number, windowSec: number, now = Date.now()): Promise<boolean> {
+  if (amount > limit) return false;
   const window = Math.floor(now / 1000 / windowSec);
   const expires = (window + 1) * windowSec * 1000;
-  await db
+  const r = await db
     .prepare(
-      "INSERT INTO rate (key, window, count, expires) VALUES (?1, ?2, 1, ?3) ON CONFLICT(key) DO UPDATE SET count = CASE WHEN window = ?2 THEN count + 1 ELSE 1 END, window = ?2, expires = ?3",
+      `INSERT INTO rate (key, window, count, expires) VALUES (?1, ?2, ?3, ?4)
+       ON CONFLICT(key) DO UPDATE SET count = CASE WHEN window = ?2 THEN count + ?3 ELSE ?3 END, window = ?2, expires = ?4
+       WHERE window <> ?2 OR count + ?3 <= ?5`,
     )
-    .bind(key, window, expires)
+    .bind(key, window, amount, expires, limit)
     .run();
-  const row = await db.prepare("SELECT count FROM rate WHERE key = ?1").bind(key).first<{ count: number }>();
-  return (row?.count ?? 0) <= limit;
+  return r.meta.changes > 0;
 }
+
+/** Returns true when the request is allowed: `limit` of them in each window. */
+export const allow = (db: D1Database, key: string, limit: number, windowSec: number, now?: number): Promise<boolean> => spend(db, key, 1, limit, windowSec, now);
 
 /** Deletes counters whose window has ended. Called on a small share of requests. */
 export async function sweep(db: D1Database, now = Date.now()): Promise<void> {

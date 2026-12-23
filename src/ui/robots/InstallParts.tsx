@@ -128,7 +128,13 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: { s
                 : `Saved in Devices as ${result.settings.name} (${suffixOf(result.mac)}).`}
           </p>
           {result.mac && !writeError && replacedOwn(result) && <p className="small">The settings it had before are saved in Devices, under Change settings.</p>}
-          {needsKey && <p className="issue">Voice needs one more step: install again while you&apos;re online.</p>}
+          {needsKey && (
+            <p className="issue">
+              {result.keyLimit
+                ? "Speech and voice aren't on yet: Poiara has reached today's limit for new voice keys. Everything else is installed. Install again tomorrow to turn them on."
+                : "Speech and voice need one more step: install again while you're online."}
+            </p>
+          )}
         </>
       )}
       {phase === "error" && error && (

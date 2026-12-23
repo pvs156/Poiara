@@ -3,9 +3,14 @@ import { ProjectDocSchema } from "../../src/model/project";
 import { sessionUser, withCookies } from "./authSession";
 import type { Env } from "./env";
 import { guardJson, json, originAllowed } from "./guard";
+import { allow } from "./rate";
 
 export const DESIGN_MAX_BYTES = 262144;
 export const DESIGNS_PER_USER = 100;
+/** All of one account's designs together. The free database holds 500 MB for everyone. */
+export const ACCOUNT_MAX_BYTES = 5 * 1024 * 1024;
+/** The page saves 1.5 s after the last edit, so nobody working by hand gets here. */
+export const SAVE_LIMIT = { count: 300, windowSec: 10 * 60 };
 export const CONFLICT_SUFFIX = " (from another device)";
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -57,11 +62,19 @@ export async function handleDesigns(req: Request, env: Env, now = Date.now()): P
   }
 
   if (req.method !== "PUT") return reply({ error: "method" }, 405);
+  if (!(await allow(db, `save:${s.userId}`, SAVE_LIMIT.count, SAVE_LIMIT.windowSec, now))) return reply({ error: "slow down" }, 429);
   const g = await guardJson(req, DESIGN_MAX_BYTES, env.ALLOWED_ORIGINS, "PUT");
   if (!g.ok) return withCookies(g.response, s.setCookie);
   const body = parseBody(g.body);
   if (!body) return reply({ error: "invalid" }, 400);
   const docText = JSON.stringify(body.doc);
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  /** Why the account can't take `rows` more designs and `grow` more bytes, or null. */
+  const noRoom = async (rows: number, grow: number): Promise<string | null> => {
+    const has = await db.prepare("SELECT count(*) AS n, COALESCE(sum(length(CAST(doc AS BLOB))), 0) AS bytes FROM designs WHERE user_id = ?1").bind(s.userId).first<{ n: number; bytes: number }>();
+    if (rows && Number(has?.n ?? 0) + rows > DESIGNS_PER_USER) return "too many designs";
+    return grow > 0 && Number(has?.bytes ?? 0) + grow > ACCOUNT_MAX_BYTES ? "account full" : null;
+  };
   const insert = (newId: string, name: string, doc: string, at: string) =>
     db.prepare("INSERT INTO designs (id, user_id, name, doc, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO NOTHING").bind(newId, s.userId, name, doc, at).run();
 
@@ -71,15 +84,19 @@ export async function handleDesigns(req: Request, env: Env, now = Date.now()): P
     if (row && row.user_id !== s.userId) return notFound();
 
     if (!row) {
-      const n = await db.prepare("SELECT count(*) AS n FROM designs WHERE user_id = ?1").bind(s.userId).first<{ n: number }>();
-      if (Number(n?.n ?? 0) >= DESIGNS_PER_USER) return reply({ error: "too many designs" }, 403);
+      const full = await noRoom(1, bytes(docText));
+      if (full) return reply({ error: full }, 403);
       const updatedAt = new Date(now).toISOString();
       if ((await insert(id, body.name, docText, updatedAt)).meta.changes === 1) return reply({ updatedAt });
       continue; // created meanwhile: go again against that row
     }
 
+    const stale = row.updated_at !== body.baseUpdatedAt;
+    // Without room for both copies nothing is saved: the account keeps its copy, and the browser its own.
+    const full = await noRoom(stale ? 1 : 0, bytes(docText) - (stale ? 0 : bytes(row.doc)));
+    if (full) return reply({ error: full }, 403);
     let copy: { id: string; name: string; updatedAt: string } | undefined;
-    if (row.updated_at !== body.baseUpdatedAt) {
+    if (stale) {
       // The account copy moved on since this one was based on it: keep it under a new id.
       copy = { id: crypto.randomUUID(), name: row.name.slice(0, 80 - CONFLICT_SUFFIX.length) + CONFLICT_SUFFIX, updatedAt: row.updated_at };
       await insert(copy.id, copy.name, row.doc, copy.updatedAt);

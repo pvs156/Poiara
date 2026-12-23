@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import worker from "../../worker/src/index";
-import { handleDesigns, DESIGN_MAX_BYTES } from "../../worker/src/designs";
+import { ACCOUNT_MAX_BYTES, DESIGN_MAX_BYTES, DESIGNS_PER_USER, handleDesigns, SAVE_LIMIT } from "../../worker/src/designs";
 import { newProject } from "../../src/model/project";
 import { fakeD1 } from "./d1fake";
 import { call, env, signIn, type DB } from "./http";
@@ -212,5 +212,57 @@ describe("/api/designs", () => {
   it("routes /api/designs through the Worker", async () => {
     const r = await worker.fetch(call("/api/designs"), env(), {} as never);
     expect(r.status).toBe(401);
+  });
+});
+
+describe("an account can't fill the database", () => {
+  const big = (n: number) => ({ ...newProject("a lamp"), prompt: "x".repeat(n) });
+  const rows = (db: DB) => Number((db.raw.prepare("SELECT count(*) AS n FROM designs").get() as { n: number }).n);
+
+  it("counts a conflict copy against the 100 designs, and then changes nothing", async () => {
+    const db = fakeD1();
+    const { userId, cookie } = await signIn(db, { now: NOW });
+    await put(db, cookie, "d1", { name: "Lamp", doc, baseUpdatedAt: null });
+    for (let i = 1; i < DESIGNS_PER_USER; i++) db.raw.prepare("INSERT INTO designs VALUES (?, ?, 'x', '{}', ?)").run(`x${i}`, userId, new Date(NOW).toISOString());
+    const before = rowOf(db, "d1");
+    const r = await put(db, cookie, "d1", { name: "Lamp", doc: newProject("other"), baseUpdatedAt: "stale" });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ error: "too many designs" });
+    expect(rowOf(db, "d1")).toEqual(before);
+    expect(rows(db)).toBe(DESIGNS_PER_USER);
+    expect((await put(db, cookie, "d1", { name: "Lamp", doc: newProject("other"), baseUpdatedAt: (before as { updated_at: string }).updated_at })).status).toBe(200);
+  });
+
+  it("holds each account to a total size, and lets a design that shrinks through", async () => {
+    const db = fakeD1();
+    const { userId, cookie } = await signIn(db, { now: NOW });
+    const other = await signIn(db, { now: NOW });
+    const at = new Date(NOW).toISOString();
+    db.raw.prepare("INSERT INTO designs VALUES ('full', ?, 'x', ?, ?)").run(userId, "é".repeat(ACCOUNT_MAX_BYTES / 2), at);
+    const r = await put(db, cookie, "d2", { name: "Lamp", doc, baseUpdatedAt: null });
+    expect(r.status).toBe(403);
+    expect(await r.json()).toEqual({ error: "account full" });
+    expect((await put(db, cookie, "full", { name: "Lamp", doc, baseUpdatedAt: at })).status).toBe(200);
+    expect((await put(db, cookie, "d2", { name: "Lamp", doc, baseUpdatedAt: null })).status).toBe(200);
+    expect((await put(db, other.cookie, "d3", { name: "Lamp", doc, baseUpdatedAt: null })).status).toBe(200);
+  });
+
+  it("slows down past the saves one person makes, for that account alone", async () => {
+    const db = fakeD1();
+    const a = await signIn(db, { now: NOW });
+    const b = await signIn(db, { now: NOW });
+    for (let i = 0; i < SAVE_LIMIT.count; i++) expect((await put(db, a.cookie, `d${i % 5}`, { name: "Lamp", doc, baseUpdatedAt: null })).status, String(i)).toBeLessThan(404);
+    const over = await put(db, a.cookie, "d1", { name: "Lamp", doc, baseUpdatedAt: null });
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({ error: "slow down" });
+    expect((await put(db, b.cookie, "b1", { name: "Lamp", doc, baseUpdatedAt: null })).status).toBe(200);
+    expect((await put(db, a.cookie, "d1", { name: "Lamp", doc, baseUpdatedAt: null }, NOW + SAVE_LIMIT.windowSec * 1000)).status).toBeLessThan(404);
+  });
+
+  it("300 out-of-date saves leave no more than the 100 designs", async () => {
+    const db = fakeD1();
+    const { cookie } = await signIn(db, { now: NOW });
+    for (let i = 0; i < 300; i++) await put(db, cookie, "d1", { name: "Lamp", doc: big(1000), baseUpdatedAt: null }, NOW + i * 60_000);
+    expect(rows(db)).toBeLessThanOrEqual(DESIGNS_PER_USER);
   });
 });
