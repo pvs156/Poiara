@@ -309,7 +309,7 @@ describe("the Export tab", () => {
     expect(kids[kids.length - 1].getAttribute("data-ext")).toBe("e:export.bottom");
     const lines = texts(m.host.querySelectorAll(".pack-list > li"));
     expect(lines).toHaveLength(6);
-    expect(lines[1]).toBe("🧾 Parts list with buy links — US estimate $99.00 + unknown: shipping, tax");
+    expect(lines[1]).toBe("Parts list with buy links: US estimate $99.00 + unknown: shipping, tax");
     expect(lines[1]).not.toContain("about $");
     expect(lines[5]).toBe("2 print plates");
   });
@@ -379,7 +379,7 @@ describe("the build guide", () => {
   it("guide.top gets the step and sits above the step's title", async () => {
     openDesign(doc);
     m = await mount(<GuidePlayer onExit={() => {}} />);
-    const panel = [...m.host.querySelector(".guide-panel")!.children];
+    const panel = [...m.host.querySelector(".guide-panel .gd-scroll")!.children];
     const h1 = panel.findIndex((e) => e.tagName === "H1");
     expect(panel[h1 - 1].textContent).toBe("b:guide.top:kit");
     await goTo("board");

@@ -1,0 +1,15 @@
+/* The print step, in the chat and in the guide. */
+.ps { margin: 4px 0 16px; }
+.ps .print-field { font-size: 14px; }
+.ps .print-field select, .ps .print-field input { min-height: 44px; font-size: 1rem; }
+.ps .print-source, .ps-note { margin: 8px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.ps-more { margin-top: 6px; }
+.ps-more > summary { display: flex; align-items: center; min-height: 40px; width: fit-content; font-size: 14px; color: var(--muted); cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.ps-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 14px 0 4px; }
+.ps-facts dt { font-size: 14px; color: var(--muted); }
+.ps-facts dd { margin: 0; font-weight: 600; }
+.ps-order { margin: 14px 0; padding-left: 22px; }
+.ps-order li { padding: 4px 0; }
+.ps-order b { display: block; font-weight: 600; }
+.ps-order span { font-size: 14px; color: var(--muted); }
+.ps .ps-go { min-height: 48px; width: 100%; border-radius: 13px; }

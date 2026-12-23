@@ -242,9 +242,7 @@
   .mk-code { padding-top: 60px; }
   .chat-pane { grid-row: 3; }
   .chat-log { padding: 4px 16px 14px; }
-  .mk-build h2:focus { outline: none; }
-.mk-left { margin: 0 0 12px; padding-left: 20px; }
-.mk-build .mk-replies { bottom: -14px; }
+  .mk-build .mk-replies { bottom: -14px; }
   .mk-hello { padding-top: 14px; }
   .mk-hello h1 { font-size: 26px; }
   .composer { margin: 0 8px calc(8px + env(safe-area-inset-bottom)); }

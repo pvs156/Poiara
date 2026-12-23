@@ -52,7 +52,7 @@ describe("the chat's summary says a step is done only when the guide does (h-02)
 });
 
 it("Not ready points to the list of every problem, not to one tab (g-03)", () => {
-  expect(READINESS_COPY.invalid).toBe("Not ready — fix the issues listed on the Export tab first.");
+  expect(READINESS_COPY.invalid).toBe("Not ready: fix the issues listed on the Export tab first.");
 });
 
 describe("the simulator's screen names each bot's own address and setup network, as the firmware does", () => {

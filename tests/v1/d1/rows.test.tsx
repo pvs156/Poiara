@@ -89,7 +89,7 @@ describe("the Parts tab's rows", () => {
   });
   it("not checked: Might be yours, with the reason, and Edit opens that part", async () => {
     await show([owned("servo-sg90", { id: "other" }), owned(BOARD, { id: "b", checked: false, qty: 3 })]);
-    expect(badge(BOARD).textContent).toContain("Might be yours — check it");
+    expect(badge(BOARD).textContent).toContain("Might be yours: check it");
     expect(badge(BOARD).textContent).toContain("not checked it");
     expect(badge(BOARD).textContent).toContain("To buy 1");
     await click(button(badge(BOARD), "Edit"));
@@ -143,7 +143,10 @@ describe("the guide's kit step", () => {
   it("the needs list and every tick stay as they were", async () => {
     const steps = buildGuide(doc);
     await kit([]);
+    // What is in the kit's rows is not listed again under them.
     const before = document.querySelector(".needs")!.textContent;
+    expect(before).toContain("cable ties");
+    expect(before).not.toContain("DevKitC");
     await click(document.querySelector('.done-box input[type="checkbox"]'));
     await m!.unmount();
     m = null;

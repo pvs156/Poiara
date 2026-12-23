@@ -147,9 +147,9 @@ describe("the Export tab", () => {
     const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
     const lines = texts(m.host.querySelectorAll(".pack-list li"));
     expect(lines).toHaveLength(5);
-    expect(lines[0]).toBe("🖨 5 printable pieces (STL + 3MF) and print settings");
-    expect(lines[1]).toBe(`🧾 Parts list with buy links — about $${total.toFixed(0)}`);
-    expect(lines[4]).toBe("📖 A printable copy of the build guide");
+    expect(lines[0]).toBe("5 printable pieces (STL + 3MF) and print settings");
+    expect(lines[1]).toBe(`Parts list with buy links: about $${total.toFixed(0)}`);
+    expect(lines[4]).toBe("A printable copy of the build guide");
     const section = m.host.querySelector("section")!;
     expect([...section.children].map((e) => `${e.tagName.toLowerCase()}${e.className ? `.${e.className.split(" ").join(".")}` : ""}`)).toEqual(["h1", "p.lede", "p.readiness-note.readiness-experimental", "ul.pack-list", "div.stand", "button.primary.big", "button.secondary.big", "h2", "div.row"]);
   });
@@ -177,8 +177,12 @@ describe("the build guide", () => {
       expect([...li.querySelectorAll("a")]).toHaveLength(2);
       expect([...li.children].map((e) => e.tagName)).toEqual(["SPAN", "SPAN"]);
     }
+    // The thing to do comes first; how far to trust the design is said under it, and Back, Done and Next stand still below.
     const panel = m.host.querySelector(".guide-panel")!;
-    expect([...panel.children].slice(0, 3).map((e) => e.className || e.tagName)).toEqual(["eyebrow", "readiness-note readiness-experimental", "H1"]);
+    expect([...panel.children].map((e) => e.className)).toEqual(["gd-scroll", "panel-nav"]);
+    const inOrder = [...panel.firstElementChild!.children].map((e) => e.className || e.tagName);
+    expect(inOrder.slice(0, 2)).toEqual(["eyebrow", "H1"]);
+    expect(inOrder.at(-1)).toBe("readiness-note readiness-experimental");
   });
   it("the install step shows the install panel, as before", async () => {
     openDesign(doc);
@@ -195,7 +199,7 @@ describe("the build guide", () => {
     useUi.getState().setMode("guide");
     m = await mount(<Studio />);
     expect(m.host.children).toHaveLength(1);
-    expect(m.host.firstElementChild!.className).toBe("guide");
+    expect(m.host.firstElementChild!.className).toBe("guide ws");
     expect(texts(m.host.querySelectorAll(".topbar-right > *")).slice(1)).toEqual(["Back to design"]);
     await click(m.host.querySelector(".topbar-right button"));
     expect(useUi.getState().mode).toBe("design");

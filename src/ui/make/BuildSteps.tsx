@@ -19,6 +19,8 @@ import { RevisionNote } from "../guide/RevisionNote";
 import { useSettledGuide } from "../guide/useSettledGuide";
 import { WifiPanel } from "../guide/WifiPanel";
 import { TAB_LABEL, useModel } from "../state";
+import { isPrint } from "../guide/look";
+import { PrintStep } from "../print/PrintStep";
 import { usePack } from "../steps/usePack";
 import { GrowToFit } from "../steps/GrowToFit";
 import { exportBlockers, type Blocker } from "../workspace/blockers";
@@ -220,7 +222,9 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
           ))}
         </ol>
       )}
-      {step.id === "prep" && <Pack />}
+      {isPrint(step) && <PrintStep />}
+      {/* Where printing has no step of its own, its files come with the pieces. */}
+      {step.id === "prep" && !steps.some(isPrint) && <Pack />}
       {step.warning && (
         <p className="warn" role="note">
           {step.warning}
@@ -237,7 +241,7 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
       {step.action === "test" && <Checks steps={steps} />}
       <div className="mk-replies">
         <button className="mk-yes" disabled={cant} onClick={() => advance()}>
-          {wire !== undefined ? "It’s in" : (YES[step.id] ?? "Done")}
+          {wire !== undefined ? "It’s in" : isPrint(step) ? "It’s printed" : step.id === "prep" && steps.some(isPrint) ? "They’re ready" : (YES[step.id] ?? "Done")}
         </button>
         {!last && wire !== undefined && <button onClick={() => advance(true)}>All of these are in</button>}
         {(index > 0 || op > 0) && <button onClick={goBack}>Back</button>}

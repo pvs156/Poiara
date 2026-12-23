@@ -1,5 +1,5 @@
 "use client";
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { BED_MM, CUSTOM_ID, MATERIALS, NOZZLES_MM, PRESET_NOTE, PRINTERS, SLICERS, customPrinter, isCustom, printerFrom } from "@/catalog/printers";
 import type { PrinterProfile } from "@/model/v1/printer";
 import { GENERIC_FDM } from "@/print/profile";
@@ -62,8 +62,19 @@ function PrinterName({ value, onChange }: { value: string; onChange: (v: string)
   );
 }
 
+/** Nozzle, filament and slicer, folded away where the printer is the only question. */
+const Rest = ({ brief, children }: { brief?: boolean; children: ReactNode }) =>
+  brief ? (
+    <details className="ps-more print-wide">
+      <summary>Nozzle, plastic and slicer</summary>
+      <div className="print-fields">{children}</div>
+    </details>
+  ) : (
+    children
+  );
+
 /** The printer, nozzle, filament and slicer. `value` null: nothing picked yet, so it shows what is assumed. */
-export function PrinterForm({ value, onChange }: { value: PrinterProfile | null; onChange: (p: PrinterProfile) => void }) {
+export function PrinterForm({ value, onChange, brief }: { value: PrinterProfile | null; onChange: (p: PrinterProfile) => void; brief?: boolean }) {
   const p = value ?? GENERIC_FDM;
   const custom = value !== null && isCustom(value);
   /** The custom printer last left for a listed one, so trying one doesn't lose the sizes typed in. */
@@ -95,34 +106,36 @@ export function PrinterForm({ value, onChange }: { value: PrinterProfile | null;
         </label>
         {custom && <PrinterName value={p.name} onChange={(name) => onChange({ ...p, name })} />}
         {custom && AXES.map(([k, label]) => <Millimetres key={k} label={label} value={p.bed[k]} onChange={(v) => onChange({ ...p, bed: { ...p.bed, [k]: v } })} />)}
-        <label className="print-field">
-          <span>Nozzle</span>
-          <select value={String(p.nozzleMm)} onChange={(e) => onChange({ ...p, nozzleMm: Number(e.target.value) })}>
-            {nozzles.map((n) => (
-              <option key={n} value={String(n)}>
-                {n} mm
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="print-field">
-          <span>Material</span>
-          <select value={p.material} onChange={(e) => onChange({ ...p, material: e.target.value as PrinterProfile["material"] })}>
-            {MATERIALS.map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label className="print-field">
-          <span>Slicer</span>
-          <select value={p.slicer} onChange={(e) => onChange({ ...p, slicer: e.target.value as PrinterProfile["slicer"] })}>
-            {SLICERS.map((s) => (
-              <option key={s} value={s}>
-                {s === "other" ? "Another one" : s}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Rest brief={brief}>
+          <label className="print-field">
+            <span>Nozzle</span>
+            <select value={String(p.nozzleMm)} onChange={(e) => onChange({ ...p, nozzleMm: Number(e.target.value) })}>
+              {nozzles.map((n) => (
+                <option key={n} value={String(n)}>
+                  {n} mm
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="print-field">
+            <span>Material</span>
+            <select value={p.material} onChange={(e) => onChange({ ...p, material: e.target.value as PrinterProfile["material"] })}>
+              {MATERIALS.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <label className="print-field">
+            <span>Slicer</span>
+            <select value={p.slicer} onChange={(e) => onChange({ ...p, slicer: e.target.value as PrinterProfile["slicer"] })}>
+              {SLICERS.map((s) => (
+                <option key={s} value={s}>
+                  {s === "other" ? "Another one" : s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Rest>
       </div>
       <p className="note print-source">
         {value === null

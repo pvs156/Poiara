@@ -31,7 +31,7 @@ test("a first visit shows both cards as previews, with their figures as estimate
   await expect(cards.getByRole("heading")).toHaveText(["Desk clock", "Reminder bot"]);
   for (const card of await cards.all()) {
     await expect(card.getByText("Preview", { exact: true })).toBeVisible();
-    await expect(card).toContainText(/about \$\d+\.\d\d in parts — US catalogue estimate; excludes printer, filament, tools, shipping and tax/);
+    await expect(card).toContainText(/about \$\d+\.\d\d in parts. US catalogue estimate, without printer, filament, tools, shipping and tax/);
     await expect(card).toContainText("estimate, not measured");
     await expect(card).toContainText("No physical build recorded yet");
     await expect(card).not.toContainText(/tested|verified|qualified/i);

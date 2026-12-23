@@ -103,9 +103,32 @@ function partModel(p: Placement): THREE.Object3D | null {
         meshOf(boxOf(w, 1.6, d), metal("#22252b"), 0, -h / 2 + 1, 0),
         ...[-1, 0, 1].map((k) => meshOf(boxOf(w - 6, 6, 5), [metal("#23262c"), metal("#ee8233"), metal("#dd3a2a")][k + 1], 0, -h / 2 + 4.6, (k * d) / 4)),
       );
+    case "amp-max98357a":
+      return flatBoard([w, h, d], "#1d3f8f", metal("#2f7f5b", 0.6));
+    case "mic-inmp441":
+      return flatBoard([w, h, d], "#4b2f7a", steel);
+    case "speaker-28mm": {
+      // Round, facing along its shortest side.
+      const r = Math.max(w, h, d) / 2;
+      const thin = Math.min(w, h, d);
+      const o = groupOf(meshOf(rod(r, thin * 0.5), steel, 0, -thin * 0.2, 0), meshOf(rod(r * 0.86, thin * 0.3), black, 0, thin * 0.2, 0), meshOf(rod(r * 0.34, thin * 0.2), metal("#2c2d33", 0.3), 0, thin * 0.4, 0));
+      if (thin === w) o.rotation.z = -Math.PI / 2;
+      else if (thin === d) o.rotation.x = Math.PI / 2;
+      return groupOf(o);
+    }
+    case BUTTON:
+      return groupOf(meshOf(boxOf(w, h * 0.5, d), black, 0, -h * 0.2, 0), meshOf(boxOf(w - 1, 0.6, d - 1), steel, 0, h * 0.07, 0));
     default:
       return null;
   }
+}
+
+/** A small board lying across its shortest side, with one thing on it that tells it apart. */
+function flatBoard(box: V, hex: string, block: THREE.Material): THREE.Object3D {
+  const thin = box.indexOf(Math.min(...box));
+  const part = (thick: number, k: number): V => box.map((v, i) => (i === thin ? thick : v * k)) as V;
+  const at = (v: number): V => [0, 1, 2].map((i) => (i === thin ? v : 0)) as V;
+  return groupOf(meshOf(boxOf(...part(1.6, 1)), metal(hex), 0, 0, 0), meshOf(boxOf(...part(3, 0.42)), block, ...at(2)), meshOf(boxOf(...part(2, 0.2)), metal("#15161a", 0.45), ...at(-1.6)));
 }
 
 export type Robot = ReturnType<typeof buildRobot>;
@@ -125,31 +148,45 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const head = new THREE.Group();
   const front = new THREE.Group();
   const inside = new THREE.Group();
-  root.add(body, pivot, inside);
+  /** What is fixed in the head goes where the head goes. */
+  const inHead = new THREE.Group();
+  const back = new THREE.Group();
+  /** The hinge's pin: inside the neck, so it is only shown while it goes in. */
+  const pin = new THREE.Group();
+  root.add(body, pivot, inside, pin);
+  body.add(back);
   pivot.position.y = data.pivotZ;
   neck.position.y = head.position.y = -data.pivotZ;
   pivot.add(neck, head);
+  head.add(inHead);
   const top = nods ? head : body;
   top.add(front);
 
   const black = new THREE.MeshPhysicalMaterial({ color: "#121316", roughness: 0.42, clearcoat: 0.25, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
-  const holder: Record<HeroPieceName, THREE.Group> = { body, back: body, head, neck, frame: front };
+  const holder: Record<HeroPieceName, THREE.Group> = { body, back, head, neck, frame: front };
   const shells: THREE.Mesh[] = [];
   const box = new THREE.Box3();
   for (const [name, piece] of Object.entries(data.pieces) as [PieceName, PackedPiece][]) {
-    if (name === "pin") continue; // inside the neck: never seen
+    if (name === "pin") {
+      pin.add(meshOf(geometryOf(piece), look.slice));
+      continue;
+    }
     const m = meshOf(geometryOf(piece), name === "frame" ? black : look.shell);
     holder[name].add(m);
     shells.push(m);
     box.expandByObject(m);
   }
   root.updateMatrixWorld(true);
-  box.setFromObject(root);
+  box.makeEmpty();
+  for (const m of shells) box.expandByObject(m);
 
   // The screen: its board, the glass over it, and what it shows, exactly where the picture area is.
   const glow = new THREE.PointLight("#8df5c0", 0, 420, 1.6);
   const panel = new THREE.Group();
-  front.add(panel, glow);
+  /** The screen itself, without the printed frame round it. */
+  const display = new THREE.Group();
+  front.add(display, glow);
+  display.add(panel);
   let screenAt: V = [0, box.max.y * 0.7, box.max.z];
   if (screen) {
     const [sx, sy, sz] = centre(screen);
@@ -162,7 +199,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
     picture.renderOrder = 3;
     panel.add(meshOf(boxOf(bw - 0.8, bh - 0.8, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(Math.min(bw - 0.8, seen.w + 12), Math.min(bh - 1.2, seen.h + 6), 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
     glow.position.set(sx, sy - 48, glassZ + 46);
-    front.add(meshOf(boxOf(seen.w + 2 * GLASS, seen.h + 2 * GLASS, 0.6), glass, sx + seen.offX, sy + seen.offY, glassZ - 0.3), picture);
+    display.add(meshOf(boxOf(seen.w + 2 * GLASS, seen.h + 2 * GLASS, 0.6), glass, sx + seen.offX, sy + seen.offY, glassZ - 0.3), picture);
     screenAt = [sx, sy, glassZ];
   }
 
@@ -184,9 +221,20 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
     const m = partModel(p);
     if (!m) continue;
     m.position.set(...centre(p));
-    inside.add(m);
+    m.userData.home = m.position.clone();
+    (nods && p.piece === "head" ? inHead : inside).add(m);
     parts.set(p.partId, m);
   }
+
+  /** What each part is made of here, to light up the one in hand. */
+  const lit = new Map<PartId, THREE.MeshStandardMaterial[]>();
+  const made = (o: THREE.Object3D) => {
+    const all = new Set<THREE.MeshStandardMaterial>();
+    o.traverse((m) => m instanceof THREE.Mesh && m.material instanceof THREE.MeshStandardMaterial && all.add(m.material));
+    return [...all];
+  };
+  for (const [id, o] of parts) lit.set(id, made(o));
+  if (screen) lit.set(screen.partId, made(panel));
 
   const sketches = [...shells, ...(plug ? [plug] : [])].map((o) => {
     const g = new THREE.Mesh(o.geometry, look.sketch);
@@ -220,7 +268,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
     });
   };
 
-  return { id: data.id, style, nods, root, holder, shells, opened: null as Opened | null, body, neck, head, pivot, front, inside, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt, screenAt };
+  return { id: data.id, style, nods, root, holder, shells, opened: null as Opened | null, back, pin, display, lit, screenId: screen?.partId ?? null, body, neck, head, pivot, front, inside, inHead, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt, screenAt };
 }
 
 /** One wire inside the bot. `key`: its part and that part's pin. */

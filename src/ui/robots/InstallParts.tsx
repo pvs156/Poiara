@@ -81,8 +81,8 @@ function reportText(r: VersionReport | "waiting", wanted: string): string {
   if (r === "waiting") return "Waiting for the bot to say which version it runs…";
   if (r.kind === "same") return `The bot reported version ${r.version}.`;
   if (r.kind === "different") return `The bot reported version ${r.version}, not ${wanted}.`;
-  if (r.kind === "other") return `Another robot answered (${suffixOf(r.mac)}) — not confirmed.`;
-  return "The bot did not answer yet — not confirmed.";
+  if (r.kind === "other") return `Another robot answered (${suffixOf(r.mac)}), not confirmed.`;
+  return "The bot did not answer yet, not confirmed.";
 }
 
 /** The bot had a name, time zone, blink or nod that this install replaced. */

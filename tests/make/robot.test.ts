@@ -42,7 +42,7 @@ describe("a design's own bot", () => {
   it.each([["without", false], ["with", true]])("%s a frame piece, the dark glass is the size of the screen and not of the body", (_n, framed) => {
     const frame = { positions: new Float32Array([-31, -31, 20, 31, -31, 20, 0, -31, 70]), normals: new Float32Array([0, -1, 0, 0, -1, 0, 0, -1, 0]) };
     const r = buildRobot(dataOf(["clock", "face"], { body: mesh(), ...(framed ? { frame } : {}) }), look());
-    const glass = r.front.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry);
+    const glass = r.display.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry);
     expect(glass).toHaveLength(1);
     const { width, height } = (glass[0].geometry as THREE.BoxGeometry).parameters;
     const seen = visibleArea(getPart("ips-2.4-st7789"));

@@ -7,6 +7,7 @@ import { operationsFor, type Operation } from "@/commission/operations";
 import { resumeIndex, savePosition } from "@/commission/resume";
 import { tick } from "@/guide/progress";
 import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
+import { isHinge, isPrint } from "@/ui/guide/look";
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
@@ -51,13 +52,14 @@ export function goBack(): void {
 }
 
 /** What the robot on the page shows for the step in hand. */
-export type Scene = { inside: boolean; printing: boolean; about: PartId | null; /** The wires that are in, `part-pin`; null for all. */ strands: string[] | null };
+export type Scene = { inside: boolean; printing: boolean; about: PartId | null; /** The wires that are in, `part-pin`; null for all. */ strands: string[] | null; /** Close by, with the hinge's pin going in. */ hinge?: boolean };
 
 export function sceneOf(doc: ProjectDoc): Scene {
   const { steps, index, step, operations, op, wired } = buildAt(doc);
   const flash = steps.findIndex((s) => s.action === "flash");
   if (step.id === "kit") return { inside: true, printing: false, about: null, strands: [] };
-  if (step.id === "prep") return { inside: false, printing: true, about: null, strands: null };
+  if (isPrint(step) || (step.id === "prep" && !steps.some(isPrint))) return { inside: false, printing: true, about: null, strands: null };
+  if (isHinge(step)) return { inside: true, printing: false, about: null, strands: [], hinge: true };
   // From the software on it is one closed robot, whatever is still to be fitted.
   if (index >= flash) return { inside: false, printing: false, about: null, strands: null };
   const key = (w: { partId: PartId; partPin: string }) => `${w.partId}-${w.partPin}`;
