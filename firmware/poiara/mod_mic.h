@@ -16,8 +16,12 @@ static size_t talkLen = 0;
 static uint32_t talkStarted = 0;
 
 void setup_mic() {
+  if (S.mic.lr >= 0) {  // L/R goes to a pin: held low before the clock starts, it means "left", as GND does
+    pinMode(S.mic.lr, OUTPUT);
+    digitalWrite(S.mic.lr, LOW);
+  }
   i2sIn.setPins(S.mic.sck, S.mic.ws, -1, S.mic.sd);
-  // The INMP441 sends 24-bit samples in 32-bit slots, left channel (L/R tied to GND).
+  // The INMP441 sends 24-bit samples in 32-bit slots, left channel (L/R low).
   if (!i2sIn.begin(I2S_MODE_STD, MIC_RATE, I2S_DATA_BIT_WIDTH_32BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_LEFT)) {
     Serial.println("Microphone: I2S didn't start");
     return;

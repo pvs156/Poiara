@@ -9,6 +9,7 @@ export const PART_IDS = [
   "servo-sg90",
   "ips-1.69-st7789",
   "ips-2.4-st7789",
+  "ips-2.4-ili9341",
   "amp-max98357a",
   "speaker-28mm",
   "mic-inmp441",

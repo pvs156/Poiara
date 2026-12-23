@@ -128,6 +128,16 @@ const SPECS: Record<PartId, PartSpec> = {
   },
   "ips-1.69-st7789": colourScreen("ips-1.69-st7789", "1.69", "240×280", "the top edge, seen from the front"),
   "ips-2.4-st7789": colourScreen("ips-2.4-st7789", "2.4", "240×320", "the left short edge, seen from the front"),
+  "ips-2.4-ili9341": {
+    mustMatch: ["Model: Waveshare 2.4inch LCD Module", "Driver chip: ILI9341, SPI connection", "Screen: 2.4 inch colour, 240×320 pixels"],
+    rejectIf: ["The driver is any chip other than ILI9341", "It is a touch screen or a shield for an Arduino board"],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "driver", text: "The listing or the back of the screen says ILI9341" },
+      { id: "size", text: "The screen is 2.4 inch" },
+    ],
+  },
   "amp-max98357a": {
     mustMatch: ["Chip: MAX98357A, I²S connection", `Pins labelled ${labels("amp-max98357a")}`, "Two screw terminals for the speaker, + and −", size("amp-max98357a")],
     rejectIf: ["The chip is anything other than MAX98357A", "There are no screw terminals for the speaker's wires"],

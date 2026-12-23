@@ -4,7 +4,7 @@
  * The firmware's settings_core.h reads exactly this; keep the two in step.
  */
 import type { ProjectDoc } from "@/model/project";
-import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
+import { FEATURE_IDS, type FeatureId, type PartId, type StyleId } from "@/model/ids";
 import { NOD_RANGE } from "@/geometry/checks";
 import { behaviorSettings, designTimeZone } from "@/behavior/settings";
 import type { BehaviorImage } from "@/behavior/image";
@@ -32,8 +32,9 @@ const HEADER = 11;
 
 export type TftPins = { sck: number; mosi: number; cs: number; dc: number; rst: number; bl: number };
 export type AmpPins = { bclk: number; lrc: number; din: number };
-export type MicPins = { sck: number; ws: number; sd: number };
-export type DisplayKind = "oled-1.3" | "ips-1.69" | "ips-2.4";
+/** `lr`: the pin the microphone's L/R select is wired to, which the bot holds low. Left out when it goes to GND. */
+export type MicPins = { sck: number; ws: number; sd: number; lr?: number };
+export type DisplayKind = "oled-1.3" | "ips-1.69" | "ips-2.4" | "ips-2.4-ili9341";
 
 /** Every field after `blink` is optional: a missing field means "not fitted", so older images still read. */
 export type BotSettings = {
@@ -47,6 +48,8 @@ export type BotSettings = {
   display?: DisplayKind;
   /** Behavior rules and quiet hours, in the short form of src/behavior/image.ts. */
   beh?: BehaviorImage;
+  /** How the builder corrected the colour screen's picture on the bot's own page (ScreenLook bits in settings_core.h). */
+  look?: number;
   /** The site's origin, for voice and speech. */
   server?: string;
   /** The bot's device key. It lives only in the bot's settings partition: never print or store it elsewhere. */
@@ -181,6 +184,13 @@ export function timeZoneNote(iana: string | undefined, now: Date = new Date()): 
   return `Your time zone (${iana}) isn't in our list yet, so the bot's clock uses ${label} without daylight saving. You can set the exact rule on the bot's own page after it connects to Wi-Fi.`;
 }
 
+/** The colour screens, and what is printed next to their clock, data, select, command, reset and light pins. */
+const COLOUR_SCREENS: { part: PartId; display: DisplayKind; labels: [string, string, string, string, string, string] }[] = [
+  { part: "ips-2.4-ili9341", display: "ips-2.4-ili9341", labels: ["CLK", "DIN", "CS", "DC", "RST", "BL"] },
+  { part: "ips-2.4-st7789", display: "ips-2.4", labels: ["SCL", "SDA", "CS", "DC", "RES", "BLK"] },
+  { part: "ips-1.69-st7789", display: "ips-1.69", labels: ["SCL", "SDA", "CS", "DC", "RES", "BLK"] },
+];
+
 export type SettingsOptions = {
   /** The browser's IANA zone, turned into a POSIX string. A zone chosen in the design's behavior wins over it. */
   timeZone?: string;
@@ -223,14 +233,19 @@ export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): Bo
     blink: opts.blink ?? 5,
     body: project.shell.styleId,
   };
-  const tft = fitted.has("ips-2.4-st7789") ? "ips-2.4-st7789" : fitted.has("ips-1.69-st7789") ? "ips-1.69-st7789" : null;
+  const tft = COLOUR_SCREENS.find((c) => fitted.has(c.part));
   if (tft) {
-    s.display = tft === "ips-2.4-st7789" ? "ips-2.4" : "ips-1.69";
-    s.pins.tft = { sck: pin(tft, "SCL"), mosi: pin(tft, "SDA"), cs: pin(tft, "CS"), dc: pin(tft, "DC"), rst: pin(tft, "RES"), bl: pin(tft, "BLK") };
+    const [sck, mosi, cs, dc, rst, bl] = tft.labels.map((label) => pin(tft.part, label));
+    s.display = tft.display;
+    s.pins.tft = { sck, mosi, cs, dc, rst, bl };
   } else if (fitted.has("oled-1.3-sh1106")) s.display = "oled-1.3";
   if (fitted.has("amp-max98357a"))
     s.pins.amp = { bclk: pin("amp-max98357a", "BCLK"), lrc: pin("amp-max98357a", "LRC"), din: pin("amp-max98357a", "DIN") };
-  if (fitted.has("mic-inmp441")) s.pins.mic = { sck: pin("mic-inmp441", "SCK"), ws: pin("mic-inmp441", "WS"), sd: pin("mic-inmp441", "SD") };
+  if (fitted.has("mic-inmp441")) {
+    s.pins.mic = { sck: pin("mic-inmp441", "SCK"), ws: pin("mic-inmp441", "WS"), sd: pin("mic-inmp441", "SD") };
+    const lr = pin("mic-inmp441", "L/R");
+    if (lr >= 0) s.pins.mic.lr = lr;
+  }
   const behavior = { ...behaviorSettings(project) };
   delete behavior.server;
   delete behavior.device;
@@ -242,8 +257,7 @@ export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): Bo
 
 /** Which screen the bot drives. An image with no `display` field but I²C pins is an older OLED image. */
 function displayOf(s: BotSettings): DisplayKind | null {
-  if (s.display === "ips-2.4" && s.pins.tft) return "ips-2.4";
-  if (s.display === "ips-1.69" && s.pins.tft) return "ips-1.69";
+  if (s.display && COLOUR_SCREENS.some((c) => c.display === s.display) && s.pins.tft) return s.display;
   if (s.display === "oled-1.3" || (s.display === undefined && s.pins.sda >= 0)) return "oled-1.3";
   return null;
 }
@@ -254,7 +268,7 @@ export function startupLine(s: BotSettings | null, version: string): string {
   const d = displayOf(s);
   const t = s.pins.tft;
   const tftPins = t ? `GPIO${t.sck}/${t.mosi}/${t.cs}/${t.dc}/${t.rst}/${t.bl}` : "";
-  const display = d === "ips-2.4" ? `2.4in display on ${tftPins}` : d === "ips-1.69" ? `display on ${tftPins}` : d === "oled-1.3" ? `display on GPIO${s.pins.sda}/${s.pins.scl}` : "no display";
+  const display = d === "ips-2.4" ? `2.4in display on ${tftPins}` : d === "ips-2.4-ili9341" ? `2.4in display (ILI9341) on ${tftPins}` : d === "ips-1.69" ? `display on ${tftPins}` : d === "oled-1.3" ? `display on GPIO${s.pins.sda}/${s.pins.scl}` : "no display";
   return `Poiara ${version} · body ${s.body ?? "unknown"} · features: ${s.features.length ? s.features.join(", ") : "none"} · ${display}`;
 }
 
@@ -306,7 +320,7 @@ export function decodeSettings(bytes: Uint8Array): BotSettings | null {
 export function settingsSummary(s: BotSettings): string {
   const parts = [`Features: ${s.features.length ? s.features.join(", ") : "none"}`];
   if (s.pins.sda >= 0) parts.push(`Display on GPIO${s.pins.sda}/${s.pins.scl}`);
-  if (s.display === "ips-2.4" && s.pins.tft) {
+  if ((s.display === "ips-2.4" || s.display === "ips-2.4-ili9341") && s.pins.tft) {
     const t = s.pins.tft;
     parts.push(`2.4in display on GPIO${t.sck}/${t.mosi}/${t.cs}/${t.dc}/${t.rst}/${t.bl}`);
   } else if (s.pins.tft) parts.push(`Screen on GPIO${s.pins.tft.sck}/${s.pins.tft.mosi}/${s.pins.tft.cs}`);

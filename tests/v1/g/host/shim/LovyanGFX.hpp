@@ -11,7 +11,7 @@ namespace lgfx {
 enum { baseline_left };
 struct Config {
   int spi_host, spi_mode, freq_write, pin_sclk, pin_mosi, pin_miso, pin_dc, pin_cs, pin_rst, pin_busy, panel_width, panel_height, memory_width, memory_height, offset_x, offset_y, pin_bl, freq, pwm_channel;
-  bool invert, readable, bus_shared;
+  bool invert, rgb_order, readable, bus_shared;
 };
 struct Part {
   Config c{};
@@ -23,6 +23,7 @@ struct Part {
 struct Bus_SPI : Part {};
 struct Light_PWM : Part {};
 struct Panel_ST7789 : Part {};
+struct Panel_ILI9341 : Part {};
 struct LovyanGFX {
   int size = 1;
   void setFont(const fonts::Font* f) { size = f->size; }
@@ -38,7 +39,9 @@ struct LovyanGFX {
 struct LGFX_Device : LovyanGFX {
   bool init() { return true; }
   void setPanel(Part*) {}
-  void setRotation(int) {}
+  int rotation = 0;
+  void setRotation(int r) { rotation = r; }
+  void invertDisplay(bool) {}
   void setBrightness(int) {}
 };
 }
