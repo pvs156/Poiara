@@ -30,8 +30,8 @@ describe.each(STYLE_IDS)("%s defaults with every allowed feature (Review Focus 2
   });
 });
 
-/** The Classic's size before the power hub (84 × 80 × 58 / 54, neck gap 17). */
-const OLD_CLASSIC: ShellParams = { ...STYLES["rounded-cube"].defaults, width: 84, depth: 80, height: 58, headHeight: 54, neckGap: 17 };
+/** The Classic's size before the power hub (84 × 80 × 58 / 54, neck gap 17), with the square top edges it had. */
+const OLD_CLASSIC: ShellParams = { width: 84, depth: 80, height: 58, headHeight: 54, neckGap: 17, cornerRadius: 6, faceScale: 1, color: "#f4efe6" };
 
 describe("growth", () => {
   const parts = full("rounded-cube");
@@ -110,7 +110,7 @@ describe("growth", () => {
 describe("a small body that fits is left alone (Review Focus 4)", () => {
   // The fewest features, in a Classic 70 mm wide: no screen, so the head can be narrow.
   const parts = selectParts(["alarm-sound"], "rounded-cube");
-  const p: ShellParams = { ...STYLES["rounded-cube"].defaults, width: 70, depth: 130 };
+  const p: ShellParams = { ...OLD_CLASSIC, width: 70, depth: 130, height: 75.5, headHeight: 70, neckGap: 17.5 };
   it("fits", () => expect(checkFit(parts, "rounded-cube", p, "zones")).toEqual([]));
   it("has scale 1 and identical params", () => {
     const r = fitScale("rounded-cube", parts, p);

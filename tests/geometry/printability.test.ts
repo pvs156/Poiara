@@ -38,7 +38,7 @@ describe.each(NODDING_STYLES)("printable, assemblable pieces — %s", (styleId) 
   }, 60000);
 
   it("splits the neck into its own piece so the head prints upright", () => {
-    expect(names).toEqual(["body", "head", "neck", "back", "pin"]);
+    expect(names).toEqual(["body", "head", "neck", "back", "pin", "frame"]);
     expect(probeSolid(solids.head!, [0, 0, z0 - 3], 4)).toBe(0);
   });
   it("body sits flat on the bed (no feet below z = 0)", () => {

@@ -21,6 +21,7 @@ const SIZES: { key: Exclude<keyof ShellParams, "color">; label: string; unit: st
   { key: "neckGap", label: "Neck gap", unit: " mm" },
   { key: "cornerRadius", label: "Corner radius", unit: " mm" },
   { key: "faceScale", label: "Face size", unit: "×" },
+  { key: "edgeRadius", label: "Rounded edges", unit: " mm" },
 ];
 
 /** Each template's design, made once: the status is read on every render of the header. */
@@ -45,7 +46,7 @@ function differences(doc: ProjectDoc, base: ProjectDoc): string[] {
   if (doc.shell.styleId !== base.shell.styleId) out.push(`Body: ${STYLES[doc.shell.styleId].name} instead of ${STYLES[base.shell.styleId].name}`);
   else
     for (const { key, label, unit } of SIZES) {
-      const [now, was] = [doc.shell.params[key], base.shell.params[key]];
+      const [now, was] = [doc.shell.params[key] ?? 0, base.shell.params[key] ?? 0];
       if (now !== was) out.push(`${label}: ${+now.toFixed(3)}${unit} instead of ${+was.toFixed(3)}${unit}`);
     }
   if (layoutOf(doc) !== layoutOf(base)) out.push("Body: parts placed the older way");

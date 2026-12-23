@@ -1,12 +1,11 @@
 import { setOC, draw, drawRoundedRectangle, makeBox, makeCylinder, measureVolume, type Shape3D } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PieceName } from "@/model/ids";
-import { PIECE_NAMES } from "@/model/ids";
-import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, displayOf, screenWindow, type StyleDef } from "./styles";
+import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, buttonAt, displayOf, edgeOf, piecesOf, screenWindow, type StyleDef } from "./styles";
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
-import { buildPodBody, buildPodBack, partOpenings } from "./buildPod";
+import { buildFrame, buildPodBody, buildPodBack, partOpenings, recessCorner } from "./buildPod";
 import { placementsFor } from "./fit";
 
 let ready: Promise<void> | null = null;
@@ -30,6 +29,17 @@ function rounded(w: number, d: number, h: number, r: number, z0: number, cx = 0,
   return drawRoundedRectangle(w, d, rr).sketchOnPlane("XY", z0).extrude(h).translate(cx, cy, 0) as Shape3D;
 }
 
+/** The bevel round the bottom edge of a soft piece: it stands on the bed and needs no support (mm). */
+const FOOT_BEVEL = 1.2;
+
+/** A rounded block whose top edge is rounded over by `e`, with a small bevel round the bottom. With e = 0, the plain block. */
+function softBlock(w: number, d: number, h: number, r: number, e: number, z0: number, bevel = 0): Shape3D {
+  let s = rounded(w, d, h, r, z0);
+  if (e > 0.3) s = s.fillet(e, (f) => f.inPlane("XY", z0 + h)) as Shape3D;
+  if (bevel) s = s.chamfer(bevel, (f) => f.inPlane("XY", z0)) as Shape3D;
+  return s;
+}
+
 const cylX = (r: number, x0: number, x1: number, y: number, z: number) => makeCylinder(r, x1 - x0, [x0, y, z], [1, 0, 0]);
 const cylY = (r: number, y0: number, y1: number, x: number, z: number) => makeCylinder(r, y1 - y0, [x, y0, z], [0, 1, 0]);
 const cylZ = (r: number, z0: number, z1: number, x: number, y: number) => makeCylinder(r, z1 - z0, [x, y, z0], [0, 0, 1]);
@@ -39,9 +49,10 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
   const hw = p.width / 2, hd = p.depth / 2;
   const zp = s.pivotZ(p);
   const parts = new Set(project.parts.map((x) => x.partId));
-  const outer = rounded(p.width, p.depth, p.height, p.cornerRadius, 0);
+  const e = edgeOf(p);
+  const outer = softBlock(p.width, p.depth, p.height, p.cornerRadius, e, 0, e ? FOOT_BEVEL : 0);
   let body = outer
-    .cut(rounded(p.width - 2 * W, p.depth - 2 * W, p.height - 2 * W, p.cornerRadius - W, W))
+    .cut(softBlock(p.width - 2 * W, p.depth - 2 * W, p.height - 2 * W, p.cornerRadius - W, e - W, W))
     .cut(block([-hw - 1, hd - W, -10], [hw + 1, hd + 1, p.height + 1]));
   // Back-plate screw bosses, each tied to the side wall by a rib and touching the floor or roof.
   for (const [x, z] of bossPositions(p, parts.has("servo-sg90"))) {
@@ -77,8 +88,7 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
       .cut(cylX(HINGE.holeD / 2, hx0 - 0.1, HINGE.outerX + 0.1, 0, zp));
   }
   if (s.buttonOn === "body" && parts.has("button-tact-12mm")) {
-    const x1 = hw - W - C;
-    body = body.cut(cylZ(6.25, p.height - W - 1, p.height + 1, x1 - 6, -hd + W + C + 6));
+    body = body.cut(cylZ(6.25, p.height - W - 1, p.height + 1, ...buttonAt(s.id, project.parts, p)));
   }
   // Speaker grille, microphone hole and buzzer holes in the side walls, centred on where the parts sit.
   const span = (face: string): [number, number] | null => (face === "right" ? [hw - W - 1, hw + 1] : face === "left" ? [-hw - 1, -hw + W + 1] : null);
@@ -89,7 +99,8 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
 function buildBack(s: StyleDef, project: ProjectDoc): Shape3D {
   const p = project.shell.params;
   const hd = p.depth / 2;
-  let back = rounded(p.width, p.depth, p.height, p.cornerRadius, 0).intersect(block([-p.width, hd - W, -1], [p.width, hd + 1, p.height + 1])) as Shape3D;
+  const e = edgeOf(p);
+  let back = softBlock(p.width, p.depth, p.height, p.cornerRadius, e, 0, e ? FOOT_BEVEL : 0).intersect(block([-p.width, hd - W, -1], [p.width, hd + 1, p.height + 1])) as Shape3D;
   for (const [x, z] of bossPositions(p, project.parts.some((q) => q.partId === "servo-sg90"))) back = back.cut(cylY(1.2, hd - W - 1, hd + 1, x, z));
   // One wide opening over both USB-C ports on the board's end.
   const zUsb = W + BOARD_LIFT + PIN_DEPTH + 3.2;
@@ -117,8 +128,9 @@ function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
   const z0 = s.headBottomZ(p);
   const zc = z0 + p.headHeight / 2;
   const parts = new Set(project.parts.map((x) => x.partId));
-  let head = rounded(p.width, p.depth, p.headHeight, p.cornerRadius, z0).cut(
-    rounded(p.width - 2 * W, p.depth - 2 * W, p.headHeight - W + 2, p.cornerRadius - W, z0 - 2),
+  const e = edgeOf(p);
+  let head = softBlock(p.width, p.depth, p.headHeight, p.cornerRadius, e, z0, e ? FOOT_BEVEL : 0).cut(
+    softBlock(p.width - 2 * W, p.depth - 2 * W, p.headHeight - W + 2, p.cornerRadius - W, e - W, z0 - 2),
   );
   // Screw holes for the neck piece's tabs.
   head = head.cut(cylX(1.2, -hw - 1, -hw + W + 1, 0, z0 + 8)).cut(cylX(1.2, hw - W - 1, hw + 1, 0, z0 + 8));
@@ -127,7 +139,7 @@ function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
     // Bezel recess 1 mm deep ("XZ" faces -Y, so +2 extrudes outward from y = -hd + 1), then the window on the visible area.
     const win = screenWindow(s.id, p, display);
     head = head.cut(
-      drawRoundedRectangle(win.recessW, win.recessH, Math.min(3, win.recessH / 2 - 0.1)).sketchOnPlane("XZ", 0).extrude(2).translate(win.cx, -hd + 1, win.cz) as Shape3D,
+      drawRoundedRectangle(win.recessW, win.recessH, recessCorner(p, win)).sketchOnPlane("XZ", 0).extrude(2).translate(win.cx, -hd + 1, win.cz) as Shape3D,
     );
     head = head.cut(block([win.cx - win.w / 2, -hd - 1, win.cz - win.h / 2], [win.cx + win.w / 2, -hd + W + 1, win.cz + win.h / 2]));
     // Side rails, back stops and a ledge, sized from the board, hold it against the front wall.
@@ -146,8 +158,7 @@ function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
     if (bz0 - C - 2 - z0 > 0.5) head = head.fuse(brace45(x0 - C - 2, x1 + C + 2, -hd + W, yb, bz0 - C - 2, z0));
   }
   if (s.buttonOn === "head" && parts.has("button-tact-12mm")) {
-    const yc = -hd + W + C + (display ? display.size[2] : 4) + C + 6;
-    head = head.cut(cylZ(6.25, z0 + p.headHeight - W - 1, z0 + p.headHeight + 1, 0, yc));
+    head = head.cut(cylZ(6.25, z0 + p.headHeight - W - 1, z0 + p.headHeight + 1, ...buttonAt(s.id, project.parts, p)));
   }
   if (s.antennas) {
     const top = z0 + p.headHeight;
@@ -211,7 +222,6 @@ export type Solids = Partial<Record<PieceName, Shape3D>>;
 /** This design's pieces, in order, each with the function that builds its solid. */
 function pieceMakers(project: ProjectDoc): [PieceName, () => Shape3D][] {
   const s = STYLES[project.shell.styleId];
-  const servo = project.parts.some((x) => x.partId === "servo-sg90");
   const make: Record<PieceName, () => Shape3D> = s.pieces.includes("head")
     ? {
         body: () => buildBody(s, project),
@@ -219,15 +229,17 @@ function pieceMakers(project: ProjectDoc): [PieceName, () => Shape3D][] {
         neck: () => buildNeck(s, project),
         back: () => buildBack(s, project),
         pin: () => buildPin(s, project),
+        frame: () => buildFrame(project),
       }
     : {
         body: () => buildPodBody(project),
         back: () => buildPodBack(project),
+        frame: () => buildFrame(project),
         head: () => { throw new Error("no head"); },
         neck: () => { throw new Error("no neck"); },
         pin: () => { throw new Error("no pin"); },
       };
-  return PIECE_NAMES.filter((name) => s.pieces.includes(name) && (name !== "pin" || servo)).map((name) => [name, make[name]]);
+  return piecesOf(project).map((name) => [name, make[name]]);
 }
 
 /** Only the solids, without the meshes and STL files (the fit-test pieces are cut from them: ./coupons.ts). */

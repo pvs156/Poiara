@@ -128,10 +128,12 @@ describe("the 2.4-inch screen", () => {
     const parts = selectParts(["face", "clock", "nod"], id); // nod is dropped for the pod
     expect(checkFit(parts, id, STYLES[id].defaults)).toEqual([]);
   });
-  it("Classic stays at or under 110 mm wide, with a 6 mm corner", () => {
-    // 84 mm grown by 1.30 to fit the power hub and the USB-C input.
-    expect(STYLES["rounded-cube"].defaults.width).toBeLessThanOrEqual(110);
-    expect(STYLES["rounded-cube"].defaults.cornerRadius).toBe(6);
+  it("Classic stays at or under 120 mm wide, and is lower than it is wide or deep", () => {
+    // The soft finish: 20 mm corners need a wider head for the same screen, and the wider base lets the body be lower.
+    const d = STYLES["rounded-cube"].defaults;
+    expect(d.width).toBeLessThanOrEqual(120);
+    expect(d.cornerRadius).toBe(20);
+    expect(STYLES["rounded-cube"].topZ(d)).toBeLessThanOrEqual(170);
   });
   it.each(STYLE_IDS)("%s head window matches the screen's visible area and follows its offset", (id) => {
     const s = STYLES[id];
@@ -190,8 +192,8 @@ const POD_FULL = podParts(withDependencies(["clock", "face", "reminders", "speec
 describe("pod", () => {
   const s = STYLES.pod;
   it("defaults fit a fully loaded pod with no issues", () => expect(checkFit(POD_FULL, "pod", s.defaults)).toEqual([]));
-  it("is 124 × 110.5 × 127 on 6 mm feet, with only body and back", () => {
-    expect(s.pieces).toEqual(["body", "back"]);
+  it("is 124 × 110.5 × 127 on 6 mm feet, with only body, back and screen frame", () => {
+    expect(s.pieces).toEqual(["body", "back", "frame"]);
     expect(s.nods).toBe(false);
     expect(s.display).toBe("ips-2.4-st7789");
     const b = s.pieceBoxes(s.defaults).body!;

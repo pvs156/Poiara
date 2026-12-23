@@ -54,8 +54,9 @@ const ORIENTATION: Record<string, string> = {
   neck: "- neck: lay it on one of its flat sides (front or back face down).",
   back: "- back: lay it flat, outside face down.",
   pin: "- pin: stand it on its cap.",
+  frame: "- frame: lay it flat, front face down. Print it in black or another dark plastic.",
 };
-const ORIENTATION_ORDER = ["body", "head", "neck", "back", "pin"];
+const ORIENTATION_ORDER = ["body", "head", "neck", "back", "pin", "frame"];
 
 /** Print settings, with an orientation line only for the pieces this bot really has. */
 export const printSettings = (p: ProjectDoc, pieceNames: string[]) => `Poiara print settings

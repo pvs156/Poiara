@@ -5,7 +5,7 @@
 import { drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import { getPart } from "@/catalog/parts";
-import { POD, BOARD_LIFT, PIN_DEPTH, bossPositions, screenWindow } from "./styles";
+import { POD, BOARD_LIFT, PIN_DEPTH, STYLES, bossPositions, displayOf, edgeOf, screenWindow, type ScreenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Placement, Vec3 } from "./types";
 import { placementsFor } from "./fit";
@@ -32,6 +32,22 @@ export function speakerGrille(x0: number, x1: number, y: number, z: number): Sha
       holes = holes ? (holes.fuse(hole) as Shape3D) : hole;
     }
   return holes!;
+}
+
+/** The recess's corner radius. The soft bodies' frame has rounder corners. */
+export const recessCorner = (p: ShellParams, win: ScreenWindow): number => Math.min(edgeOf(p) ? 13 : 3, win.recessH / 2 - 0.1);
+/** The room between the frame and the recess it drops into, on each side (mm). */
+export const FRAME_GAP = 0.2;
+
+/** The screen's frame: a thin plate that fills the recess round the window, flush with the front. It prints flat, in a dark plastic. */
+export function buildFrame(project: ProjectDoc): Shape3D {
+  const { styleId, params: p } = project.shell;
+  const win = screenWindow(styleId, p, displayOf(project.parts)!);
+  const y0 = -p.depth / 2, thick = STYLES[styleId].nods ? 1 : POD.lip;
+  const w = win.recessW - 2 * FRAME_GAP, h = win.recessH - 2 * FRAME_GAP;
+  // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+  const plate = drawRoundedRectangle(w, h, recessCorner(p, win) - FRAME_GAP).sketchOnPlane("XZ", [win.cx, y0 + thick, win.cz]).extrude(thick) as Shape3D;
+  return plate.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, y0 + thick + 1, win.cz]).extrude(thick + 2) as Shape3D) as Shape3D;
 }
 
 type Face = "left" | "right" | "back";
@@ -98,7 +114,8 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   const p = project.shell.params;
   const hw = p.width / 2, hd = p.depth / 2;
   const f = POD.foot, top = f + p.height;
-  const outer = skin(p, 0);
+  // The soft finish bevels the front edge at 45°: it is on the bed, and prints without support.
+  const outer = edgeOf(p) ? (skin(p, 0).chamfer(edgeOf(p), (f) => f.inPlane("XZ", -hd)) as Shape3D) : skin(p, 0);
   let body = outer
     .cut(skin(p, W).intersect(block([-p.width, -hd + POD_FRONT, -10], [p.width, hd + 1, 300])) as Shape3D)
     .cut(block([-p.width, hd - W, -10], [p.width, hd + 1, 300]));
@@ -115,7 +132,7 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   if (screen) {
     const win = screenWindow("pod", p, getPart(screen.partId));
     // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
-    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, 3).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
+    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, recessCorner(p, win)).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
     body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
     // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
     const b = win.board;

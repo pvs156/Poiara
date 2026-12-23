@@ -102,7 +102,7 @@ describe("e.bed, the bed check", () => {
     expect(blockers[0].tab).toBe("bot");
   });
   it("leaves the pieces that do fit out of the message", () => {
-    const doc = on(bot("rounded-cube"), { x: 120, y: 100, z: 120 });
+    const doc = on(bot("rounded-cube"), { x: 132, y: 100, z: 120 });
     const { detail } = bedCheck(doc, pieces(doc));
     expect(detail).toMatch(/body/);
     expect(detail).toMatch(/head/);
@@ -112,8 +112,8 @@ describe("e.bed, the bed check", () => {
     const doc = on(bot("rounded-cube"), { x: 300, y: 300, z: 72 });
     const c = bedCheck(doc, pieces(doc));
     expect(c.status).toBe("fail");
-    expect(c.detail).toMatch(/body/);
-    expect(c.detail).not.toMatch(/head/);
+    expect(c.detail).toMatch(/head/);
+    expect(c.detail).not.toMatch(/body \(/);
   });
   it("claims nothing about a physical print, and the stream has just this one provider", () => {
     expect(checks).toHaveLength(1);

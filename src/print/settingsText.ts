@@ -1,6 +1,6 @@
 /** print/PRINT-SETTINGS.txt, written from the design's printer. Pure. */
 import type { CouponId } from "@/geometry/coupons";
-import { BOARD_LIFT, PIN_DEPTH, STYLES } from "@/geometry/styles";
+import { BOARD_LIFT, PIN_DEPTH, STYLES, edgeOf } from "@/geometry/styles";
 import { PRESET_NOTE, isCustom } from "@/catalog/printers";
 import type { ProjectDoc } from "@/model/project";
 import { couponLines } from "./coupons";
@@ -16,9 +16,10 @@ export function supportText(doc: Pick<ProjectDoc, "shell">): string {
 (blocks of about 22 × ${BOARD_LIFT + PIN_DEPTH} mm that carry the ends of the board) stick out of the floor wall and start in the air, with the
 front wall below them, so supports that only stand on the bed can't reach them. If your slicer lets you paint supports, paint
 the undersides of these two posts first. The two round feet and the button's ring start in the air too. The supports
-inside come out through the open back. The back plate needs none.`;
-  return `off to start with. The body and head roofs are bridges of about ${(doc.shell.params.width - 4).toFixed(0)} mm; most printers bridge
-that with part cooling on. If yours sags, turn on supports for the roof only.`;
+inside come out through the open back. The back plate needs none.${edgeOf(doc.shell.params) ? " The wide recess round the screen starts just above the\nbed: it may come out rough, and the screen frame covers it." : ""}`;
+  const e = edgeOf(doc.shell.params);
+  return `off to start with. The body and head roofs are bridges of about ${(doc.shell.params.width - Math.max(4, 2 * e)).toFixed(0)} mm; most printers bridge
+that with part cooling on.${e ? " They start from the rounded edge, so expect a rough surface inside, where nobody sees it." : ""} If yours sags, turn on supports for the roof only.`;
 }
 
 /**

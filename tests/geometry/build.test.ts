@@ -24,9 +24,9 @@ function deskBot(styleId: (typeof STYLE_IDS)[number]) {
 }
 
 describe.each(NODDING_STYLES)("buildPieces %s", (styleId) => {
-  it("returns body, head, neck, back and pin with binary STLs", async () => {
+  it("returns body, head, neck, back, pin and screen frame with binary STLs", async () => {
     const res = await buildPieces(deskBot(styleId));
-    expect(res.pieces.map((p) => p.name)).toEqual(["body", "head", "neck", "back", "pin"]);
+    expect(res.pieces.map((p) => p.name)).toEqual(["body", "head", "neck", "back", "pin", "frame"]);
     for (const piece of res.pieces) {
       expect(piece.stl.byteLength).toBeGreaterThan(84);
       const tri = new DataView(piece.stl.buffer, piece.stl.byteOffset).getUint32(80, true);

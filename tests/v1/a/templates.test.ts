@@ -69,8 +69,10 @@ describe("the template catalogue", () => {
     expect(listed).toMatch(/usb-c cable that carries data/);
     expect(listed).toMatch(/3d printer/);
   });
+  // The soft finish is left out: both were published before it, and a body without it is the one they had.
   it.each(TEMPLATES)("$id pins every size, and no colour", (t) => {
-    const { color, ...sizes } = STYLES[t.styleId].defaults;
+    const { color, edgeRadius: _soft, ...sizes } = STYLES[t.styleId].defaults;
+    void _soft;
     expect(color).toBeTruthy();
     expect(Object.keys(t.params).sort()).toEqual(Object.keys(sizes).sort());
   });

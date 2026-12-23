@@ -52,7 +52,7 @@ const tagName = (id: PartId) =>
 
 /** Where each shell piece flies when the bot comes apart (model mm, Z up, front −Y). */
 // Kept low and spread sideways so the pieces stay below the big word.
-const PIECE_OUT: Record<HeroPieceName, [number, number, number]> = { body: [0, 0, 0], neck: [0, 0, 26], head: [0, -10, 52], back: [120, 70, 0] };
+const PIECE_OUT: Record<HeroPieceName, [number, number, number]> = { frame: [0, -40, 52], body: [0, 0, 0], neck: [0, 0, 26], head: [0, -10, 52], back: [120, 70, 0] };
 /** Where each part floats to, relative to its mount. */
 const PART_OUT: Partial<Record<PartId, [number, number, number]>> = {
   "esp32s3-devkitc1": [-120, -90, 10],

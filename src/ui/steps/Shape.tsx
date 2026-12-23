@@ -12,7 +12,7 @@ import { applyStyle } from "./apply";
 import { GrowToFit } from "./GrowToFit";
 import { SIZE_MAX } from "@/chat/edits";
 
-type NumKey = Exclude<keyof ShellParams, "color">;
+type NumKey = Exclude<keyof ShellParams, "color" | "edgeRadius">;
 const SLIDERS: { key: NumKey; label: string; max: number; step: number; unit?: string }[] = [
   { key: "width", label: "Width", max: SIZE_MAX.width, step: 1 },
   { key: "depth", label: "Depth", max: SIZE_MAX.depth, step: 1 },

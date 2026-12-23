@@ -181,7 +181,7 @@ test("swap the screen: the preview changes nothing, Cancel leaves the design alo
 
   await screenDetails(page, "ips-2.4-st7789").getByRole("button", { name: "See what changes" }).click();
   await preview.getByRole("button", { name: "Use this screen" }).click();
-  await expect(swapRow(page)).toContainText("Using the 1.69-inch screen. Reprint: head.");
+  await expect(swapRow(page)).toContainText("Using the 1.69-inch screen. Reprint: head, screen frame.");
   await expect(swapRow(page)).toBeFocused();
   await expect(rowOf(page, "ips-1.69-st7789")).toBeVisible();
   await expect(rowOf(page, "ips-2.4-st7789")).toHaveCount(0);

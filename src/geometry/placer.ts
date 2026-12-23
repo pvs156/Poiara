@@ -13,7 +13,7 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PartId, PieceName, StyleId } from "@/model/ids";
 import { getPart, type Cutout, type Face, type Part } from "@/catalog/parts";
 import type { AABB, Placement, Vec3 } from "./types";
-import { STYLES, SERVO, neckFor, screenWindow, POD, W, C, BOARD_LIFT, type Zone, type KeepOut } from "./styles";
+import { STYLES, SERVO, neckFor, screenWindow, buttonAt, edgeOf, edgeInset, POD, W, C, BOARD_LIFT, type Zone, type KeepOut } from "./styles";
 
 export type { Zone } from "./styles";
 
@@ -35,12 +35,18 @@ type Held = { box: AABB; reserved: AABB; clearance: number; piece: PieceName };
 const overlap = (a: AABB, b: AABB, m: number) => [0, 1, 2].every((k) => a.max[k] + m > b.min[k] && b.max[k] + m > a.min[k]);
 const within = (b: AABB, z: AABB, eps = 1e-6) => [0, 1, 2].every((k) => b.min[k] >= z.min[k] - eps && b.max[k] <= z.max[k] + eps);
 
-/** Whether the box stays inside the shell's rounded inner skin (corners rounded in XY for the nodders, XZ for the Pod). */
-function insideShell(styleId: StyleId, b: AABB, p: ShellParams): boolean {
+/**
+ * Whether the box stays inside the shell's rounded inner skin (corners rounded in XY for the nodders, XZ for the Pod).
+ * Near the top of a soft body the skin comes in on every side.
+ */
+function insideShell(styleId: StyleId, b: AABB, p: ShellParams, piece: PieceName): boolean {
   const nods = STYLES[styleId].nods;
-  const A = p.width / 2 - W;
-  const B = nods ? p.depth / 2 - W : p.height / 2 - W;
-  const r = Math.max(0.5, Math.min(p.cornerRadius - W, A - 0.5, B - 0.5));
+  const top = piece === "head" ? STYLES[styleId].headBottomZ(p) + p.headHeight : p.height;
+  const e = nods ? edgeOf(p) : 0;
+  const inset = e > W ? edgeInset(e - W, top - W - (b.max[2] + C)) : 0;
+  const A = p.width / 2 - W - inset;
+  const B = (nods ? p.depth / 2 - W : p.height / 2 - W) - inset;
+  const r = Math.max(0.5, Math.min(p.cornerRadius - W - inset, A - 0.5, B - 0.5));
   const k = nods ? 1 : 2;
   const c = nods ? 0 : POD.foot + p.height / 2;
   const xs = [Math.abs(b.min[0]), Math.abs(b.max[0])];
@@ -127,7 +133,7 @@ function fill(styleId: StyleId, p: ShellParams, part: Part, zone: Zone, held: He
         const inner: AABB = { min: [...z.min] as Vec3, max: [...z.max] as Vec3 };
         for (const k of [fa, ca]) (inner.min[k] += cl), (inner.max[k] -= cl);
         if (!within(r, inner)) continue;
-        if (!insideShell(styleId, r, p)) continue;
+        if (!insideShell(styleId, r, p, zone.piece)) continue;
         if (others.some((o) => overlap(r, o.box, o.m))) continue;
         const rank: [number, number] = [up ? f : -f, c];
         if (!best || rank[0] < best.rank[0] - 1e-9 || (Math.abs(rank[0] - best.rank[0]) <= 1e-9 && rank[1] < best.rank[1])) best = { b, rank };
@@ -140,7 +146,7 @@ function fill(styleId: StyleId, p: ShellParams, part: Part, zone: Zone, held: He
 /** Where the body's mechanism fixes this part, or null when it isn't one of those. */
 function ruleBox(styleId: StyleId, part: Part, parts: ProjectDoc["parts"], p: ShellParams): { piece: PieceName; box: AABB } | null {
   const s = STYLES[styleId];
-  const hw = p.width / 2, hd = p.depth / 2;
+  const hd = p.depth / 2;
   const floor = s.nods ? 0 : POD.foot;
   const b = (min: Vec3, max: Vec3): AABB => ({ min, max });
   switch (part.id) {
@@ -162,16 +168,15 @@ function ruleBox(styleId: StyleId, part: Part, parts: ProjectDoc["parts"], p: Sh
         const top = floor + p.height + POD.stubH - 1;
         return { piece: "body", box: b([-w / 2, -w / 2, top - h], [w / 2, w / 2, top]) };
       }
+      const [bx, by] = buttonAt(styleId, parts, p);
       if (s.buttonOn === "head") {
         // Under the head's top, just behind the screen board.
         const top = s.headBottomZ(p) + p.headHeight - W;
-        const screen = parts.map((l) => getPart(l.partId)).find((q) => q.category === "display");
-        const y0 = -hd + W + C + (screen ? screen.size[2] : 4) + C;
-        return { piece: "head", box: b([-w / 2, y0, top - h], [w / 2, y0 + w, top]) };
+        return { piece: "head", box: b([bx - w / 2, by - w / 2, top - h], [bx + w / 2, by + w / 2, top]) };
       }
       // Under the body top, in the front right corner.
-      const top = p.height - W, x1 = hw - W - C;
-      return { piece: "body", box: b([x1 - w, -hd + W + C, top - h], [x1, -hd + W + C + w, top]) };
+      const top = p.height - W;
+      return { piece: "body", box: b([bx - w / 2, by - w / 2, top - h], [bx + w / 2, by + w / 2, top]) };
     }
     default:
       if (part.category === "display") return { piece: s.nods ? "head" : "body", box: screenWindow(styleId, p, part).board };

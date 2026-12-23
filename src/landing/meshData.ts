@@ -8,7 +8,6 @@ import type { Placement } from "@/geometry/types";
 /** The desk bot the hero shows. */
 export const HERO_FEATURES: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
 
-/** One shared shell size for every style, so the parts stay still when the body switches. */
 export const HERO_PARAMS: ShellParams = { ...STYLES["rounded-cube"].defaults, color: "#e9603f" };
 
 export function heroProject(styleId: StyleId): ProjectDoc {
@@ -17,14 +16,13 @@ export function heroProject(styleId: StyleId): ProjectDoc {
   p.features = features.map((id) => ({ id, enabled: true }));
   p.parts = selectParts(features, styleId);
   p.pins = assignPins(p.parts);
-  // The Pod is its own size; the nodding bodies share one so the parts stay still when the body switches.
-  p.shell = { styleId, params: STYLES[styleId].nods ? { ...HERO_PARAMS } : { ...STYLES[styleId].defaults, color: "#e9603f" } };
+  p.shell = { styleId, params: { ...STYLES[styleId].defaults, color: HERO_PARAMS.color } };
   return p;
 }
 
-export type HeroPieceName = "body" | "head" | "neck" | "back";
+export type HeroPieceName = "body" | "head" | "neck" | "back" | "frame";
 /** Every piece a hero mesh can have. */
-export const HERO_PIECES: HeroPieceName[] = ["body", "head", "neck", "back"];
+export const HERO_PIECES: HeroPieceName[] = ["body", "head", "neck", "back", "frame"];
 /** The pieces this body's hero mesh has (the hinge pin is too small to show). */
 export function heroPieces(styleId: StyleId): HeroPieceName[] {
   return HERO_PIECES.filter((n) => STYLES[styleId].pieces.includes(n));

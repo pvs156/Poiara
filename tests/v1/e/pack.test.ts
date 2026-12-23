@@ -36,7 +36,7 @@ describe.each(STYLE_IDS)("the print files of a %s", (styleId) => {
   const stl = (name: PieceName) => readStl(out.get(`print/${name}.stl`) as Uint8Array);
 
   it("every STL is closed, rests on z = 0, fits the generic bed and has its source's triangles", () => {
-    expect(pieces.map((p) => p.name)).toEqual(styleId === "pod" ? ["body", "back"] : ["body", "head", "neck", "back", "pin"]);
+    expect(pieces.map((p) => p.name)).toEqual(styleId === "pod" ? ["body", "back", "frame"] : ["body", "head", "neck", "back", "pin", "frame"]);
     for (const piece of pieces) {
       const p = stl(piece.name);
       expect(p.length / 9, piece.name).toBe(new DataView(piece.stl.buffer, piece.stl.byteOffset).getUint32(80, true));
@@ -92,9 +92,11 @@ describe.each(STYLE_IDS)("the print files of a %s", (styleId) => {
       expect(posts.every((s) => s.z > height - 5)).toBe(true);
       return expect(advice).toMatch(/roofs are bridges/);
     }
-    // The board's two end posts, high above the front wall that lies on the bed.
-    expect(posts).toHaveLength(2);
-    for (const s of posts) expect(s.z).toBeGreaterThan(30);
+    // The board's two end posts, high above the front wall that lies on the bed, and the recess for the screen frame, 2 mm up.
+    const high = posts.filter((s) => s.z > 30), low = posts.filter((s) => s.z <= 30);
+    expect(high).toHaveLength(2);
+    expect(low.map((s) => +s.z.toFixed(1))).toEqual([2]);
+    expect(advice).toMatch(/recess round the screen/);
     expect(advice).toMatch(/two board posts/);
     expect(advice).toMatch(/allowed everywhere/);
   }, 120_000);
@@ -106,10 +108,9 @@ describe.each(STYLE_IDS)("the print files of a %s", (styleId) => {
     expect(run(doc).status).toBe("unknown"); // it fits the generic bed, but nobody said that is the printer
     expect(run({ ...doc, printer: GENERIC_FDM }).status).toBe("pass");
     const c = run(small);
-    if (styleId === "rounded-cube") return expect(c.status).toBe("pass"); // 109 × 104 mm still fits inside 110 × 110
     expect(c.status).toBe("fail");
     expect(c.blocks).toBe(true);
-    expect(c.detail).toMatch(styleId === "pod" ? /body \([\d.]+ × 141 × [\d.]+ mm\)/ : /body \(111 × [\d.]+ × 75 mm\)/);
+    expect(c.detail).toMatch(styleId === "pod" ? /body \([\d.]+ × 141 × [\d.]+ mm\)/ : /body \(12[02] × [\d.]+ × 58 mm\)/);
   });
 
   it("the text names each piece, and a Pod's names nothing it doesn't have", () => {

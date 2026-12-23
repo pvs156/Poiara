@@ -45,7 +45,7 @@ describe("the claims", () => {
   });
   it("keep printing apart from hands-on time, both as estimates", () => {
     const { print, handsOn } = needTime();
-    expect(print).toMatch(/5–21\.5 h/);
+    expect(print).toMatch(/5–20 h/);
     expect(print).toMatch(/estimate/);
     const all = TEMPLATES.map((t) => t.assemblyMinutes);
     expect(handsOn).toContain(`${Math.min(...all.map((r) => r.min))}–${Math.max(...all.map((r) => r.max))} minutes`);

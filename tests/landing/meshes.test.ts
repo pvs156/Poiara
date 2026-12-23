@@ -24,8 +24,8 @@ describe("hero params", () => {
     expect(ids).toContain("ips-2.4-st7789");
     expect(ids).not.toContain("servo-sg90");
     expect(heroProject("pod").shell.params).toEqual({ ...STYLES.pod.defaults, color: "#e9603f" });
-    expect(heroPieces("pod")).toEqual(["body", "back"]);
-    expect(heroPieces("rounded-cube")).toEqual(["body", "head", "neck", "back"]);
+    expect(heroPieces("pod")).toEqual(["body", "back", "frame"]);
+    expect(heroPieces("rounded-cube")).toEqual(["body", "head", "neck", "back", "frame"]);
   });
   it("keep the board, display and servo in the same place for every style", () => {
     const at = (s: (typeof STYLE_IDS)[number], id: string) => placementsIn(s, heroProject(s).parts, HERO_PARAMS, "zones").find((p) => p.partId === id)!.box;

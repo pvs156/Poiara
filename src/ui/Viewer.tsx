@@ -68,7 +68,7 @@ function PieceMesh({ piece, color, ghost, visible }: { piece: BuiltPiece; color:
   return (
     <mesh geometry={geom} visible={visible} castShadow receiveShadow>
       <meshStandardMaterial
-        color={piece.name === "pin" ? "#8a8a8a" : color}
+        color={piece.name === "pin" ? "#8a8a8a" : piece.name === "frame" ? "#17171b" : color}
         roughness={0.55}
         metalness={0.05}
         transparent={ghost}
@@ -240,6 +240,12 @@ function Scene(props: ViewerProps) {
   const partVisible = (id: PartId) => showParts === "all" || (Array.isArray(showParts) && showParts.includes(id)) || highlight.includes(id);
   const byName = (n: PieceName) => pieces?.find((p) => p.name === n);
   const ex = exploded * 45;
+  /** The screen's frame sits in the front of whatever holds the screen, and moves with it. */
+  const frame = byName("frame") && (
+    <group position={[0, -ex, 0]}>
+      <PieceMesh piece={byName("frame")!} color={color} ghost={false} visible={vis("frame")} />
+    </group>
+  );
 
   const reg = (key: string) => (g: THREE.Group | null) => {
     if (g) animated.current.set(key, g);
@@ -272,6 +278,7 @@ function Scene(props: ViewerProps) {
         <group ref={reg("body")}>
           {byName("body") && <PieceMesh piece={byName("body")!} color={color} ghost={ghost} visible={vis("body")} />}
           {partsIn("body")}
+          {!byName("head") && frame}
           {wireEnds.map((w, i) => (
             <Wire key={w.key} from={w.from} to={w.to} color={w.color} faint={focusWire !== undefined && focusWire !== i} draw={anim.find((a) => a.kind === "wire" && a.wire === i)} t0={t0} />
           ))}
@@ -289,6 +296,7 @@ function Scene(props: ViewerProps) {
                 {byName("head") && <PieceMesh piece={byName("head")!} color={color} ghost={ghost} visible={vis("head")} />}
                 {byName("neck") && <PieceMesh piece={byName("neck")!} color={color} ghost={ghost} visible={vis("neck")} />}
                 {partsIn("head")}
+                {byName("head") && frame}
               </group>
             </group>
           </group>

@@ -393,7 +393,7 @@ describe("history and the list of designs", () => {
   it("when the storage is full, automatic versions make room for the design itself", async () => {
     const { s, h, width } = await load();
     h.saveNamed({ id: "d-1", name: "x", doc: clock }, "Keep");
-    for (let i = 0; i < 12; i++, later(3000)) width(120 + i);
+    for (let i = 0; i < 12; i++, later(3000)) width(121 + i);
     const used = () => [...browser.values.values()].reduce((n, v) => n + v.length, 0);
     const limit = used() + 200;
     const set = (globalThis as unknown as { localStorage: { setItem: (k: string, v: string) => void } }).localStorage;
@@ -435,7 +435,7 @@ describe("when the list of designs can't be saved", () => {
   });
   it("when that doesn't help, every version is put back and the person is told the design isn't saved", async () => {
     const { s, h, versions, width } = await load();
-    for (let i = 0; i < 12; i++, later(3000)) width(120 + i);
+    for (let i = 0; i < 12; i++, later(3000)) width(121 + i);
     const before = versions();
     let full = true;
     refuseDesigns(() => full);

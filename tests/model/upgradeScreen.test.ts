@@ -14,7 +14,7 @@ const NOW = "2026-12-20T12:00:00.000Z";
 /** A design saved before the 2.4-inch screen: the style's parts with the old screen in place of the new one. */
 function oldDesign(styleId: StyleId, screen: PartId, features: FeatureId[]): ProjectDoc {
   const p = newProject("old bot");
-  p.shell = { styleId, params: { ...STYLES[styleId].defaults } };
+  p.shell = { styleId, params: { ...STYLES[styleId].defaults, edgeRadius: undefined } };
   p.features = features.map((id) => ({ id, enabled: true }));
   p.parts = selectParts(features, styleId).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: screen } : l));
   p.pins = assignPins(p.parts);
@@ -86,7 +86,9 @@ describe("upgradeScreen", () => {
     const s = u.shell.params.width / 80;
     expect(s).toBeGreaterThan(1);
     for (const k of ["depth", "height", "headHeight"] as const) expect(u.shell.params[k] / old[k], k).toBeCloseTo(s, 3);
-    expect(u.shell.params.cornerRadius).toBe(STYLES["rounded-cube"].defaults.cornerRadius);
+    // Its own corners, not the rounder ones of a new body, and no soft finish.
+    expect(u.shell.params.cornerRadius).toBe(12);
+    expect(u.shell.params.edgeRadius).toBeUndefined();
     expect(u.shell.params.color).toBe(old.color);
     expect(u.pins).toEqual(assignPins(u.parts));
     expect(u.pins.some((p) => p.partId === "oled-1.3-sh1106")).toBe(false);
