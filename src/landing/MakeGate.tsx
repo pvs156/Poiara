@@ -1,4 +1,5 @@
 "use client";
+import "@/release/noEval";
 import { useEffect, useState } from "react";
 import { Studio } from "@/ui/Studio";
 import { send } from "@/ui/workspace/ChatPanel";
