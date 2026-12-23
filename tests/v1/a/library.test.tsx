@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 
 import { ext } from "@/ui/ext/streams/a";
 import { EmptyState } from "@/ui/workspace/EmptyState";

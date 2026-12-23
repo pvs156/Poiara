@@ -1,9 +1,10 @@
 import type { ProjectDoc } from "@/model/project";
 import type { BuiltPiece } from "./build";
 import type { BuiltCoupon } from "./coupons";
+import type { OpenedDesign } from "./inside";
 import type { CadRequest } from "./serve";
 
-type Answer = { pieces?: BuiltPiece[]; coupons?: BuiltCoupon[] };
+type Answer = { pieces?: BuiltPiece[]; coupons?: BuiltCoupon[]; opened?: OpenedDesign };
 type Job = { id: number; req: Omit<CadRequest, "id">; replaceable: boolean; startedAt: number; resolve: (a: Answer) => void; reject: (e: Error) => void };
 
 /** A newer version of the design was asked for before this one was built. */
@@ -62,7 +63,8 @@ function next() {
 function supersede() {
   const old = waiting.filter((j) => j.replaceable);
   waiting = waiting.filter((j) => !j.replaceable);
-  if (active?.replaceable && Date.now() - active.startedAt >= STOP_AFTER_MS) {
+  // Planning the wires takes seconds, and its picture is of no use any more: it is stopped right away.
+  if (active?.replaceable && (active.req.want === "inside" || Date.now() - active.startedAt >= STOP_AFTER_MS)) {
     old.unshift(active);
     active = null;
     worker?.terminate();
@@ -71,9 +73,10 @@ function supersede() {
   for (const j of old) j.reject(new SupersededError());
 }
 
-function ask(req: Omit<CadRequest, "id">, replaceable = false): Promise<Answer> {
+/** `replaceable`: a newer build drops it. `replaces`: it is that newer build. */
+function ask(req: Omit<CadRequest, "id">, replaceable = false, replaces = replaceable): Promise<Answer> {
   return new Promise((resolve, reject) => {
-    if (replaceable) supersede();
+    if (replaces) supersede();
     waiting.push({ id: ++seq, req, replaceable, startedAt: 0, resolve, reject });
     next();
   });
@@ -91,4 +94,9 @@ export async function buildInWorker(project: ProjectDoc, { keep = false } = {}):
 /** Cut the fit-test pieces off the main thread. Quick when this design's pieces were the last ones built. */
 export async function buildCouponsInWorker(project: ProjectDoc): Promise<BuiltCoupon[]> {
   return (await ask({ project, want: "coupons" })).coupons!;
+}
+
+/** Cut the design open and plan its wires, off the main thread: seconds. Dropped (SupersededError) when a newer design is built. */
+export async function openInWorker(project: ProjectDoc): Promise<OpenedDesign> {
+  return (await ask({ project, want: "inside" }, true, false)).opened!;
 }

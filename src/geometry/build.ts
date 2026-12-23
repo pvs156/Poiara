@@ -56,7 +56,8 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
     .cut(block([-hw - 1, hd - W, -10], [hw + 1, hd + 1, p.height + 1]));
   // Back-plate screw bosses, each tied to the side wall by a rib and touching the floor or roof.
   for (const [x, z] of bossPositions(p, parts.has("servo-sg90"))) {
-    const rib = block([Math.min(x, Math.sign(x) * hw), hd - W - 8, z - 2.5], [Math.max(x, Math.sign(x) * hw), hd - W, z + 2.5]).intersect(outer) as Shape3D;
+    // On a soft body the rib stops a hair below the line where the rounded edge begins: a face right on it leaves a solid that the CAD can no longer cut.
+    const rib = block([Math.min(x, Math.sign(x) * hw), hd - W - 8, z - 2.5], [Math.max(x, Math.sign(x) * hw), hd - W, z + (e ? 2.45 : 2.5)]).intersect(outer) as Shape3D;
     body = body.fuse(rib).fuse(cylY(2.5, hd - W - 8, hd - W, x, z)).cut(cylY(0.9, hd - W - 8.5, hd - W + 0.1, x, z));
   }
   // Board: guide rails along its sides, and end posts under its two short ends (clear of the header pins).
@@ -208,7 +209,7 @@ function buildPin(s: StyleDef, project: ProjectDoc): Shape3D {
   return cylX(HINGE.pinD / 2, 2.5, HINGE.outerX, 0, zp).fuse(cylX(3, HINGE.outerX, HINGE.outerX + 1.5, 0, zp));
 }
 
-function toMesh(shape: Shape3D): PieceMesh {
+export function toMesh(shape: Shape3D): PieceMesh {
   const m = shape.mesh({ tolerance: 0.1, angularTolerance: 0.3 });
   const positions = new Float32Array(m.triangles.length * 3);
   const normals = new Float32Array(m.triangles.length * 3);

@@ -31,7 +31,7 @@ export const BODY_FIGURES: Record<StyleId, Figures> = {
   pod: { side: 151, height: 109, minutes: [317, 872] },
 };
 /** The silent stretch TV (src/templates/example.ts). */
-export const EXAMPLE_FIGURES: Figures = { side: 132, height: 107, minutes: [363, 1000] };
+export const EXAMPLE_FIGURES: Figures = { side: 132, height: 107, minutes: [363, 999] };
 
 export const bedText = ({ side, height }: Figures): string => `${side} × ${side} mm and ${height} mm of height`;
 export const printText = ({ minutes }: Pick<Figures, "minutes">): string => formatTime(minutes);

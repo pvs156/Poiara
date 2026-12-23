@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 /** Stand-ins for the history and the guide streams' contracts. */
 const fake = vi.hoisted(() => ({ checkpoint: vi.fn(), restoreVersion: vi.fn(), invalidateFor: vi.fn() }));
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: fake.checkpoint, restoreVersion: fake.restoreVersion }));

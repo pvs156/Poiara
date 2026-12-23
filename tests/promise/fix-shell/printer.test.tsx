@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The default printer is copied into a project once, with its first parts. A named printer with no known bed size is kept as that. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), buildCouponsInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}), buildCouponsInWorker: () => new Promise(() => {}) }));
 
 import { customPrinter, printerFrom } from "@/catalog/printers";
 import { statusOf } from "@/check/status";

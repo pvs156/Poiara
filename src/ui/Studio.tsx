@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useProject } from "@/model/store";
 import { useChat } from "@/chat/store";
 import { useDerived } from "./derive";
-import { useUi, useModel, modelKey } from "./state";
-import { buildInWorker } from "@/geometry/client";
+import { useUi, useModel, modelKey, wiredKey } from "./state";
+import { buildInWorker, openInWorker } from "@/geometry/client";
 import { displayName } from "@/model/designs";
 import { useAccountSync } from "@/account/useAccountSync";
 import { GuidePlayer } from "./guide/GuidePlayer";
@@ -48,6 +48,24 @@ function useModelBuilder() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, issues.length, openId]);
+}
+
+/** Once the model is ready: plans every wire's way through this body, and cuts it open to show them. */
+function useWirePlanner() {
+  const { project, issues } = useDerived();
+  const ready = useModel((s) => s.status === "ready" && s.builtKey === modelKey(project));
+  const key = wiredKey(project);
+  useEffect(() => {
+    if (!ready || !project.parts.length || issues.length || useModel.getState().openedKey === key) return;
+    let live = true;
+    openInWorker(project)
+      .then((opened) => live && useModel.getState().set({ opened, openedKey: key }))
+      .catch(() => {}); // a newer design is being built, or the open view just stays away
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, key, issues.length]);
 }
 
 /** What the header and the existing-design note call the open design. */
@@ -125,6 +143,7 @@ function Workspace() {
 
 export function Studio() {
   useModelBuilder();
+  useWirePlanner();
   useAccountSync();
   const { mode, setMode } = useUi();
   const [hydrated, setHydrated] = useState(false);

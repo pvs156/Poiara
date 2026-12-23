@@ -2,7 +2,7 @@
 /** A printer picked for a project is that project's; the default changes only when asked. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), buildCouponsInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}), buildCouponsInWorker: () => new Promise(() => {}) }));
 
 import { printerFrom } from "@/catalog/printers";
 import { applyEdits } from "@/chat/edits";

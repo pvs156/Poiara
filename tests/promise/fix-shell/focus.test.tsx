@@ -4,7 +4,7 @@ import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 

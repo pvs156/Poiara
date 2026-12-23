@@ -6,7 +6,7 @@ import type { BuiltCoupon } from "@/geometry/coupons";
 
 const cad = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>), asked: [] as unknown[] }));
 vi.mock("@/geometry/client", () => ({
-  buildInWorker: () => new Promise(() => {}),
+  buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}),
   buildCouponsInWorker: (p: unknown) => (cad.asked.push(p), cad.next!()),
 }));
 

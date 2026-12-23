@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act } from "react";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => ({ images: [], source: {}, version: "abc1234" }) }));
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 vi.mock("@/account/AccountButton", () => ({ AccountButton: () => null, SyncStatus: () => null }));

@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { BuiltPiece } from "@/geometry/build";
+import type { OpenedDesign } from "@/geometry/inside";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
 import { TAB_IDS, type TabId } from "@/model/v1/tabs";
@@ -90,16 +91,28 @@ type ModelState = {
   builtKey?: string;
   status: "idle" | "building" | "ready" | "error";
   error?: string;
+  /** The design cut open with its wires planned, some seconds after `pieces`. `openedKey`: the `wiredKey` it is of. */
+  opened: OpenedDesign | null;
+  openedKey?: string;
   /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. Of the open design as it
    * is now: opening another one, or changing what the pictures show, empties it (below). */
   stills: Record<string, string>;
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
-export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
+export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", opened: null, stills: {}, set: (s) => set(s) }));
 
 /** What the printable model is built from: the same inputs the builder watches. */
 export function modelKey(project: Pick<ProjectDoc, "parts" | "shell" | "layout">): string {
   return JSON.stringify([project.parts, project.shell, project.layout]);
+}
+
+/** What the open view is made from: the model, and which pins the wires join. */
+export const wiredKey = (project: Pick<ProjectDoc, "parts" | "shell" | "layout" | "pins">): string => `${modelKey(project)}${JSON.stringify(project.pins)}`;
+
+/** The open design cut open, or null while that is not worked out for the design as it is now. */
+export function useOpened(): OpenedDesign | null {
+  const key = useProject((s) => wiredKey(s.project));
+  return useModel((s) => (s.openedKey === key ? s.opened : null));
 }
 
 /** Everything a step's picture shows: the model and the wires, of the design that is open. */

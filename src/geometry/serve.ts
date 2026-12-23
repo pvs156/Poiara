@@ -3,21 +3,23 @@ import type { ProjectDoc } from "@/model/project";
 import { layoutOf } from "@/model/built";
 import { buildPieces, buildSolids, type BuiltPiece, type Solids } from "./build";
 import { buildCoupons, type BuiltCoupon } from "./coupons";
+import { cutOpen, type OpenedDesign } from "./inside";
 
-/** `want`: the printable pieces (the default), or the fit-test pieces, which are built only when asked for. */
-export type CadRequest = { id: number; project: ProjectDoc; want?: "coupons" };
-export type CadResult = { pieces: BuiltPiece[] } | { coupons: BuiltCoupon[] };
+/** `want`: the printable pieces (the default), the fit-test pieces, or the design cut open with its wires planned. */
+export type CadRequest = { id: number; project: ProjectDoc; want?: "coupons" | "inside" };
+export type CadResult = { pieces: BuiltPiece[] } | { coupons: BuiltCoupon[] } | { opened: OpenedDesign };
 
 /** What the solids are built from. */
 const shapeKey = (p: ProjectDoc) => JSON.stringify([p.parts, p.shell, layoutOf(p)]);
 
-/** Keeps the last design's solids, so its fit-test pieces are cut from the very solids it is printed from, in well under a second. */
+/** Keeps the last design's solids, so what is cut from them (fit-test pieces, the open view) comes from the very solids it is printed from. */
 export function createServer() {
   let last: { key: string; solids: Solids } | null = null;
   return async ({ project, want }: CadRequest): Promise<{ result: CadResult; transfer: ArrayBufferLike[] }> => {
     const key = shapeKey(project);
-    if (want === "coupons") {
+    if (want) {
       if (last?.key !== key) last = { key, solids: buildSolids(project) };
+      if (want === "inside") return { result: { opened: cutOpen(project, last.solids) }, transfer: [] };
       const coupons = buildCoupons(project, last.solids);
       return { result: { coupons }, transfer: coupons.map((c) => c.positions.buffer) };
     }

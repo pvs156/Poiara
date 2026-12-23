@@ -6,7 +6,7 @@ import { act } from "react";
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 vi.mock("@/geometry/client", async () => {
   const { FAKE_PIECES } = await import("../_kit/pack");
-  return { buildInWorker: vi.fn(() => Promise.resolve(FAKE_PIECES)) };
+  return { buildInWorker: vi.fn(() => Promise.resolve(FAKE_PIECES)), openInWorker: () => new Promise(() => {}) };
 });
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 

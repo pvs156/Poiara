@@ -24,6 +24,13 @@ export const PIN_INSET = 1.3;
 
 export type Route = { key: string; partId: PartId; partPin: string; boardPin: string; color: string; /** From the part's pin to the other end. */ path: Vec3[]; length: number };
 export type WiringIssue = { code: "blocked-plug" | "no-path" | "too-long"; key: string; partId: PartId; message: string };
+/** The next length jumper wires are sold in, for a body too big for the usual ones (mm). */
+export const LONG_WIRE = 300;
+/** The jumper wires this plan needs (mm), or null when even the long ones are too short. */
+export function wireToBuy(routes: Pick<Route, "length">[]): number | null {
+  const longest = Math.max(0, ...routes.map((r) => r.length)) + WIRE_SLACK;
+  return longest <= WIRE_LENGTH ? WIRE_LENGTH : longest <= LONG_WIRE ? LONG_WIRE : null;
+}
 export type WiringPlan = { routes: Route[]; issues: WiringIssue[] };
 /** Three corners after each other, no index. */
 export type SolidPiece = { name: PieceName; positions: ArrayLike<number> };
@@ -380,7 +387,7 @@ export function planWiring(input: { pieces: SolidPiece[]; placements: Placement[
     }
     const path = [from.pin, ...(from.plug ? [along(from.pin, from.out, from.plug)] : []), ...inner, ...(to.plug ? [along(to.pin, to.out, to.plug)] : []), to.pin];
     const length = lengthOf(path);
-    if (length > WIRE_LENGTH - WIRE_SLACK) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire needs ${Math.ceil(length)} mm, and the kit's wires are ${WIRE_LENGTH} mm.` });
+    if (length > WIRE_LENGTH - WIRE_SLACK) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire has ${Math.ceil(length)} mm to go, too far for a ${WIRE_LENGTH / 10} cm jumper wire.` });
     found[i] = { key, partId, partPin, boardPin, color, path, length };
   }
   routes.push(...found.filter((r): r is Route => r !== null));
