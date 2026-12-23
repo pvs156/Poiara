@@ -64,6 +64,26 @@ test("the opening types the sentence, prints the bot and ends by itself, without
   expect(errors).toEqual([]);
 });
 
+test("nothing on a phone's first screen moves while the opening types its sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const w = Object.assign(window, { shifted: 0 });
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) w.shifted += (e as PerformanceEntry & { value: number }).value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.goto("/");
+  await expect(landing(page)).not.toHaveClass(/typing/, { timeout: 60_000 });
+  await expect(box(page)).toHaveValue(OPENING);
+  expect(await page.evaluate(() => (window as unknown as { shifted: number }).shifted)).toBeLessThan(0.02);
+});
+
+test("Tab never lands on a button with no name", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#day .lp-pill")).toBeHidden();
+  expect(await page.getByRole("button", { name: /^$/ }).count()).toBe(0);
+});
+
 test("typing during the opening keeps the person's own words", async ({ page }) => {
   await page.goto("/");
   await expect(landing(page)).toHaveClass(/typing/);

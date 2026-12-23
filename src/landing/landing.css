@@ -138,6 +138,8 @@
     margin: 0;
     padding: 0;
   }
+  /* The opening types its sentence: its last line has its room from the start, so nothing above moves. */
+  &.typing .lp-line::after { content: attr(data-opening); grid-area: 1/1; visibility: hidden; white-space: pre-wrap; overflow-wrap: break-word; }
   .lp-line textarea { background: none; resize: none; outline: 0; overflow: hidden; color: #0000; caret-color: #1d1f24; }
   .lp-line textarea::selection { background: #1d1f2430; }
   .lp-w { font-style: normal; background: linear-gradient(var(--spot),var(--spot)) 0 96%/100% .08em no-repeat; }
@@ -263,7 +265,7 @@
   .lp-foot { margin-top: auto; width: 100%; display: flex; justify-content: space-between; align-items: flex-end; gap: 30px; }
   .lp-foot h2 { font-size: clamp(32px,3.7vw,62px); max-width: 9em; line-height: 1.02; margin-top: 8px; }
   .lp-foot p { font-size: 18px; max-width: 20em; }
-  .lp-foot .lp-btn.lp-off { opacity: 0; pointer-events: none; }
+  .lp-foot .lp-btn.lp-off { opacity: 0; visibility: hidden; transition: opacity .3s,visibility 0s .3s; }
 
   /* the guide */
   &[data-scene=build] .lp-foot, &[data-scene=day] #life .lp-pin { opacity: 0; pointer-events: none; }
