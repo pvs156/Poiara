@@ -30,6 +30,7 @@ beforeEach(() => {
   setView({ inside: false, chosen: false, drawer: null, picking: false, picked: null, building: null, shelf: false, did: {} });
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await m?.unmount();
   m = null;
   vi.unstubAllGlobals();
@@ -90,6 +91,8 @@ describe("the conversation", () => {
     expect($(".mk-shelf")).toBeNull();
   });
   it("shows its work under the message, then folds it into one line", async () => {
+    // The page starts a build of its own a moment after it opens. Held here, so a slow computer can't have it undo "ready".
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
     openDesign(doc());
     const p = useProject.getState().project;
     useChat.getState().push(openId(), { id: "u1", role: "user", text: "make it a tv" });
