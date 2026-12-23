@@ -1,6 +1,7 @@
 /* /make: a conversation with the robot beside it. One font size to read (16px), one to note (14px). */
 .studio.ws { --ink: #1f1c1b; --muted: #6d6663; --line: #1f1c1b1f; --fill: #1f1c1b0f; --accent: #1f1c1b; --radius: 16px; grid-template: 60px minmax(0, 1fr) / clamp(350px, 33vw, 460px) minmax(0, 1fr); height: 100dvh; font-size: 1rem; line-height: 1.5; color: var(--ink); background: #fff; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 .ws button { color: inherit; }
+.ws .primary { color: var(--accent-ink); }
 .ws svg { display: block; }
 .ws p { text-wrap: pretty; }
 
