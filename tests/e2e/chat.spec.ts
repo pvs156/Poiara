@@ -8,7 +8,6 @@ const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message Poiara" });
 const OFFLINE_ANSWER = "I can't answer questions while I'm offline. The Wiring, Code and Build guide tabs explain each step.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
-const UNDO_GONE = "Undo isn't available after later changes.";
 
 async function fresh(page: Page) {
   await page.goto("/make");
@@ -52,17 +51,17 @@ test("the first message starts the design: reply, change notes and the clock's p
   await expect(table).toContainText("IPS colour screen");
 });
 
-test("wider shows 122 → 127 with Undo; Undo restores it, then says it is gone", async ({ page }) => {
+test("wider shows 122 → 127 with Undo; Undo restores it, then says so", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("122 → 127");
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await more(page, "Adjust");
   await expect(page.getByLabel("Width", { exact: true })).toHaveValue("122");
-  await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
+  await expect(chatLog(page).getByText("Undone", { exact: true })).toBeVisible();
 });
 
-test("moving a size slider in Adjust makes that change's Undo unavailable", async ({ page }) => {
+test("moving a size slider in Adjust turns that change's Undo into a way back to it", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("122 → 127");
@@ -71,7 +70,7 @@ test("moving a size slider in Adjust makes that change's Undo unavailable", asyn
   const width = page.getByLabel("Width", { exact: true });
   await width.fill("70");
   await width.press("Tab");
-  await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
+  await expect(chatLog(page).getByRole("button", { name: "Go back to this version" }).last()).toBeVisible();
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
