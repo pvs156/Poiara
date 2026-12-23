@@ -5,19 +5,22 @@
 import type { MessagesLike } from "../../src/ai/mapPrompt";
 import type { Env } from "./env";
 import { json } from "./guard";
-import { allow } from "./rate";
+import { allow, DAY } from "./rate";
 import { botFromAuth } from "./bots";
-import { speak, toBase64, transcribe } from "./ai";
+import { toBase64, transcribe } from "./ai";
 import { interpretCommand, sayFor } from "./intent";
 import { plannerFor } from "./planner";
+import { aiFailed, speakWithin } from "./speech";
+import { logFailure, logLimit, watched } from "./watch";
 
 /** Voice requests a day: per bot, and for the whole site (Workers AI and Claude both cost). */
 export const VOICE_LIMIT = { perBot: 30, site: 300 };
 /** 8 s of 16 kHz mono 16-bit audio, plus the WAV header. */
 export const MAX_WAV = 44 + 8 * 16000 * 2;
-/** Past a limit, or when Workers AI can't answer: the bot plays this static clip. */
+/** Past a limit: the bot shows the words and plays this static clip, which says the same. */
 export const CANNED = { intent: "unknown", args: {}, say: "I can't talk right now, try again tomorrow.", audioUrl: "/voice/cant-talk.wav" };
-const DAY = 24 * 3600;
+/** Something is down: no clip, since that one says "tomorrow". The bot shows the words and chimes. */
+export const UNAVAILABLE = { intent: "unknown", args: {}, say: "I can't talk right now. Try again in a while." };
 
 /** True for a 16 kHz, mono, 16-bit PCM WAV. */
 function isVoiceWav(b: Uint8Array): boolean {
@@ -51,7 +54,8 @@ export async function handleVoice(req: Request, env: Env, deps: { messages?: Mes
   try {
     bot = await botFromAuth(req, env.DB, deps.now);
   } catch {
-    return json(CANNED, 503);
+    logFailure("database", "voice", { reason: "failed" });
+    return json(UNAVAILABLE, 503);
   }
   if (!bot) return json({ error: "unknown bot" }, 401);
   if (Number(req.headers.get("content-length") ?? 0) > MAX_WAV) return json({ error: "too long" }, 413);
@@ -63,25 +67,29 @@ export async function handleVoice(req: Request, env: Env, deps: { messages?: Mes
   const next = decodeNext(req.headers.get("x-poiara-next"));
 
   try {
-    const ok = (await allow(env.DB, `voice:bot:${bot.id}`, VOICE_LIMIT.perBot, DAY, deps.now)) && (await allow(env.DB, "voice:all", VOICE_LIMIT.site, DAY, deps.now));
-    if (!ok) return json(CANNED, 429);
+    if (!(await allow(env.DB, `voice:bot:${bot.id}`, VOICE_LIMIT.perBot, DAY, deps.now))) return json(CANNED, 429);
+    if (!(await allow(env.DB, "voice:all", VOICE_LIMIT.site, DAY, deps.now))) {
+      await logLimit(env.DB, "voice", deps.now);
+      return json(CANNED, 429);
+    }
   } catch {
-    return json(CANNED, 503);
+    logFailure("database", "voice", { reason: "write" });
+    return json(UNAVAILABLE, 503);
   }
-  if (!env.AI) return json(CANNED, 503);
+  if (!env.AI) return json(UNAVAILABLE, 503);
   let transcript: string;
   try {
     transcript = await transcribe(env.AI, wav);
-  } catch {
-    return json(CANNED, 503);
+  } catch (e) {
+    return json((await aiFailed(env.DB, e, "voice", deps.now)) === "limit" ? CANNED : UNAVAILABLE, 503);
   }
   const messages = deps.messages ?? plannerFor(env);
-  const intent = await interpretCommand(transcript, now, messages);
+  const model = messages && watched(messages, "voice");
+  const intent = await interpretCommand(transcript, now, model && model.messages);
+  await model?.report(env.DB, model.fine(), deps.now);
   const say = sayFor(intent, { now, next });
   const body = { intent: intent.intent, args: intent.args, say };
-  try {
-    return json({ ...body, audio: toBase64(await speak(env.AI, say)) });
-  } catch {
-    return json(body);
-  }
+  const speech = await speakWithin(env.AI, env.DB, bot.id, say, "voice", deps.now).catch(() => "down" as const);
+  if (speech === "down") return json(body);
+  return json(speech === "limit" ? { ...body, audioUrl: CANNED.audioUrl } : { ...body, audio: toBase64(speech) });
 }

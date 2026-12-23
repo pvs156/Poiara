@@ -73,6 +73,8 @@ export function watched(messages: MessagesLike, route: string, take: () => Promi
         }
       },
     } satisfies MessagesLike as MessagesLike,
+    /** Every call so far was answered in full. */
+    fine: () => !failures.length,
     async report(db: D1Database, used: boolean, now?: number): Promise<void> {
       if (limited) await logLimit(db, route, now);
       if (!calls) return;

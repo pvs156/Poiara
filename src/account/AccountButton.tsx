@@ -66,7 +66,7 @@ export function AccountButton() {
   );
 }
 
-const SYNC_TEXT = { saving: "Saving…", saved: "Saved to your account", offline: "Couldn't reach your account. Saved in this browser." } as const;
+const SYNC_TEXT = { saving: "Saving…", saved: "Saved to your account", offline: "Couldn't reach your account. Saved in this browser.", full: "Your account is full. Saved in this browser only. Delete a project to make room." } as const;
 
 /** Signed in only: whether the open work has reached the account. */
 export function SyncStatus() {
