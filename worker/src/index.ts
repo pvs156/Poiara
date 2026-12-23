@@ -25,10 +25,24 @@ async function route(req: Request, env: Env, pathname: string): Promise<Response
   return Response.json({ error: "not found" }, { status: 404 });
 }
 
+/**
+ * Cloudflare answers for the files that exist without asking the Worker, so this is a path that has none. Its 404 page
+ * must not be kept: out/_headers lets browsers keep hashed files for a year, and a page opened in the middle of a
+ * release can ask for one a moment too early.
+ */
+async function missing(req: Request, env: Env): Promise<Response> {
+  const asset = await env.ASSETS.fetch(req);
+  if (asset.status !== 404) return asset;
+  const page = await env.ASSETS.fetch(new Request(new URL("/404", req.url)));
+  const res = new Response(req.method === "HEAD" ? null : page.body, { status: 404, headers: page.headers });
+  res.headers.set("Cache-Control", "no-store");
+  return res;
+}
+
 export default {
   async fetch(req: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(req.url);
-    if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if (!pathname.startsWith("/api/")) return missing(req, env);
     let res: Response;
     try {
       res = await route(req, env, pathname);

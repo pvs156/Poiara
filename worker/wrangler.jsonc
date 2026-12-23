@@ -9,7 +9,7 @@
     "directory": "../out",
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "404-page",
+    "not_found_handling": "none", // the Worker sends the 404 page itself (src/index.ts), so that browsers don't keep it
     "run_worker_first": ["/api/*"]
   },
   // Failures are logged as one line each, without what people typed (src/watch.ts). A line for every request is off:
