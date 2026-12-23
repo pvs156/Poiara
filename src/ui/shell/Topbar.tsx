@@ -5,6 +5,7 @@ import { guideTicks } from "@/commission/checks";
 import { Logo } from "@/landing/Logo";
 import { startProject } from "@/landing/start";
 import { useProject } from "@/model/store";
+import type { StreamId } from "@/model/v1/streams";
 import { topbarItems } from "../ext";
 import { ExtBoundary, Slot } from "../ext/Slot";
 import { Workshop } from "../ext/Workshop";
@@ -15,6 +16,14 @@ import { ReadinessBadge } from "../Readiness";
 import { TAB_LABEL, useUi } from "../state";
 import { detailTabs, useShownTab } from "./TabNav";
 import { useMenu } from "./useMenu";
+
+/** The streams whose menu items are about the open robot: its undo, redo and history. */
+const OF_ROBOT: StreamId[] = ["b"];
+const item = ({ key, Item }: ReturnType<typeof topbarItems>[number]) => (
+  <ExtBoundary key={key} label={`top-bar item ${key}`}>
+    <Item />
+  </ExtBoundary>
+);
 
 /** Everything that is not the conversation or the robot, behind one button. */
 function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects: () => void; onGuide: () => void }) {
@@ -36,28 +45,43 @@ function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects
       </button>
       {/* Hidden by CSS, not taken away: some of its items keep a dialog open after the menu has closed. */}
       <div className="topbar-ext-items" id="topbar-ext-items" ref={list} onClick={onPick} onKeyDown={onKeyDown}>
-        {hasParts && (
-          <div role="group" aria-labelledby="more-robot">
+        {/* Always here: History can be open while the design it empties or fills changes. */}
+        <div role="group" aria-label={hasParts ? "This robot" : "Changes"} data-group="robot">
+          {hasParts && (
             <div className="mk-more-head">
-              <span id="more-robot">This robot</span>
+              <span>This robot</span>
               <ReadinessBadge />
               <Slot name="topbar.afterBadge" />
             </div>
-            <div className="mk-more-grid">
-              <button className="ghost" onClick={() => drawer("summary")}>
-                Summary
-              </button>
-              <button className="ghost" onClick={() => drawer("adjust")}>
-                Adjust
-              </button>
+          )}
+          <div className="mk-more-grid">
+            {hasParts && (
+              <>
+                <button className="ghost" onClick={() => drawer("summary")}>
+                  Summary
+                </button>
+                <button className="ghost" onClick={() => drawer("adjust")}>
+                  Adjust
+                </button>
+                <button className="ghost" onClick={onGuide}>
+                  Build guide
+                </button>
+              </>
+            )}
+            {topbarItems().filter((t) => OF_ROBOT.includes(t.id)).map(item)}
+          </div>
+        </div>
+        {hasParts && (
+          <div role="group" aria-labelledby="more-details" data-group="details">
+            <div className="mk-more-head">
+              <span id="more-details">Details</span>
+            </div>
+            <div className="mk-more-grid mk-more-small">
               {detailTabs().map((t) => (
                 <button key={t} className="ghost" onClick={() => setTab(t)}>
                   {TAB_LABEL[t]}
                 </button>
               ))}
-              <button className="ghost" onClick={onGuide}>
-                Build guide
-              </button>
             </div>
           </div>
         )}
@@ -67,18 +91,14 @@ function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects
             <SyncStatus />
           </div>
           <div className="mk-more-grid">
-            {topbarItems().map(({ key, Item }) => (
-              <ExtBoundary key={key} label={`top-bar item ${key}`}>
-                <Item />
-              </ExtBoundary>
-            ))}
-            <Workshop />
             <button className="ghost" onClick={onProjects}>
               Projects
             </button>
             <button className="ghost" onClick={() => startProject("new")}>
               New project
             </button>
+            {topbarItems().filter((t) => !OF_ROBOT.includes(t.id)).map(item)}
+            <Workshop />
             <AccountButton />
           </div>
         </div>

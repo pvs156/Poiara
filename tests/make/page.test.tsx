@@ -191,4 +191,33 @@ describe("building the real one", () => {
     await change(() => useProject.getState().set(recordFindings(useProject.getState().project, found, "2026-12-23T10:00:00.000Z")));
     expect($(".mk-build").textContent).toContain("Every check passed.");
   });
+  it("the keyboard goes on from the first step, and from each one after it", async () => {
+    await open();
+    useChat.getState().push(openId(), { id: "a1", role: "assistant", text: "Here it is." });
+    await change(() => useModel.setState({ status: "ready", pieces: [], builtKey: modelKey(useProject.getState().project) }));
+    await click(button("Build the real one"));
+    expect(document.activeElement!.textContent).toBe("Check your kit");
+    await click(button("I have the parts"));
+    expect(document.activeElement).toBe($(".mk-build h2"));
+  });
+  it("isn't offered while the shape doesn't fit: there is one way on, beside the picture", async () => {
+    const d = doc();
+    openDesign({ ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 60 } } });
+    useChat.getState().push(openId(), { id: "a1", role: "assistant", text: "Made it narrower." });
+    m = await mount(<Studio />);
+    expect(button("Build the real one")).toBeUndefined();
+    expect($(".mk-stops").textContent).toMatch(/can’t be built yet/);
+    expect([...m.host.querySelectorAll("button")].filter((b) => b.textContent === "Grow to fit")).toHaveLength(1);
+    await click($(".mk-go"));
+    expect([...m.host.querySelectorAll("button")].filter((b) => b.textContent === "Grow to fit")).toHaveLength(1);
+  });
+});
+
+describe("More", () => {
+  it("has the few things about this robot first, its detail pages together, then the rest", async () => {
+    await open();
+    const group = (name: string) => texts(m!.host.querySelectorAll(`[data-group="${name}"] .mk-more-grid button`));
+    expect(group("robot").slice(0, 3)).toEqual(["Summary", "Adjust", "Build guide"]);
+    expect(group("details")).toEqual(["Behavior", "Simulate", "Parts", "Wiring", "Check", "Export"]);
+  });
 });

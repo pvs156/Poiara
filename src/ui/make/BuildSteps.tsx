@@ -100,7 +100,7 @@ function Fixes({ blockers }: { blockers: Blocker[] }) {
   const issues = useDerived().issues.length;
   return (
     <>
-      <h2>
+      <h2 tabIndex={-1}>
         {blockers.length === 1 ? "One thing" : `${blockers.length} things`} to fix before you build
       </h2>
       <ul className="mk-fixes">
@@ -133,16 +133,18 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
   const [checking, setChecking] = useState(false);
   const pins = useMemo(() => sceneWires(step), [step]);
   useSettledGuide(project, steps);
-  // A new step is read out and stands where the reader is looking.
+  // A new step stands where the reader is looking, and the keyboard goes on from its title.
   useEffect(() => {
-    document.getElementById("mk-build")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    const el = document.getElementById("mk-build");
+    el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    el?.querySelector("h2")?.focus({ preventScroll: true });
   }, [step.id]);
 
   if (isAlive(project)) {
     const left = notChecked(project);
     return (
       <li className="msg assistant mk-build" id="mk-build">
-        <h2>{name} is alive.</h2>
+        <h2 tabIndex={-1}>{name} is alive.</h2>
         {left.length ? (
           <>
             <p>Everything you checked works. Not checked yet:</p>
@@ -201,7 +203,7 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
           )}
         </>
       )}
-      <h2>{step.title}</h2>
+      <h2 tabIndex={-1}>{step.title}</h2>
       {changed && <RevisionNote steps={changed.steps} onGo={go} onAccept={() => set(acceptRevision(project, steps))} />}
       <Slot name="guide.top" step={step} />
       {step.id === "kit" ? (

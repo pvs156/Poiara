@@ -136,12 +136,13 @@ afterEach(async () => {
 });
 
 describe("the top bar", () => {
-  it("stream items come before Projects, in stream order, then Workshop, behind one More button", async () => {
+  it("what is about the robot comes first, then Projects and the rest, behind one More button", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
     const ext = m.host.querySelector(".topbar-ext")!;
     expect(texts(ext.querySelectorAll(":scope > .topbar-more"))).toEqual(["More"]);
-    expect(texts(ext.querySelectorAll('[aria-labelledby="more-poiara"] button'))).toEqual(["Library", "Undo", "History", "Workshop", "Projects", "New project"]);
+    expect(texts(ext.querySelectorAll('[data-group="robot"] .mk-more-grid button'))).toEqual(["Summary", "Adjust", "Build guide", "Undo", "History"]);
+    expect(texts(ext.querySelectorAll('[aria-labelledby="more-poiara"] button'))).toEqual(["Projects", "New project", "Library", "Workshop"]);
   });
   it("More opens and closes the menu", async () => {
     openDesign(doc);

@@ -346,10 +346,13 @@ export function RobotStage({ covered }: { covered: boolean }) {
         <div className="fit-warn" role="alert">
           <strong>It doesn&apos;t fit yet.</strong> {fitIssues[0]}
           {fitIssues.length > 1 && ` (and ${fitIssues.length - 1} more)`}{" "}
-          <button className="linkish" onClick={() => setView({ drawer: "adjust" })}>
-            Adjust it
-          </button>
-          {issues.length > 0 && <GrowToFit />}
+          <span className="fit-ways">
+            {/* The steps in the chat have the same button while they are open. */}
+            {issues.length > 0 && building !== openId && <GrowToFit />}
+            <button className="linkish" onClick={() => setView({ drawer: "adjust" })}>
+              Adjust it
+            </button>
+          </span>
         </div>
       ) : (
         growth && (

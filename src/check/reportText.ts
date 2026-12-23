@@ -2,7 +2,7 @@
 import type { Check, CheckGroup, CheckStatus } from "@/feasibility/types";
 import type { ProjectDoc } from "@/model/project";
 import type { Origin } from "@/model/v1/brief";
-import { statusOf, statusText } from "./status";
+import { isLeftOut, STATE_WORD, statusOf, statusText } from "./status";
 
 /** In the order they are shown. */
 export const GROUP_TITLE: Record<CheckGroup, string> = {
@@ -24,6 +24,9 @@ const ORDER = Object.keys(GROUP_TITLE) as CheckGroup[];
 
 export const STATUS_WORD: Record<CheckStatus, string> = { pass: "Pass", fail: "Fail", unknown: "Unknown" };
 
+/** The word on a check's row. */
+export const wordOf = (c: Check): string => (isLeftOut(c) ? STATE_WORD["left-out"] : STATUS_WORD[c.status]);
+
 export const STATUS_TITLE = "Where this design stands";
 
 export type CheckSection = { group: CheckGroup; title: string; checks: Check[] };
@@ -36,9 +39,11 @@ export function groupChecks(checks: Check[]): CheckSection[] {
 
 export const countOf = (checks: Check[], status: CheckStatus) => checks.filter((c) => c.status === status).length;
 
-/** "1 fail, 3 unknown". */
+/** "1 fail, 1 left out, 3 unknown". */
 export function countText(checks: Check[]): string {
-  const parts = (["fail", "unknown"] as const).flatMap((s) => (countOf(checks, s) ? [`${countOf(checks, s)} ${s}`] : []));
+  const out = checks.filter(isLeftOut).length;
+  const counts: [number, string][] = [[countOf(checks, "fail") - out, "fail"], [out, "left out"], [countOf(checks, "unknown"), "unknown"]];
+  const parts = counts.flatMap(([n, word]) => (n ? [`${n} ${word}`] : []));
   return parts.join(", ") || "Nothing failed, nothing unknown";
 }
 
@@ -66,7 +71,7 @@ export function reportText({ designName, createdAt, checks, doc }: { designName:
   if (doc) lines.push("", STATUS_TITLE, "-".repeat(STATUS_TITLE.length), ...statusText(statusOf(checks, doc)));
   for (const g of groupChecks(checks)) {
     lines.push("", g.title, "-".repeat(g.title.length));
-    for (const c of g.checks) lines.push(`[${c.status.toUpperCase()}] ${[`${c.label}: ${c.detail}`, askedText(c)].filter(Boolean).join(" ")}`);
+    for (const c of g.checks) lines.push(`[${wordOf(c).toUpperCase()}] ${[`${c.label}: ${c.detail}`, askedText(c)].filter(Boolean).join(" ")}`);
   }
   return `${lines.join("\n")}\n`;
 }

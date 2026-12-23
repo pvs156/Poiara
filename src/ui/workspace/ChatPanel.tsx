@@ -21,6 +21,11 @@ import { look, setView, startBuilding, useView } from "../make/view";
 import { Degraded } from "./Degraded";
 import { useWorkStep } from "./Progress";
 import { ReplyButtons } from "./ReplyButtons";
+import { useDerived } from "../derive";
+import { useChecks } from "../ext/useChecks";
+import { TAB_LABEL } from "../state";
+import { exportBlockers } from "./blockers";
+import { openTab } from "./open";
 import { setDraft, useDrafts } from "./drafts";
 import { trackWork, useWork, workOf } from "./work";
 
@@ -165,6 +170,31 @@ function Hello({ onSay }: { onSay: (text: string) => void }) {
   );
 }
 
+/** What comes after a reply: building it, or first what stops that. A shape that doesn't fit is fixed beside the picture. */
+function Next() {
+  const d = useDerived();
+  const blockers = exportBlockers(d, useChecks());
+  const [first] = blockers;
+  if (first)
+    return (
+      <li className="msg assistant mk-stops">
+        <p>{first.tab === "bot" ? "It can’t be built yet. The picture says what to fix first." : `It can’t be built yet. ${first.text}`}</p>
+        {first.tab !== "bot" && (
+          <button className="msg-btn strong" onClick={() => openTab(first.tab)}>
+            Fix on {TAB_LABEL[first.tab]}
+          </button>
+        )}
+      </li>
+    );
+  return (
+    <li className="mk-replies">
+      <button className="mk-yes" onClick={startBuilding}>
+        Build the real one
+      </button>
+    </li>
+  );
+}
+
 export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => void }) {
   const openId = useProject((s) => s.openId);
   const project = useProject((s) => s.project);
@@ -231,13 +261,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
           ))}
           <LiveSteps messageId={messages[lastSaid]?.id ?? ""} />
           {isBuilding && !step && <Build name={name} onGuide={onGuide} />}
-          {hasParts && !isBuilding && !step && lastReply >= 0 && (
-            <li className="mk-replies">
-              <button className="mk-yes" onClick={startBuilding}>
-                Build the real one
-              </button>
-            </li>
-          )}
+          {hasParts && !isBuilding && !step && lastReply >= 0 && <Next />}
         </ul>
       </div>
       <form

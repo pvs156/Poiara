@@ -1,6 +1,6 @@
 /** The report as text: grouping, counts, FEASIBILITY.txt, and its place in the build pack. */
 import { describe, it, expect } from "vitest";
-import { countText, GROUP_TITLE, groupChecks, reportText, stopsText } from "@/check/reportText";
+import { countText, GROUP_TITLE, groupChecks, reportText, stopsText, wordOf } from "@/check/reportText";
 import { buildPack } from "@/export/buildPack";
 import { pack } from "@/export/contrib/f";
 import type { PackContext } from "@/export/contrib/types";
@@ -58,7 +58,7 @@ describe("reportText", () => {
     expect(text).toContain("Desk clock");
     expect(text).toContain("2026-12-21");
     expect(text).toContain(countText(checks));
-    for (const c of checks) expect(text, c.id).toContain(`[${c.status.toUpperCase()}] ${c.label}: ${c.detail}`);
+    for (const c of checks) expect(text, c.id).toContain(`[${wordOf(c).toUpperCase()}] ${c.label}: ${c.detail}`);
   });
   it("says where the results come from, and claims no physical check", () => {
     expect(text).toContain("These results come from catalogue and datasheet figures and your own answers, not from a finished build.");

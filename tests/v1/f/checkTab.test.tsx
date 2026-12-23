@@ -90,19 +90,20 @@ describe("the Check tab", () => {
     expect(rows.length).toBeGreaterThan(15);
     expect(new Set(rows.map((r) => r.dataset.check)).size).toBe(rows.length);
     for (const r of rows) {
-      expect(["Pass", "Fail", "Unknown"], r.dataset.check).toContain(r.querySelector(".check-status")?.textContent);
+      expect(["Pass", "Fail", "Unknown", "Left out"], r.dataset.check).toContain(r.querySelector(".check-status")?.textContent);
       expect(r.querySelector(".check-detail")?.textContent, r.dataset.check).toMatch(/\.$/);
     }
-    expect(status("f.unsupported.0")).toBe("Fail");
+    expect(status("f.unsupported.0")).toBe("Left out");
   });
   it("counts the fails and unknowns in the header, and recounts on every change", async () => {
     await show({ ...all(), unsupported: ["plays music"] });
     const rows = () => texts(m.host.querySelectorAll(".check-status"));
-    const counted = () => `${rows().filter((s) => s === "Fail").length} fail, ${rows().filter((s) => s === "Unknown").length} unknown`;
+    const of = (word: string) => rows().filter((s) => s === word).length;
+    const counted = () => `${of("Fail") ? `${of("Fail")} fail, ` : ""}${of("Left out")} left out, ${rows().filter((s) => s === "Unknown").length} unknown`;
     expect(count()).toContain(counted());
-    expect(count()).toContain("1 fail");
+    expect(count()).toContain("1 left out");
     await click(button("No", group("Is there Wi-Fi where the bot will sit?")));
-    expect(count()).toContain("2 fail");
+    expect(count()).toContain("1 fail");
     expect(count()).toContain(counted());
   });
   it("the count leads to the first fail in the order shown, and offers nothing when there is none", async () => {

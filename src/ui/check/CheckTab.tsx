@@ -1,7 +1,8 @@
 "use client";
 import { useRef } from "react";
 import { isMeasured, sizeText, withMeasured } from "@/check/measure";
-import { askedText, countOf, countText, groupChecks, STATUS_WORD, stopsText } from "@/check/reportText";
+import { askedText, countOf, countText, groupChecks, stopsText, wordOf } from "@/check/reportText";
+import { isLeftOut } from "@/check/status";
 import type { Check } from "@/feasibility/types";
 import { PART_IDS } from "@/model/ids";
 import type { TabId } from "@/model/v1/tabs";
@@ -54,8 +55,8 @@ function Row({ check, onGo, onApplied }: { check: Check; onGo: (t: TabId) => voi
   const stops = stopsText(check);
   const asked = askedText(check);
   return (
-    <li className="check-row" id={rowId(check)} tabIndex={-1} data-check={check.id} data-status={check.status}>
-      <span className="check-status">{STATUS_WORD[check.status]}</span>
+    <li className="check-row" id={rowId(check)} tabIndex={-1} data-check={check.id} data-status={isLeftOut(check) ? "left-out" : check.status}>
+      <span className="check-status">{wordOf(check)}</span>
       <div className="check-text">
         <strong>{check.label}</strong>
         {stops && <span className="check-stops">{stops}</span>}
@@ -83,7 +84,7 @@ function Report({ onGo }: { onGo: (t: TabId) => void }) {
   // The button that was pressed is gone with its row: go back to the count, which has just changed.
   const onApplied = () => count.current?.focus();
   const groups = groupChecks(checks);
-  const firstFail = groups.flatMap((g) => g.checks).find((c) => c.status === "fail");
+  const firstFail = groups.flatMap((g) => g.checks).find((c) => c.status === "fail" && !isLeftOut(c));
   return (
     <section>
       <h1>Check</h1>

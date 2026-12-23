@@ -62,7 +62,7 @@ describe("the workspace top bar", () => {
     openDesign(doc);
     m = await mount(<Studio />);
     expect([...m.host.querySelector(".topbar")!.children].map((e) => e.className)).toEqual(["brand", "design-name", "mk-views", "topbar-ext", "mk-go"]);
-    expect(texts(m.host.querySelectorAll(".topbar-ext-items button"))).toEqual(["Summary", "Adjust", "Parts", "Wiring", "Export", "Build guide", "Projects", "New project"]);
+    expect(texts(m.host.querySelectorAll(".topbar-ext-items button"))).toEqual(["Summary", "Adjust", "Build guide", "Parts", "Wiring", "Export", "Projects", "New project"]);
     const badge = m.host.querySelector('[data-testid="readiness-badge"]')!;
     expect(badge.nextElementSibling).toBeNull();
   });

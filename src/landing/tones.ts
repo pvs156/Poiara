@@ -28,9 +28,14 @@ export const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice
 export const mix = (a: Rgb, b: Rgb, t: number): Rgb => a.map((v, i) => v + (b[i] - v) * t) as Rgb;
 export const css = (c: Rgb): string => `rgb(${c.map(Math.round).join(" ")})`;
 
+/** The plastic a colour is nearest to: its name in words. */
+export const colourName = (hex: string): Plastic => nearest(hex);
+
 /** The room for any colour a bot can have: that of the nearest plastic. */
-export function toneOf(hex: string): Tone {
+export const toneOf = (hex: string): Tone => TONES[nearest(hex)];
+
+function nearest(hex: string): Plastic {
   const c = rgb(hex);
   const far = (p: Plastic) => rgb(PLASTICS[p]).reduce((a, v, i) => a + (v - c[i]) ** 2, 0);
-  return TONES[(Object.keys(PLASTICS) as Plastic[]).reduce((a, b) => (far(b) < far(a) ? b : a))];
+  return (Object.keys(PLASTICS) as Plastic[]).reduce((a, b) => (far(b) < far(a) ? b : a));
 }

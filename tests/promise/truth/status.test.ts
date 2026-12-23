@@ -25,7 +25,8 @@ describe("statusOf", () => {
   it("installing it does not prove it", () => expect(line({ ...clock, installedAt: "2026-12-01T00:00:00.000Z" }, "build").state).toBe("unknown"));
   it("each kind of trouble shows in its own line and leaves the others alone", () => {
     const bad = (d: ProjectDoc) => of(d).lines.filter((l) => l.state === "problem").map((l) => l.id);
-    expect(bad({ ...clock, unsupported: ["flies"] })).toEqual(["request"]);
+    expect(bad({ ...clock, unsupported: ["flies"] })).toEqual([]);
+    expect(line({ ...clock, unsupported: ["flies"] }, "request").state).toBe("left-out");
     expect(bad({ ...clock, pins: [] })).toEqual(["electrical"]);
     expect(bad({ ...clock, shell: { ...clock.shell, params: { ...clock.shell.params, width: 40 } } })).toEqual(["print"]);
     expect(bad({ ...clock, behavior: { rules: [{ id: "r1", on: true, when: { kind: "button" }, do: [{ kind: "message", text: "Hi" }] }] } })).toEqual(["firmware"]);
