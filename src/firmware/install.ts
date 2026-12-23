@@ -6,7 +6,7 @@ import { fitName, storedSettings } from "@/devices/logic";
 import { StoredSettingsSchema, type DeviceOverrides, type StoredSettings } from "@/devices/types";
 import { checkCompatibility, chipFamily, settingsFormatOf, type BoardFacts, type Unidentified } from "./compat";
 import { FirmwareManifestSchema, imageFits, overlapsNvs, sha256Hex, type FirmwareManifest } from "./manifest";
-import { changedOnBot, mergeSettings, ownValues } from "./merge";
+import { changedOnBot, mergeSettings, ownValues, withLook } from "./merge";
 import { decodeSettings, encodeSettings, settingsFor, SETTINGS_SIZE } from "./settings";
 
 export const FIRMWARE_BASE = "/firmware/";
@@ -155,7 +155,7 @@ export async function installFirmware(
       // With a backup from an install that broke, what the bot holds now may be what that install wrote.
       const its = keep ? { ...remembered, ...changedOnBot(saved ?? found, opts.installedFor?.(mac), remembered) } : {};
       const design = settingsFor(project, { timeZone, name: fitName(opts.name ?? "") || undefined });
-      const settings = mergeSettings(design, its, keep);
+      const settings = withLook(mergeSettings(design, its, keep), found ?? saved);
 
       let device = typeof found?.device === "string" && found.device ? found.device : null;
       let key: InstallResult["device"] = device ? "kept" : "none";

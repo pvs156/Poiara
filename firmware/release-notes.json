@@ -1,8 +1,12 @@
 {
   "notes": [
-    "Each robot has its own address (poiara-xxxx.local) and its own Wi-Fi setup network, so two robots can share a home.",
-    "Name, time zone, blink and nod can be read and changed over USB, from My robots.",
-    "The robot says which firmware version it runs, so this page can check it after an install.",
-    "The robot's own page shows its ID and its firmware version."
+    "The bot no longer waits for Wi-Fi: its clock, rules, face and button start at once, and it joins again by itself when the router comes back.",
+    "Its Wi-Fi setup page is simpler, stays open longer, and says why joining failed. Plug the bot in three times quickly to change its Wi-Fi.",
+    "The bot answers on either USB port.",
+    "The bot's own page has a list of cities for the time zone, and a test picture to correct the screen.",
+    "A reminder or rule is no longer missed when the bot was busy at that minute, or when the clocks change.",
+    "It can drive a 2.4 inch screen with the ILI9341 chip.",
+    "Spoken replies and reminders are quieter, so the bot draws less power. Reminders added without Wi-Fi are spoken once it is back.",
+    "Web pages from elsewhere can no longer change the bot through your browser."
   ]
 }
