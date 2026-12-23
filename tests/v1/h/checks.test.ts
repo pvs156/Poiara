@@ -40,7 +40,7 @@ describe("one list of checks", () => {
   it("holds the person's questions, then what the bot can answer, each with its source and a fingerprint", () => {
     const list = checksFor(cube);
     expect(list.map((c) => [c.id, c.source])).toEqual([
-      ["person.time", "person"], ["person.beep", "person"], ["person.nod", "person"], ["person.reminder", "person"],
+      ["person.time", "person"], ["person.face", "person"], ["person.beep", "person"], ["person.nod", "person"], ["person.reminder", "person"],
       ["device.board", "device"], ["device.firmware", "device"], ["device.wifi", "device"], ["device.clock", "device"], ["device.button", "device"],
     ]);
     for (const c of list) expect(c.fp).toMatch(/^[0-9a-f]{8}$/);

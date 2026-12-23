@@ -9,7 +9,9 @@ vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null,
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 
 import { useChat } from "@/chat/store";
-import { guideTicks } from "@/commission/checks";
+import { answerCheck, checksFor, guideTicks, recordFindings } from "@/commission/checks";
+import { tick } from "@/guide/progress";
+import { buildGuide } from "@/guide/steps";
 import { useProject } from "@/model/store";
 import { Studio } from "@/ui/Studio";
 import { useModel, useUi, modelKey, wiredKey } from "@/ui/state";
@@ -171,5 +173,22 @@ describe("building the real one", () => {
     await click($(".send"));
     expect(guideTicks(useProject.getState().project).has("kit")).toBe(true);
     expect(useChat.getState().byDesign[openId()].some((x) => x.role === "user")).toBe(false);
+  });
+  it("at the end it says what was not checked, and offers to check it", async () => {
+    let d = doc();
+    for (const c of checksFor(d)) if (c.source === "person") d = { ...d, ...answerCheck(d, c, "yes", "2026-12-23T10:00:00.000Z") };
+    d = { ...d, ...tick(d, buildGuide(d).find((s) => s.action === "test")!, true) };
+    openDesign(d);
+    m = await mount(<Studio />);
+    await change(() => setView({ building: openId() }));
+    const said = $(".mk-build").textContent!;
+    expect(said).toMatch(/is alive\./);
+    expect(said).not.toMatch(/every check passed/i);
+    expect(texts(m.host.querySelectorAll(".mk-left li"))).toEqual(["what the robot can check itself over USB"]);
+    await click(button("Check the rest"));
+    expect($(".mk-build .gd-device")).not.toBeNull();
+    const found = Object.fromEntries(checksFor(d).flatMap((c) => (c.source === "device" ? [[c.id, { status: "pass" as const }]] : [])));
+    await change(() => useProject.getState().set(recordFindings(useProject.getState().project, found, "2026-12-23T10:00:00.000Z")));
+    expect($(".mk-build").textContent).toContain("Every check passed.");
   });
 });

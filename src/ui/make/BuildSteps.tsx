@@ -1,7 +1,7 @@
 "use client";
 /** Building the real robot, in the conversation: one thing at a time, on the build guide's own record. */
 import { useEffect, useMemo, useState } from "react";
-import { checksFor, guideTicks } from "@/commission/checks";
+import { checksFor, guideTicks, notChecked } from "@/commission/checks";
 import { acceptRevision, revisionNote, savePosition } from "@/commission/resume";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import { sceneWires, type GuideStep } from "@/guide/steps";
@@ -129,6 +129,8 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
   const ticks = useMemo(() => guideTicks(project, steps, checksFor(project, steps)), [project, steps]);
   const changed = useMemo(() => revisionNote(project, steps), [project, steps]);
   const [open, setOpen] = useState(false);
+  /** The checks are open again on a finished robot. */
+  const [checking, setChecking] = useState(false);
   const pins = useMemo(() => sceneWires(step), [step]);
   useSettledGuide(project, steps);
   // A new step is read out and stands where the reader is looking.
@@ -136,16 +138,32 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
     document.getElementById("mk-build")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
   }, [step.id]);
 
-  if (isAlive(project))
+  if (isAlive(project)) {
+    const left = notChecked(project);
     return (
       <li className="msg assistant mk-build" id="mk-build">
         <h2>{name} is alive.</h2>
-        <p>Every check passed. Keep telling me what to change: a new message or time goes onto it over USB, and a new shape is a new print.</p>
+        {left.length ? (
+          <>
+            <p>Everything you checked works. Not checked yet:</p>
+            <ul className="mk-left">
+              {left.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>Every check passed.</p>
+        )}
+        <p>Keep telling me what to change: a new message or time goes onto it over USB, and a new shape is a new print.</p>
+        {checking && <Checks steps={steps} />}
         <div className="mk-replies">
+          {left.length > 0 && !checking && <button onClick={() => setChecking(true)}>Check the rest</button>}
           <button onClick={onGuide}>Open the build guide</button>
         </div>
       </li>
     );
+  }
   if (blockers.length)
     return (
       <li className="msg assistant mk-build" id="mk-build">

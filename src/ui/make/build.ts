@@ -2,7 +2,7 @@
  * Building the real robot from the chat, one thing at a time. The steps and the record of them are the build guide's
  * own, so the two can be swapped at any moment. The functions that move write the open design.
  */
-import { checksFor, guideTicks, stateOf } from "@/commission/checks";
+import { checksFor, guideTicks, stateOf, testPassed } from "@/commission/checks";
 import { operationsFor, type Operation } from "@/commission/operations";
 import { resumeIndex, savePosition } from "@/commission/resume";
 import { tick } from "@/guide/progress";
@@ -22,10 +22,14 @@ export function buildAt(doc: ProjectDoc): BuildAt {
   return { steps, index, step, operations, wired, op: wired ? Math.min(doc.commission?.op ?? 0, operations.length - 1) : 0 };
 }
 
-/** Everything a person can see, hear or feel has been checked and works. */
-export const works = (doc: ProjectDoc): boolean => checksFor(doc).every((c) => stateOf(doc, c).state === "pass" || (c.source !== "person" && stateOf(doc, c).state === "unchecked"));
-/** Built, installed, checked. */
-export const isAlive = (doc: ProjectDoc): boolean => doc.parts.length > 0 && guideTicks(doc).has("test") && works(doc);
+/** Everything a person can see, hear or feel right now has been checked and works. */
+export const works = (doc: ProjectDoc): boolean => testPassed(doc);
+/** Built and installed, and what was checked works. The last step was closed on that: a question that is new since doesn't open it again. */
+export function isAlive(doc: ProjectDoc): boolean {
+  if (!doc.parts.length || !guideTicks(doc).has("test")) return false;
+  const states = checksFor(doc).map((c) => ({ mine: c.source === "person", state: stateOf(doc, c).state }));
+  return states.some((s) => s.mine && s.state === "pass") && states.every((s) => s.state === "pass" || s.state === "unchecked");
+}
 
 /** The thing in hand is done. `all`: and so is the rest of this step. */
 export function advance(all = false): void {

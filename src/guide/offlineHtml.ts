@@ -17,7 +17,7 @@ const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this 
  */
 export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false): string {
   const body = steps
-    .map((s) => {
+    .map((s, i) => {
       const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
       // Drawn from the design, so it is there whether or not the step was ever opened in the browser.
       const pins = wiredPins(p, s);
@@ -36,7 +36,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
       const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”.${withFirmware ? BY_HAND : ""}</p>` : "";
-      return `<section><h2><span>${s.section}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
+      return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
       }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;
     })

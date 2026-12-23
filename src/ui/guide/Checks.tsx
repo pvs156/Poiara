@@ -59,6 +59,7 @@ function PersonCheck({ check, result }: { check: BuildCheck; result: CheckResult
         </button>
         <State state={result.state} />
       </div>
+      {result.state === "unchecked" && check.test?.later && <p className="gd-why">It happens at its own time, so you can answer this one later.</p>}
       {result.state === "recheck" && <p className="gd-why">{recheckText(result)} Look again and answer.</p>}
       {result.state === "fail" && <Fixes lines={check.fixes} />}
     </div>
@@ -74,7 +75,7 @@ export function Checks({ steps }: { steps: GuideStep[] }) {
   const people = checks.filter((c) => c.source === "person");
   const device = checks.filter((c) => c.source === "device");
   const stateIs = (c: BuildCheck, ...states: CheckState[]) => states.includes(results.get(c.id)!.state);
-  const works = people.length > 0 && people.every((c) => stateIs(c, "pass")) && !device.some((c) => stateIs(c, "fail", "recheck"));
+  const works = people.length > 0 && people.every((c) => stateIs(c, "pass") || (c.test?.later && stateIs(c, "unchecked"))) && !device.some((c) => stateIs(c, "fail", "recheck"));
 
   return (
     <div className="tests">
@@ -92,7 +93,7 @@ export function Checks({ steps }: { steps: GuideStep[] }) {
           </button>
         </div>
       ))}
-      {works && <p className="ok celebrate">Your bot works. Enjoy it on your desk!</p>}
+      {works && <p className="ok celebrate">Everything you checked works. Enjoy it on your desk!</p>}
       <DeviceChecks checks={device} results={results} hub={project.parts.some((l) => l.partId === "power-hub")} />
       <BotLog />
     </div>
