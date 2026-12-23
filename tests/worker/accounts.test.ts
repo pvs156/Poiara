@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { handleAuth, handleMe } from "../../worker/src/auth";
 import { handleWaitlist } from "../../worker/src/waitlist";
 import { handleBots, BOTS_LIMIT } from "../../worker/src/bots";
@@ -36,7 +36,7 @@ function seed(db: DB, userId: string, opts: { passkeys: number; designs: number;
 }
 
 describe("delete my account", () => {
-  it("deletes the account and everything in it, and unlinks bots", async () => {
+  it("deletes the account and everything in it, with its waitlist entry, and unlinks bots", async () => {
     const db = fakeD1();
     const a = await signIn(db, { userId: "A", now: NOW });
     await signIn(db, { userId: "A", now: NOW });
@@ -49,7 +49,7 @@ describe("delete my account", () => {
     expect(setCookies(res).poiara_session).toEqual({ value: "", attrs: expect.stringContaining("Max-Age=0") });
     for (const t of ["users WHERE id = 'A'", "passkeys WHERE user_id = 'A'", "sessions WHERE user_id = 'A'", "designs WHERE user_id = 'A'", "auth_challenges WHERE user_id = 'A'"]) expect(n(db, t)).toBe(0);
     expect(db.raw.prepare("SELECT user_id FROM bots WHERE id = 'botA'").get()).toEqual({ user_id: null });
-    expect(db.raw.prepare("SELECT user_id FROM waitlist WHERE email = 'a@example.com'").get()).toEqual({ user_id: null });
+    expect(n(db, "waitlist WHERE email = 'a@example.com'")).toBe(0);
     expect(n(db, "users WHERE id = 'B'")).toBe(1);
     expect(n(db, "passkeys WHERE user_id = 'B'")).toBe(1);
     expect(n(db, "sessions WHERE user_id = 'B'")).toBe(1);
@@ -63,6 +63,21 @@ describe("delete my account", () => {
     const login = await handleAuth(call("/api/auth/login/verify", { body: { id: "A-cred-0", response: {} }, cookie: ch }), env(db), { now: NOW });
     expect(login.status).toBe(400);
     expect(await login.json()).toEqual({ error: "unknown passkey" });
+  });
+
+  it("is all or nothing: when one part fails, everything is still there", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const opts: { fail?: RegExp } = {};
+    const db = fakeD1(opts);
+    const { cookie } = await signIn(db, { userId: "A", now: NOW });
+    seed(db, "A", { passkeys: 2, designs: 3, bot: "botA", waitlist: "a@example.com" });
+    opts.fail = /DELETE FROM passkeys/;
+    const res = await handleAuth(call("/api/auth/delete-account", { body: {}, cookie }), env(db), { now: NOW });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "unavailable" });
+    expect([n(db, "designs"), n(db, "passkeys"), n(db, "users"), n(db, "sessions"), n(db, "waitlist WHERE user_id = 'A'"), n(db, "bots WHERE user_id = 'A'")]).toEqual([3, 2, 1, 1, 1, 1]);
+    opts.fail = undefined;
+    expect((await handleAuth(call("/api/auth/delete-account", { body: {}, cookie }), env(db), { now: NOW })).status).toBe(200);
   });
 
   it("needs a session to delete", async () => {
@@ -89,6 +104,19 @@ describe("waitlist link", () => {
     // Signed out later: the link stays.
     await handleWaitlist(call("/api/waitlist", { body: { ...entry, kit: "assembled" } }), env(db), NOW);
     expect(linked(db)).toBe(userId);
+  });
+
+  it("never takes over an entry somebody else made, so deleting an account can't delete theirs", async () => {
+    const db = fakeD1();
+    const a = await signIn(db, { now: NOW });
+    const b = await signIn(db, { now: NOW });
+    await handleWaitlist(call("/api/waitlist", { body: entry }), env(db), NOW);
+    await handleWaitlist(call("/api/waitlist", { body: entry, cookie: a.cookie }), env(db), NOW);
+    expect(linked(db)).toBeNull();
+    db.raw.exec("DELETE FROM waitlist");
+    await handleWaitlist(call("/api/waitlist", { body: entry, cookie: a.cookie }), env(db), NOW);
+    await handleWaitlist(call("/api/waitlist", { body: entry, cookie: b.cookie }), env(db), NOW);
+    expect(linked(db)).toBeNull(); // two accounts say it is theirs: nobody can tell
   });
 
   it("leaves a signed-out entry unlinked", async () => {

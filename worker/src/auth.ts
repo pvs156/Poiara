@@ -24,9 +24,12 @@ import {
 } from "./authSession";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
-import { allow, visitorKey } from "./rate";
+import { allow, DAY, visitorKey } from "./rate";
+import { logFailure } from "./watch";
 
 export const AUTH_LIMIT = { count: 10, windowSec: 60 };
+/** New accounts one address may start in a day. Signing in to one that exists is not counted. */
+export const NEW_ACCOUNTS_DAY = 20;
 export type AuthDeps = { now?: number; verifyRegistration?: typeof verifyRegistrationResponse; verifyAuthentication?: typeof verifyAuthenticationResponse };
 export type Me = { id: string; passkeys: number };
 
@@ -67,7 +70,19 @@ async function takeChallenge(req: Request, db: D1Database, kinds: Kind[], now: n
 
 const fail = (error: string, status = 400) => withCookies(json({ error }, status), clearChallengeCookie());
 
-export async function handleAuth(req: Request, env: Env, deps: AuthDeps = {}): Promise<Response> {
+/** A database that fails is a plain 503, and one line in the log. */
+async function orUnavailable(route: string, answer: () => Promise<Response>): Promise<Response> {
+  try {
+    return await answer();
+  } catch {
+    logFailure("database", route, { reason: "failed" });
+    return json({ error: "unavailable" }, 503);
+  }
+}
+
+export const handleAuth = (req: Request, env: Env, deps: AuthDeps = {}): Promise<Response> => orUnavailable("auth", () => auth(req, env, deps));
+
+async function auth(req: Request, env: Env, deps: AuthDeps): Promise<Response> {
   const now = deps.now ?? Date.now();
   const db = env.DB;
   const action = new URL(req.url).pathname.slice("/api/auth/".length);
@@ -80,6 +95,7 @@ export async function handleAuth(req: Request, env: Env, deps: AuthDeps = {}): P
   switch (action) {
     case "register/options": {
       const s = await sessionUser(req, db, now);
+      if (!s && !(await allow(db, `accounts:${visitorKey(clientIp(req))}`, NEW_ACCOUNTS_DAY, DAY, now))) return json({ error: "too many accounts" }, 429);
       const userId = s?.userId ?? newToken();
       const existing = s
         ? ((await db.prepare("SELECT credential_id, transports FROM passkeys WHERE user_id = ?1").bind(s.userId).all<PasskeyRow>()).results ?? [])
@@ -163,16 +179,17 @@ export async function handleAuth(req: Request, env: Env, deps: AuthDeps = {}): P
     case "delete-account": {
       const s = await sessionUser(req, db, now);
       if (!s) return json({ error: "sign in" }, 401);
-      for (const sql of [
+      // All of it or none: "Nothing changed" has to be true when this fails.
+      const parts = [
         "UPDATE bots SET user_id = NULL WHERE user_id = ?1",
-        "UPDATE waitlist SET user_id = NULL WHERE user_id = ?1",
+        "DELETE FROM waitlist WHERE user_id = ?1",
         "DELETE FROM designs WHERE user_id = ?1",
         "DELETE FROM passkeys WHERE user_id = ?1",
         "DELETE FROM sessions WHERE user_id = ?1",
         "DELETE FROM auth_challenges WHERE user_id = ?1",
         "DELETE FROM users WHERE id = ?1",
-      ])
-        await db.prepare(sql).bind(s.userId).run();
+      ];
+      await db.batch(parts.map((sql) => db.prepare(sql).bind(s.userId)));
       return withCookies(json({ ok: true }), clearSessionCookie());
     }
 
@@ -186,8 +203,9 @@ export async function handleAuth(req: Request, env: Env, deps: AuthDeps = {}): P
 }
 
 /** GET /api/me: who is signed in, or {user:null}. */
-export async function handleMe(req: Request, env: Env, now = Date.now()): Promise<Response> {
-  const s = await sessionUser(req, env.DB, now);
-  if (!s) return json({ user: null });
-  return withCookies(json({ user: await me(env.DB, s.userId) }), s.setCookie);
-}
+export const handleMe = (req: Request, env: Env, now = Date.now()): Promise<Response> =>
+  orUnavailable("me", async () => {
+    const s = await sessionUser(req, env.DB, now);
+    if (!s) return json({ user: null });
+    return withCookies(json({ user: await me(env.DB, s.userId) }), s.setCookie);
+  });
