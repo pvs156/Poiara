@@ -14,7 +14,7 @@ import { useWorkshop } from "@/stores/workshop";
 import { EXAMPLE_ID, exampleProject } from "@/templates/example";
 import { useModel, useUi, type NarrowView } from "@/ui/state";
 import { moveDraft } from "@/ui/workspace/drafts";
-import { isBlank, isStart, type Start } from "./links";
+import { describedIn, isBlank, isStart, type Start } from "./links";
 
 /** The project a link asked for that isn't in this browser. */
 export const useMissing = create<{ id: string | null }>()(() => ({ id: null }));
@@ -60,7 +60,7 @@ function numbered(d: LocalDesign, others: LocalDesign[]): string | null {
 }
 
 /** Adds a project and opens it. A blank one this tab made makes way, so pressing Start twice leaves one. */
-export function startProject(what: Start): void {
+export function startProject(what: Start, look: { color?: string; name?: string } = {}): void {
   const { designs, apply } = useProject.getState();
   const chats = useChat.getState().byDesign;
   const others = designs.filter((d) => !isBlank(d, chats) || !isMine(d.id));
@@ -68,9 +68,9 @@ export function startProject(what: Start): void {
   const styleId = example ? "retro-tv" : what === "new" ? "rounded-cube" : what;
   // The example starts with its parts, so it gets the default printer here (others: PrinterMount).
   const { printer } = useWorkshop.getState().data;
-  const doc = example ? { ...exampleProject(), ...(printer ? { printer } : {}) } : { ...newProject(""), shell: { styleId, params: { ...STYLES[styleId].defaults } } };
+  const doc = example ? { ...exampleProject(), ...(printer ? { printer } : {}) } : { ...newProject(""), shell: { styleId, params: { ...STYLES[styleId].defaults, ...(look.color ? { color: look.color } : {}) } } };
   // A blank one isn't marked as changed, so it is never sent to the account.
-  const made: LocalDesign = { id: crypto.randomUUID(), name: null, doc, updatedAt: new Date().toISOString(), baseUpdatedAt: null, dirty: example };
+  const made: LocalDesign = { id: crypto.randomUUID(), name: look.name ?? null, doc, updatedAt: new Date().toISOString(), baseUpdatedAt: null, dirty: example };
   if (example) made.name = numbered(made, others);
   apply({ designs: [...others, made], openId: made.id });
   if (!example) {
@@ -101,18 +101,26 @@ export async function openProject(wanted: string): Promise<void> {
   }
 }
 
-/** Does what the address asks, then takes that off it, so a reload doesn't start another project. */
-export function followAddress(): void {
+/**
+ * Does what the address asks, then takes that off it, so a reload doesn't start another project. Returns the
+ * description that came along with a new project, still to be sent.
+ */
+export function followAddress(): string | null {
   const { openId } = useProject.getState();
   if (isUnsaved(openId)) claimBlank(openId); // a first visit begins with a blank project
   const { search, pathname, hash } = window.location;
   const query = new URLSearchParams(search);
   const [start, open] = [query.get("start"), query.get("open")];
-  if (start === null && open === null) return;
+  if (start === null && open === null) return null;
   query.delete("start");
   query.delete("open");
+  const described = start === null ? null : describedIn(hash);
   const rest = query.toString();
-  window.history.replaceState(null, "", `${pathname}${rest ? `?${rest}` : ""}${hash}`);
-  if (start !== null && isStart(start)) startProject(start);
-  else if (open !== null) void openProject(open);
+  window.history.replaceState(null, "", `${pathname}${rest ? `?${rest}` : ""}${described ? "" : hash}`);
+  if (start !== null && isStart(start)) {
+    startProject(start, described ?? {});
+    return described?.say ?? null;
+  }
+  if (open !== null) void openProject(open);
+  return null;
 }

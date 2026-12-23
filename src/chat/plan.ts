@@ -8,6 +8,7 @@ import { briefEdits, readBrief, scheduleNeeds, wantedFeatures, type SaidBrief } 
 import { readMessage } from "@/intake/message";
 import { featuresNamed } from "@/intake/words";
 import type { FeatureId, StyleId } from "@/model/ids";
+import { PLASTICS, plasticIn } from "@/model/plastics";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { everyDay, improved, known, schedulesFrom } from "./aiRules";
@@ -143,11 +144,15 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   const bodyNamed = first && !other.some((e) => e.kind === "set_body") ? mapPromptRules(text).styleId : "rounded-cube";
   const spoken: Edit[] = bodyNamed === "rounded-cube" ? [] : [{ kind: "set_body", styleId: bodyNamed }];
   const bodies = [...spoken, ...other].filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
+  // "A purple TV": the first description names the plastic too. The words in a reminder don't.
+  const plastic = first && !other.some((e) => e.kind === "set_color") ? plasticIn(b.rest) : null;
+  const colour: Edit[] = plastic ? [{ kind: "set_color", hex: PLASTICS[plastic] }] : [];
   return {
     brief: b,
     edits: [
       ...exclusion,
       ...(first ? bodies : []),
+      ...colour,
       ...features,
       ...other.filter((e) => !(first && e.kind === "set_body")),
       ...(change ? change.edits : louder),

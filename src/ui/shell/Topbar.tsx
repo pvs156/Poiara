@@ -1,6 +1,7 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { AccountButton, SyncStatus } from "@/account/AccountButton";
+import { Logo } from "@/landing/Logo";
 import { startProject } from "@/landing/start";
 import { slotFilled, topbarItems } from "../ext";
 import { ExtBoundary, Slot } from "../ext/Slot";
@@ -71,10 +72,7 @@ export function Topbar({ name, hasParts, narrow }: { name: string; hasParts: boo
       <header className="topbar">
         <div className="topbar-left">
           <a className="brand" href="/" aria-label="Poiara home">
-            <span className="logo" aria-hidden>
-              ◐
-            </span>
-            <span className="brand-word">Poiara</span>
+            <Logo hidden />
           </a>
           <span className="design-sep" aria-hidden>
             /

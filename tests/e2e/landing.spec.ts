@@ -1,321 +1,246 @@
+import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
-import { readFile } from "node:fs/promises";
 import { newProject } from "../../src/model/project";
-import { buildGuide } from "../../src/guide/steps";
-import { heroProject } from "../../src/landing/meshData";
-import { REST } from "../../src/landing/story";
 
-const hero = (page: Page) => page.locator("[data-hero]");
-const num = async (page: Page, attr: string) => Number(await hero(page).getAttribute(attr));
+const OPENING = "Build a desk robot with a friendly face, a clock and a head that nods";
+const landing = (page: Page) => page.locator("main.landing");
+const box = (page: Page) => page.getByRole("textbox", { name: "Describe what you want to build" });
+const go = (page: Page) => page.locator("#go");
+/** Opens the page with its opening over. */
 async function ready(page: Page, reduced = true) {
   if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  await expect(landing(page)).not.toHaveClass(/typing/);
+  await expect(go(page)).toHaveText("Build it for real");
 }
-/** Scroll the story to progress p (0..1). */
-async function scrollStory(page: Page, p: number) {
-  await page.evaluate((p) => {
-    const t = document.querySelector("[data-hero]") as HTMLElement;
-    const top = t.getBoundingClientRect().top + scrollY;
-    scrollTo(0, top + p * (t.offsetHeight - innerHeight));
-  }, p);
+/** Scrolls a section to a part (0..1) of its way. */
+const scrollIn = (page: Page, id: string, part: number) =>
+  page.evaluate(([id, part]) => {
+    const e = document.querySelector<HTMLElement>(id as string)!;
+    scrollTo({ top: e.getBoundingClientRect().top + scrollY + (e.offsetHeight - innerHeight) * (part as number), behavior: "instant" });
+  }, [id, part]);
+function errorsOf(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && !/React DevTools/.test(m.text()) && errors.push(m.text()));
+  page.on("pageerror", (e) => errors.push(e.message));
+  return errors;
 }
+const noWebgl = (page: Page) =>
+  page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    // @ts-expect-error test override
+    HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
+      return String(type).startsWith("webgl") ? null : orig.call(this, type as "2d", ...(rest as []));
+    };
+  });
 
-// ---------- hero ----------
+// ---------- the first screen ----------
 
-test("landing hero has the headline and one button", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Print something\s*that does something\./);
-  await expect(hero(page).locator("[data-cta]")).toHaveCount(1);
-  await expect(hero(page).locator("[data-cta]")).toHaveText("Start this Rounded cube");
+test("the first screen has the headline, one text box and one button", async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Idea to alive.");
+  await expect(box(page)).toHaveValue(OPENING);
+  await expect(page.locator("#make button")).toHaveCount(1);
 });
 
-test("Start opens the chat on a new project and keeps the last one, which Resume names and opens", async ({ page }) => {
+test("the opening types the sentence, prints the bot and ends by itself, without console errors", async ({ page }) => {
+  const errors = errorsOf(page);
   await page.goto("/");
-  await page.evaluate((proj) => {
-    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { tab: "code", mode: "design" }, version: 0 }));
-    localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
-  }, newProject("x"));
-  await page.reload();
-  await hero(page).getByRole("button", { name: "Retro TV" }).click();
-  await hero(page).getByRole("link", { name: "Start this Retro TV" }).click();
+  await expect(landing(page)).toHaveClass(/typing/);
+  await expect(go(page)).toHaveText(/^Printing \d+ mm$/);
+  await expect(go(page)).toHaveText("Build it for real");
+  await expect(box(page)).toHaveValue(OPENING);
+  expect(errors).toEqual([]);
+});
+
+test("typing during the opening keeps the person's own words", async ({ page }) => {
+  await page.goto("/");
+  await expect(landing(page)).toHaveClass(/typing/);
+  await box(page).fill("Blue pod with a clock");
+  await expect(landing(page)).not.toHaveClass(/typing/);
+  await expect(box(page)).toHaveValue("Blue pod with a clock");
+});
+
+test("a description becomes a real project: its body, colour, schedule and first message", async ({ page }) => {
+  await ready(page);
+  const say = "Blue retro TV with a happy face that wakes me up at 7 am on weekdays";
+  await box(page).fill(say);
+  await expect(go(page)).toHaveText("Bring it to life");
+  await box(page).press("Enter");
+  await expect(go(page)).toHaveText("Build it for real");
+  await go(page).click();
   await expect(page).toHaveURL(/\/make$/);
-  await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
-  await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
-  await expect(page.getByText("This is a new Retro TV project.")).toBeVisible();
+  await expect(page.locator(".msg.user")).toHaveText(say);
+  await expect(page.locator(".msgs")).toContainText("7 AM, Monday to Friday");
+  await expect(page.locator(".msgs")).toContainText("Retro TV");
+  await page.reload();
+  await expect(page.locator(".msg.user")).toHaveCount(1);
+});
+
+test("says what it can't build, under the box", async ({ page }) => {
+  await ready(page);
+  await box(page).fill("Green pod that nods");
+  await expect(page.locator(".lp-tip")).toHaveText("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.");
+});
+
+test("what a person types is shown as text, never run", async ({ page }) => {
+  await ready(page);
+  await box(page).fill('<img src=x onerror="window.hit=1"> red clock');
+  await scrollIn(page, "#life", 0.1);
+  await expect(page.locator(".lp-beat")).toContainText("<img src=x");
+  expect(await page.evaluate(() => "hit" in window)).toBe(false);
+  await expect(page.locator(".lp-beat img, .lp-mirror img")).toHaveCount(0);
+});
+
+test("Resume names the last project and opens it", async ({ page }) => {
   await page.goto("/");
-  await hero(page).getByRole("link", { name: "Resume x" }).click();
+  await page.evaluate((proj) => localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 })), newProject("x"));
+  await page.reload();
+  await page.getByRole("link", { name: "Resume x" }).click();
   await expect(page).toHaveURL(/\/make$/);
   await expect(page.getByTestId("design-name")).toHaveText("x");
 });
 
-test("Start opens the chat even if the build guide was open", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate((proj) => {
-    localStorage.setItem("poiara.ui.v1", JSON.stringify({ state: { step: 6, mode: "guide" }, version: 0 }));
-    localStorage.setItem("poiara.project.v1", JSON.stringify({ state: { project: proj }, version: 0 }));
-  }, newProject("keep me"));
-  await page.reload();
-  await hero(page).locator("[data-cta]").click();
-  await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Resume keep me" })).toBeVisible();
-});
+// ---------- from idea to alive ----------
 
-// ---------- the story ----------
-
-test("scrolling walks through Shape, Wire, Code and Build", async ({ page }) => {
+test("scrolling goes from idea to alive, and a step can be pressed", async ({ page }) => {
   await ready(page);
-  const titles = ["", "Shape it.", "Wire it.", "Code it.", "Build it."];
-  for (let i = 1; i <= 4; i++) {
-    await scrollStory(page, REST[i]);
-    await expect(hero(page)).toHaveAttribute("data-chapter", String(i));
-    await expect(hero(page).locator(".story-caption h2")).toHaveText(titles[i]);
+  const now = page.locator("#life [aria-current=step]");
+  for (const [i, name] of ["Idea", "Sketch", "Body", "Brain", "Alive"].entries()) {
+    await scrollIn(page, "#life", (i + 0.5) / 5);
+    await expect(now).toHaveText(name);
   }
+  await page.locator("#life").getByRole("button", { name: "Sketch" }).click();
+  await expect(now).toHaveText("Sketch");
+  await expect(page.locator(".lp-beat h2")).toHaveText("Poiara designs it.");
 });
 
-test("the chapter rail jumps to a chapter and marks it", async ({ page }) => {
+test("a reminder can be added, and dismissed when its time comes", async ({ page }) => {
   await ready(page);
-  await hero(page).getByRole("button", { name: "02 Wire" }).click();
-  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
-  await expect(hero(page).getByRole("button", { name: "02 Wire" })).toHaveAttribute("aria-current", "step");
+  await scrollIn(page, "#day", 0.95);
+  await page.getByRole("button", { name: "Remind me to stretch at 3 pm" }).click();
+  await expect(box(page)).toHaveValue(/stretch at 3.pm$/);
+  await scrollIn(page, "#day", 0.5);
+  await expect(page.locator(".lp-clock")).toHaveText("3:00");
+  await page.getByRole("button", { name: "Press its button" }).click();
+  await expect(page.locator("#day h2")).toContainText("Dismissed");
 });
 
-test("the hero keeps its one button through the whole story", async ({ page }) => {
+test("the build guide goes from buying to meeting it", async ({ page }) => {
   await ready(page);
-  for (const p of [0, ...REST.slice(1)]) {
-    await scrollStory(page, p);
-    await expect(hero(page).locator("[data-cta]:visible")).toHaveCount(p === REST[4] || p === 0 ? 1 : 0);
-  }
+  await page.locator("#build").scrollIntoViewIfNeeded();
+  const guide = page.locator("#build");
+  await guide.getByRole("button", { name: /^Screen/ }).click();
+  await expect(guide.getByRole("button", { name: /^Screen/ })).toHaveAttribute("aria-pressed", "true");
+  await guide.getByRole("button", { name: "Next: print it" }).click();
+  await expect(guide).toContainText("That’s an estimate.");
+  await guide.getByRole("button", { name: "Next: wire it" }).click();
+  await expect(guide.getByRole("button", { name: "Next: install" })).toBeDisabled();
+  await guide.getByRole("button", { name: "Connect them all" }).click();
+  await guide.getByRole("button", { name: "Next: install" }).click();
+  await guide.getByRole("button", { name: "Try the install" }).click();
+  await guide.getByRole("button", { name: "Next: meet it" }).click();
+  await guide.getByRole("textbox", { name: "Your robot’s name" }).fill("Pip");
+  await guide.getByRole("button", { name: "Build it for real" }).click();
+  await expect(page.getByTestId("design-name")).toHaveText("Pip");
 });
 
-test("the page keeps its h1 while the story plays", async ({ page }) => {
+test("every part and wire can be opened and closed", async ({ page }) => {
   await ready(page);
-  await scrollStory(page, REST[2]);
-  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
+  await page.locator("#build").getByRole("button", { name: "See every part and wire" }).click();
+  const sheet = page.getByRole("dialog", { name: "Every part and wire" });
+  await expect(sheet).toContainText("ESP32-S3 DevKitC-1 board");
+  await expect(sheet.locator("svg path").first()).toBeAttached();
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toBeHidden();
+});
+
+test("a robot from the gallery goes into the box", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: /^Quiet white pod clock/ }).click();
+  await expect(box(page)).toHaveValue("Quiet white pod clock with no face");
+});
+
+// ---------- when something is missing ----------
+
+test("no 3D: a picture, every word, and the way into the builder", async ({ page }) => {
+  await noWebgl(page);
+  await ready(page, false);
+  await expect(page.locator(".lp-still")).toBeVisible();
+  expect(await page.locator(".lp-still").evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(300);
+  await scrollIn(page, "#life", 0.5);
+  await expect(page.locator(".lp-beat h2")).toHaveText("Your printer makes it.");
+  await scrollIn(page, "#make", 0);
+  await go(page).click();
+  await expect(page.locator(".msg.user")).toHaveText(OPENING);
+});
+
+test("the page still works when the 3D files can't load", async ({ page }) => {
+  await page.route("**/landing/*.json", (r) => r.fulfill({ status: 404, body: "" }));
+  await ready(page);
+  await go(page).click();
+  await expect(page).toHaveURL(/\/make$/);
+});
+
+test("the 3D stops drawing while it is covered, and starts again", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { draws: number };
+    w.draws = 0;
+    const orig = WebGL2RenderingContext.prototype.drawElements;
+    WebGL2RenderingContext.prototype.drawElements = function (...a) {
+      if ((this.canvas as HTMLCanvasElement).isConnected) w.draws++;
+      return orig.apply(this, a);
+    };
+  });
+  await ready(page);
+  const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
+  const a = await draws();
+  await expect.poll(draws).toBeGreaterThan(a);
+  await scrollIn(page, "#more", 0.5);
+  await page.waitForTimeout(500);
+  const b = await draws();
+  await page.waitForTimeout(700);
+  expect(await draws()).toBe(b);
+  await scrollIn(page, "#make", 0);
+  await expect.poll(draws).toBeGreaterThan(b);
+});
+
+test("on a phone the headline, the box and the button are on the first screen, and nothing sticks out", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page);
+  for (const e of [page.getByRole("heading", { level: 1 }), box(page), go(page)]) await expect(e).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+// ---------- copy and accessibility ----------
+
+test("no hype words or unchecked claims on the page", async ({ page }) => {
+  await ready(page);
+  const text = await page.locator("body").innerText();
+  expect(text).not.toMatch(/\b(revolutionary|unleash|seamless|magic|ai-powered|smart|empower)\b/i);
+  expect(text).not.toMatch(/no supports|no soldering/i);
+});
+
+test("the 3D has a name, the menu goes to real sections, and headings are in order", async ({ page }) => {
+  await ready(page);
+  await expect(page.getByRole("img", { name: "Your robot in 3D" })).toHaveCount(1);
+  for (const a of await page.locator("header nav a").all()) await expect(page.locator((await a.getAttribute("href"))!)).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 });
 
-test("Shape counts every printed piece, hinge pin included", async ({ page }) => {
-  await ready(page);
-  await scrollStory(page, REST[1]);
-  await expect(hero(page).locator(".story-facts")).toContainText("Printed pieces5");
-});
-
-test("Shape gives the real height of the Retro TV, antennas included", async ({ page }) => {
-  const mesh = JSON.parse(await readFile("public/landing/retro-tv.json", "utf8"));
-  let top = -Infinity;
-  for (const piece of Object.values(mesh.pieces) as { positions: string }[]) {
-    const f = new Float32Array(new Uint8Array(Buffer.from(piece.positions, "base64")).buffer);
-    for (let i = 2; i < f.length; i += 3) top = Math.max(top, f[i]);
-  }
-  await ready(page);
-  await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: "Retro TV" }).click();
-  await expect(hero(page)).toHaveAttribute("data-style", "retro-tv");
-  await scrollStory(page, REST[1]);
-  await expect(hero(page).locator(".story-facts")).toContainText(`× ${Math.round(top)} mm`);
-});
-
-test("the chapter rail is readable", async ({ page }) => {
-  await page.goto("/");
-  const op = await hero(page).locator(".story-rail button").first().evaluate((el) => Number(getComputedStyle(el).opacity));
-  expect(op).toBeGreaterThanOrEqual(0.72);
-});
-
-test("the no-3D picture doesn't bake in the word", async ({ page }) => {
-  await page.addInitScript(() => {
-    const orig = HTMLCanvasElement.prototype.getContext;
-    // @ts-expect-error test override
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
-      if (String(type).startsWith("webgl")) return null;
-      return orig.call(this, type, ...rest);
-    };
-  });
-  await page.goto("/");
-  const img = page.getByRole("img", { name: /A Poiara desk bot/ });
-  await expect(img).toBeVisible();
-  await expect(img).not.toHaveAttribute("alt", /NOD/);
-  await expect(page.locator(".story-word")).toHaveCount(1);
-});
-
-test("the big word sits above the bot, not on top of it", async ({ page }) => {
-  await ready(page);
-  const word = (await hero(page).locator(".story-word").boundingBox())!;
-  const vh = page.viewportSize()!.height;
-  expect(word.y + word.height).toBeLessThanOrEqual(vh * 0.48);
-});
-
-test("the word goes quiet while the camera is close", async ({ page }) => {
-  await ready(page);
-  await scrollStory(page, REST[2]);
-  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
-  await expect.poll(() => hero(page).locator(".story-word").evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(0.6);
-});
-
-test("Build shows real facts: guide steps, print time apart from hands-on time, and this body's bed", async ({ page }) => {
-  await ready(page);
-  await scrollStory(page, REST[4]);
-  const facts = hero(page).locator(".story-facts");
-  await expect(facts).toContainText(`Guide steps${buildGuide(heroProject("rounded-cube")).length}`);
-  await expect(facts).toContainText("Printer bedAt least 119 × 119 mm");
-  await expect(facts).toContainText("Hands-on timeNot timed yet");
-  await expect(facts).not.toContainText(/\bYes\b/);
-});
-
-test("Code shows the bot's real firmware", async ({ page }) => {
-  await ready(page);
-  await scrollStory(page, REST[3]);
-  await expect(hero(page).locator(".story-code")).toContainText("void setup");
-});
-
-test("reduced motion snaps to each chapter's resting state", async ({ page }) => {
-  await ready(page);
-  await scrollStory(page, (REST[2] + 0.4) / 2);
-  await expect(hero(page)).toHaveAttribute("data-chapter", "2");
-  await expect.poll(() => num(page, "data-p")).toBeCloseTo(REST[2], 3);
-});
-
-test("body switch keeps the last click", async ({ page }) => {
-  await ready(page);
-  const bodies = hero(page).getByRole("group", { name: "Body" });
-  await bodies.getByRole("button", { name: "Retro TV" }).click();
-  await bodies.getByRole("button", { name: "Rounded cube" }).click();
-  await bodies.getByRole("button", { name: "Retro TV" }).click();
-  await expect(hero(page)).toHaveAttribute("data-style", "retro-tv");
-  await expect(bodies.getByRole("button", { name: "Retro TV" })).toHaveAttribute("aria-pressed", "true");
-});
-
-test("after the intro nothing moves on its own", async ({ page }) => {
+test("the whole page scrolls without console errors", async ({ page }) => {
+  const errors = errorsOf(page);
   await ready(page, false);
-  await page.waitForTimeout(2600);
-  const yaw = await num(page, "data-yaw");
-  const p = await num(page, "data-p");
-  await page.waitForTimeout(1500);
-  expect(await num(page, "data-yaw")).toBeCloseTo(yaw, 3);
-  expect(await num(page, "data-p")).toBe(p);
+  for (const id of ["#why", "#life", "#day", "#build", "#more", "#ask", "#kit"])
+    for (const part of [0, 0.5, 1]) {
+      await scrollIn(page, id, part);
+      await page.waitForTimeout(150);
+    }
+  expect(errors).toEqual([]);
 });
 
-test("hovering the button makes the bot nod once", async ({ page }) => {
-  await ready(page, false);
-  await page.waitForTimeout(2600);
-  const before = await num(page, "data-nods");
-  await hero(page).locator("[data-cta]").hover();
-  await expect.poll(() => num(page, "data-nods")).toBe(before + 1);
-});
+// ---------- kits ----------
 
-test("no webgl shows a still picture and the story text", async ({ page }) => {
-  await page.addInitScript(() => {
-    const orig = HTMLCanvasElement.prototype.getContext;
-    // @ts-expect-error test override
-    HTMLCanvasElement.prototype.getContext = function (type: string, ...rest: unknown[]) {
-      if (String(type).startsWith("webgl")) return null;
-      return orig.call(this, type, ...rest);
-    };
-  });
-  await page.goto("/");
-  await expect(page.getByRole("img", { name: /A Poiara desk bot/ })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-});
-
-test("parts and wires still show when the shell file can't load", async ({ page }) => {
-  await page.route("**/landing/*.json", (r) => r.fulfill({ status: 404, body: "" }));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
-  await expect(hero(page)).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
-  await expect(hero(page)).toHaveAttribute("data-parts", "5");
-  await expect(hero(page)).toHaveAttribute("data-shell", "missing");
-});
-
-test("the 3D stops drawing while the story is scrolled out of view", async ({ page }) => {
-  await ready(page);
-  const frames = () => num(page, "data-frames");
-  const a = await frames();
-  await expect.poll(frames).toBeGreaterThan(a);
-  await page.locator("#faq").scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-  const b = await frames();
-  await page.waitForTimeout(600);
-  expect(await frames()).toBe(b);
-  await page.evaluate(() => scrollTo(0, 0));
-  await expect.poll(frames).toBeGreaterThan(b);
-});
-
-test("phone layout hides the facts, code and tags and keeps the copy on screen", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await ready(page);
-  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
-  await expect(hero(page).locator("[data-cta]")).toBeInViewport();
-  await scrollStory(page, REST[3]);
-  await expect(hero(page).locator(".story-facts")).toBeHidden();
-  await expect(hero(page).locator(".story-code")).toBeHidden();
-  await expect(hero(page).locator(".story-caption")).toBeInViewport();
-});
-
-// ---------- accessibility and copy ----------
-
-test("screen readers get every chapter, and the 3D is labelled", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator('[aria-label="3D model of a Poiara desk bot"]')).toHaveCount(1);
-  await expect(hero(page).locator(".sr-only h2")).toHaveText(["Shape it.", "Wire it.", "Code it.", "Build it."]);
-});
-
-test("labels use sentence case", async ({ page }) => {
-  await page.goto("/");
-  const tt = (sel: string) => page.locator(sel).first().evaluate((el) => getComputedStyle(el).textTransform);
-  expect(await tt(".story-nav a")).toBe("none");
-  expect(await tt(".story-rail button")).toBe("none");
-  expect(await tt(".story-bodies span")).toBe("none");
-});
-
-test("no hype words or unchecked claims on the page", async ({ page }) => {
-  await page.goto("/");
-  const text = await page.locator("body").innerText();
-  expect(text).not.toMatch(/\b(revolutionary|unleash|seamless|magic|ai-powered|smart|empower)\b/i);
-  expect(text).not.toMatch(/no supports/i);
-});
-
-test("the landing page runs the whole story without console errors", async ({ page }) => {
-  const errors: string[] = [];
-  page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
-  });
-  await ready(page, false);
-  for (const p of [...REST, 0]) {
-    await scrollStory(page, p);
-    await page.waitForTimeout(300);
-  }
-  expect(errors.filter((e) => !/Download the React DevTools/.test(e))).toEqual([]);
-});
-
-// ---------- sections ----------
-
-test("the story replaces How it works, and the nav points at it", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#how")).toHaveCount(0);
-  await expect(hero(page).getByRole("link", { name: "How it works" })).toHaveAttribute("href", "#story");
-});
-
-test("the sections use the same light palette as the story", async ({ page }) => {
-  await page.goto("/");
-  const bg = await page.locator(".landing").evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(bg).toBe("rgb(242, 230, 216)");
-});
-
-test("hero still has one call to action with the sections below", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#faq")).toBeVisible();
-  await expect(hero(page).locator("[data-cta]")).toHaveCount(1);
-});
-
-test("what you need follows the claims flags", async ({ page }) => {
-  await page.goto("/");
-  const need = page.locator("#need");
-  await expect(need).toContainText("Some displays ship with loose pins");
-  await expect(need).not.toContainText("No soldering.");
-});
-
-import { execFileSync } from "node:child_process";
 /** Rows for this email in the local D1 the Worker writes to. */
 async function linesFor(email: string): Promise<unknown[]> {
   const out = execFileSync("npx", ["wrangler", "d1", "execute", "poiara", "--local", "-c", "worker/wrangler.jsonc", "--json", "--command", `SELECT email FROM waitlist WHERE email = '${email.toLowerCase().replace(/'/g, "''")}'`], { encoding: "utf8" });
@@ -359,36 +284,4 @@ test("waitlist names the field that needs fixing", async ({ page }) => {
   await fillKit(page, "x@example.com");
   await page.locator("#kit").getByRole("button", { name: "Save me a kit" }).click();
   await expect(page.locator("#kit")).toContainText("Check your email address.");
-});
-
-test("the bot's face screen is big enough to read as a face, and fits its head", async ({ page }) => {
-  await ready(page);
-  const bodies = { "rounded-cube": "Rounded cube", "retro-tv": "Retro TV", pod: "Pod" } as const;
-  for (const style of ["rounded-cube", "retro-tv", "pod"] as const) {
-    if (style !== "rounded-cube") await hero(page).getByRole("group", { name: "Body" }).getByRole("button", { name: bodies[style] }).click();
-    await expect(hero(page)).toHaveAttribute("data-style", style);
-    // The 2.4-inch panel shows 48.96 x 36.72 mm.
-    await expect.poll(() => num(page, "data-screen-w")).toBeGreaterThanOrEqual(48);
-    const w = await num(page, "data-screen-w");
-    const h = await num(page, "data-screen-h");
-    expect(h).toBeGreaterThanOrEqual(36);
-    expect(w).toBeLessThan(84); // the head is 84 mm wide
-  }
-});
-
-test("the Pod smiles instead of nodding", async ({ page }) => {
-  await ready(page, false);
-  const bodies = page.getByRole("group", { name: "Body" });
-  await bodies.getByRole("button", { name: "Pod" }).click();
-  await expect(bodies.getByRole("button", { name: "Pod" })).toHaveAttribute("aria-pressed", "true");
-  await expect(hero(page)).toHaveAttribute("data-style", "pod");
-  await page.waitForTimeout(600);
-  await hero(page).locator("[data-cta]").focus();
-  await expect(hero(page)).toHaveAttribute("data-gesture", "smile");
-  await bodies.getByRole("button", { name: "Rounded cube" }).click();
-  await expect(hero(page)).toHaveAttribute("data-style", "rounded-cube");
-  await page.waitForTimeout(600);
-  await page.locator("body").click({ position: { x: 5, y: 5 } });
-  await hero(page).locator("[data-cta]").focus();
-  await expect(hero(page)).toHaveAttribute("data-gesture", "nod");
 });

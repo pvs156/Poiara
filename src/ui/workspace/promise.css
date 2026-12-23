@@ -58,7 +58,7 @@
 .pr-blockers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .pr-blockers li { display: grid; gap: 6px; justify-items: start; font-size: 0.85rem; overflow-wrap: anywhere; }
 /* The panel has the primary action here; Export stays, as one of the tools. */
-.bot-panel:has(> .promise) .go-export { background: rgb(255 253 248 / 0.92); border-color: var(--line); color: var(--ink); }
+.bot-panel:has(> .promise) .go-export { background: rgb(255 255 255 / 0.92); border-color: var(--line); color: var(--ink); }
 /* One orange button at a time: beside the panel, the reply's own preview is a second way in. */
 @media (min-width: 1100px) {
   body:has(.promise) .msg-btn.strong { background: var(--panel); border-color: var(--line); color: var(--ink); }

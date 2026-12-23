@@ -1,5 +1,6 @@
 "use client";
-import { createElement, useState } from "react";
+import { createElement, useState, type CSSProperties } from "react";
+import { toneOf } from "@/landing/tones";
 import { Viewer, type CameraView } from "../Viewer";
 import { useDerived } from "../derive";
 import { useGrowthNote, useModel, useUi, type Tab } from "../state";
@@ -31,8 +32,11 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
   const fitIssues = [...(d.pinError ? [d.pinError] : []), ...d.issues.map((i) => i.message)];
   const growth = useGrowthNote((s) => s.note);
 
+  const on = (id: "face" | "clock") => d.project.features.some((f) => f.id === id && f.enabled);
+  const tone = toneOf(p.color);
+
   return (
-    <div className={adjust ? "bot-panel with-adjust" : "bot-panel"}>
+    <div className={adjust ? "bot-panel with-adjust" : "bot-panel"} style={{ "--room": tone.wall, "--room-ink": tone.ink } as CSSProperties}>
       <div className="stage" aria-label="3D view" role="region">
         {hasParts ? (
           <Viewer
@@ -42,6 +46,7 @@ function BotPanel({ onGo, adjust, setAdjust }: { onGo: (t: Tab) => void; adjust:
             color={p.color}
             pivotZ={d.style.pivotZ(p)}
             size={{ width: p.width, depth: p.depth, height: p.height, top: d.style.topZ(p) }}
+            screen={{ face: on("face"), clock: on("clock") }}
             ghost={inside}
             showParts={inside ? "all" : "none"}
             exploded={exploded}

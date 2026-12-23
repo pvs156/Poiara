@@ -28,33 +28,49 @@ export function heroPieces(styleId: StyleId): HeroPieceName[] {
   return HERO_PIECES.filter((n) => STYLES[styleId].pieces.includes(n));
 }
 
+/**
+ * One piece, small enough for a web page: corners in 1/100 mm, normals in 1/127, and the corners of each triangle.
+ * Base64 of an Int16Array, an Int8Array and a Uint16Array.
+ */
+export type PackedPiece = { p: string; n: string; i: string };
 export type LandingMesh = {
   styleId: StyleId;
   params: ShellParams;
   pivotZ: number;
-  pieces: Partial<Record<HeroPieceName, { positions: string; normals: string }>>;
+  pieces: Partial<Record<HeroPieceName, PackedPiece>>;
   placements: Placement[];
   pins: PinAssignment[];
-  firmware: string;
   hash: string;
 };
 
-const toB64 = (bytes: Uint8Array) => {
+const PER_MM = 100;
+/** The furthest corner an Int16 can hold (mm). Beyond it a corner would wrap round to the other side. */
+export const REACH = 32767 / PER_MM;
+
+const toB64 = (a: Int16Array | Int8Array | Uint16Array): string => {
+  const bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
   if (typeof Buffer !== "undefined") return Buffer.from(bytes).toString("base64");
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 };
-const fromB64 = (b64: string) => {
-  if (typeof Buffer !== "undefined") return new Uint8Array(Buffer.from(b64, "base64"));
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-};
+const fromB64 = (b64: string): ArrayBuffer => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
 
-export function encodeF32(a: Float32Array): string {
-  return toB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+export function packPiece(vertices: number[], normals: number[], triangles: number[]): PackedPiece {
+  if (vertices.length / 3 > 65535) throw new Error("too many corners for a landing mesh");
+  if (vertices.some((v) => Math.abs(v) > REACH)) throw new Error(`a landing mesh reaches past ${REACH} mm`);
+  return {
+    p: toB64(Int16Array.from(vertices, (v) => Math.round(v * PER_MM))),
+    n: toB64(Int8Array.from(normals, (v) => Math.round(Math.max(-1, Math.min(1, v)) * 127))),
+    i: toB64(Uint16Array.from(triangles)),
+  };
 }
 
-export function decodeF32(s: string): Float32Array {
-  const bytes = fromB64(s);
-  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+/** Back to millimetres: corners, normals and triangles. */
+export function unpackPiece({ p, n, i }: PackedPiece): { positions: Float32Array; normals: Float32Array; index: Uint16Array } {
+  return {
+    positions: Float32Array.from(new Int16Array(fromB64(p)), (v) => v / PER_MM),
+    normals: Float32Array.from(new Int8Array(fromB64(n)), (v) => v / 127),
+    index: new Uint16Array(fromB64(i)),
+  };
 }

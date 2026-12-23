@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { HERO_PARAMS, heroProject, heroPieces, encodeF32, decodeF32, type LandingMesh } from "@/landing/meshData";
+import { HERO_PARAMS, heroProject, heroPieces, packPiece, unpackPiece, REACH, type LandingMesh } from "@/landing/meshData";
 import { buildLandingMesh } from "@/landing/buildLandingMesh";
 import { initCad } from "@/geometry/build";
 import { checkFit } from "@/geometry/checks";
@@ -37,21 +37,29 @@ describe("hero params", () => {
   });
 });
 
-describe("float encoding", () => {
-  it("round-trips", () => {
-    const x = new Float32Array([0, 1.5, -2.25, 3e-4]);
-    expect(Array.from(decodeF32(encodeF32(x)))).toEqual(Array.from(x));
+describe("a packed piece", () => {
+  it("keeps every corner to a hundredth of a millimetre, antennas included", () => {
+    const at = [0, 1.504, -52.25, 61, -61, 178.8];
+    const back = unpackPiece(packPiece(at, [0, 0, 1, 0, -1, 0], [0, 1, 0]));
+    at.forEach((v, i) => expect(Math.abs(back.positions[i] - v)).toBeLessThanOrEqual(0.0051));
+    expect(Array.from(back.normals)).toEqual([0, 0, 1, 0, -1, 0]);
+    expect(Array.from(back.index)).toEqual([0, 1, 0]);
+  });
+  it("refuses a corner it can't hold, instead of wrapping it round to the other side", () => {
+    expect(() => packPiece([0, 0, REACH + 1], [0, 0, 1], [0, 0, 0])).toThrow(/reaches past/);
   });
 });
 
 describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
-  it("the committed mesh has the hero pieces and the universal firmware", async () => {
+  it("the committed mesh has the hero pieces, standing on the bed at their real height", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
     expect(Object.keys(committed.pieces).sort()).toEqual([...heroPieces(s)].sort());
-    expect(committed.firmware).toContain("setup_nod");
-    // The universal firmware: features switch on at run time, no compile-time flags.
-    expect(committed.firmware).toContain("S.has(");
-    expect(committed.firmware).not.toContain("#if HAS_");
+    const z = Object.values(committed.pieces).flatMap((p) => Array.from(unpackPiece(p!).positions).filter((_, i) => i % 3 === 2));
+    const top = z.reduce((a, b) => Math.max(a, b));
+    expect(z.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0, 1);
+    // The antennas lean, so their tips are a little below the box around them.
+    expect(top).toBeLessThanOrEqual(STYLES[s].topZ(committed.params) + 0.1);
+    expect(top).toBeGreaterThan(STYLES[s].topZ(committed.params) - 3);
   });
   it("includes the 2.4-inch screen on its board", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;

@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 /** What the landing page says, held to the data it is about. */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+// The words React writes are what is held to the data here; the moving parts are tested in a browser.
+vi.mock("@/landing/controller", () => ({ mountLanding: () => () => {} }));
+
 import { TEMPLATES } from "@/catalog/templates";
 import { applyEdits } from "@/chat/edits";
 import { planEdits } from "@/chat/plan";
@@ -8,10 +13,9 @@ import { chatRules } from "@/chat/rules";
 import { restyle } from "@/derive/design";
 import { EXCLUSIONS } from "@/derive/resolve";
 import { STYLES } from "@/geometry/styles";
-import { needBed, needTime } from "@/landing/claims";
+import { needBed, needTime, solderFaq } from "@/landing/claims";
 import { BODY_FIGURES, bedText } from "@/landing/figures";
-import { Sections } from "@/landing/Sections";
-import { CHAPTERS, bodyOf, wordOf } from "@/landing/story";
+import { Landing } from "@/landing/Landing";
 import { STYLE_IDS } from "@/model/ids";
 import { newProject } from "@/model/project";
 import { EXAMPLE_SENTENCE, exampleProject } from "@/templates/example";
@@ -52,20 +56,18 @@ describe("the claims", () => {
     expect(handsOn).toMatch(/guess/);
     expect(handsOn).toMatch(/[Nn]obody has timed/);
   });
-  it("a body that can't nod isn't said to", () => {
-    const build = CHAPTERS.find((c) => c.id === "build")!;
-    expect(bodyOf(build, true)).toMatch(/nods/);
-    expect(bodyOf(build, false)).not.toMatch(/nod/);
-    expect(wordOf(CHAPTERS[0], false)).not.toBe("NOD");
-  });
-  it("the page makes no blanket claim, says Preview, and starts the example", async () => {
-    ui = await mount(<Sections />);
+  it("the page says a preview is a preview: no blanket claim, and that nobody has built one", async () => {
+    ui = await mount(<Landing />);
     const text = ui.host.textContent!;
-    expect(text).not.toMatch(/afternoon|220|tested|verified|qualified/i);
-    const example = ui.host.querySelector("#example")!;
-    for (const s of [EXAMPLE_SENTENCE, "Preview", "“Stretch” at 3 PM, Monday to Friday", "No buzzer and no speaker", "estimate", "Nobody has built this one yet"]) expect(example.textContent).toContain(s);
-    const link = example.querySelector<HTMLAnchorElement>("a")!;
-    expect(link.textContent).toBe("Start this Silent stretch TV");
-    expect(link.getAttribute("href")).toBe("/make?start=silent-stretch-tv");
+    expect(text).not.toMatch(/afternoon|220|\btested\b|verified|qualified|under way|in progress/i);
+    expect(text).toContain("nobody has finished a robot from these exact parts");
+    for (const s of [needTime().print, needTime().handsOn, needBed(), solderFaq()]) expect(text).toContain(s);
+  });
+  it("the first screen sells the platform: no parts, prices, colours or examples to click", async () => {
+    ui = await mount(<Landing />);
+    const first = ui.host.querySelector("#make")!;
+    expect(first.querySelectorAll("button")).toHaveLength(1);
+    expect(first.textContent).not.toMatch(/\$|\bparts?\b|\bwires?\b/i);
+    expect(ui.host.querySelector("h1")!.textContent).toBe("Idea to alive.");
   });
 });

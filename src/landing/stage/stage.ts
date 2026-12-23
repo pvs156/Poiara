@@ -1,0 +1,493 @@
+/** The bot in its 3D printer, and everything it can do on the landing page. Browser only. Millimetres, Y up, front +Z. */
+import * as THREE from "three";
+import type { PartId, StyleId } from "@/model/ids";
+import type { LandingMesh } from "../meshData";
+import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
+import { buildPrinter, usbCable } from "./printer";
+import { buildRobot, dropRobot, type Look, type Robot } from "./robot";
+import { clamp, clockText, smooth, TAU } from "./util";
+
+export type Show = {
+  style: StyleId;
+  color: string;
+  face: boolean;
+  clock: boolean;
+  nod: boolean;
+  button: boolean;
+  /** The parts in the design, for the view with the bot apart. */
+  parts: PartId[];
+  /** Minutes since midnight on its clock; null for the real time. */
+  min: number | null;
+  /** 0..1 while the software goes on. */
+  progress: number | null;
+  /** How many of the screen's wires are in. */
+  wired: number;
+  /** Only the printed pieces. */
+  bare: boolean;
+};
+export type View = { dist: number; y: number; x: number; oy: number; tilt: number; yaw: number; night: number };
+/** What a line on the page can point at. */
+export type Spot = "screen" | "face" | "head" | "neck" | "button" | "body" | "board" | "servo" | "sound";
+export type StillOptions = { w: number; h: number; view: Partial<View>; min: number; shots?: number; happy?: boolean; msg?: string };
+
+export type StageOptions = {
+  /** Fetches the printed pieces of a body. */
+  load: (style: StyleId) => Promise<LandingMesh>;
+  /** Where a drag turns the bot. */
+  grab?: HTMLElement;
+  /** The bot was pressed while it showed a message. */
+  onDismiss?: () => void;
+  /** Nothing of the stage is on screen: don't draw. */
+  paused?: () => boolean;
+  /** The person asked for less motion. */
+  still: boolean;
+};
+
+const LAMPS: [number, number][] = [[0, 0], [62, 26], [-62, -22], [24, -60], [-26, 58]];
+/** Higher than anything: nothing is cut off. */
+const ALL = 1e5;
+const NEVER = -9e9;
+const SOUND: PartId[] = ["buzzer-passive-12mm", "speaker-28mm"];
+
+export type Stage = ReturnType<typeof createStage>;
+
+export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
+  const { still } = opts;
+  const gone = new AbortController();
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  gl.setPixelRatio(Math.min(2, devicePixelRatio));
+  gl.localClippingEnabled = true;
+  gl.shadowMap.enabled = true;
+  gl.shadowMap.type = THREE.PCFShadowMap;
+  gl.toneMapping = THREE.NeutralToneMapping;
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(22, 1, 20, 5000);
+  scene.environment = studioLight(gl);
+  scene.environmentIntensity = 0.62;
+
+  // One softbox is five small lights: their shadows overlap into one with a soft edge.
+  const key = new THREE.Group();
+  scene.add(key);
+  const lamps = LAMPS.map(([x, y]) => {
+    const l = new THREE.DirectionalLight("#fff4e6", 0.42);
+    l.position.set(-260 + x, 520 + y, 330 - x * 0.7);
+    l.castShadow = true;
+    l.shadow.mapSize.set(1024, 1024);
+    l.shadow.radius = 9;
+    l.shadow.bias = -0.0008;
+    l.shadow.normalBias = 0.9;
+    Object.assign(l.shadow.camera, { left: -240, right: 280, top: 320, bottom: -240, near: 60, far: 1200 });
+    key.add(l, l.target);
+    return l;
+  });
+  const rim = new THREE.DirectionalLight("#fff", 0.7);
+  rim.position.set(320, 260, -420);
+  scene.add(rim);
+
+  const flat = (w: number, h: number, m: THREE.Material, y: number) => {
+    const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    o.rotation.x = -Math.PI / 2;
+    o.position.y = y;
+    return o;
+  };
+  const floorMat = new THREE.ShadowMaterial({ opacity: 0.2 });
+  const floor = flat(5000, 5000, floorMat, 0);
+  floor.receiveShadow = true;
+  const blobMat = new THREE.MeshBasicMaterial({ map: spot([[0, "rgba(0,0,0,.62)"], [0.45, "rgba(0,0,0,.3)"], [1, "rgba(0,0,0,0)"]], 20), transparent: true, depthWrite: false, color: "#000" });
+  const blob = flat(1, 1, blobMat, 0.15);
+  const poolMat = new THREE.MeshBasicMaterial({ map: spot([[0, "rgba(255,255,255,.5)"], [1, "rgba(255,255,255,0)"]]), transparent: true, depthWrite: false, toneMapped: false });
+  const pool = flat(900, 760, poolMat, 0.05);
+  const rig = new THREE.Group();
+  const cable = usbCable();
+  const printer = buildPrinter();
+  rig.add(blob, cable);
+  scene.add(floor, pool, rig, printer.root);
+
+  const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), ALL);
+  const cutAt = { value: ALL };
+  const shell = plastic("#e5472b", cutAt);
+  const screen = screenPicture();
+  const look: Look = { shell, sketch: sketchLines(), face: new THREE.MeshBasicMaterial({ map: screen.texture, transparent: true, toneMapped: false, depthWrite: false }) };
+
+  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false };
+  const now0 = performance.now();
+  const act = {
+    nodAt: NEVER, happyTo: 0, msg: "", msgTo: 0, wake: 0, apart: 0, apartTo: 0, look: 0, lookY: 0, eye: [0, 0] as [number, number], eyeTo: 0,
+    pressAt: NEVER, turn: 0, speed: 0, button: 0, squash: NEVER, armY: 210,
+    /** Printing: when it began and how long it takes. */
+    printAt: NEVER, printMs: 1, wasPrinting: false,
+    /** Drawn and printed by the scroll instead of by time. */
+    manual: null as { draw: number; cut: number } | null,
+    sketching: false, sketchAt: 0, sketchMs: 1, empty: true, bed: 1, bedTo: 1, gantry: 0, gantryTo: 0,
+  };
+  type Act = typeof act;
+  const V: View = { dist: 760, y: 66, x: 0, oy: 0, tilt: 0.13, yaw: -0.3, night: 0 };
+  const to: View = { ...V };
+  const tint = new THREE.Color(show.color);
+  const hooks: ((t: number) => void)[] = [];
+  let W = 1;
+  let H = 1;
+  let before = now0;
+  let bot: Robot | null = null;
+  let frames = 0;
+  let ended = false;
+
+  // ---------- the printed pieces, fetched once for each body ----------
+  const files = new Map<StyleId, Promise<LandingMesh>>();
+  const file = (style: StyleId): Promise<LandingMesh> => {
+    const had = files.get(style);
+    if (had) return had;
+    const f = opts.load(style);
+    files.set(style, f);
+    f.catch(() => files.delete(style)); // the next look at this body tries again
+    return f;
+  };
+  function put(data: LandingMesh) {
+    if (bot) {
+      rig.remove(bot.root);
+      dropRobot(bot, look);
+    }
+    bot = buildRobot(data, look);
+    rig.add(bot.root);
+    bot.root.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      for (const m of [o.material].flat() as THREE.Material[]) {
+        if (m === look.sketch) continue;
+        m.clippingPlanes = [cut];
+        m.clipShadows = true;
+      }
+    });
+    printer.post.scale.y = (bot.top + 68) / 250;
+    printer.post.position.y = (bot.top + 68) / 2 - 7;
+  }
+  /** Shows the body the design has. Until its pieces are here, the last one stays. */
+  async function dress(): Promise<void> {
+    const style = show.style;
+    if (bot?.style === style) return;
+    const data = await file(style);
+    if (ended || show.style !== style || bot?.style === style) return;
+    const first = !bot;
+    put(data);
+    if (!first) act.squash = performance.now();
+  }
+
+  // ---------- one moment ----------
+  function printing(r: Robot, now: number, dt: number) {
+    const m = act.manual;
+    const p = m ? m.cut : (now - act.printAt) / act.printMs;
+    const on = m ? p > 0 && p < 1 : p >= 0 && p < 1;
+    const none = m ? p <= 0 : act.empty;
+    const h = none ? 0.01 : on ? p * r.top + 0.3 : ALL;
+    const ease = (rate: number) => (dt ? 1 - Math.exp(-dt * rate) : 1);
+    cut.constant = cutAt.value = h;
+    if (act.wasPrinting && !on) {
+      act.wasPrinting = false;
+      act.squash = now;
+      act.gantryTo = 0;
+    }
+    if (on) {
+      act.wasPrinting = true;
+      act.gantryTo = 1;
+    }
+    act.bed += (act.bedTo - act.bed) * ease(6);
+    act.gantry += (act.gantryTo - act.gantry) * ease(on ? 11 : 3);
+    act.armY += ((on ? h : 235) - act.armY) * (on ? ease(26) : ease(5));
+    printer.bed.visible = act.bed > 0.01;
+    printer.bed.scale.set(act.bed || 1e-4, 1, act.bed || 1e-4);
+    floor.position.y = -7.2 * act.bed;
+    pool.position.y = floor.position.y + 0.05;
+    printer.gantry.visible = act.gantry > 0.01;
+    printer.gantry.position.y = (1 - smooth(clamp(act.gantry))) * 460;
+    printer.arm.position.y = act.armY;
+    printer.tool.position.x = on ? Math.sin(now / 95) * 44 : printer.tool.position.x * 0.96;
+    printer.root.rotation.y = rig.rotation.y;
+
+    const drawn = m ? m.draw : clamp((now - act.sketchAt) / act.sketchMs);
+    const lines = (m ? drawn > 0 : act.sketching) && (none || on);
+    if (!m && !none && !on) act.sketching = false;
+    for (const g of r.sketches) g.visible = lines;
+    look.sketch.uniforms.lo.value = none ? -1 : h;
+    look.sketch.uniforms.hi.value = drawn >= 1 ? 400 : drawn * (r.top + 12);
+    blob.visible = !none;
+    cable.visible = !on && !none && act.apart < 0.02 && !show.bare;
+  }
+
+  function pose(r: Robot, now: number) {
+    const e = smooth(clamp(act.apart));
+    const nod = (now - act.nodAt) / 1000;
+    const breath = still || e > 0.02 ? 0 : Math.sin(now / 900) * 0.35;
+    r.body.position.y = r.rise.body * e;
+    r.pivot.position.y = r.pivotY + r.rise.head * e + (r.nods ? breath : 0);
+    r.neck.position.y = -r.pivotY + (r.rise.neck - r.rise.head) * e;
+    r.front.position.z = r.forward * e;
+    const open = e > 0.02 && !show.bare;
+    r.inside.visible = r.panel.visible = open;
+    for (const [id, o] of r.parts) o.visible = SOUND.includes(id) ? show.parts.some((x) => SOUND.includes(x)) : show.parts.includes(id);
+    const nodding = r.nods && show.nod && nod >= 0 && nod < 1.5 && !still ? Math.sin(nod * 8.6) * 0.2 * Math.pow(1 - nod / 1.5, 1.2) : 0;
+    r.pivot.rotation.x = r.nods ? nodding - act.lookY * 0.05 : 0;
+
+    const pr = (now - act.pressAt) / 1000;
+    const down = pr >= 0 && pr < 0.35 ? Math.sin((pr / 0.35) * Math.PI) * 2.4 : 0;
+    r.cap.position.y = (1 - act.button) * -9 - down;
+    r.cap.visible = act.button > 0.02;
+    r.plug.visible = !show.button;
+
+    const q = (now - act.squash) / 620;
+    const s = q >= 0 && q < 1 && !still ? Math.sin(q * TAU * 1.25) * 0.075 * (1 - q) : 0;
+    r.root.scale.set(1 - s * 0.6, 1 + s, 1 - s * 0.6);
+    blob.scale.set((r.box.max.x - r.box.min.x) * 1.36, (r.box.max.z - r.box.min.z) * 1.44, 1);
+    blobMat.opacity = 0.95 - 0.35 * e;
+    r.wires.visible = e > 0.12 && !show.bare && show.wired > 0;
+    if (r.wires.visible) r.drawWires(show.wired, (r.nods ? r.rise.head : r.rise.body) * e, r.forward * e);
+    rig.updateMatrixWorld(true);
+  }
+
+  function mood(now: number, dt: number): Mood {
+    const t = now / 1000;
+    const glance = t % 6.1;
+    const free = now > act.eyeTo;
+    const x = free ? (still ? 0 : glance > 2.4 && glance < 3.4 ? -0.8 : glance > 3.4 && glance < 4.3 ? 0.8 : 0) : act.eye[0];
+    const k = 1 - Math.exp(-dt * 16);
+    act.look += (x - act.look) * k;
+    act.lookY += ((free ? 0 : act.eye[1]) - act.lookY) * k;
+    const d = new Date();
+    const blink = t % 3.7;
+    const open = now < act.wake + 420 ? smooth(clamp((now - act.wake) / 420)) : still ? 1 : blink > 3.55 ? Math.abs((blink - 3.625) / 0.075) : 1;
+    return {
+      off: now <= act.wake,
+      face: show.face,
+      time: show.clock || !show.face ? clockText(show.min ?? d.getHours() * 60 + d.getMinutes()) : "",
+      msg: now < act.msgTo ? act.msg : "",
+      happy: now < act.happyTo,
+      open: clamp(open, 0.06, 1),
+      look: act.look,
+      lookY: act.lookY,
+      progress: show.progress,
+    };
+  }
+
+  function shoot(v: View, w: number, h: number) {
+    cam.aspect = w / h;
+    cam.position.set(0, v.y + Math.sin(v.tilt) * v.dist, Math.cos(v.tilt) * v.dist);
+    cam.lookAt(0, v.y, 0);
+    cam.setViewOffset(w, h, -v.x * w, -v.oy * h, w, h);
+    cam.updateProjectionMatrix();
+  }
+  function light(night: number, r: Robot) {
+    for (const l of lamps) {
+      l.intensity = 0.42 * (1 - night * 0.86);
+      l.color.set(night > 0.5 ? "#e6e6ff" : "#fff4e6");
+    }
+    scene.environmentIntensity = 0.62 * (1 - night * 0.83);
+    rim.intensity = 0.7 + night * 0.5;
+    rim.color.set(night > 0.5 ? "#c9d2ff" : "#fff");
+    r.glow.intensity = night * 1500;
+    poolMat.opacity = (1 - night) * 0.3;
+    floorMat.opacity = 0.34 + night * 0.1;
+  }
+
+  let raf = 0;
+  function frame(now: number) {
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) return;
+    const dt = clamp((now - before) / 1000, 0, 0.05);
+    const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
+    before = now;
+    if (opts.paused?.()) return;
+    for (const q of Object.keys(to) as (keyof View)[]) V[q] += (to[q] - V[q]) * ease(4.6);
+    act.apart += (act.apartTo - act.apart) * ease(4.2);
+    act.button += ((show.button ? 1 : 0) - act.button) * ease(9);
+    shell.color.lerp(tint, ease(7));
+    if (!drag) {
+      act.turn += act.speed;
+      act.speed *= 0.92;
+      act.turn *= 1 - dt * 0.9;
+    }
+    rig.rotation.y = V.yaw + act.turn;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (bot && w && h) {
+      printing(bot, now, dt);
+      pose(bot, now);
+      screen.draw(mood(now, dt));
+      light(V.night, bot);
+      if (w !== W || h !== H) {
+        W = w;
+        H = h;
+        gl.setSize(w, h, false);
+      }
+      shoot(V, w, h);
+      gl.render(scene, cam);
+      frames++;
+    }
+    for (const f of hooks) f(now);
+  }
+
+  // ---------- turning it by hand ----------
+  let drag: { x: number; from: number } | null = null;
+  const on = { signal: gone.signal };
+  (opts.grab ?? canvas).addEventListener("pointerdown", (e) => (drag = { x: e.clientX, from: e.clientX }), on);
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const d = (e.clientX - drag.x) * 0.0075;
+    drag.x = e.clientX;
+    act.turn += d;
+    act.speed = d;
+  }, on);
+  window.addEventListener("pointerup", (e) => {
+    if (drag && Math.abs(e.clientX - drag.from) < 4) api.press();
+    drag = null;
+  }, on);
+  window.addEventListener("pointercancel", () => (drag = null), on);
+
+  /** A point on the bot, in the axes of the group that carries it. */
+  function anchor(r: Robot, what: Spot): [THREE.Object3D, number, number, number] {
+    const { min, max } = r.box;
+    const [sx, sy, sz] = r.screenAt;
+    const upper = r.nods ? r.head : r.body;
+    const part = (id: PartId, y: number): [THREE.Object3D, number, number, number] => (r.parts.has(id) ? [r.parts.get(id)!, 0, y, 0] : [r.body, max.x * 0.8, 20, max.z * 0.6]);
+    switch (what) {
+      case "screen": return [r.front, sx + 34, sy + 20, sz];
+      case "face": return [r.front, sx - 24, sy - 25, sz];
+      case "head": return [upper, min.x * 0.7, sy + 34, max.z * 0.55];
+      case "neck": return r.nods ? [r.neck, 12, r.pivotY + 16, 9] : [r.body, max.x * 0.7, 30, max.z * 0.7];
+      case "button": return [upper === r.head && r.cap.parent === r.head ? r.head : r.body, ...r.capAt];
+      case "body": return [r.body, min.x * 0.7, 26, max.z * 0.86];
+      case "board": return part("esp32s3-devkitc1", 2);
+      case "servo": return part("servo-sg90", 5);
+      case "sound": return part("buzzer-passive-12mm", 5);
+    }
+  }
+
+  const api = {
+    show,
+    /** Frames drawn so far: it stands still while the stage is covered. */
+    get frames() { return frames; },
+    view: (v: Partial<View>) => void Object.assign(to, v),
+    jump(v: Partial<View>) {
+      Object.assign(to, v);
+      Object.assign(V, v);
+    },
+    explode: (k: number) => void (act.apartTo = k),
+    get apart() { return act.apart; },
+    onFrame: (f: (t: number) => void) => void hooks.push(f),
+    /** Changes what is shown. The promise is done when the right body is on screen; it fails when that can't be fetched. */
+    set(p: Partial<Show>): Promise<void> {
+      Object.assign(show, p);
+      tint.set(show.color);
+      const done = dress();
+      done.catch(() => {});
+      return done;
+    },
+    pop: () => void (act.squash = performance.now()),
+    nod: () => void (act.nodAt = performance.now()),
+    joy: (ms = 1400) => void (act.happyTo = performance.now() + ms),
+    look(x: number, y: number, ms = 900) {
+      act.eye = [x, y];
+      act.eyeTo = performance.now() + ms;
+    },
+    say(text: string, ms = 3600) {
+      act.msg = text;
+      act.msgTo = act.happyTo = performance.now() + ms;
+      if (show.nod) api.nod();
+    },
+    hush: () => void (act.msgTo = act.happyTo = 0),
+    clear: () => void (act.empty = true),
+    sketch(ms = 1400) {
+      act.empty = act.sketching = true;
+      act.sketchAt = performance.now();
+      act.sketchMs = ms;
+    },
+    print(ms = 3000) {
+      act.empty = false;
+      if (still) return;
+      act.printAt = performance.now();
+      act.printMs = ms;
+      act.wake = act.printAt + ms + 120;
+      act.armY = 0;
+    },
+    stopPrint() {
+      act.empty = false;
+      act.printAt = NEVER;
+      act.wake = 0;
+    },
+    get printing() { return performance.now() - act.printAt < act.printMs; },
+    /** Millimetres printed so far. */
+    get mm() { return Math.min(bot?.top ?? 0, Math.round(((performance.now() - act.printAt) / act.printMs) * (bot?.top ?? 0))); },
+    /** Drawn and printed as far as this (0..1 each), until `free`. */
+    grow(draw: number, cutTo: number) {
+      act.manual = { draw, cut: cutTo };
+      act.empty = false;
+      act.printAt = NEVER;
+    },
+    free: () => void (act.manual = null),
+    ink: ([r, g, b]: number[]) => void (look.sketch.uniforms.ink.value as THREE.Color).setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace),
+    bed: (shown: boolean) => void (act.bedTo = shown ? 1 : 0),
+    sleep: () => void (act.wake = Infinity),
+    wake: () => void (act.wake = performance.now()),
+    press() {
+      const n = performance.now();
+      if (show.button) act.pressAt = n;
+      if (n < act.msgTo) {
+        act.msgTo = n + 120;
+        api.joy(1500);
+        opts.onDismiss?.();
+      } else {
+        api.joy();
+        if (show.nod && bot?.nods) api.nod();
+        else api.pop();
+      }
+    },
+    /** Where a point on the bot is in the window. */
+    at(what: Spot): { x: number; y: number } | null {
+      if (!bot) return null;
+      const [o, x, y, z] = anchor(bot, what);
+      const v = o.localToWorld(new THREE.Vector3(x, y, z)).project(cam);
+      return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
+    },
+    /** A studio photo: many exposures with the lamp and the lens moved a little, averaged into one. For a stage of its own (`paused`). */
+    async photo(of: Partial<Show>, { w, h, view, min, shots = 10, happy = false, msg = "" }: StillOptions): Promise<string> {
+      await api.set({ ...of, min });
+      const r = bot!;
+      const out = document.createElement("canvas");
+      out.width = w;
+      out.height = h;
+      const g = out.getContext("2d")!;
+      const at = 1e4;
+      const posed: Partial<Act> = { apart: 0, button: show.button ? 1 : 0, wake: 0, squash: NEVER, nodAt: NEVER, look: 0, lookY: 0, eye: [0, 0], eyeTo: Infinity, msg, msgTo: msg ? Infinity : 0, happyTo: happy ? Infinity : 0, printAt: NEVER, manual: null, sketching: false, empty: false, bed: 1, bedTo: 1, gantry: 0, gantryTo: 0, wasPrinting: false };
+      Object.assign(act, posed);
+      const v: View = { dist: 700, y: 66, x: 0, oy: 0.02, tilt: 0.13, yaw: -0.36, night: 0, ...view };
+      shell.color.set(show.color);
+      rig.rotation.y = v.yaw;
+      printing(r, at, 0);
+      pose(r, at);
+      screen.draw({ ...mood(at, 0), open: 1 });
+      light(0, r);
+      gl.setPixelRatio(1);
+      gl.setSize(w, h, false);
+      for (let i = 0; i < shots; i++) {
+        const t = i * 2.39996;
+        const far = Math.sqrt((i + 0.5) / shots);
+        key.position.set(Math.cos(t) * far * 70, 0, Math.sin(t) * far * 70);
+        shoot({ ...v, x: v.x + (Math.cos(t * 1.7) * 0.5) / w, oy: v.oy + (Math.sin(t * 1.7) * 0.5) / h }, w, h);
+        gl.render(scene, cam);
+        g.globalAlpha = 1 / (i + 1);
+        g.drawImage(canvas, 0, 0, w, h);
+      }
+      return out.toDataURL("image/webp", 0.92);
+    },
+    /** Stops everything. `release` also gives the graphics context back, for a canvas that isn't used again. */
+    end(release = false) {
+      ended = true;
+      gone.abort();
+      cancelAnimationFrame(raf);
+      if (bot) dropRobot(bot, look);
+      bot = null;
+      screen.texture.dispose();
+      gl.dispose();
+      if (release) gl.forceContextLoss();
+    },
+  };
+  raf = requestAnimationFrame(frame);
+  return api;
+}

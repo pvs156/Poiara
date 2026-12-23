@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Logo } from "@/landing/Logo";
+import { toneOf } from "@/landing/tones";
 import { useProject } from "@/model/store";
 import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
 import { settleStamps, staleSteps, tick } from "@/guide/progress";
@@ -50,6 +52,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const panelRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
+  const tone = toneOf(p.color);
   const top = style.topZ(p);
   const checks = useMemo(() => checksFor(project, steps), [project, steps]);
   const done = useMemo(() => guideTicks(project, steps, checks), [project, steps, checks]);
@@ -123,10 +126,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
     <div className="guide">
       <header className="topbar">
         <div className="brand">
-          <span className="logo" aria-hidden>
-            ◐
-          </span>
-          Poiara <span className="crumb">Build guide</span>
+          <Logo /> <span className="crumb">Build guide</span>
         </div>
         <div className="topbar-right">
           <span className="progress-text">
@@ -153,7 +153,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           </ol>
         </nav>
       )}
-      <section className="stage guide-stage" aria-label="Step animation">
+      <section className="stage guide-stage" aria-label="Step animation" style={{ "--room": tone.wall, "--room-ink": tone.ink } as CSSProperties}>
         <Viewer
           key={step.id}
           pieces={model.pieces}

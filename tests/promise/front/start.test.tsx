@@ -12,7 +12,7 @@ import * as accountApi from "@/account/api";
 import { useAccount } from "@/account/useAccount";
 import { useChat } from "@/chat/store";
 import { ResumeLink } from "@/landing/ResumeLink";
-import { lastProject, openHref, startHref } from "@/landing/links";
+import { buildHref, describedIn, lastProject, openHref, SAY_MAX, startHref } from "@/landing/links";
 import { openProject, startProject } from "@/landing/start";
 import { displayName, initialState } from "@/model/designs";
 import { useProject } from "@/model/store";
@@ -160,5 +160,31 @@ describe("the empty state", () => {
   it("with nothing else saved, offers nothing to resume", async () => {
     ui = await mount(<EmptyState styleId="rounded-cube" />);
     expect(ui.host.textContent).not.toMatch(/Resume/);
+  });
+});
+
+describe("A description from the landing page", () => {
+  const say = "Blue TV that says “stand up & stretch” at 3 pm #1";
+  it("travels after the #, so no server ever sees it", () => {
+    const href = buildHref({ say, style: "retro-tv", color: "#3f86d6", name: "Pip" });
+    const [sent, kept] = href.split("#");
+    expect(sent).toBe(startHref("retro-tv"));
+    expect(describedIn(`#${kept}`)).toEqual({ say, color: "#3f86d6", name: "Pip" });
+  });
+  it("is cut to a length, and a colour that isn't one is left out", () => {
+    expect(describedIn(`#${new URLSearchParams({ say: "a".repeat(999), color: "javascript:x" })}`)).toEqual({ say: "a".repeat(SAY_MAX) });
+    for (const h of ["", "#guide", "#say=", "#say=%20"]) expect(describedIn(h)).toBeNull();
+  });
+  it("opens one new project in that body and colour, sends the words once, and leaves the address clean", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    const before = qaPod();
+    await at(buildHref({ say: "a blue TV with a clock", style: "retro-tv", color: "#3f86d6", name: "Pip" }));
+    await vi.waitFor(() => expect(open().doc.features.some((f) => f.id === "clock" && f.enabled)).toBe(true));
+    expect(store().designs).toHaveLength(2);
+    expect(JSON.stringify(store().designs.find((d) => d.id === "first"))).toBe(before);
+    expect(open().doc.shell).toMatchObject({ styleId: "retro-tv", params: { color: "#3f86d6" } });
+    expect(displayName(open())).toBe("Pip");
+    expect(useChat.getState().byDesign[open().id].filter((m) => m.role === "user").map((m) => m.text)).toEqual(["a blue TV with a clock"]);
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/make");
   });
 });

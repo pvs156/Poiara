@@ -7,6 +7,10 @@ import type { BuiltPiece } from "@/geometry/build";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
+import { screenPicture, studioLight } from "@/landing/stage/materials";
+import { clockText } from "@/landing/stage/util";
+import { getPart } from "@/catalog/parts";
+import { visibleArea } from "@/geometry/styles";
 import { drawnAt } from "./guide/wireDraw";
 import { wireEnds as wireEndsOf } from "./wireEnds";
 
@@ -31,6 +35,8 @@ export type ViewerProps = {
   showPieces?: PieceName[] | "all";
   showParts?: PartId[] | "all" | "none";
   highlight?: PartId[];
+  /** What its screen shows when the parts are not drawn; without it the screen is dark. */
+  screen?: { face: boolean; clock: boolean };
   ghost?: boolean;
   exploded?: number;
   nodDeg?: number;
@@ -67,16 +73,60 @@ function PieceMesh({ piece, color, ghost, visible }: { piece: BuiltPiece; color:
   useEffect(() => () => geom.dispose(), [geom]);
   return (
     <mesh geometry={geom} visible={visible} castShadow receiveShadow>
-      <meshStandardMaterial
-        color={piece.name === "pin" ? "#8a8a8a" : piece.name === "frame" ? "#17171b" : color}
-        roughness={0.55}
-        metalness={0.05}
+      <meshPhysicalMaterial
+        color={piece.name === "pin" ? "#8a8a8a" : piece.name === "frame" ? "#121316" : color}
+        roughness={0.5}
+        sheen={piece.name === "frame" ? 0 : 0.35}
+        sheenRoughness={0.6}
+        sheenColor="#ffffff"
+        clearcoat={0.08}
+        clearcoatRoughness={0.5}
+        shadowSide={THREE.BackSide}
         transparent={ghost}
         opacity={ghost ? 0.18 : 1}
         depthWrite={!ghost}
         side={THREE.DoubleSide}
       />
     </mesh>
+  );
+}
+
+/** The glass right behind the frame, with what the bot shows on it. Without it the bot has a hole for a face. */
+function Screen({ frame, display, show }: { frame: BuiltPiece; display: Placement; show?: { face: boolean; clock: boolean } }) {
+  const picture = useMemo(() => screenPicture(), []);
+  useEffect(() => () => picture.texture.dispose(), [picture]);
+  const still = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const box = useMemo(() => new THREE.Box3().setFromArray(frame.mesh.positions as unknown as number[]), [frame]);
+  useFrame(() => {
+    const t = performance.now() / 1000;
+    const blink = t % 3.7;
+    const now = new Date();
+    picture.draw({
+      off: !show,
+      face: !!show?.face,
+      time: show && (show.clock || !show.face) ? clockText(now.getHours() * 60 + now.getMinutes()) : "",
+      msg: "",
+      happy: false,
+      open: still || blink <= 3.55 ? 1 : Math.max(0.06, Math.abs((blink - 3.625) / 0.075)),
+      look: 0,
+      lookY: 0,
+      progress: null,
+    });
+  });
+  const seen = visibleArea(getPart(display.partId));
+  const [x, z] = [0, 2].map((k) => (display.box.min[k] + display.box.max[k]) / 2);
+  const y = box.max.y + 0.1;
+  return (
+    <group>
+      <mesh position={[(box.min.x + box.max.x) / 2, y + 0.3, (box.min.z + box.max.z) / 2]}>
+        <boxGeometry args={[box.max.x - box.min.x - 3, 0.6, box.max.z - box.min.z - 1.5]} />
+        <meshPhysicalMaterial color="#0a0d10" roughness={0.16} clearcoat={1} clearcoatRoughness={0.05} />
+      </mesh>
+      <mesh position={[x + seen.offX, y - 0.05, z + seen.offY]} rotation={[Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[seen.w, seen.h]} />
+        <meshBasicMaterial map={picture.texture} transparent toneMapped={false} depthWrite={false} />
+      </mesh>
+    </group>
   );
 }
 
@@ -240,9 +290,11 @@ function Scene(props: ViewerProps) {
   const partVisible = (id: PartId) => showParts === "all" || (Array.isArray(showParts) && showParts.includes(id)) || highlight.includes(id);
   const byName = (n: PieceName) => pieces?.find((p) => p.name === n);
   const ex = exploded * 45;
+  const display = placements.find((p) => p.partId === "ips-2.4-st7789");
   /** The screen's frame sits in the front of whatever holds the screen, and moves with it. */
   const frame = byName("frame") && (
     <group position={[0, -ex, 0]}>
+      {display && showParts === "none" && vis("frame") && !ghost && <Screen frame={byName("frame")!} display={display} show={props.screen} />}
       <PieceMesh piece={byName("frame")!} color={color} ghost={false} visible={vis("frame")} />
     </group>
   );
@@ -269,11 +321,11 @@ function Scene(props: ViewerProps) {
 
   return (
     <>
-      <ambientLight intensity={0.55} />
-      <directionalLight position={shadow.position} intensity={1.6} castShadow shadow-mapSize={[shadow.mapSize, shadow.mapSize]} shadow-bias={-0.0005} shadow-normalBias={shadow.normalBias}>
+      <ambientLight intensity={0.1} />
+      <directionalLight position={shadow.position} intensity={1.9} castShadow shadow-mapSize={[shadow.mapSize, shadow.mapSize]} shadow-bias={-0.0005} shadow-normalBias={shadow.normalBias}>
         <orthographicCamera attach="shadow-camera" args={[-shadow.half, shadow.half, shadow.half, -shadow.half, shadow.near, shadow.far]} />
       </directionalLight>
-      <directionalLight position={[-150, 120, 80]} intensity={0.5} />
+      <directionalLight position={[-150, 120, 80]} intensity={0.35} />
       <group position={[0, 0, 0]}>
         <group ref={reg("body")}>
           {byName("body") && <PieceMesh piece={byName("body")!} color={color} ghost={ghost} visible={vis("body")} />}
@@ -302,7 +354,10 @@ function Scene(props: ViewerProps) {
           </group>
         </group>
       </group>
-      <gridHelper args={[400, 40, "#d9d4ca", "#ebe6dc"]} rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -4.5]} />
+      <mesh position={[0, 0, -0.2]} receiveShadow>
+        <planeGeometry args={[4000, 4000]} />
+        <shadowMaterial opacity={0.24} />
+      </mesh>
     </>
   );
 }
@@ -318,7 +373,14 @@ export function Viewer(props: ViewerProps) {
       dpr={[1, 2]}
       gl={{ preserveDrawingBuffer: true, antialias: true }}
       camera={{ fov: 35, near: 1, far: 5000, position: [dist * 0.5, -dist * 0.7, dist * 0.5], up: [0, 0, 1] }}
-      onCreated={({ gl }) => onReady?.(gl.domElement)}
+      onCreated={({ gl, scene }) => {
+        gl.toneMapping = THREE.NeutralToneMapping;
+        // The room is made with Y up; here Z is.
+        scene.environment = studioLight(gl);
+        scene.environmentRotation.set(Math.PI / 2, 0, 0);
+        scene.environmentIntensity = 0.62;
+        onReady?.(gl.domElement);
+      }}
       style={{ background: "transparent" }}
     >
       <Scene {...props} />

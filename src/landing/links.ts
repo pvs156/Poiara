@@ -12,6 +12,24 @@ export const isStart = (x: string): x is Start => x === "new" || x === EXAMPLE_I
 export const startHref = (what: Start): string => `/make?start=${what}`;
 export const openHref = (id: string): string => `/make?open=${encodeURIComponent(id)}`;
 
+/**
+ * Opens the builder with a description already sent. The words are after the #, which a browser never sends to a server.
+ */
+export type Described = { say: string; style: StyleId; color: string; name?: string };
+export const SAY_MAX = 200;
+export const buildHref = ({ say, style, color, name }: Described): string =>
+  `${startHref(style)}#${new URLSearchParams({ say: say.slice(0, SAY_MAX), color: color.replace("#", ""), ...(name ? { name } : {}) })}`;
+
+/** What such an address asks for. Anything that isn't as `buildHref` writes it is left out. */
+export function describedIn(hash: string): { say: string; color?: string; name?: string } | null {
+  const q = new URLSearchParams(hash.replace(/^#/, ""));
+  const say = q.get("say")?.trim().slice(0, SAY_MAX);
+  if (!say) return null;
+  const color = q.get("color");
+  const name = q.get("name")?.trim().slice(0, 60);
+  return { say, ...(color && /^[0-9a-f]{6}$/i.test(color) ? { color: `#${color.toLowerCase()}` } : {}), ...(name ? { name } : {}) };
+}
+
 type Chats = Record<string, ChatMessage[]>;
 /** Never named, described, changed, saved or talked about: starting something else in its place loses nothing. */
 export const isBlank = (d: LocalDesign, chats: Chats): boolean =>
