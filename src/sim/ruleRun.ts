@@ -77,9 +77,11 @@ export function factsOf(t: Timeline, at: number): RuleFacts {
   const seen = shownAt(t, at);
   const fx = t.entries.flatMap((e) => (e.fx && e.ms >= at && e.ms <= at + 1000 ? [e.fx] : []));
   const chime = fx.some((f) => f === "chime" || f === "beeps");
+  const spoken = t.entries.some((e) => e.speech && e.ms >= at && e.ms <= at + 1000);
+  const rings = ringingAt(t, at);
   return {
     screen: describeView(viewAt(t, seen)),
-    sound: ringingAt(t, at) ? "The alarm beeps for up to a minute" : chime ? "A short chime" : "Silent",
+    sound: spoken ? `Says it out loud${rings ? ", and the alarm beeps for up to a minute" : ""}` : rings ? "The alarm beeps for up to a minute" : chime ? "A short chime" : "Silent",
     motion: fx.includes("nod") ? "The head nods" : fx.includes("smile") ? "The face smiles" : "No motion",
     stays: !stateAt(t, seen).alert || !t.kit.screen ? null : t.kit.button ? "Stays until the button is pressed" : "Leaves the screen after a minute",
   };

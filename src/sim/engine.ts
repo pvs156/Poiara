@@ -165,6 +165,8 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     const hushed = event === "reminder" && quietAt(t, s, now);
     for (const f of firing) add("rule", `Rule ${ruleNumbers[f.ruleId]} runs: ${listed(f.actions.map(describeAction))}${hushed ? " (quiet hours: no sound or motion)" : ""}.`, trace({ name: "beh.fire", rule: f.ruleId }));
     const actions = firing.flatMap((f) => f.actions);
+    // Not at start-up: the clock is not set then, so it could be the middle of the night.
+    const say = kit.speech && event !== "startup" && !quietAt(t, s, now);
     const pages = [...new Set(actions.flatMap((a) => (a.kind === "message" ? [a.text] : [])))];
     const alarm = actions.some((a) => a.kind === "sound" && a.sound === "alarm");
     const happy = actions.some((a) => a.kind === "happy");
@@ -195,7 +197,10 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
       if (kit.screen) fx("motion", "The face smiles.", "smile");
     }
     if (kit.nod && actions.some((a) => a.kind === "nod")) nod();
-    if (kit.sound && actions.some((a) => a.kind === "sound" && a.sound === "chime")) fx("sound", "It plays a chime.", kit.sound === "speaker" ? "chime" : "beeps");
+    if (say && pages.length) {
+      fx("sound", "It plays a chime.", "chime");
+      pages.forEach(speak);
+    } else if (kit.sound && actions.some((a) => a.kind === "sound" && a.sound === "chime")) fx("sound", "It plays a chime.", kit.sound === "speaker" ? "chime" : "beeps");
     return true;
   };
 
