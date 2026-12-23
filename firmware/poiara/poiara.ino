@@ -67,6 +67,7 @@ void boot_beeps() {
 void wifi_went_online() {
   if (S.has(F_CLOCK) || S.has(F_VOICE)) apply_time_zone();
   reminders_speech();
+  behavior_speech();
 }
 
 void setup() {

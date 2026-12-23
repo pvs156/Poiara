@@ -62,6 +62,7 @@ static void nod_once() {}
 static void gesture() { face_smile(); }
 static void speech_play(const char*) {}
 static void speech_request(const char*) {}
+static std::string speech_path(const char* text) { return text; }
 static void talk_start() {}
 static void talk_stop() {}
 #include "mod_buzzer.h"
@@ -138,6 +139,8 @@ int main(int argc, char** argv) {
   (void)reminders_routes;
   (void)reminders_html;
   (void)reminders_speech;
+  (void)behavior_speech;
+  (void)speech_wanted;
   (void)ui_test_picture;
   (void)tft_look;
   return 0;

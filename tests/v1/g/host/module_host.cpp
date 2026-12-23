@@ -13,6 +13,7 @@
 //   until:<ms>        loop passes until that long after the program started (a pass takes 7 ms)
 //   zone              someone picks another time zone (the clock itself is set by the next step)
 //   nvs:<space>.<key>=<n>     a stored byte is this, as after a power cut in the middle of a save
+//   online            the bot comes onto a network: it asks for the speech it needs
 //   listen:<0|1>      a voice recording starts / ends
 //   daily:<HH>:<MM>:<text>    like add, every day
 //   add:<HH>:<MM>:<text>      someone adds a reminder on the bot's page
@@ -76,7 +77,7 @@ static bool nodOn = false;
 static void nod_once() { if (nodOn) note("nod"); }
 static void face_smile() { note("smile"); }
 static void gesture() { note("gesture"); }
-static void speech_play(const char*) { note("speech"); }
+static void speech_play(const char* text) { note(std::string("speech ") + text); }
 static void talk_start() {}
 static void talk_stop() {}
 
@@ -100,6 +101,7 @@ bool time_now(struct tm* t) {
 }
 static bool getLocalTime(struct tm* t, uint32_t) { return time_now(t); }
 static void speech_request(const char* text) { note(std::string("fetch speech ") + text); }
+static std::string speech_path(const char* text) { return std::string("/t/") + text; }
 
 #include "mod_buzzer.h"
 #include "mod_reminders.h"
@@ -156,6 +158,9 @@ int main(int argc, char** argv) {
       runsFrom = d * 86400ul + h * 3600ul + m * 60ul + sec;
       setAt = now_ms;
       clockSet = clockRuns = true;
+    } else if (step == "online") {
+      reminders_speech();
+      behavior_speech();
     } else if (step == "zone") {
       minuteMoves++;
     } else if (step.rfind("nvs:", 0) == 0) {
@@ -211,6 +216,7 @@ int main(int argc, char** argv) {
     printf("%s | %s\n", step.c_str(), did.c_str());
   }
   (void)loop_button;
+  (void)speech_wanted;
   (void)reminder_cancel_last;
   (void)reminder_next;
   (void)reminders_routes;

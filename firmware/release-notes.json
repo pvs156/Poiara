@@ -6,7 +6,9 @@
     "The bot's own page has a list of cities for the time zone, and a test picture to correct the screen.",
     "A reminder or rule is no longer missed when the bot was busy at that minute, or when the clocks change.",
     "It can drive a 2.4 inch screen with the ILI9341 chip.",
-    "Spoken replies and reminders are quieter, so the bot draws less power. Reminders added without Wi-Fi are spoken once it is back.",
+    "A bot with speech now says the messages of its rules too, outside quiet hours.",
+  "A rule at a fixed time wins its minute: a repeating rule that is due then skips that one time.",
+  "Spoken replies and reminders are quieter, so the bot draws less power. Reminders added without Wi-Fi are spoken once it is back.",
     "Web pages from elsewhere can no longer change the bot through your browser."
   ]
 }

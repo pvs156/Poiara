@@ -3,7 +3,8 @@
 // Which rules fire is decided in behavior_core.h; the rules come with the settings (S.beh, nullptr without any).
 //
 // A rule's message or alarm is an alert, like a reminder: the button dismisses it. It never goes through
-// alert_start(), which would also gesture and speak: a rule does only what it says. With a button it stays until it
+// alert_start(), which would also gesture: a rule does only what it says. On a bot with speech its messages are also
+// spoken, outside quiet hours, by loop_behavior() once the screen has shown them. With a button it stays until it
 // is dismissed; without one it goes after a minute. The alarm stops after a minute either way.
 #include <Preferences.h>
 #include "behavior_core.h"
@@ -28,6 +29,7 @@ static struct {
   bool startup;    // raised by a start-up rule
   bool face;
   uint8_t pages;
+  uint64_t toSay;  // one bit per page: still to be spoken
   const char* page[BEH_MAX_RULES * BEH_MAX_ACTIONS + 1];
 } behAlert;
 
@@ -133,10 +135,44 @@ static void beh_stamps_save() {
 }
 
 /** Each text once: a rule that runs again while its text is still showing must not crowd out the others. */
-static void beh_add_page(const char* text) {
+static void beh_add_page(const char* text, bool say = false) {
   for (int i = 0; i < behAlert.pages; i++)
     if (!strcmp(behAlert.page[i], text)) return;
-  if (behAlert.pages < sizeof(behAlert.page) / sizeof(behAlert.page[0])) behAlert.page[behAlert.pages++] = text;
+  if (behAlert.pages >= sizeof(behAlert.page) / sizeof(behAlert.page[0])) return;
+  if (say) behAlert.toSay |= 1ull << behAlert.pages;
+  behAlert.page[behAlert.pages++] = text;
+}
+
+// ---- Speech (mod_speech.h) ----
+
+/** Whether this rule's messages are ever spoken. At start-up the clock is not set: it could be the middle of the night. */
+static bool beh_speaks(const BehRule& r) { return S.has(F_SPEECH) && r.when != BEH_STARTUP; }
+
+/** Asks for the speech of the rules' messages that is still missing, once the bot is on a network. */
+void behavior_speech() {
+  for (int i = 0; S.beh && i < S.beh->count; i++)
+    for (int a = 0; a < S.beh->rules[i].actionCount; a++)
+      if (beh_speaks(S.beh->rules[i]) && S.beh->rules[i].actions[a].kind == BEH_MESSAGE) speech_request(S.beh->rules[i].actions[a].text);
+}
+
+/** Whether a stored clip is still needed: by a reminder, or by a rule. */
+bool speech_wanted(const char* path) {
+  for (int i = 0; i < remCount; i++)
+    if (speech_path(rems[i].text) == path) return true;
+  for (int i = 0; S.beh && i < S.beh->count; i++)
+    for (int a = 0; a < S.beh->rules[i].actionCount; a++)
+      if (S.beh->rules[i].actions[a].kind == BEH_MESSAGE && speech_path(S.beh->rules[i].actions[a].text) == path) return true;
+  return false;
+}
+
+/** Speaks one message that is on the screen. One a pass, so the clock and the button have their turn in between. */
+static void beh_say_next() {
+  if (!behAlert.toSay || !beh_showing() || g.listening) return;
+  int i = 0;
+  while (!(behAlert.toSay >> i & 1)) i++;
+  behAlert.toSay &= ~(1ull << i);
+  speech_request(behAlert.page[i]);  // for the next time, if its clip is missing; nothing if it is there
+  speech_play(behAlert.page[i]);
 }
 
 /** The timed rules that are due, each once: of this minute, and of the ones the loop missed before it. */
@@ -172,6 +208,7 @@ static bool beh_run(BehEvent event) {
   if (!n) return false;
   const char* first = nullptr;
   bool alarm = false, happy = false, chimes = false, nods = false;
+  const bool say = S.has(F_SPEECH) && event != BEH_ON_STARTUP && !beh_quiet_hours();
   for (int i = 0; i < n; i++) {
     JsonDocument d;
     d["rule"] = (const char*)fire[i].rule->id;
@@ -206,7 +243,7 @@ static bool beh_run(BehEvent event) {
     behAlert.face |= happy;
     for (int i = 0; i < n; i++)
       for (int a = 0; a < fire[i].rule->actionCount; a++)
-        if ((fire[i].actions & (1 << a)) && fire[i].rule->actions[a].kind == BEH_MESSAGE) beh_add_page(fire[i].rule->actions[a].text);
+        if ((fire[i].actions & (1 << a)) && fire[i].rule->actions[a].kind == BEH_MESSAGE) beh_add_page(fire[i].rule->actions[a].text, say);
     if (!join) beh_event_alert("rule", first ? first : "", alarm);
   } else if (happy) {
     if (beh_showing()) behAlert.face = true;
@@ -215,7 +252,7 @@ static bool beh_run(BehEvent event) {
   }
   // Last, because they take a moment: the text is up by then.
   if (nods) nod_once();
-  if (chimes) {
+  if (chimes && !(first && say)) {  // speech starts with the chime
     if (audioOn) {
       chime();
     } else {
@@ -327,6 +364,7 @@ void loop_behavior() {
     }
     if (behAlert.rule && !buttonOn && shown > BEH_ALARM_MS) alert_stop();
   }
+  beh_say_next();
   static uint32_t last = 0;
   if (millis() - last < 1000) return;
   last = millis();
