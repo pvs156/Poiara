@@ -1,0 +1,519 @@
+[
+ {
+  "id": "n-tea",
+  "group": "first",
+  "setup": [],
+  "say": "My nan forgets her tea. Something that says it out loud at half past ten every morning and at four in the afternoon",
+  "want": {
+   "on": [
+    "speech"
+   ],
+   "rules": [
+    [
+     "10:30",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "tea"
+    ],
+    [
+     "16:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "tea"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "n-sleep",
+  "group": "first",
+  "setup": [],
+  "say": "yo can u make a lil green tv thing that yells at me to sleep at 1am",
+  "want": {
+   "body": "retro-tv",
+   "color": "green",
+   "rules": [
+    [
+     "01:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "sleep|bed"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "n-nights",
+  "group": "first",
+  "setup": [],
+  "say": "I work nights. Wake me at 5:45 pm Sunday to Thursday with a loud alarm, no face please",
+  "want": {
+   "on": [
+    "alarm-sound"
+   ],
+   "off": [
+    "face"
+   ],
+   "rules": [
+    [
+     "17:45",
+     [
+      0,
+      1,
+      2,
+      3,
+      4
+     ],
+     "wake|up|shift|work"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "n-quiet-window",
+  "group": "first",
+  "setup": [],
+  "say": "clock with an alarm that keeps quiet between 10 pm and 7 am",
+  "want": {
+   "on": [
+    "clock",
+    "alarm-sound"
+   ],
+   "quiet": [
+    "22:00",
+    "07:00"
+   ],
+   "exclude": []
+  }
+ },
+ {
+  "id": "n-antibiotics",
+  "group": "first",
+  "setup": [],
+  "say": "A bot that reminds my son to take his antibiotics at 7am, 3pm and 11pm, and it should nod when it goes off",
+  "want": {
+   "on": [
+    "nod"
+   ],
+   "ruleNod": true,
+   "rules": [
+    [
+     "07:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "antibio|medic|pill"
+    ],
+    [
+     "15:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "antibio|medic|pill"
+    ],
+    [
+     "23:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "antibio|medic|pill"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "n-cabin",
+  "group": "first",
+  "setup": [],
+  "say": "a clock for my cabin, there's no internet there",
+  "want": {
+   "on": [
+    "clock"
+   ],
+   "mention": [
+    "wi-?fi"
+   ]
+  }
+ },
+ {
+  "id": "n-coffee",
+  "group": "first",
+  "setup": [],
+  "say": "make me a robot that brews coffee",
+  "want": {
+   "nobot": true,
+   "mention": [
+    "coffee"
+   ]
+  }
+ },
+ {
+  "id": "n-clover",
+  "group": "first",
+  "setup": [],
+  "say": "call her Clover, she's a soft white pod with sleepy eyes",
+  "want": {
+   "on": [
+    "face"
+   ],
+   "body": "pod",
+   "color": "white",
+   "name": "^clover$"
+  }
+ },
+ {
+  "id": "n-fr",
+  "group": "first",
+  "setup": [],
+  "say": "une horloge rose avec un visage, sans son",
+  "want": {
+   "on": [
+    "clock",
+    "face"
+   ],
+   "off": [
+    "alarm-sound"
+   ],
+   "color": "pink",
+   "excludeHas": [
+    "sound"
+   ]
+  }
+ },
+ {
+  "id": "n-listens",
+  "group": "first",
+  "setup": [],
+  "say": "I can spend 90 bucks tops and I've got a Prusa MK4S. A bot that listens to me and answers",
+  "want": {
+   "on": [
+    "voice",
+    "speech"
+   ],
+   "budget": 90,
+   "printer": "prusa-mk4s"
+  }
+ },
+ {
+  "id": "n-lofi",
+  "group": "first",
+  "setup": [],
+  "say": "clock with a face that plays lofi music and tells me to log off at 5pm on fridays",
+  "want": {
+   "on": [
+    "clock",
+    "face"
+   ],
+   "rules": [
+    [
+     "17:00",
+     [
+      5
+     ],
+     "log"
+    ]
+   ],
+   "mention": [
+    "music|lofi"
+   ]
+  }
+ },
+ {
+  "id": "n-rounder",
+  "group": "followup",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "add a sound when it reminds me, and make the body rounder",
+  "want": {
+   "fits": true,
+   "on": [
+    "alarm-sound"
+   ],
+   "mention": [
+    "already|beep|sound|alarm"
+   ]
+  }
+ },
+ {
+  "id": "n-two-things",
+  "group": "followup",
+  "setup": [
+   "A silent retro TV that reminds me to stretch at 3 pm on weekdays"
+  ],
+  "say": "push the stretch one to 4:15 and add a lunch one at noon every day",
+  "want": {
+   "rules": [
+    [
+     "16:15",
+     [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "stretch"
+    ],
+    [
+     "12:00",
+     [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+     ],
+     "lunch"
+    ]
+   ],
+   "exclude": [
+    "sound"
+   ]
+  }
+ },
+ {
+  "id": "n-weekends",
+  "group": "followup",
+  "setup": [
+   "Remind me to take my vitamins at 8 am every day"
+  ],
+  "say": "skip the weekends",
+  "want": {
+   "rules": [
+    [
+     "08:00",
+     [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "vitamin"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "n-go-back",
+  "group": "followup",
+  "setup": [
+   "A clock with a face and reminders",
+   "make it red"
+  ],
+  "say": "actually no, go back to how it was",
+  "want": {
+   "notColor": "red",
+   "keep": true
+  }
+ },
+ {
+  "id": "n-thanks",
+  "group": "followup",
+  "setup": [
+   "A silent retro TV that reminds me to stretch at 3 pm on weekdays"
+  ],
+  "say": "thanks, that's perfect!",
+  "want": {
+   "same": true,
+   "never": [
+    "nothing in your design changed",
+    "can only help"
+   ]
+  }
+ },
+ {
+  "id": "n-juno",
+  "group": "followup",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "call it Juno and make it dark green",
+  "want": {
+   "name": "^juno$",
+   "color": "green",
+   "keep": true
+  }
+ },
+ {
+  "id": "n-drop",
+  "group": "followup",
+  "setup": [
+   "A silent retro TV that reminds me to stretch at 3 pm on weekdays"
+  ],
+  "say": "you can drop the reminder, I just want the clock",
+  "want": {
+   "on": [
+    "clock"
+   ],
+   "rules": [],
+   "exclude": [
+    "sound"
+   ]
+  }
+ },
+ {
+  "id": "n-asleep",
+  "group": "followup",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "it shouldn't make any noise while I sleep, so 11 pm until 6:30 am",
+  "want": {
+   "keep": true,
+   "quiet": [
+    "23:00",
+    "06:30"
+   ],
+   "exclude": []
+  }
+ },
+ {
+  "id": "n-q-hear",
+  "group": "question",
+  "setup": [
+   "A talking clock with voice commands and reminders"
+  ],
+  "say": "who can hear what I say to it?",
+  "want": {
+   "same": true,
+   "mention": [
+    "server|sent|cloud"
+   ],
+   "never": [
+    "can only help"
+   ]
+  }
+ },
+ {
+  "id": "n-q-outage",
+  "group": "question",
+  "setup": [
+   "A silent retro TV that reminds me to stretch at 3 pm on weekdays"
+  ],
+  "say": "we get power cuts a lot. will it forget everything?",
+  "want": {
+   "same": true,
+   "mention": [
+    "keep|kept|remember|saved|stay"
+   ],
+   "never": [
+    "don't know",
+    "nothing in your design changed"
+   ]
+  }
+ },
+ {
+  "id": "n-q-shops",
+  "group": "question",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "which shops sell these bits?",
+  "want": {
+   "same": true,
+   "mention": [
+    "amazon|aliexpress"
+   ],
+   "never": [
+    "can only help"
+   ]
+  }
+ },
+ {
+  "id": "n-q-dad",
+  "group": "question",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "my dad is 74, could he put this together himself?",
+  "want": {
+   "same": true,
+   "mention": [
+    "wires|steps|solder|guide|pins"
+   ],
+   "never": [
+    "can only help",
+    "nothing in your design changed",
+    "(?:is|it's|be) (?:easy|safe)\\b"
+   ]
+  }
+ },
+ {
+  "id": "n-q-watch",
+  "group": "question",
+  "setup": [
+   "A clock with a face and reminders"
+  ],
+  "say": "can I wear it on my wrist?",
+  "want": {
+   "same": true,
+   "mention": [
+    "desk|can't|not|no\\b"
+   ],
+   "never": [
+    "can only help"
+   ]
+  }
+ },
+ {
+  "id": "n-q-charge",
+  "group": "question",
+  "setup": [
+   "A silent retro TV that reminds me to stretch at 3 pm on weekdays"
+  ],
+  "say": "how often do I need to charge it?",
+  "want": {
+   "same": true,
+   "mention": [
+    "usb|plug"
+   ],
+   "never": [
+    "can only help",
+    "every (?:day|week)"
+   ]
+  }
+ }
+]
