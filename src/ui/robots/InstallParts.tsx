@@ -4,6 +4,7 @@ import { boardText } from "@/firmware/compat";
 import type { InstallResult } from "@/firmware/install";
 import type { FirmwareManifest } from "@/firmware/manifest";
 import { earlierReleases, NO_EARLIER } from "@/firmware/releases";
+import { silentBot } from "@/flash/ports";
 import { editableDiff, editableOf } from "@/devices/fields";
 import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
@@ -113,7 +114,7 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: { s
                   ? "It may still run the older firmware. Unplug it, plug it back in and ask again. If it says the same, install again."
                   : report.kind === "other"
                     ? "Plug in the bot you installed, then ask again."
-                    : "It may still be restarting. If its screen shows the Wi-Fi setup, finish that first, then ask again."}
+                    : silentBot("ask again")}
               </p>
               <button className="msg-btn" onClick={() => void ask()}>
                 Ask the bot again

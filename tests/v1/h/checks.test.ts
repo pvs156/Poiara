@@ -297,8 +297,9 @@ describe("what the bot answers", () => {
     expect(parseRun("x")).toBeNull();
     expect(judge({ hello, run: parseRun({ wifi: true }), installVersion: "v7", knownMac: null, settingsOld: false })["device.clock"]!.status).toBe("unchecked");
   });
-  it("a bot that does not answer is never a failed check: the words name the Wi-Fi setup", () => {
-    expect(NOT_ANSWERING).toBe("Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again.");
+  it("a bot that does not answer is never a failed check: the words name the other USB port, not Wi-Fi", () => {
+    expect(NOT_ANSWERING).toMatch(/then run the checks again\..*other USB socket.*UART or COM/);
+    expect(NOT_ANSWERING).not.toMatch(/Wi-Fi/);
     expect(linkProblem("timeout")).toContain(NOT_ANSWERING);
     expect(linkProblem("no-write")).toMatch(/only/);
     expect(linkProblem("closed")).toMatch(/disconnected/);

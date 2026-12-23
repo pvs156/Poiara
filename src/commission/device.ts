@@ -1,4 +1,5 @@
 /** Turning the bot's answers (`hello` and `check.run`, over USB) into check results. Pure: the talking is done by the UI. */
+import { silentBot } from "@/flash/ports";
 import type { Hello } from "@/flash/deviceLink";
 
 export type DeviceCheckId = "device.board" | "device.firmware" | "device.wifi" | "device.clock" | "device.button";
@@ -23,7 +24,7 @@ export function parseRun(data: unknown): DeviceRun | null {
   return out;
 }
 
-export const NOT_ANSWERING = "Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again.";
+export const NOT_ANSWERING = silentBot("run the checks again");
 
 /** Why nothing could be asked, in words. None of these is a failed check. */
 export function linkProblem(code: string): string {

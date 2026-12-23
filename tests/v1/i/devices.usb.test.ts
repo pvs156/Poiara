@@ -26,10 +26,11 @@ describe("checkRobot", () => {
     expect(r).toEqual({ kind: "other", mac: MAC_B, fw: "abc1234" });
     expect(read).toBe(0);
   });
-  it("no answer is not a failure of the robot: it may still be in its Wi-Fi setup", async () => {
+  it("no answer is not a failure of the robot: the words name the other USB port, not Wi-Fi", async () => {
     const r = await checkRobot(bot(MAC_A, { hello: () => new Promise(() => {}) }).link, MAC_A, fast);
     expect(r).toEqual({ kind: "failed", message: SILENT });
-    expect(SILENT).toBe("Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then try again.");
+    expect(SILENT).toMatch(/then try again\..*other USB socket.*UART or COM/);
+    expect(SILENT).not.toMatch(/Wi-Fi/);
   });
   it("firmware without settings.get, and settings that make no sense, count as a contact with a note", async () => {
     expect(await checkRobot(bot(MAC_A, { "settings.get": err("unknown-command") }).link, MAC_A, fast)).toMatchObject({ kind: "ok", settings: null, note: expect.stringMatching(/older firmware.*Install again/) });

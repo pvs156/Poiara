@@ -3,11 +3,12 @@
  * words. Every exchange starts with hello, so nothing is read from or sent to a robot other than the one that was
  * meant. No React and no stores: the caller records what comes back.
  */
+import { silentBot } from "@/flash/ports";
 import type { DeviceLink, LinkReply } from "@/flash/deviceLink";
 import { fitChanges, type Editable } from "./fields";
 import { StoredSettingsSchema, type StoredSettings } from "./types";
 
-export const SILENT = "Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then try again.";
+export const SILENT = silentBot("try again");
 const UNPLUGGED = "The robot was unplugged. Plug it in and try again.";
 const OLDER = "This robot runs older firmware that can't share its settings. Install again from the build guide to update it.";
 const NOT_SET_UP = "This robot isn't set up yet. Install a design on it from the build guide first.";
@@ -75,7 +76,7 @@ export type VersionReport = { kind: "same" | "different"; version: string; mac: 
 /**
  * After an install: what the restarted bot says it runs, against what was written. `open` gives the link, or null or
  * a failure while the USB port is not back; it is tried after each of `openAfter` (milliseconds). No answer is
- * "silent": it confirms nothing, and it is not a failure (a bot in its Wi-Fi setup does not answer).
+ * "silent": it confirms nothing, and it is not a failure.
  */
 export async function versionAfterRestart(open: () => Promise<DeviceLink | null>, expected: { mac: string | null; version: string }, waits: Waits & { openAfter?: number[] } = {}): Promise<VersionReport> {
   for (const ms of waits.openAfter ?? [700, 1500, 2500, 4000]) {
