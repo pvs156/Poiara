@@ -1,0 +1,67 @@
+/**
+ * Building the real robot from the chat, one thing at a time. The steps and the record of them are the build guide's
+ * own, so the two can be swapped at any moment. The functions that move write the open design.
+ */
+import { checksFor, guideTicks, stateOf } from "@/commission/checks";
+import { operationsFor, type Operation } from "@/commission/operations";
+import { resumeIndex, savePosition } from "@/commission/resume";
+import { tick } from "@/guide/progress";
+import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
+import type { PartId } from "@/model/ids";
+import type { ProjectDoc } from "@/model/project";
+import { useProject } from "@/model/store";
+
+export type BuildAt = { steps: GuideStep[]; index: number; step: GuideStep; operations: Operation[]; /** Which of a wiring step's lines is next. */ op: number; /** Its lines are done one by one. */ wired: boolean };
+
+export function buildAt(doc: ProjectDoc): BuildAt {
+  const steps = buildGuide(doc);
+  const index = resumeIndex(doc, steps);
+  const step = steps[index];
+  const operations = operationsFor(step);
+  const wired = operations.some((o) => o.wire !== undefined);
+  return { steps, index, step, operations, wired, op: wired ? Math.min(doc.commission?.op ?? 0, operations.length - 1) : 0 };
+}
+
+/** Everything a person can see, hear or feel has been checked and works. */
+export const works = (doc: ProjectDoc): boolean => checksFor(doc).every((c) => stateOf(doc, c).state === "pass" || (c.source !== "person" && stateOf(doc, c).state === "unchecked"));
+/** Built, installed, checked. */
+export const isAlive = (doc: ProjectDoc): boolean => doc.parts.length > 0 && guideTicks(doc).has("test") && works(doc);
+
+/** The thing in hand is done. `all`: and so is the rest of this step. */
+export function advance(all = false): void {
+  const { project, set } = useProject.getState();
+  const { steps, index, step, operations, op, wired } = buildAt(project);
+  if (wired && !all && op < operations.length - 1) return set(savePosition(project, index, op + 1, steps));
+  if (step.action === "test" && !works(project)) return;
+  const ticked = tick(project, step, true);
+  set({ ...ticked, ...savePosition({ ...project, ...ticked }, index + 1, 0, steps) });
+}
+
+export function goBack(): void {
+  const { project, set } = useProject.getState();
+  const { steps, index, op } = buildAt(project);
+  if (op > 0) return set(savePosition(project, index, op - 1, steps));
+  if (!index) return;
+  const before = operationsFor(steps[index - 1]);
+  set(savePosition(project, index - 1, before.some((o) => o.wire !== undefined) ? before.length - 1 : 0, steps));
+}
+
+/** What the robot on the page shows for the step in hand. */
+export type Scene = { inside: boolean; printing: boolean; about: PartId | null; /** The wires that are in, `part-pin`; null for all. */ strands: string[] | null };
+
+export function sceneOf(doc: ProjectDoc): Scene {
+  const { steps, index, step, operations, op, wired } = buildAt(doc);
+  const flash = steps.findIndex((s) => s.action === "flash");
+  if (step.id === "kit") return { inside: true, printing: false, about: null, strands: [] };
+  if (step.id === "prep") return { inside: false, printing: true, about: null, strands: null };
+  // From the software on it is one closed robot, whatever is still to be fitted.
+  if (index >= flash) return { inside: false, printing: false, about: null, strands: null };
+  const key = (w: { partId: PartId; partPin: string }) => `${w.partId}-${w.partPin}`;
+  const pins = sceneWires(step);
+  const now = wired ? operations.slice(0, op + 1).flatMap((o) => (o.wire === undefined ? [] : [key(pins[o.wire])])) : [];
+  return { inside: true, printing: false, about: wired ? (pins[0]?.partId ?? null) : (step.scene.highlight?.[0] ?? null), strands: [...steps.slice(0, index).flatMap((s) => sceneWires(s).map(key)), ...now] };
+}
+
+const YES = /^(yes|yep|yeah|done|ok(ay)?|next|ready|it.?s (in|on|printed|installed|connected|plugged in|done)|i have (it|them|the parts|everything)|printed|connected|installed|all (of these )?(are )?in)[.!]*$/i;
+/** "It's in", "done", "next": the person is through with the step in hand. */
+export const isYes = (text: string): boolean => YES.test(text.trim());

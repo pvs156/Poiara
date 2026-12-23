@@ -1,11 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
+import { more } from "./panel";
 
 const myBots = (page: Page) => page.getByRole("dialog", { name: "Projects" });
 const items = (page: Page) => myBots(page).getByRole("listitem");
 const item = (page: Page, name: string) => items(page).filter({ hasText: name });
 const designName = (page: Page) => page.getByTestId("design-name");
-const EMPTY = "Describe your bot on the left to start";
+const EMPTY = "What should sit on your desk?";
 async function say(page: Page, text: string) {
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill(text);
@@ -14,7 +15,7 @@ async function say(page: Page, text: string) {
 }
 
 async function openMyBots(page: Page) {
-  await page.getByRole("button", { name: "Projects" }).click();
+  await more(page, "Projects");
   await expect(myBots(page)).toBeVisible();
 }
 async function closeMyBots(page: Page) {
@@ -57,10 +58,10 @@ async function severalDesigns(page: Page) {
   await page.reload();
   await say(page, "a lamp");
   await expect(designName(page)).toHaveText("a lamp");
-  await page.getByRole("button", { name: "New project" }).click();
+  await more(page, "New project");
   await expect(designName(page)).toHaveText("Untitled bot");
   await expect(page.getByText(EMPTY)).toBeVisible();
-  await expect(page.getByRole("log", { name: "Chat" })).not.toContainText("a lamp");
+  await expect(page.getByRole("log", { name: "Chat" }).locator(".msg")).toHaveCount(0);
   await say(page, "a clock");
   await expect(designName(page)).toHaveText("a clock");
   await openMyBots(page);
@@ -114,7 +115,7 @@ test("two tabs don't wipe each other's designs", async ({ context }) => {
   await two.goto("/make");
   await expect(designName(two)).toHaveText("first design");
 
-  await one.getByRole("button", { name: "New project" }).click();
+  await more(one, "New project");
   await say(one, "made in tab one");
   await openMyBots(two);
   await item(two, "first design").getByRole("button", { name: "Rename" }).click();

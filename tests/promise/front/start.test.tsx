@@ -18,7 +18,7 @@ import { displayName, initialState } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { STYLES } from "@/geometry/styles";
 import { useUi } from "@/ui/state";
-import { EmptyState } from "@/ui/workspace/EmptyState";
+import { ChatPanel } from "@/ui/workspace/ChatPanel";
 import { sendChat } from "@/chat/send";
 import { designWith } from "../../v1/_kit/docs";
 import { click, mount, type Mounted } from "../../v1/_kit/render";
@@ -60,7 +60,7 @@ describe("Start", () => {
     expect(JSON.stringify(store().designs.find((d) => d.id === "first"))).toBe(before);
     expect(open()).toMatchObject({ name: null, dirty: false, baseUpdatedAt: null });
     expect(store().project).toMatchObject({ prompt: "", parts: [], shell: { styleId: "retro-tv", params: STYLES["retro-tv"].defaults } });
-    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot", narrowView: "chat" });
+    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot" });
   });
   it("pressed again it doesn't pile up blank projects, and takes the body chosen last", () => {
     qaPod();
@@ -82,7 +82,6 @@ describe("Start", () => {
     startProject("silent-stretch-tv");
     expect(displayName(open())).toBe("Silent stretch TV");
     expect(store().project.behavior!.rules).toHaveLength(1);
-    expect(useUi.getState().narrowView).toBe("bot");
     startProject("silent-stretch-tv");
     expect(store().designs.map(displayName)).toEqual(["QA Pod", "Silent stretch TV", "Silent stretch TV 2"]);
     vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
@@ -148,17 +147,17 @@ describe("the links into /make", () => {
   });
 });
 
-describe("the empty state", () => {
-  it("says it is a new project, and offers the last one by name", async () => {
+describe("before the first message", () => {
+  const chat = () => mount(<ChatPanel empty onGuide={() => {}} />);
+  it("offers the last project by name", async () => {
     qaPod();
     startProject("retro-tv");
-    ui = await mount(<EmptyState styleId="retro-tv" />);
-    expect(ui.host.querySelector(".empty-copy")!.textContent).toMatch(/new Retro TV project/);
+    ui = await chat();
     await click([...ui.host.querySelectorAll("button")].find((b) => b.textContent === "Resume QA Pod"));
     expect(store().openId).toBe("first");
   });
   it("with nothing else saved, offers nothing to resume", async () => {
-    ui = await mount(<EmptyState styleId="rounded-cube" />);
+    ui = await chat();
     expect(ui.host.textContent).not.toMatch(/Resume/);
   });
 });

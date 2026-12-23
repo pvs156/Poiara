@@ -12,7 +12,7 @@ import { DESIGNS_KEY, useProject } from "@/model/store";
 import { currentId } from "@/stores/history";
 import { useWorkshop } from "@/stores/workshop";
 import { EXAMPLE_ID, exampleProject } from "@/templates/example";
-import { useModel, useUi, type NarrowView } from "@/ui/state";
+import { useModel, useUi } from "@/ui/state";
 import { moveDraft } from "@/ui/workspace/drafts";
 import { describedIn, isBlank, isStart, type Start } from "./links";
 
@@ -40,12 +40,11 @@ const isUnsaved = (id: string) => !read(() => localStorage.getItem(DESIGNS_KEY))
 const isMine = (id: string) => read(() => sessionStorage.getItem(BLANK_KEY)) === id || isUnsaved(id);
 
 /** The Bot tab, with no other project's model or jump left over. */
-function show(view: NarrowView) {
+function show() {
   useModel.getState().set({ pieces: null, status: "idle" });
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab("bot");
-  ui.setNarrowView(view);
   ui.setJump(null);
 }
 
@@ -78,7 +77,7 @@ export function startProject(what: Start, look: { color?: string; name?: string 
     for (const d of designs) if (!others.includes(d)) moveDraft(d.id, made.id);
   }
   useMissing.setState({ id: null });
-  show(example ? "bot" : "chat");
+  show();
 }
 
 /** Opens the project with this id; signed in, the account's copy when that is newer. The one already open stays as it was left. */
@@ -89,7 +88,7 @@ export async function openProject(wanted: string): Promise<void> {
   useMissing.setState({ id: d ? null : wanted });
   if (!d || id === s.openId) return;
   s.open(id);
-  show(d.doc.parts.length ? "bot" : "chat");
+  show();
   if (useAccount.getState().status !== "signedIn") return; // on a page load, the sync that follows brings it
   try {
     const fresh = await freshen(d, designsApi);

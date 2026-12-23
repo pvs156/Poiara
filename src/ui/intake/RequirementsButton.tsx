@@ -3,7 +3,7 @@ import { useState } from "react";
 import { openDraft } from "@/intake/draft";
 import type { RequirementsResult } from "@/chat/send";
 import { Sheet } from "../ext/TopbarDialogButton";
-import { useUi } from "../state";
+import { openChat } from "../workspace/open";
 import { IntakeCard } from "./IntakeCard";
 
 function RequirementsSheet({ onClose }: { onClose: () => void }) {
@@ -11,10 +11,7 @@ function RequirementsSheet({ onClose }: { onClose: () => void }) {
   const saved = (r: RequirementsResult) => {
     onClose();
     if (r.status !== "asked") return;
-    // A built bot asks in the chat before it changes: show it.
-    const ui = useUi.getState();
-    ui.setChatOpen(true);
-    ui.setNarrowView("chat");
+    openChat(); // a built bot asks there before it changes
   };
   return (
     <div className="intake-sheet">

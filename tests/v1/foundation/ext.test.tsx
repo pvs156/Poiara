@@ -64,7 +64,7 @@ describe("tabs", () => {
   it("the tab ids are fixed, state.ts re-exports them, and every one has a label", () => {
     expect([...TAB_IDS]).toEqual(["bot", "parts", "wiring", "check", "behavior", "simulate", "code", "export"]);
     expect(TABS).toBe(TAB_IDS);
-    expect(TAB_LABEL).toEqual({ bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" });
+    expect(TAB_LABEL).toEqual({ bot: "Robot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" });
     expect(EXT_TAB_OWNER).toEqual({ check: "f", behavior: "g", simulate: "g" });
   });
   it("a tab shows once its owner registers a panel, in the fixed position", () => {

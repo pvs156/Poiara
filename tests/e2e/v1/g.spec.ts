@@ -43,7 +43,7 @@ test.describe("the Behavior tab", () => {
     await expect(nod).toBeDisabled();
     await expect(nod).toContainText("The Pod doesn't have a neck");
 
-    await page.getByRole("tab", { name: "Export" }).click();
+    await showPanel(page, "Export");
     await expect(page.getByRole("button", { name: "Download build pack" })).toBeDisabled();
     await page.getByRole("button", { name: "Fix on Behavior" }).click();
     await expect(page.getByRole("tab", { name: "Behavior" })).toHaveAttribute("aria-selected", "true");
@@ -54,7 +54,7 @@ test.describe("the Behavior tab", () => {
   test("the Code tab shows the zone picked on the Behavior tab", async ({ page }) => {
     await seedDesign(page, design(POD, "pod"), { tab: "behavior" });
     await page.getByLabel("Time zone").selectOption("Asia/Tokyo");
-    await page.getByRole("tab", { name: "Code" }).click();
+    await showPanel(page, "Code");
     await expect(page.getByTestId("install-zone")).toHaveText("Time zone to install: Asia/Tokyo, set on the Behavior tab.");
     await expect(page.locator("pre.code")).toContainText("JST-9");
   });
@@ -158,7 +158,7 @@ test.describe("the Simulate tab", () => {
     await expect(page.getByText("Watching for 10 seconds")).toBeVisible();
     await page.locator(".sim-compare").screenshot({ path: "test-results/simulate-compare.png" });
     await expect(page.getByText("Your bot matches the simulation")).toBeVisible({ timeout: 20_000 });
-    await page.getByRole("tab", { name: "Behavior" }).click();
+    await showPanel(page, "Behavior");
     await expect.poll(sent).toEqual([{ d: 1, t: "09:59:55" }, { off: true }]);
   });
 

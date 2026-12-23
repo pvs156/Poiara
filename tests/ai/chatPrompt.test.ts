@@ -129,3 +129,11 @@ describe("chatWithClaude", () => {
     ]);
   });
 });
+
+it("what the bot costs, needs and how it is built are about the bot", () => {
+  expect(CHAT_SYSTEM(false)).toMatch(/questions about its cost, parts, wiring, printing or building are about the bot/i);
+});
+
+it("promises nothing the summary doesn't say, soldering above all", () => {
+  expect(CHAT_SYSTEM(false)).toMatch(/never say it needs no soldering/i);
+});

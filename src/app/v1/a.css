@@ -49,5 +49,5 @@
 }
 @media (max-width: 639px) {
   .lib-from { flex: none; }
-  .lib-label { padding: 0 5px; }
+  .lib-label { height: 44px; padding: 0 8px; }
 }

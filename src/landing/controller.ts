@@ -8,7 +8,7 @@ import { BODY_FIGURES, printText } from "./figures";
 import { html, one, type Html } from "./dom";
 import { GALLERY, nameFor, OPENING } from "./gallery";
 import { buildHref } from "./links";
-import type { LandingMesh } from "./meshData";
+import { loadMesh } from "./loadMesh";
 import { readSentence, type Bot, type Hit, type HitKind, type Moment, type Reading } from "./reader";
 import { sheetDialog } from "./sheetDialog";
 import { createStage, type Show, type Spot, type Stage, type View } from "./stage/stage";
@@ -27,12 +27,6 @@ const wide = () => innerWidth > 860;
 /** "10 pm" stays on one line. */
 const glue = (t: string) => t.replace(/(\d) (am|pm)\b/gi, "$1\u00a0$2");
 const plain = (t: string) => t.replace(/\u00a0/g, " ").trim();
-
-async function loadMesh(style: StyleId): Promise<LandingMesh> {
-  const r = await fetch(`/landing/${style}.json`);
-  if (!r.ok) throw new Error(`landing mesh ${style}: ${r.status}`);
-  return (await r.json()) as LandingMesh;
-}
 
 /** A stage that draws nothing, where there is no 3D: the page still reads and still leads to the builder. */
 function stageOrNone(make: () => Stage): Stage | null {

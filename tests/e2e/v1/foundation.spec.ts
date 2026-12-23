@@ -6,6 +6,7 @@ import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { buildRevisionOf, revisionOf } from "../../../src/model/v1/revision";
 import { fresh, seedDesign, seedStore, useFakeDevice, KEYS } from "./kit";
+import { expectOpen, expectRobot, openGuide, openMore, showPanel } from "../panel";
 
 function clock(): ProjectDoc {
   const start = newProject("a clock for my desk");
@@ -15,7 +16,7 @@ function clock(): ProjectDoc {
 
 test("fresh() gives a first visit: the empty state and nothing saved", async ({ page }) => {
   await fresh(page);
-  await expect(page.getByText("Describe your bot on the left to start")).toBeVisible();
+  await expect(page.getByText("What should sit on your desk?")).toBeVisible();
   await expect(page.getByRole("tablist")).toHaveCount(0);
 });
 
@@ -32,12 +33,10 @@ test("seedDesign() opens a saved design, with the app's own tabs and top bar aro
   const id = await seedDesign(page, clock(), { name: "Desk clock" });
   expect(id).toBe("seeded-design");
   await expect(page.getByTestId("design-name")).toHaveText("Desk clock");
-  const tabs = await page.getByRole("tab").allTextContents();
-  expect(tabs.filter((t) => ["Bot", "Parts", "Wiring", "Code", "Export"].includes(t))).toEqual(["Bot", "Parts", "Wiring", "Code", "Export"]);
-  expect(tabs.filter((t) => !["Bot", "Parts", "Wiring", "Check", "Behavior", "Simulate", "Code", "Export"].includes(t))).toEqual([]);
-  await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".tabbar").getByRole("button", { name: "Build guide", exact: true })).toBeVisible();
-  for (const name of ["Projects", "New project"]) await expect(page.locator(".topbar-right").getByRole("button", { name, exact: true })).toBeVisible();
+  await expectRobot(page);
+  await openMore(page);
+  const items = page.locator(".topbar-ext-items").getByRole("button");
+  for (const name of ["Parts", "Wiring", "Export", "Build guide", "Projects", "New project"]) await expect(items.and(page.getByRole("button", { name, exact: true }))).toBeVisible();
   await expect(page.getByTestId("readiness-badge")).toBeVisible();
   await expect(page.locator("body")).not.toContainText(/\bVerified\b|\bQualified\b|\bSynced\b/);
 });
@@ -48,7 +47,7 @@ test("seedDesign() can open on a tab", async ({ page }) => {
   await expect(page.locator("table.bom tbody tr").first()).toBeVisible();
   // a tab id the app does not know cannot break it: it opens on Bot
   await seedDesign(page, clock(), { tab: "no-such-tab" });
-  await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expectRobot(page);
 });
 
 test("a design carrying every V1 field loads, and one with garbage in them loads with those fields dropped", async ({ page }) => {
@@ -56,9 +55,9 @@ test("a design carrying every V1 field loads, and one with garbage in them loads
   const full = { ...doc, template: { id: "desk-clock", version: 1 }, intake: { wifi: "yes" }, measured: ["esp32s3-devkitc1"], behavior: { rules: [] }, printer: "garbage", costs: 7, sourcing: [], sim: "x", commission: null, substitutes: {} };
   await seedDesign(page, full as unknown as ProjectDoc, { name: "Full" });
   await expect(page.getByTestId("design-name")).toHaveText("Full");
-  await expect(page.getByRole("tab", { name: "Parts" })).toBeVisible();
+  await expectOpen(page);
   // an edit makes the app save: what it writes back keeps the good fields and has dropped the bad ones
-  await page.getByRole("tab", { name: "Parts" }).click();
+  await showPanel(page, "Parts");
   await page.getByLabel("Buying in:").selectOption("GB");
   const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state.designs[0].doc, KEYS.designs);
   expect(saved.region).toBe("GB");
@@ -74,7 +73,7 @@ test("seedStore() puts a store's data in place, and the app leaves it alone", as
   await seedDesign(page, clock());
   const items = [{ id: "i-1", partId: "esp32s3-devkitc1", variant: { memory: "N8R8" }, qty: 1, checked: true, addedAt: "2026-12-21T10:00:00.000Z", updatedAt: "2026-12-21T10:00:00.000Z" }];
   await seedStore(page, KEYS.inventory, { items });
-  await expect(page.getByRole("tab", { name: "Bot" })).toBeVisible();
+  await expectOpen(page);
   expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), KEYS.inventory)).toEqual({ items });
   expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).state.designs.length, KEYS.designs)).toBe(1);
 });
@@ -99,7 +98,7 @@ test("useFakeDevice() plugs in a bot: its log shows in the guide, and it answers
   expect(replies[0]).toContain('@poi 1 ok {"proto":1,"fw":"abc1234","chip":"ESP32-S3","mac":"AABBCCDDEEFF"');
   expect(replies.slice(1)).toEqual(['@poi 2 ok {"wifi":true,"buttonPresses":2}', '@poi 3 ok {"sum":42}', "@poi 4 err unknown-command nope"]);
   // and the app reads it as the bot's log
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
   await page.getByRole("button", { name: "See what my bot is saying" }).click();
   const log = page.getByRole("log", { name: "Your bot says" });
@@ -121,7 +120,7 @@ test("useFakeDevice() can plug in several bots: the app uses the one the browser
     return { bots: w.__poiaraFakes.length, firstIsFake: w.__poiaraFakes[0] === w.__poiaraFake, allowed: w.__poiaraTestSerial.allowed.map((p) => w.__poiaraFakes.indexOf(p)), picked: w.__poiaraFakes.indexOf(w.__poiaraTestSerial.picked) };
   });
   expect(serial).toEqual({ bots: 2, firstIsFake: true, allowed: [0], picked: 1 });
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
   await page.getByRole("button", { name: "See what my bot is saying" }).click();
   const log = page.getByRole("log", { name: "Your bot says" });

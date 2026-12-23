@@ -8,7 +8,7 @@ import type { FeatureId, StyleId } from "../../../src/model/ids";
 import { readStl } from "../../../src/print/stl";
 import { boundsOf, meshFaults } from "../../v1/e/measure";
 import { fresh, seedDesign, seedStore, KEYS } from "./kit";
-import { showPanel } from "../panel";
+import { expectOpen, expectRobot, more, showPanel } from "../panel";
 
 function design(styleId: StyleId, features: FeatureId[]): ProjectDoc {
   const start = newProject("a bot for my desk");
@@ -35,7 +35,7 @@ test("picking a printer is saved with this project; made the default, new ones s
   // It is this project's alone until it is made the default; then Workshop shows it and a new project takes it with its first parts.
   expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").printer ?? null, KEYS.workshop)).toBeNull();
   await card(page).getByRole("button", { name: "Make this my default" }).click();
-  await page.getByRole("button", { name: "Workshop", exact: true }).click();
+  await more(page, "Workshop");
   await expect(page.getByRole("dialog").getByRole("region", { name: "My printer" }).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   // A project that already has parts is only offered it. Written from a page without the app: the open one would save its own copy over it.
   await page.goto("/file.svg");
@@ -46,10 +46,10 @@ test("picking a printer is saved with this project; made the default, new ones s
   await page.goto("/make");
   await expect(card(page)).toContainText("Your printer in Workshop: Prusa MK4S.");
   expect(await savedPrinter(page)).toBeUndefined();
-  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await more(page, "New project");
   await page.getByRole("textbox", { name: "Message Poiara" }).fill("a desk clock");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  await showPanel(page, "Export");
   await expect(card(page).getByLabel("Printer")).toHaveValue("prusa-mk4s");
   await expect(card(page).getByLabel("Material")).toHaveValue("PETG");
 });
@@ -64,9 +64,9 @@ test("a 120 × 100 mm bed names the pieces that are too big and blocks the pack;
   const blockers = page.getByRole("region", { name: "Before you export" });
   await expect(blockers).toContainText(/Print bed: The body \(.*the head \(/);
   await expect(packButton(page)).toBeDisabled();
-  await blockers.getByRole("button", { name: "Fix on Bot" }).click();
-  await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  await blockers.getByRole("button", { name: "Fix on Robot" }).click();
+  await expectRobot(page);
+  await showPanel(page, "Export");
   await card(page).getByLabel("Printer").selectOption("bambu-a1");
   await expect(blockers).toHaveCount(0);
   await expect(packButton(page)).toBeEnabled();
@@ -111,7 +111,7 @@ test("a broken saved printer is ignored: the design still opens", async ({ page 
   await seedDesign(page, { ...cube(), printer: { presetId: 7 } } as unknown as ProjectDoc, { tab: "export" });
   await seedStore(page, KEYS.workshop, { printer: "garbage" });
   await expect(card(page)).toContainText("Until you pick one");
-  await expect(page.getByRole("tab", { name: "Parts" })).toBeVisible();
+  await expectOpen(page);
 });
 
 test("a design saved to an account and not edited here isn't touched by the default printer, which is offered instead", async ({ page }) => {
@@ -154,7 +154,7 @@ for (const width of [412, 1024])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     if (process.env.SHOTS) await page.locator(".print-coupons").screenshot({ path: `${process.env.SHOTS}/coupons-${width}.png` });
     await page.getByRole("button", { name: "More" }).click();
-    await page.getByRole("button", { name: "Workshop", exact: true }).click();
+    await more(page, "Workshop");
     await inside("dialog.sheet");
     if (process.env.SHOTS) await page.getByRole("dialog").screenshot({ path: `${process.env.SHOTS}/workshop-${width}.png` });
   });

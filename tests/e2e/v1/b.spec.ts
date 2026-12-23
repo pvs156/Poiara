@@ -1,20 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
 import { fresh, KEYS, seedDesign } from "./kit";
-import { showPanel } from "../panel";
+import { expectOpen, more, openMore, showPanel } from "../panel";
 
 const clock = () => ({ ...designWith(["clock", "face"], "rounded-cube", "a clock"), region: "US" as const });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "History" });
 const row = (page: Page, label: string) => sheet(page).getByRole("listitem").filter({ has: page.getByText(label, { exact: true }) });
 const servo = (page: Page) => page.getByRole("table").getByRole("link", { name: /SG90/ });
 
-/** Clicks a top-bar item, through the "More" menu where the bar is narrow. */
-async function topbar(page: Page, name: string) {
-  const more = page.getByRole("button", { name: "More", exact: true });
-  const item = page.getByRole("button", { name, exact: true });
-  if ((await more.isVisible()) && !(await item.isVisible())) await more.click();
-  await item.click();
-}
+/** Clicks a top-bar item, in the More menu. */
+const topbar = more;
 async function openHistory(page: Page) {
   await topbar(page, "History");
   await expect(sheet(page)).toBeVisible();
@@ -27,7 +22,7 @@ async function saveVersion(page: Page, name: string) {
 const closeSheet = (page: Page) => sheet(page).getByRole("button", { name: "Close" }).click();
 async function tickNod(page: Page) {
   await showPanel(page, "Bot");
-  if (!(await page.getByRole("checkbox", { name: "Nodding head" }).isVisible())) await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  if (!(await page.getByRole("checkbox", { name: "Nodding head" }).isVisible())) await more(page, "Adjust");
   await page.getByRole("checkbox", { name: "Nodding head" }).click();
   await expect(page.getByRole("checkbox", { name: "Nodding head" })).toBeChecked();
 }
@@ -37,7 +32,7 @@ test("save a clock, add a servo, compare, restore the clock, and both are there 
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("a clock");
   await box.press("Enter");
-  await expect(page.getByRole("tab", { name: "Parts" })).toBeVisible();
+  await expectOpen(page);
   await expect(page.getByRole("log", { name: "Chat" }).getByText("added Show the time")).toBeVisible();
 
   await openHistory(page);
@@ -54,7 +49,7 @@ test("save a clock, add a servo, compare, restore the clock, and both are there 
   await expect(sheet(page).getByRole("status")).toContainText('What you had is saved as "Before restoring Clock"');
   await expect(row(page, "Before restoring Clock")).toBeVisible();
   await closeSheet(page);
-  await page.getByRole("tab", { name: "Parts" }).click();
+  await showPanel(page, "Parts");
   await expect(servo(page)).toHaveCount(0);
 
   await page.reload();
@@ -72,7 +67,7 @@ test("save a clock, add a servo, compare, restore the clock, and both are there 
 
 test("undo and redo: buttons, keys, and a slider drag as one step and one version", async ({ page }) => {
   await seedDesign(page, clock());
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   const width = page.getByRole("spinbutton", { name: "Width" });
   const before = await width.inputValue();
   const slider = page.locator(".slider", { hasText: "Width" }).locator('input[type="range"]');
@@ -89,13 +84,14 @@ test("undo and redo: buttons, keys, and a slider drag as one step and one versio
 
   await page.keyboard.press("Control+z");
   await expect(width).toHaveValue(before);
+  await openMore(page);
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
   await page.keyboard.press("Control+Shift+z");
   await expect(width).toHaveValue(after);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await topbar(page, "Undo");
   await expect(width).toHaveValue(before);
   // in a text field the keys belong to the text
-  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await topbar(page, "Redo");
   await page.getByRole("textbox", { name: "Message Poiara" }).fill("hello");
   await page.keyboard.press("Control+z");
   await expect(width).toHaveValue(after);
@@ -117,11 +113,11 @@ test("a downloaded pack pins a version; a later change shows a note with Compare
   const note = page.getByText("This design has changed since you exported it for printing");
   await expect(note).toHaveCount(0);
   await tickNod(page);
-  await page.getByRole("tab", { name: "Export" }).click();
+  await showPanel(page, "Export");
   await expect(note).toBeVisible();
-  await page.getByRole("tab", { name: "Parts" }).click();
+  await showPanel(page, "Parts");
   await expect(note).toBeVisible();
-  await page.getByRole("button", { name: "Build guide", exact: true }).click();
+  await more(page, "Build guide");
   await expect(note).toBeVisible();
   await page.getByRole("button", { name: "Compare with the version you exported" }).click();
   await expect(page.getByRole("dialog", { name: "Compare" }).getByText("Added: Nodding head")).toBeVisible();
@@ -152,7 +148,7 @@ test("duplicate from Projects and from a version; deleting a bot says its versio
   await row(page, "Clock").getByRole("button", { name: "Duplicate as new bot" }).click();
   await expect(sheet(page)).toBeHidden();
   await expect(page.getByTestId("design-name")).toHaveText("a clock copy");
-  await page.getByRole("button", { name: "Projects" }).click();
+  await more(page, "Projects");
   const bots = page.getByRole("dialog", { name: "Projects" });
   await bots.getByRole("listitem").filter({ hasText: "a clock copy" }).getByRole("button", { name: "Duplicate" }).click();
   await expect(bots.getByRole("listitem")).toHaveCount(3);
@@ -162,7 +158,7 @@ test("duplicate from Projects and from a version; deleting a bot says its versio
   await expect(bots.getByRole("listitem")).toHaveCount(2);
   expect(asked).toContain("and its saved versions");
   await page.reload();
-  await page.getByRole("button", { name: "Projects" }).click();
+  await more(page, "Projects");
   await expect(bots.getByRole("listitem")).toHaveCount(2);
 });
 

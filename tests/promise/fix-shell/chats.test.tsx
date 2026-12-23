@@ -50,7 +50,7 @@ const said = (id: string) => (useChat.getState().byDesign[id] ?? []).map((x) => 
 
 describe("text that wasn't sent", () => {
   it("stays with its project, also while the chat is folded away", async () => {
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     await type("make it wider");
     await change(() => s().open("b"));
     expect(box().value).toBe("");
@@ -58,14 +58,14 @@ describe("text that wasn't sent", () => {
     await change(() => s().open("a"));
     expect(box().value).toBe("make it wider");
     await m.rerender(<p />);
-    await m.rerender(<ChatPanel empty={false} />);
+    await m.rerender(<ChatPanel empty={false} onGuide={() => {}} />);
     expect(box().value).toBe("make it wider");
     await change(() => s().open("b"));
     expect(box().value).toBe("add a speaker");
   });
   it("goes along when New project uses the blank one again", async () => {
     startProject("pod");
-    m = await mount(<ChatPanel empty />);
+    m = await mount(<ChatPanel empty onGuide={() => {}} />);
     await type("a robot that");
     await change(() => startProject("new"));
     expect(box().value).toBe("a robot that");
@@ -78,7 +78,7 @@ describe("text that wasn't sent", () => {
 
 describe("an answer that is still coming", () => {
   it("holds up its own project only: another one can chat meanwhile, and each gets its own answer", async () => {
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     await type("make it wider");
     await click(sendButton());
     expect(m.host.querySelector(".thinking")).not.toBeNull();
@@ -111,7 +111,7 @@ describe("an answer that is still coming", () => {
     expect(sendButton().disabled).toBe(false);
   });
   it("leaves the starters of a new project working", async () => {
-    m = await mount(<ChatPanel empty />);
+    m = await mount(<ChatPanel empty onGuide={() => {}} />);
     await type("make it wider");
     await click(sendButton());
     await change(() => s().open("c"));
@@ -123,7 +123,7 @@ describe("an answer that is still coming", () => {
   });
   it("doesn't take the cursor when it comes, once another project is open", async () => {
     const other = document.body.appendChild(document.createElement("input"));
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     await type("make it wider");
     await click(sendButton());
     await change(() => s().open("b"));

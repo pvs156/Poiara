@@ -16,7 +16,8 @@ export function useWorkStep(): WorkStep | null {
   const status = useModel((s) => s.status);
   const pieces = useModel((s) => s.pieces);
   const builtKey = useModel((s) => s.builtKey);
-  return workStep(work, { openId, rev, project }, { status, pieces, builtKey }, issues.length);
+  const openedKey = useModel((s) => s.openedKey);
+  return workStep(work, { openId, rev, project }, { status, pieces, builtKey, openedKey }, issues.length);
 }
 
 export function Progress({ step }: { step: WorkStep }) {
@@ -32,7 +33,7 @@ export function Progress({ step }: { step: WorkStep }) {
     };
   }, [since]);
   // A change to a bot that has its parts is read and then built: whether it changes any part is not known before.
-  const steps: WorkStep[] = work?.hadParts ? ["reading", "building"] : ["reading", "choosing", "building"];
+  const steps: WorkStep[] = work?.hadParts ? ["reading", "building", "wiring"] : ["reading", "choosing", "building", "wiring"];
   return (
     <div className="pr-progress">
       <p className="pr-steps">
@@ -48,7 +49,7 @@ export function Progress({ step }: { step: WorkStep }) {
           <i />
         </span>
       </p>
-      {slow && step !== "building" && <p className="small">Still working on it. A slow answer can take up to half a minute.</p>}
+      {slow && work?.phase === "asking" && <p className="small">Still working on it. A slow answer can take up to half a minute.</p>}
     </div>
   );
 }

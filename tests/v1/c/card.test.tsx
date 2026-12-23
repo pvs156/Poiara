@@ -54,7 +54,7 @@ async function say(text: string) {
   });
 }
 const chat = async (text: string) => {
-  m = await mount(<ChatPanel empty />);
+  m = await mount(<ChatPanel empty onGuide={() => {}} />);
   await say(text);
 };
 
@@ -144,7 +144,7 @@ describe("the questions", () => {
     expect(button("List them in Workshop")).toBeUndefined();
     await m!.unmount();
     workshop.filled = true;
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     await click(button("List them in Workshop"));
     expect(workshop.opened).toEqual(["intake:owned"]);
   });
@@ -196,7 +196,7 @@ describe("the line under a first reply", () => {
   it("a broken stored card shows nothing and the chat still works", async () => {
     const id = useProject.getState().openId;
     useChat.setState({ byDesign: { [id]: [{ id: "x", role: "assistant", text: "hello", intake: { stage: "open" } as never }] } });
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     expect(card()).toBeNull();
     expect(m.host.textContent).toContain("hello");
   });
@@ -204,7 +204,7 @@ describe("the line under a first reply", () => {
 
 describe("Requirements in Adjust", () => {
   const openSheet = async () => {
-    m = await mount(<AdjustDrawer open onClose={() => {}} />);
+    m = await mount(<AdjustDrawer onClose={() => {}} />);
     await click(button("Requirements"));
   };
   it("reopens the summary with the stored answers, and saving them unchanged changes nothing", async () => {
@@ -235,14 +235,12 @@ describe("Requirements in Adjust", () => {
     await m!.unmount();
 
     openDesign({ ...designWith(["clock"]), installedAt: "2026-12-20T00:00:00.000Z" });
-    useUi.getState().setChatOpen(false);
     await openSheet();
     await click(button("+ Alarm sound", group("Add something")));
     await click(button("Update my bot"));
     expect(doc().features.map((f) => f.id)).toEqual(["clock"]);
     const said = useChat.getState().byDesign[useProject.getState().openId];
     expect(said[said.length - 1].text).toBe(BUILT_CONFIRM);
-    expect(useUi.getState()).toMatchObject({ chatOpen: true, narrowView: "chat" });
   });
   it("a refusal is shown on the card, and the card stays", async () => {
     const budgets = await import("@/derive/budgets");

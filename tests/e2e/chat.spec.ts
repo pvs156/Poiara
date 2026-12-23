@@ -2,6 +2,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 import { selectParts } from "../../src/derive/selectParts";
 import { assignPins } from "../../src/derive/assignPins";
+import { expectEmpty, expectOpen, more, showPanel } from "./panel";
 
 const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message Poiara" });
@@ -44,7 +45,7 @@ test("the first message starts the design: reply, change notes and the clock's p
   await say(page, "a retro tv clock that beeps");
   await expect(chatLog(page).getByText(/^This Retro TV shows the time/)).toBeVisible();
   await expect(chatLog(page).getByRole("list", { name: "Changes" })).toContainText("Body → Retro TV");
-  await page.getByRole("tab", { name: "Parts" }).click();
+  await showPanel(page, "Parts");
   const table = page.getByRole("tabpanel", { name: "Parts" }).getByRole("table");
   await expect(table).toContainText("ESP32-S3 DevKitC-1 board");
   await expect(table).toContainText("Passive buzzer 12 mm");
@@ -56,7 +57,7 @@ test("wider shows 122 → 127 with Undo; Undo restores it, then says it is gone"
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("122 → 127");
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   await expect(page.getByLabel("Width", { exact: true })).toHaveValue("122");
   await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
 });
@@ -66,7 +67,7 @@ test("moving a size slider in Adjust makes that change's Undo unavailable", asyn
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("122 → 127");
   await expect(chatLog(page).getByRole("button", { name: "Undo" }).last()).toBeVisible();
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   const width = page.getByLabel("Width", { exact: true });
   await width.fill("70");
   await width.press("Tab");
@@ -78,10 +79,10 @@ test("looking at the Code tab after a chat change keeps that change's Undo", asy
   await startRetro(page);
   await say(page, "add a speaker");
   await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
-  await page.getByRole("tab", { name: "Code" }).click();
-  await expect(page.getByRole("tabpanel", { name: "Code" })).toBeVisible();
+  await showPanel(page, "Code");
+  await expect(page.getByRole("region", { name: "Code", exact: true })).toBeVisible();
   await page.waitForTimeout(1000); // the Code panel records the firmware status once it has loaded
-  await page.getByRole("tab", { name: "Bot" }).click();
+  await showPanel(page, "Bot");
   const undoButton = chatLog(page).getByRole("button", { name: "Undo" }).last();
   await expect(undoButton).toBeVisible();
   await undoButton.click();
@@ -120,7 +121,7 @@ async function openBuilt(page: Page) {
     localStorage.setItem("poiara.designs.v1", JSON.stringify(d));
   }, builtDesign());
   await page.reload();
-  await expect(page.getByRole("tablist", { name: "Your bot" })).toBeVisible();
+  await expectOpen(page);
 }
 
 test("a built design asks first: No leaves the body, Yes changes it", async ({ page }) => {
@@ -176,5 +177,5 @@ test("Shift+Enter makes a new line and does not send", async ({ page }) => {
   await composer(page).press("Shift+Enter");
   await composer(page).pressSequentially("that beeps");
   await expect(composer(page)).toHaveValue("a clock\nthat beeps");
-  await expect(page.getByRole("tablist", { name: "Your bot" })).toHaveCount(0);
+  await expectEmpty(page);
 });

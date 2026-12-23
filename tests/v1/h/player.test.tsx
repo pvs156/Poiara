@@ -441,7 +441,7 @@ describe("the desktop handoff, on the computer", () => {
   });
   it("the phone's words lead there", async () => {
     await open(at(cube, "flash"));
-    expect(m.host.querySelector(".gd-handoff")!.textContent).toContain("There, press New project, then Open project file.");
+    expect(m.host.querySelector(".gd-handoff")!.textContent).toContain("There, press Start from a ready design, then Open project file.");
   });
 });
 

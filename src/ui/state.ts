@@ -11,7 +11,7 @@ import { TAB_IDS, type TabId } from "@/model/v1/tabs";
  * "simulate" show only once the stream that owns them registers a panel (src/ui/ext). */
 export const TABS = TAB_IDS;
 export type Tab = TabId;
-export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
+export const TAB_LABEL: Record<Tab, string> = { bot: "Robot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
 
 /** The three steps the tabs are shown under. The ids and what each tab holds are unchanged. */
 export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; tabs: Tab[] }[] = [
@@ -22,24 +22,17 @@ export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; t
 export const groupOf = (t: Tab) => TAB_GROUPS.find((g) => g.tabs.includes(t))!;
 
 export type Mode = "design" | "guide";
-export type NarrowView = "chat" | "bot";
 
 export type Jump = { to: "edit-rule" | "preview-rule"; ruleId: string };
 
 type UiState = {
   tab: Tab;
-  /** The chat panel is open (desktop); remembered. */
-  chatOpen: boolean;
-  /** Which side shows on a narrow screen. */
-  narrowView: NarrowView;
   mode: Mode;
   /** A rule the tab being opened should start from: Behavior opens its editor, Simulate goes to its first moment. The
    * tab that acts on it clears it. Not saved. */
   jump: Jump | null;
   setJump: (j: Jump | null) => void;
   setTab: (t: Tab) => void;
-  setChatOpen: (open: boolean) => void;
-  setNarrowView: (v: NarrowView) => void;
   setMode: (m: Mode) => void;
 };
 
@@ -50,34 +43,28 @@ export function startFresh() {
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab("bot");
-  ui.setNarrowView("chat");
 }
 
 export const useUi = create<UiState>()(
   persist(
     (set) => ({
       tab: "bot",
-      chatOpen: true,
-      narrowView: "chat",
       mode: "design",
       jump: null,
       setJump: (jump) => set({ jump }),
       setTab: (tab) => set({ tab }),
-      setChatOpen: (chatOpen) => set({ chatOpen }),
-      setNarrowView: (narrowView) => set({ narrowView }),
       setMode: (mode) => set({ mode }),
     }),
     {
       name: "poiara.ui.v1",
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ tab: s.tab, chatOpen: s.chatOpen, mode: s.mode }),
+      partialize: (s) => ({ tab: s.tab, mode: s.mode }),
       // Only known fields with valid values: an old wizard `step` is ignored.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Record<keyof UiState, unknown>>;
         return {
           ...current,
           ...(isTab(p.tab) ? { tab: p.tab } : {}),
-          ...(typeof p.chatOpen === "boolean" ? { chatOpen: p.chatOpen } : {}),
           ...(p.mode === "design" || p.mode === "guide" ? { mode: p.mode } : {}),
         };
       },

@@ -9,7 +9,7 @@ import { useProject } from "@/model/store";
 import { ChatPanel, send } from "@/ui/workspace/ChatPanel";
 import { liveActions } from "@/ui/workspace/chatActions";
 import { SLOW_MS, useWork, workStep } from "@/ui/workspace/work";
-import { modelKey, useModel, useUi } from "@/ui/state";
+import { modelKey, useModel, useUi, wiredKey } from "@/ui/state";
 import { change, click, mount, type Mounted } from "../../v1/_kit/render";
 import { openDesign, openNothing } from "../../v1/_kit/screens";
 import { REFERENCE } from "../briefs";
@@ -43,21 +43,20 @@ describe("the buttons under a reply", () => {
   ];
   const open = async (actions: ChatMessage["actions"], d = silentTv()) => {
     openDesign(d);
-    useUi.getState().setNarrowView("chat");
     push({ actions });
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
   };
-  it("Preview opens the Simulate tab at that rule, on the bot side", async () => {
+  it("Preview opens the Simulate page at that rule", async () => {
     const id = ruleId(silentTv());
     await open(all(id));
     await click(button("Preview Monday at 3 PM"));
-    expect(useUi.getState()).toMatchObject({ tab: "simulate", narrowView: "bot", jump: { to: "preview-rule", ruleId: id } });
+    expect(useUi.getState()).toMatchObject({ tab: "simulate", jump: { to: "preview-rule", ruleId: id } });
   });
   it("Edit schedule, costs and printer open their tabs", async () => {
     const id = ruleId(silentTv());
     await open(all(id));
     await click(button("Edit schedule"));
-    expect(useUi.getState()).toMatchObject({ tab: "behavior", narrowView: "bot", jump: { to: "edit-rule", ruleId: id } });
+    expect(useUi.getState()).toMatchObject({ tab: "behavior", jump: { to: "edit-rule", ruleId: id } });
     await click(button("Review costs"));
     expect(useUi.getState().tab).toBe("parts");
     await click(button("Add your printer"));
@@ -91,11 +90,11 @@ describe("while a message is handled", () => {
     const answerAll = () => waiting.splice(0).forEach((r) => r(new Response("{}", { status: 500 })));
     vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((r) => void waiting.push(r))));
     openNothing();
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
     let done!: Promise<void>;
     await act(async () => void (done = send(REFERENCE)));
     const step = () => m!.host.querySelector('.thinking [aria-current="step"]')?.textContent;
-    expect(["Reading your request", "Choosing parts"]).toContain(step());
+    expect(["Reading your request", "Choosing the parts"]).toContain(step());
     expect(text()).not.toMatch(/\bdone\b|added|all set|ready!/i);
     expect(text()).not.toContain("Still working");
     await act(async () => void vi.advanceTimersByTime(SLOW_MS + 50));
@@ -110,7 +109,7 @@ describe("while a message is handled", () => {
     expect(m.host.querySelector(".thinking")).toBeNull();
     expect(step()).toBeUndefined();
   });
-  it("goes from reading to choosing parts to building the model, and ends when the model is there", async () => {
+  it("goes from reading to choosing parts to building the model to planning its wires, and ends when they are in", async () => {
     openNothing();
     const at = () => workStep(useWork.getState().work, useProject.getState(), useModel.getState(), 0);
     const seen: (string | null)[] = [];
@@ -119,6 +118,8 @@ describe("while a message is handled", () => {
     expect(seen).toContain("choosing");
     expect(at()).toBe("building");
     useModel.getState().set({ pieces: [], builtKey: modelKey(doc()), status: "ready" });
+    expect(at()).toBe("wiring");
+    useModel.getState().set({ openedKey: wiredKey(doc()) });
     expect(at()).toBeNull();
   });
 });
@@ -128,7 +129,7 @@ describe("when the AI can't be reached", () => {
   const start = async () => {
     openNothing();
     useProject.getState().newDesign(); // a design that has not shown the offline note
-    m = await mount(<ChatPanel empty={false} />);
+    m = await mount(<ChatPanel empty={false} onGuide={() => {}} />);
   };
   const card = () => m!.host.querySelector('[aria-label="What I understood"]');
   it("lists what was understood, what is open and what conflicts, with a Retry", async () => {

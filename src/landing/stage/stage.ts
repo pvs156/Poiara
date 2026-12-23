@@ -4,7 +4,7 @@ import type { PartId, StyleId } from "@/model/ids";
 import type { InsideMesh, LandingMesh } from "../meshData";
 import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
 import { buildPrinter, usbCable } from "./printer";
-import { buildRobot, dropRobot, openRobot, type Look, type Robot } from "./robot";
+import { buildRobot, dropRobot, fromFile, openRobot, type Look, type Robot, type RobotData } from "./robot";
 import { clamp, clockText, smooth, TAU } from "./util";
 
 export type Show = {
@@ -152,7 +152,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     f.catch(() => files.delete(style)); // the next look at this body tries again
     return f;
   };
-  function put(data: LandingMesh) {
+  /** A design's own bot, once it has been given one: from then on no body is fetched. */
+  let own = false;
+  function put(data: RobotData) {
     if (bot) {
       rig.remove(bot.root);
       dropRobot(bot, look);
@@ -175,17 +177,17 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   /** Fetches the open bot for the body on show, once. */
   function cutOpen(): void {
     const r = bot;
-    if (!r || r.opened || !opts.loadInside) return;
+    if (!r || r.opened || own || !opts.loadInside) return;
     opts.loadInside(r.style).then((d) => { if (!ended && bot === r && !r.opened) openRobot(r, d, look); }).catch(() => {});
   }
   /** Shows the body the design has. Until its pieces are here, the last one stays. */
   async function dress(): Promise<void> {
     const style = show.style;
-    if (bot?.style === style) return;
+    if (own || bot?.style === style) return;
     const data = await file(style);
-    if (ended || show.style !== style || bot?.style === style) return;
+    if (ended || own || show.style !== style || bot?.style === style) return;
     const first = !bot;
-    put(data);
+    put(fromFile(data));
     if (!first) act.squash = performance.now();
   }
 
@@ -195,7 +197,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     const p = m ? m.cut : (now - act.printAt) / act.printMs;
     const on = m ? p > 0 && p < 1 : p >= 0 && p < 1;
     const none = m ? p <= 0 : act.empty;
-    const h = none ? 0.01 : on ? p * r.top + 0.3 : ALL;
+    const h = none ? -1 : on ? p * r.top + 0.3 : ALL;
     const ease = (rate: number) => (dt ? 1 - Math.exp(-dt * rate) : 1);
     cut.constant = cutAt.value = h;
     if (act.wasPrinting && !on) {
@@ -262,11 +264,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
 
     const pr = (now - act.pressAt) / 1000;
     const down = pr >= 0 && pr < 0.35 ? Math.sin((pr / 0.35) * Math.PI) * 2.4 : 0;
-    r.cap.position.y = (1 - act.button) * -9 - down;
+    if (r.cap) r.cap.position.y = (1 - act.button) * -9 - down;
     // Its wall is cut away: so is a button in it.
     const held = k < 0.005 || r.capAt[0] < r.opened!.cutX + 8;
-    r.cap.visible = act.button > 0.02 && held;
-    r.plug.visible = !show.button && held;
+    if (r.cap) r.cap.visible = act.button > 0.02 && held;
+    if (r.plug) r.plug.visible = !show.button && held;
 
     const q = (now - act.squash) / 620;
     const s = q >= 0 && q < 1 && !still ? Math.sin(q * TAU * 1.25) * 0.075 * (1 - q) : 0;
@@ -418,7 +420,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       case "face": return [r.front, sx - 24, sy - 25, sz];
       case "head": return [upper, min.x * 0.7, sy + 34, max.z * 0.55];
       case "neck": return r.nods ? [r.neck, 12, r.pivotY + 16, 9] : [r.body, max.x * 0.7, 30, max.z * 0.7];
-      case "button": return [upper === r.head && r.cap.parent === r.head ? r.head : r.body, ...r.capAt];
+      case "button": return [r.cap?.parent ?? upper, ...r.capAt];
       case "body": return [r.body, min.x * 0.7, 26, max.z * 0.86];
       case "board": return part("esp32s3-devkitc1", 2);
       case "servo": return part("servo-sg90", 5);
@@ -454,6 +456,25 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       done.catch(() => {});
       return done;
     },
+    /** Shows a design's own bot. */
+    wear(data: RobotData) {
+      own = true;
+      if (bot?.id === data.id) return;
+      put(data);
+    },
+    /** Takes the design's own bot off again: another design is open, and its body is the plain one until it is made. */
+    shed() {
+      if (!own) return;
+      own = false;
+      if (bot) {
+        rig.remove(bot.root);
+        dropRobot(bot, look);
+        bot = null;
+      }
+      dress().catch(() => {});
+    },
+    /** The bot on show cut open, once its wires have been planned. */
+    fill: (data: InsideMesh) => void (bot && openRobot(bot, data, look)),
     pop: () => void (act.squash = performance.now()),
     nod: () => void (act.nodAt = performance.now()),
     joy: (ms = 1400) => void (act.happyTo = performance.now() + ms),

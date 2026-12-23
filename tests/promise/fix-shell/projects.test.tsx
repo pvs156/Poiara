@@ -75,13 +75,13 @@ describe("a blank project", () => {
 });
 
 describe("New project", () => {
-  const top = () => mount(<Topbar name="x" hasParts={false} narrow={false} />);
+  const top = () => mount(<Topbar name="x" hasParts={false} onStartGuide={() => {}} />);
   it("in the top bar uses the blank one again", async () => {
     ui = await top();
     for (let i = 0; i < 3; i++) await click(button("New project"));
     expect(names()).toEqual(["Lamp", "Untitled bot"]);
     expect(s().project).toMatchObject({ parts: [], shell: { styleId: "rounded-cube" } });
-    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot", narrowView: "chat" });
+    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot" });
   });
   it("in Projects too, and it closes the dialog", async () => {
     const onClose = vi.fn();

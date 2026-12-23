@@ -5,8 +5,10 @@
 import * as THREE from "three";
 import { getPart } from "@/catalog/parts";
 import { DUPONT, visibleArea } from "@/geometry/styles";
+import type { PieceMesh } from "@/geometry/build";
 import type { Placement } from "@/geometry/types";
-import type { PartId, StyleId } from "@/model/ids";
+import type { PartId, PieceName, StyleId } from "@/model/ids";
+import type { PinAssignment } from "@/model/project";
 import { wireEnds } from "@/ui/wireEnds";
 import { unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
 import { WIRE_HEX } from "../tones";
@@ -24,8 +26,22 @@ const turn = ([x, y, z]: readonly number[]): V => [x, z, -y];
 const centre = (p: Placement): V => turn([0, 1, 2].map((k) => (p.box.min[k] + p.box.max[k]) / 2));
 const size = (p: Placement): V => [0, 1, 2].map((k) => p.box.max[k] - p.box.min[k]) as V;
 
-function geometryOf(piece: PackedPiece): THREE.BufferGeometry {
-  const { positions, normals, index } = unpackPiece(piece);
+/** Any design's bot. The landing page's three come packed from a file, everyone else's straight from the CAD. */
+export type RobotData = {
+  /** Another id is another bot. */
+  id: string;
+  styleId: StyleId;
+  pivotZ: number;
+  placements: Placement[];
+  pins: PinAssignment[];
+  pieces: Partial<Record<PieceName, PackedPiece | PieceMesh>>;
+};
+/** The landing page's bodies all have a button hole; a body made for a design has one only for its button. */
+export const fromFile = (d: LandingMesh): RobotData & { holed: true } => ({ ...d, id: d.styleId, holed: true });
+
+function geometryOf(piece: PackedPiece | PieceMesh): THREE.BufferGeometry {
+  // A copy: the design's own pieces are also what gets printed.
+  const { positions, normals, index } = "p" in piece ? unpackPiece(piece) : { positions: piece.positions.slice(), normals: piece.normals.slice(), index: null };
   for (const a of [positions, normals])
     for (let i = 0; i < a.length; i += 3) {
       const y = a[i + 1];
@@ -35,7 +51,7 @@ function geometryOf(piece: PackedPiece): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
-  g.setIndex(new THREE.BufferAttribute(index, 1));
+  if (index) g.setIndex(new THREE.BufferAttribute(index, 1));
   return g;
 }
 
@@ -92,13 +108,13 @@ function partModel(p: Placement): THREE.Object3D | null {
 
 export type Robot = ReturnType<typeof buildRobot>;
 
-export function buildRobot(data: LandingMesh, look: Look) {
+export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const style: StyleId = data.styleId;
   const nods = !!data.pieces.head;
   const rise = nods ? RISE.nodding : RISE.still;
   const at = new Map(data.placements.map((p) => [p.partId, p]));
-  const screen = at.get(SCREEN)!;
-  const button = at.get(BUTTON)!;
+  const screen = at.get(SCREEN);
+  const button = at.get(BUTTON);
 
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -118,7 +134,8 @@ export function buildRobot(data: LandingMesh, look: Look) {
   const holder: Record<HeroPieceName, THREE.Group> = { body, back: body, head, neck, frame: front };
   const shells: THREE.Mesh[] = [];
   const box = new THREE.Box3();
-  for (const [name, piece] of Object.entries(data.pieces) as [HeroPieceName, PackedPiece][]) {
+  for (const [name, piece] of Object.entries(data.pieces) as [PieceName, PackedPiece][]) {
+    if (name === "pin") continue; // inside the neck: never seen
     const m = meshOf(geometryOf(piece), name === "frame" ? black : look.shell);
     holder[name].add(m);
     shells.push(m);
@@ -128,25 +145,37 @@ export function buildRobot(data: LandingMesh, look: Look) {
   box.setFromObject(root);
 
   // The screen: its board, the glass over it, and what it shows, exactly where the picture area is.
-  const [sx, sy, sz] = centre(screen);
-  // The glass sits right behind the frame, so no plastic shows between the two.
-  const frame = new THREE.Box3().setFromObject(front);
-  const glassZ = frame.min.z - 0.1;
-  const seen = visibleArea(getPart(SCREEN));
-  const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
-  const picture = meshOf(new THREE.PlaneGeometry(seen.w, seen.h), look.face, sx + seen.offX, sy + seen.offY, glassZ + 0.05, false);
-  picture.renderOrder = 3;
-  const panel = groupOf(meshOf(boxOf(70, 43, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(62, 42.6, 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
   const glow = new THREE.PointLight("#8df5c0", 0, 420, 1.6);
-  glow.position.set(sx, sy - 48, glassZ + 46);
-  front.add(panel, meshOf(boxOf(frame.max.x - frame.min.x - 3, frame.max.y - frame.min.y - 1.5, 0.6), glass, (frame.min.x + frame.max.x) / 2, (frame.min.y + frame.max.y) / 2, glassZ - 0.3), picture, glow);
+  const panel = new THREE.Group();
+  front.add(panel, glow);
+  let screenAt: V = [0, box.max.y * 0.7, box.max.z];
+  if (screen) {
+    const [sx, sy, sz] = centre(screen);
+    // The glass sits right behind the frame, so no plastic shows between the two.
+    const frame = new THREE.Box3().setFromObject(data.pieces.frame ? front : root);
+    const glassZ = data.pieces.frame ? frame.min.z - 0.1 : sz + 3;
+    const seen = visibleArea(getPart(SCREEN));
+    const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
+    const picture = meshOf(new THREE.PlaneGeometry(seen.w, seen.h), look.face, sx + seen.offX, sy + seen.offY, glassZ + 0.05, false);
+    picture.renderOrder = 3;
+    panel.add(meshOf(boxOf(70, 43, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(62, 42.6, 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
+    glow.position.set(sx, sy - 48, glassZ + 46);
+    front.add(meshOf(boxOf(frame.max.x - frame.min.x - 3, frame.max.y - frame.min.y - 1.5, 0.6), glass, (frame.min.x + frame.max.x) / 2, (frame.min.y + frame.max.y) / 2, glassZ - 0.3), picture);
+    screenAt = [sx, sy, glassZ];
+  }
 
-  // The button pokes through its own hole. A design without one has no hole, so here it is closed.
-  const [bx, by, bz] = centre(button);
-  const roof = by + size(button)[2] / 2 + 2;
-  const cap = groupOf(meshOf(rod(5.9, 7), metal("#fbf5ea", 0.42), bx, roof - 0.4, bz));
-  const plug = meshOf(rod(6.3, 1.9), look.shell, bx, roof - 0.96, bz);
-  (button.piece === "head" ? head : body).add(cap, plug);
+  // The button pokes through its own hole. Where a hole has no button, it is closed.
+  let capAt: V = [0, box.max.y, 0];
+  let cap: THREE.Group | null = null;
+  let plug: THREE.Mesh | null = null;
+  if (button) {
+    const [bx, by, bz] = centre(button);
+    const roof = by + size(button)[2] / 2 + 2;
+    capAt = [bx, roof + 2, bz];
+    const on = button.piece === "head" ? head : body;
+    on.add((cap = groupOf(meshOf(rod(5.9, 7), metal("#fbf5ea", 0.42), bx, roof - 0.4, bz))));
+    if (data.holed) on.add((plug = meshOf(rod(6.3, 1.9), look.shell, bx, roof - 0.96, bz)));
+  }
 
   const parts = new Map<PartId, THREE.Object3D>();
   for (const p of data.placements) {
@@ -157,7 +186,7 @@ export function buildRobot(data: LandingMesh, look: Look) {
     parts.set(p.partId, m);
   }
 
-  const sketches = [...shells, plug].map((o) => {
+  const sketches = [...shells, ...(plug ? [plug] : [])].map((o) => {
     const g = new THREE.Mesh(o.geometry, look.sketch);
     g.renderOrder = 4;
     o.add(g);
@@ -178,6 +207,8 @@ export function buildRobot(data: LandingMesh, look: Look) {
       (c.material as THREE.Material).dispose();
     }
     wires.clear();
+    if (!screen) return;
+    const [sx, sy, sz] = centre(screen);
     ends.slice(0, count).forEach((e, i) => {
       const a = new THREE.Vector3(sx - 33.7, sy + (i - 3.5) * 2.54 + headUp, sz - 2.4 + out);
       const b = new THREE.Vector3(...turn(e.to));
@@ -187,15 +218,25 @@ export function buildRobot(data: LandingMesh, look: Look) {
     });
   };
 
-  return { style, nods, root, holder, shells, opened: null as Opened | null, body, neck, head, pivot, front, inside, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt: [bx, roof + 2, bz] as V, screenAt: [sx, sy, glassZ] as V };
+  return { id: data.id, style, nods, root, holder, shells, opened: null as Opened | null, body, neck, head, pivot, front, inside, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt, screenAt };
 }
 
 /** One wire inside the bot. `key`: its part and that part's pin. */
 type Strand = { key: string; partId: PartId; mesh: THREE.Group; plastic: THREE.MeshStandardMaterial[] };
 export type Opened = { cutX: number; pieces: THREE.Mesh[]; strands: Strand[] };
 
+function closeRobot(r: Robot): void {
+  for (const o of [...r.opened!.pieces, ...r.opened!.strands.map((x) => x.mesh)]) {
+    o.removeFromParent();
+    o.traverse((m) => m instanceof THREE.Mesh && m.geometry.dispose());
+  }
+  for (const x of r.opened!.strands) for (const m of x.plastic) m.dispose();
+  r.opened = null;
+}
+
 /** Adds the bot cut open, with the wires where the planner put them. Hidden until the stage opens it. */
 export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
+  if (r.opened) closeRobot(r);
   const pieces: THREE.Mesh[] = [];
   for (const [name, piece] of Object.entries(data.pieces) as [HeroPieceName, PackedPiece][]) {
     const g = geometryOf(piece);

@@ -18,7 +18,6 @@ export function useReadiness(): Readiness {
 export function openCheck() {
   const ui = useUi.getState();
   ui.setMode("design");
-  ui.setNarrowView("bot");
   ui.setTab("check");
 }
 

@@ -1,18 +1,26 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { openProject } from "@/landing/start";
+import { useLastProject } from "@/landing/useLastProject";
 import { useProject } from "@/model/store";
 import { useChat, type ChatMessage } from "@/chat/store";
 import { canUndo, confirmPending, isFirstMessage, OFFLINE_NOTE, sendChat, startChat, undo } from "@/chat/send";
 import { IntakeDraftSchema } from "@/intake/draft";
 import { ChatIntake } from "../intake/IntakeCard";
-import { useUi } from "../state";
+import { advance, buildAt, isAlive, isYes, works } from "../make/build";
+import { Build } from "../make/BuildSteps";
+import { Icon } from "../make/icons";
+import { PIECE_NAME } from "../make/RobotStage";
+import { DoneSteps, LiveSteps } from "../make/Steps";
+import { useDesignName } from "../make/useDesignName";
+import { look, setView, startBuilding, useView } from "../make/view";
 import { Degraded } from "./Degraded";
-import { Progress, useWorkStep } from "./Progress";
+import { useWorkStep } from "./Progress";
 import { ReplyButtons } from "./ReplyButtons";
 import { setDraft, useDrafts } from "./drafts";
 import { trackWork, useWork, workOf } from "./work";
 
-/** The starter chips: the old Describe step's example sentences. */
+/** Ways to begin, for whoever has no sentence yet. */
 export const STARTERS = [
   "A cute desk robot that shows the time, reminds me of things and nods when it's time",
   "A retro TV desk clock with a face that blinks",
@@ -36,68 +44,55 @@ export async function send(text: string): Promise<void> {
   await trackWork(() => (isFirstMessage(message) ? startChat(message) : sendChat(message)));
 }
 
-function Notes({ m, onSeeIt }: { m: ChatMessage; onSeeIt: () => void }) {
+const Lines = ({ of, label, refused = false }: { of?: string[]; label: string; refused?: boolean }) =>
+  of?.length ? (
+    <ul className={refused ? "refused-notes" : "change-notes"} aria-label={label} role={refused ? "alert" : undefined}>
+      {of.map((n, i) => (
+        <li key={i}>
+          <Icon of={refused ? "close" : "tick"} size={14} />
+          {n}
+        </li>
+      ))}
+    </ul>
+  ) : null;
+
+/** A change that was made: its number, what it did, and the way back. */
+function Version({ m, n }: { m: ChatMessage; n: number }) {
   // re-render when the design changes, so Undo goes away
   useProject((s) => s.rev);
   useProject((s) => s.openId);
-  if (!m.notes?.length && !m.refused?.length && !m.undoId) return null;
-  const undoable = m.undoId ? canUndo(m.undoId) : false;
   return (
-    <div className="msg-notes">
-      {m.notes?.length ? (
-        <ul className="change-notes" aria-label="Changes">
-          {m.notes.map((n, i) => (
-            <li key={i}>
-              <span aria-hidden className="tick">
-                ✓
-              </span>
-              {n}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {m.refused?.length ? (
-        <ul className="refused-notes" aria-label="Couldn't do" role="alert">
-          {m.refused.map((n, i) => (
-            <li key={i}>
-              <span aria-hidden className="cross">
-                ✕
-              </span>
-              {n}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="msg-actions">
-        {m.undoId &&
-          (undoable ? (
-            <button className="msg-btn" onClick={() => undo(m.undoId!)}>
-              Undo
-            </button>
-          ) : (
-            <span className="undo-gone">{UNDO_GONE}</span>
-          ))}
-        <button className="msg-btn see-it" onClick={onSeeIt}>
-          See it
-        </button>
+    <div className="mk-card mk-version">
+      <span className="mk-swatch" aria-hidden>
+        {n}
+      </span>
+      <div>
+        <b>Version {n}</b>
+        <Lines of={m.notes} label="Changes" />
+        {!canUndo(m.undoId!) && <small className="undo-gone">{UNDO_GONE}</small>}
       </div>
+      {canUndo(m.undoId!) && (
+        <button className="mk-quiet-btn" onClick={() => undo(m.undoId!)}>
+          Undo
+        </button>
+      )}
     </div>
   );
 }
 
-function Message({ m, onSeeIt, latest, busy }: { m: ChatMessage; onSeeIt: () => void; latest: boolean; busy: boolean }) {
-  if (m.role === "system")
-    return (
-      <li className="msg system">
-        {withEmphasis(m.text)}
-      </li>
-    );
-  const text = m.text.trim() || (m.notes?.length || m.refused?.length ? "" : "…");
+const ABOUT = /^About the (screen|head|neck|body): /;
+
+function Message({ m, version, latest, busy }: { m: ChatMessage; version: number; latest: boolean; busy: boolean }) {
+  if (m.role === "system") return <li className="msg system">{withEmphasis(m.text)}</li>;
+  const about = m.role === "user" ? m.text.match(ABOUT) : null;
+  const text = (about ? m.text.slice(about[0].length) : m.text).trim() || (m.notes?.length || m.refused?.length ? "" : "…");
   return (
     <li className={`msg ${m.role}`}>
+      {about && <small>About the {about[1]}</small>}
       {text && <p className="msg-text">{text}</p>}
+      {m.undoId ? <Version m={m} n={version} /> : <Lines of={m.notes} label="Changes" />}
+      <Lines of={m.refused} label="Couldn't do" refused />
       {m.role === "assistant" && m.actions && <ReplyButtons actions={m.actions} latest={latest} busy={busy} />}
-      {m.role === "assistant" && <Notes m={m} onSeeIt={onSeeIt} />}
       {m.pending && (
         <div className="msg-actions">
           <button className="msg-btn strong" onClick={() => confirmPending(m.id, true)}>
@@ -119,20 +114,53 @@ function CardOf({ m, designId, onDescribe }: { m: ChatMessage; designId: string;
   return <ChatIntake draft={draft} onChange={(intake) => useChat.getState().update(designId, m.id, { intake })} onDescribe={onDescribe} />;
 }
 
-export function ChatPanel({ empty }: { empty: boolean }) {
+/** Before the first message: what to do here, and three ways to begin. */
+function Hello({ onSay }: { onSay: (text: string) => void }) {
+  const last = useLastProject();
   const openId = useProject((s) => s.openId);
+  return (
+    <div className="mk-hello">
+      <h1>What should sit on your desk?</h1>
+      <p>Tell me in your own words. I’ll design it, plan the wiring and take you through building it.</p>
+      <div className="starters" role="group" aria-label="Try one of these">
+        {STARTERS.map((s) => (
+          <button key={s} className="starter" onClick={() => onSay(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <div className="mk-other">
+        {last && last.id !== openId && (
+          <button className="linkish" title={last.name} onClick={() => void openProject(last.id)}>
+            Resume {last.name}
+          </button>
+        )}
+        <button className="linkish" onClick={() => setView({ shelf: true })}>
+          Start from a ready design
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => void }) {
+  const openId = useProject((s) => s.openId);
+  const project = useProject((s) => s.project);
+  const name = useDesignName();
   const messages = useChat((s) => s.byDesign[openId] ?? NO_MESSAGES);
-  const { setChatOpen, setNarrowView, setTab } = useUi();
-  // Both in a store, by project, so they hold while the panel is folded away or another project is open.
+  // In a store, by project, so it holds while another project is open.
   const draft = useDrafts((s) => s.byDesign[openId] ?? "");
   const busy = useWork((s) => workOf(s, openId)?.phase === "asking");
   const step = useWorkStep();
+  const { picking, picked, building } = useView();
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const hasParts = project.parts.length > 0;
+  const isBuilding = building === openId && hasParts;
 
   useEffect(() => {
     const el = log.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && messages.length) el.scrollTop = el.scrollHeight;
   }, [messages.length, step]);
 
   // grow the composer with its text, up to a few lines
@@ -146,59 +174,47 @@ export function ChatPanel({ empty }: { empty: boolean }) {
   const go = async (text: string) => {
     if (busy || !text.trim()) return;
     setDraft(openId, "");
-    try {
-      await send(text);
-    } finally {
-      if (useProject.getState().openId === openId) box.current?.focus();
+    // While building, "done" is about the step in hand, not about the design.
+    if (isBuilding && !picked && isYes(text) && !isAlive(project)) {
+      if (buildAt(project).step.action !== "test" || works(project)) advance();
+      return;
     }
-  };
-  const seeIt = () => {
-    setTab("bot");
-    setNarrowView("bot");
+    setView({ picked: null, picking: false, chosen: false, shelf: false });
+    try {
+      await send(picked && hasParts ? `About the ${picked}: ${text.trim()}` : text);
+    } finally {
+      // Back to the box, unless the reader has gone somewhere else meanwhile.
+      if (useProject.getState().openId === openId && (!document.activeElement || document.activeElement === document.body)) box.current?.focus();
+    }
   };
 
   const lastSaid = messages.findLastIndex((m) => m.role === "user");
   const lastReply = messages.findLastIndex((m) => m.role === "assistant");
+  let versions = 0;
 
   return (
     <div className="chat">
-      <div className="chat-head">
-        <h2 className="chat-title">Chat</h2>
-        <button className="icon-btn collapse" aria-label="Collapse chat" title="Collapse chat" onClick={() => setChatOpen(false)}>
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>
-            <path d="M12.5 5 7.5 10l5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      </div>
-      <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Chat">
+      <div className="chat-log" ref={log} role="log" aria-live="polite" aria-label="Chat" tabIndex={0}>
+        {empty && messages.length === 0 && <Hello onSay={(t) => void go(t)} />}
         <ul className="msgs">
-          {empty && messages.length === 0 && <li className="msg assistant intro">Tell me what your bot should do. I&apos;ll pick its parts and a body you can print.</li>}
           {messages.map((m, i) => (
             <Fragment key={m.id}>
-              <Message m={m} onSeeIt={seeIt} latest={i === lastReply} busy={busy} />
+              <Message m={m} version={m.undoId ? ++versions : 0} latest={i === lastReply} busy={busy} />
               {m.role === "system" && m.text === OFFLINE_NOTE && lastSaid >= 0 && i > lastSaid && <Degraded message={messages[lastSaid].text} busy={busy} onRetry={() => void send(messages[lastSaid].text)} />}
+              {m.role === "user" && <DoneSteps messageId={m.id} />}
               <CardOf m={m} designId={openId} onDescribe={() => box.current?.focus()} />
             </Fragment>
           ))}
-          {step && (
-            <li className={`msg assistant ${busy ? "thinking" : "pr-building"}`}>
-              <Progress step={step} />
+          <LiveSteps messageId={messages[lastSaid]?.id ?? ""} />
+          {isBuilding && !step && <Build name={name} onGuide={onGuide} />}
+          {hasParts && !isBuilding && !step && lastReply >= 0 && (
+            <li className="mk-replies">
+              <button className="mk-yes" onClick={startBuilding}>
+                Build the real one
+              </button>
             </li>
           )}
         </ul>
-        {empty && messages.length === 0 && (
-          <div className="starters" role="group" aria-label="Try one of these">
-            {STARTERS.map((s) => (
-              <button key={s} className="starter" onClick={() => go(s)}>
-                {s}
-              </button>
-            ))}
-            {/* On a phone the ready designs are on the other side of the view switch; wider screens show both sides. */}
-            <button className="msg-btn starters-library" onClick={() => setNarrowView("bot")}>
-              Or start from a ready design
-            </button>
-          </div>
-        )}
       </div>
       <form
         className="composer"
@@ -207,11 +223,19 @@ export function ChatPanel({ empty }: { empty: boolean }) {
           void go(draft);
         }}
       >
+        {picked && hasParts && (
+          <span className="mk-picked">
+            {PIECE_NAME[picked]}
+            <button type="button" aria-label={`Stop pointing at the ${picked}`} onClick={() => setView({ picked: null })}>
+              <Icon of="close" size={14} />
+            </button>
+          </span>
+        )}
         <textarea
           ref={box}
           rows={1}
           aria-label="Message Poiara"
-          placeholder="Ask or change something…"
+          placeholder={picked && hasParts ? `What should change about the ${picked}?` : hasParts ? "Ask Poiara to change anything" : "Describe your robot"}
           value={draft}
           onChange={(e) => setDraft(openId, e.target.value)}
           onKeyDown={(e) => {
@@ -221,11 +245,25 @@ export function ChatPanel({ empty }: { empty: boolean }) {
             }
           }}
         />
-        <button type="submit" className="send" aria-label="Send" disabled={busy || !draft.trim()}>
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>
-            <path d="M10 15.5v-11M5 9l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        <div className="mk-foot">
+          {hasParts && (
+            <button
+              type="button"
+              className="mk-point"
+              aria-pressed={picking}
+              onClick={() => {
+                if (!picking) look(false);
+                setView({ picking: !picking });
+              }}
+            >
+              <Icon of="point" size={18} />
+              Point at a part
+            </button>
+          )}
+          <button type="submit" className="send" aria-label="Send" disabled={busy || !draft.trim()}>
+            <Icon of="send" size={20} />
+          </button>
+        </div>
       </form>
     </div>
   );

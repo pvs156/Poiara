@@ -5,7 +5,7 @@
 import { create } from "zustand";
 import { useProject } from "@/model/store";
 import type { ProjectDoc } from "@/model/project";
-import { modelIsCurrent, modelKey, type useModel } from "../state";
+import { modelIsCurrent, modelKey, wiredKey, type useModel } from "../state";
 
 export type Work = { designId: string; /** "asking": no answer yet. "model": answered, and the body has to be built again. */ phase: "asking" | "model"; since: number; /** The design had parts when the message was sent. */ hadParts: boolean; /** The design's rev at that moment. */ rev: number };
 /** `work`: the message sent last. `earlier`: by design, the ones sent before it in other designs. */
@@ -20,8 +20,8 @@ const begin = (work: Work) => useWork.setState((s) => ({ work, earlier: without(
 const move = (work: Work, next: Work | null) =>
   useWork.setState((s) => (s.work === work ? { work: next } : s.earlier[work.designId] !== work ? s : { earlier: next ? { ...s.earlier, [work.designId]: next } : without(s.earlier, work.designId) }));
 
-export type WorkStep = "reading" | "choosing" | "building";
-export const STEP_TEXT: Record<WorkStep, string> = { reading: "Reading your request", choosing: "Choosing parts", building: "Building the model" };
+export type WorkStep = "reading" | "choosing" | "building" | "wiring";
+export const STEP_TEXT: Record<WorkStep, string> = { reading: "Reading your request", choosing: "Choosing the parts", building: "Drawing the body", wiring: "Planning the wires" };
 /** After this long an answer is slow, and the page says so. */
 export const SLOW_MS = 4000;
 
@@ -39,10 +39,18 @@ export async function trackWork(handle: () => Promise<void>): Promise<void> {
   }
 }
 
+/** The body and wires of this design's message are done: a later change by hand is not its work. */
+export function finishWork(designId: string): void {
+  const work = workOf(useWork.getState(), designId);
+  if (work?.phase === "model") move(work, null);
+}
+
 /** Where the open design's message is, or null when nothing is being done for it. `issues`: fit issues stop the model. */
-export function workStep(work: Work | null, now: { openId: string; rev: number; project: ProjectDoc }, model: Pick<ReturnType<typeof useModel.getState>, "status" | "pieces" | "builtKey">, issues: number): WorkStep | null {
+export function workStep(work: Work | null, now: { openId: string; rev: number; project: ProjectDoc }, model: Pick<ReturnType<typeof useModel.getState>, "status" | "pieces" | "builtKey" | "openedKey">, issues: number): WorkStep | null {
   if (!work || work.designId !== now.openId) return null;
   // A first description is written into the design once it has been read: from then on its parts are being chosen.
   if (work.phase === "asking") return work.hadParts || now.rev === work.rev ? "reading" : "choosing";
-  return !now.project.parts.length || issues > 0 || model.status === "error" || modelIsCurrent(model, modelKey(now.project), issues) ? null : "building";
+  if (!now.project.parts.length || issues > 0 || model.status === "error") return null;
+  if (!modelIsCurrent(model, modelKey(now.project), issues)) return "building";
+  return model.openedKey === wiredKey(now.project) ? null : "wiring";
 }

@@ -99,7 +99,9 @@ export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { befo
     const sized = SIZES.filter(([k]) => before.shell.params[k] !== after.shell.params[k]);
     if (sized.length) out.push(`${sized.map(([k, label]) => `${label} ${roundMm(before.shell.params[k] as number)} → ${roundMm(after.shell.params[k] as number)}${k === "faceScale" ? "" : " mm"}`).join(", ")}.`);
   }
-  if (before.shell.params.color !== after.shell.params.color && before.shell.styleId === after.shell.styleId) out.push("Changed the colour.");
+  // A new body comes in its own colour: only another one was asked for.
+  const { styleId, params } = after.shell;
+  if (before.shell.params.color !== params.color && (before.shell.styleId === styleId || params.color !== STYLES[styleId].defaults.color)) out.push("Changed the colour.");
   if (!same(before.printer, after.printer) && after.printer) out.push(`Printing on the ${after.printer.name}.`);
   if (after.brief?.printerName && before.brief?.printerName !== after.brief.printerName && !after.printer) out.push(noBed(after.brief.printerName));
   if (before.intake?.budgetUsd !== after.intake?.budgetUsd && typeof after.intake?.budgetUsd === "number") out.push(allowanceText(allowanceOf(estimateCost({ doc: after, inventory, pieceVolumesMm3: null }), after.intake.budgetUsd)));

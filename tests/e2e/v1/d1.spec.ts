@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { KEYS, seedDesign, seedStore } from "./kit";
-import { showPanel } from "../panel";
+import { more, openGuide, showPanel } from "../panel";
 
 function clock(): ProjectDoc {
   const start = newProject("a clock for my desk");
@@ -22,7 +22,7 @@ test("add a board in Workshop: the Parts tab shows You have this and nothing to 
   await seedDesign(page, clock(), { tab: "parts" });
   await expect(row(page, BOARD)).toContainText("Need 1 · Have 0 · To buy 1");
 
-  await page.getByRole("button", { name: "Workshop", exact: true }).click();
+  await more(page, "Workshop");
   await expect(workshop(page)).toContainText("Nothing here yet");
   await expect(workshop(page)).toContainText("Saved in this browser only");
   await workshop(page).getByRole("button", { name: "Add a part" }).click();
@@ -44,7 +44,7 @@ test("add a board in Workshop: the Parts tab shows You have this and nothing to 
   await expect(row(page, BOARD)).toContainText("Need 1 · Have 1 · To buy 0");
   await expect(row(page, BOARD)).toContainText("You have this");
   // the board is still in the guide, with the same word beside it
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Where to buy" }).getByRole("listitem").filter({ hasText: BOARD })).toContainText("You have this");
   await expect(page.getByRole("button", { name: /Mount the ESP32 board/ })).toBeVisible();
@@ -77,7 +77,7 @@ test("a corrupt entry is dropped, the good ones stay, and deleting the last one 
   await seedDesign(page, clock(), { tab: "parts" });
   await seedStore(page, KEYS.inventory, { items: ["junk", boardItem({ id: "bad", qty: -3 }), boardItem()] });
   await expect(row(page, BOARD)).toContainText("You have this");
-  await page.getByRole("button", { name: "Workshop", exact: true }).click();
+  await more(page, "Workshop");
   await expect(workshop(page).getByRole("listitem")).toHaveCount(1);
   page.once("dialog", (d) => void d.accept());
   await workshop(page).getByRole("button", { name: `Delete your ${BOARD}` }).click();
@@ -207,7 +207,7 @@ test("the Export line and the build pack carry the same two totals as the Parts 
   const remaining = await total(page, "Remaining").innerText();
   expect(full).not.toBe(remaining);
 
-  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  await showPanel(page, "Export");
   const line = page.getByRole("listitem").filter({ hasText: "Parts list with buy links" });
   await expect(line).toContainText(`Remaining: US estimate ${remaining}`);
   await expect(line).toContainText(`Full replacement: ${full}`);

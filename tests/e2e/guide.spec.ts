@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { openGuide } from "./panel";
 
 const hasFirmware = existsSync("public/firmware/manifest.json") || existsSync("out/firmware/manifest.json");
 
@@ -15,7 +16,7 @@ async function designDeskBot(page: Page) {
 
 test("guide progress survives a reload", async ({ page }) => {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Wire the screen/ }).click();
   await expect(page.getByRole("heading", { name: "Wire the screen" })).toBeVisible();
@@ -31,7 +32,7 @@ test("without Web Serial, the install step explains and offers a download", asyn
     Object.defineProperty(Navigator.prototype, "serial", { get: () => undefined, configurable: true });
   });
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Chrome or Edge");
   await expect(page.getByRole("link", { name: "Download firmware" })).toBeVisible();
@@ -87,7 +88,7 @@ async function fakeBot(page: Page, opts: FakePort | FakePort[]) {
 
 async function openStep(page: Page, name: RegExp) {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name }).click();
 }
 
@@ -133,7 +134,7 @@ test("a busy port says so", async ({ page }) => {
 
 test("test step shows fixes for a No", async ({ page }) => {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
   await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
@@ -154,7 +155,7 @@ test("install writes the three firmware images and the settings, never nvs", asy
     });
   });
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Install the software/ }).click();
   await expect(page.getByText("This replaces settings changed on the bot.")).toBeVisible();
   await page.getByRole("button", { name: "Install to my bot" }).click();
@@ -219,7 +220,7 @@ test("after Install, a board still restarting is retried quietly", async ({ page
 
 test("test answers persist, and Done is closed while any answer is No", async ({ page }) => {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   const rail = page.getByRole("navigation", { name: "Guide steps" });
   await rail.getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
@@ -236,7 +237,7 @@ test("test answers persist, and Done is closed while any answer is No", async ({
 
 test("a ticked Test step turns unticked and disabled while an answer is No", async ({ page }) => {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
   await page.getByLabel("Done").check();
   await expect(page.getByLabel("Done")).toBeChecked();
@@ -249,7 +250,7 @@ test("a ticked Test step turns unticked and disabled while an answer is No", asy
 
 test("a ticked step whose text changed shows as not done, with a notice", async ({ page }) => {
   await designDeskBot(page);
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   const rail = page.getByRole("navigation", { name: "Guide steps" });
   await rail.getByRole("button", { name: /Wire the screen/ }).click();
   await page.getByLabel("Done").check();

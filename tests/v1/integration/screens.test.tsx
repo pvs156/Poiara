@@ -21,6 +21,7 @@ import { MyBots } from "@/ui/MyBots";
 import { Receiving } from "@/ui/sourcing/Receiving";
 import { ExportStep } from "@/ui/steps/Export";
 import { Studio } from "@/ui/Studio";
+import { useView } from "@/ui/make/view";
 import { ChatPanel } from "@/ui/workspace/ChatPanel";
 import { designWith } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
@@ -74,12 +75,11 @@ it("the same template opened again keeps the model it already has: a build takes
 });
 
 describe("the empty chat's way to the ready designs (a-02)", () => {
-  it("opens the Bot side, where the library's cards are, and goes away with the first message", async () => {
-    useUi.getState().setNarrowView("chat");
-    m = await mount(<ChatPanel empty />);
-    await click(button("Or start from a ready design"));
-    expect(useUi.getState().narrowView).toBe("bot");
-    await m.rerender(<ChatPanel empty={false} />);
+  it("opens the shelf with the library's cards, and goes away with the first message", async () => {
+    m = await mount(<ChatPanel empty onGuide={() => {}} />);
+    await click(button("Start from a ready design"));
+    expect(useView.getState().shelf).toBe(true);
+    await m.rerender(<ChatPanel empty={false} onGuide={() => {}} />);
     expect(text()).not.toContain("ready design");
   });
 });

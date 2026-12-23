@@ -1,12 +1,12 @@
 "use client";
 import { useSyncExternalStore } from "react";
 
-const QUERY = "(max-width: 639px)";
+/** Below this the robot is above the chat, and a panel covers both. make.css has the same number. */
+export const NARROW = "(max-width: 820px)";
 const watch = (on: () => void) => {
-  const q = window.matchMedia(QUERY);
+  const q = window.matchMedia(NARROW);
   q.addEventListener("change", on);
   return () => q.removeEventListener("change", on);
 };
 
-/** Below 640 px (phones, and a laptop zoomed far in) the workspace shows one side at a time. */
-export const useNarrow = (): boolean => useSyncExternalStore(watch, () => window.matchMedia(QUERY).matches, () => false);
+export const useNarrow = (): boolean => useSyncExternalStore(watch, () => window.matchMedia(NARROW).matches, () => false);

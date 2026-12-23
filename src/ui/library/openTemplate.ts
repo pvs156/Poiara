@@ -37,5 +37,4 @@ export function openTemplate(t: Template, tab: "bot" | "export"): void {
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab(tab);
-  ui.setNarrowView("bot");
 }
