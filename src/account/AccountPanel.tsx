@@ -86,7 +86,7 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <p className="small sheet-privacy">
-        <Link href="/privacy">Privacy and terms</Link>
+        <Link href="/privacy" prefetch={false}>Privacy and terms</Link>
       </p>
     </dialog>
   );

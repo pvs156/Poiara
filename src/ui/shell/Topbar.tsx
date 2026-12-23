@@ -82,7 +82,7 @@ function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects
             </button>
             <AccountButton />
           </div>
-          <Link className="mk-more-small" href="/privacy">
+          <Link className="mk-more-small" href="/privacy" prefetch={false}>
             Privacy and terms
           </Link>
         </div>
