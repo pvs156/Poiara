@@ -9,6 +9,7 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { exportProjectJson } from "@/model/store";
 import { encodeSettings, settingsFor, SETTINGS_OFFSET } from "@/firmware/settings";
 import { sha256Hex } from "@/firmware/manifest";
+import { firmwareLicences } from "@/licences/firmware";
 import { buildRevisionOf, revisionOf } from "@/model/v1/revision";
 import { templateLabel, templateStatus } from "@/templates/status";
 import type { Check } from "@/feasibility/types";
@@ -43,6 +44,7 @@ export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZ
   for (const i of f.images) folder.file(`${i.name}.bin`, i.data);
   folder.file("poiara-settings.bin", encodeSettings(settingsFor(p, { timeZone })));
   folder.file("FLASH.txt", FLASH_TXT(f));
+  folder.file("LICENSES.txt", firmwareLicences());
   for (const [name, src] of Object.entries(f.source)) folder.file(`source/${name}`, src);
 }
 

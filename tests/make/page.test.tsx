@@ -8,6 +8,7 @@ vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {})
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 
+import { useAccount } from "@/account/useAccount";
 import { useChat } from "@/chat/store";
 import { guideTicks } from "@/commission/checks";
 import { useProject } from "@/model/store";
@@ -171,5 +172,61 @@ describe("building the real one", () => {
     await click($(".send"));
     expect(guideTicks(useProject.getState().project).has("kit")).toBe(true);
     expect(useChat.getState().byDesign[openId()].some((x) => x.role === "user")).toBe(false);
+  });
+});
+
+describe("keeping the design while the parts are on their way", () => {
+  const keep = () => m!.host.querySelector<HTMLElement>(".mk-keep");
+  const build = async (status: "signedOut" | "signedIn" | "checking") => {
+    useAccount.setState({ status });
+    await open();
+    await click(button("Build it"));
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "storage");
+    useAccount.setState({ status: "checking" });
+  });
+  it("offers sign-in or a file at the parts step when signed out, and holds nothing up", async () => {
+    const persist = vi.fn(async () => true);
+    Object.defineProperty(navigator, "storage", { value: { persist }, configurable: true });
+    await build("signedOut");
+    expect(keep()!.textContent).toMatch(/only in this browser/);
+    expect(texts(keep()!.querySelectorAll("button"))).toEqual(["Sign in", "save the file"]);
+    expect(persist).toHaveBeenCalledTimes(1);
+    await click(button("I have the parts"));
+    expect(keep()).toBeNull();
+  });
+  it("sign in opens the dialog; saving the file says how to open it again", async () => {
+    await build("signedOut");
+    await click(button("Sign in", keep()!));
+    expect(m!.host.querySelector("#signin-title")).not.toBeNull();
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
+    await click(button("save the file", keep()!));
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(keep()!.textContent).toMatch(/Open project file/);
+  });
+  it("says nothing when signed in, or while that is not known, and a browser without the request is fine", async () => {
+    await build("signedIn");
+    expect(keep()).toBeNull();
+    await change(() => useAccount.setState({ status: "checking" }));
+    expect(keep()).toBeNull();
+  });
+});
+
+describe("the page's heading", () => {
+  const headings = () => texts(m!.host.querySelectorAll("h1"));
+  it("is the greeting at first, and the project's name once there is a conversation", async () => {
+    openNothing();
+    m = await mount(<Studio />);
+    expect(headings()).toEqual(["What should sit on your desk?"]);
+    await m.unmount();
+    await open();
+    expect(headings()).toEqual([$("[data-testid=design-name]").textContent]);
+  });
+  it("is the detail page's own while one is open", async () => {
+    await open();
+    await click(button("More"));
+    await click(button("Wiring", $(".topbar-ext-items")));
+    expect(headings()).toHaveLength(1);
   });
 });

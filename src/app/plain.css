@@ -1,0 +1,28 @@
+/* The two pages that are only words: the missing page, in the landing page's red room, and the licences. */
+.lost { position: relative; display: flex; flex-direction: column; min-height: 100svh; padding: 20px clamp(20px, 3.4vw, 56px) 6svh; overflow: hidden; background: #c9361c; color: #fff1e6; font-size: 18px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.lost a { color: inherit; }
+.lost :focus-visible { outline: 2.5px solid currentColor; outline-offset: 4px; border-radius: 8px; }
+.lost-logo { display: flex; align-items: center; width: 132px; min-height: 44px; }
+.lost-logo svg { width: 100%; }
+.lost h1 { margin: 5svh 0 0; font-size: min(13.6vw, 29svh); font-weight: 600; line-height: 0.95; letter-spacing: -0.045em; text-align: center; }
+.lost-face { width: min(46vw, 34svh); margin: auto; color: #96230d; }
+.lost-way { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px 28px; }
+.lost-way p { margin: 0; }
+.lost .lost-btn { display: inline-flex; align-items: center; min-height: 54px; padding: 0 26px; border-radius: 15px; background: #fff1e6; color: #c9361c; font-weight: 600; text-decoration: none; }
+@media (max-width: 860px) {
+  .lost-logo { width: 108px; }
+  .lost h1 { font-size: 21vw; }
+  .lost-face { width: 56vw; }
+}
+
+.plain { max-width: 820px; margin: 0 auto; padding: 20px clamp(20px, 3.4vw, 56px) 80px; font-size: 17px; line-height: 1.55; }
+.plain-page { min-height: 100svh; background: #fff; color: #1d1f24; }
+.plain-logo { display: flex; align-items: center; width: 132px; min-height: 44px; color: inherit; }
+.plain-logo svg { width: 100%; }
+.plain h1 { margin: 9svh 0 18px; font-size: clamp(40px, 5.6vw, 72px); font-weight: 600; line-height: 1; letter-spacing: -0.045em; }
+.plain h2 { margin: 48px 0 10px; font-size: 24px; font-weight: 600; letter-spacing: -0.025em; }
+.plain p { max-width: 36em; margin: 0 0 14px; color: #3c4048; }
+.plain details { border-top: 1px solid #1d1f2433; }
+.plain summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 20px; min-height: 48px; padding: 8px 0; font-weight: 500; cursor: pointer; }
+.plain summary span { color: #555a63; font-weight: 400; }
+.plain pre { margin: 0 0 20px; padding: 16px; overflow-x: auto; border-radius: 12px; background: #f4efe6; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
