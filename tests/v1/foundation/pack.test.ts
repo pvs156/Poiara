@@ -32,7 +32,7 @@ const doc = designWith(["clock", "reminders", "face", "alarm-sound", "dismiss-bu
 const CORE = [
   "print/body.stl", "print/head.stl", "print/neck.stl", "print/back.stl", "print/pin.stl", "print/poiara.3mf", "print/PRINT-SETTINGS.txt",
   "parts/bom.csv", "wiring/wiring.svg", "wiring/pins.csv",
-  "firmware/bootloader.bin", "firmware/partitions.bin", "firmware/app.bin", "firmware/poiara-settings.bin", "firmware/FLASH.txt",
+  "firmware/bootloader.bin", "firmware/partitions.bin", "firmware/app.bin", "firmware/poiara-settings.bin", "firmware/FLASH.txt", "firmware/LICENSES.txt",
   "firmware/source/poiara.ino", "firmware/source/partitions.csv",
   "READINESS.txt", "guide.html", "project.poiara.json",
 ];
