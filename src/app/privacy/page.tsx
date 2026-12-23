@@ -99,7 +99,7 @@ export default function PrivacyPage() {
               <b>A robot’s entry.</b> Deleting your account unlinks the robot, so that its voice keeps working. The entry itself stays, and there is no button to remove it yet.
             </li>
           </ul>
-          <p>Cloudflare can restore the database to an earlier day, for up to 30 days. Until then, something you deleted can still be in that history.</p>
+          <p>Cloudflare can restore the database to an earlier day, for up to 7 days. Until then, something you deleted can still be in that history.</p>
         </div>
       </section>
 

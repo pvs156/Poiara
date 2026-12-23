@@ -115,3 +115,8 @@ jobs:
         run: npx tsx scripts/make-canned-voice.ts out/voice/cant-talk.wav
       - if: steps.secrets.outputs.skip == 'false'
         run: npx wrangler deploy -c worker/wrangler.jsonc
+      # From outside: the pages, the API, the firmware, and that this commit is what people get.
+      - if: steps.secrets.outputs.skip == 'false'
+        run: node scripts/check-site.ts release "${GITHUB_SHA::12}"
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
