@@ -65,9 +65,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: site, path: out, if-no-files-found: error }
 
+  # Every browser test, split over machines that run at the same time. The deploy waits for all of them.
   e2e:
     needs: site
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -76,10 +81,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: site, path: out }
       - run: npx playwright install --with-deps chromium
-      - run: E2E_STATIC=1 npx playwright test
+      - run: E2E_STATIC=1 npx playwright test --shard=${{ matrix.part }}/5
       - if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: test-results, path: test-results }
+        with: { name: "test-results-${{ matrix.part }}", path: test-results }
 
   deploy:
     needs: e2e

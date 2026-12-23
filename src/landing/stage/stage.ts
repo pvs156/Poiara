@@ -326,7 +326,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
 
   /**
    * A computer without a graphics chip draws this slowly, and a page that only draws can't be clicked. After a run of
-   * slow frames the picture gets simpler: one shadow and fewer dots first, then fewer dots still and pauses in between.
+   * slow frames the picture gets simpler: one shadow and fewer dots first, then fewer dots still, and pauses
+   * three times as long as a picture takes, so most of the time is left for the page.
    */
   let level = 0;
   let slow = 0;
@@ -351,12 +352,12 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     if (document.hidden) return;
     if (now < rest) return;
     const took = now - before;
-    const dt = clamp(took / 1000, 0, level === 2 ? 0.2 : 0.05);
+    const dt = clamp(took / 1000, 0, level === 2 ? 0.4 : 0.05);
     const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
     before = now;
     if (opts.paused?.()) return;
     keepUp(took);
-    if (level === 2) rest = now + 90;
+    if (level === 2) rest = now + clamp((now - Math.max(rest, now - took)) * 3, 90, 1200);
     for (const q of Object.keys(to) as (keyof View)[]) V[q] += (to[q] - V[q]) * ease(4.6);
     act.apart += (act.apartTo - act.apart) * ease(4.2);
     act.button += ((show.button ? 1 : 0) - act.button) * ease(9);
