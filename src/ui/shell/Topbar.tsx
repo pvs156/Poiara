@@ -2,13 +2,15 @@
 import { useState } from "react";
 import { AccountButton, SyncStatus } from "@/account/AccountButton";
 import { guideTicks } from "@/commission/checks";
+import type { Doing } from "@/help/answers";
 import { Logo } from "@/landing/Logo";
 import { startProject } from "@/landing/start";
 import { useProject } from "@/model/store";
 import { topbarItems } from "../ext";
 import { ExtBoundary, Slot } from "../ext/Slot";
 import { Workshop } from "../ext/Workshop";
-import { isAlive } from "../make/build";
+import { HelpButton } from "../help/Help";
+import { buildAt, isAlive } from "../make/build";
 import { look, setView, startBuilding, useView } from "../make/view";
 import { MyBots } from "../MyBots";
 import { ReadinessBadge } from "../Readiness";
@@ -17,7 +19,7 @@ import { detailTabs, useShownTab } from "./TabNav";
 import { useMenu } from "./useMenu";
 
 /** Everything that is not the conversation or the robot, behind one button. */
-function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects: () => void; onGuide: () => void }) {
+function More({ hasParts, doing, onProjects, onGuide }: { hasParts: boolean; /** What the building step in hand is for. */ doing?: Doing; onProjects: () => void; onGuide: () => void }) {
   const { open, setOpen, close, box, button, list, onKeyDown } = useMenu();
   const setTab = useUi((s) => s.setTab);
   const drawer = (which: "summary" | "adjust") => {
@@ -80,6 +82,7 @@ function More({ hasParts, onProjects, onGuide }: { hasParts: boolean; onProjects
               New project
             </button>
             <AccountButton />
+            <HelpButton doing={doing} />
           </div>
         </div>
       </div>
@@ -120,7 +123,7 @@ export function Topbar({ name, hasParts, onStartGuide }: { name: string; hasPart
             </button>
           ))}
         </div>
-        <More hasParts={hasParts} onProjects={openProjects} onGuide={onStartGuide} />
+        <More hasParts={hasParts} doing={hasParts && building ? buildAt(project).step.action : undefined} onProjects={openProjects} onGuide={onStartGuide} />
         <button className="mk-go" disabled={!hasParts || (building && tab === "bot") || alive} onClick={startBuilding}>
           {alive ? "Built" : building ? "Building" : begun ? "Keep building" : "Build it"}
         </button>

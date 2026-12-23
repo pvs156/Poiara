@@ -14,6 +14,7 @@ import { useDerived } from "../derive";
 import { modelKey, useModel } from "../state";
 import { ReadinessNote } from "../Readiness";
 import { Slot } from "../ext/Slot";
+import { HelpButton } from "../help/Help";
 import { Checks } from "./Checks";
 import { Handoff } from "./Handoff";
 import { Operations } from "./Operations";
@@ -114,6 +115,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           <span className="progress-text">
             {done.size} of {steps.length} done
           </span>
+          <HelpButton doing={step.action} />
           <button className="ghost" onClick={onExit}>
             Back to design
           </button>

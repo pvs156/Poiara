@@ -1,0 +1,12 @@
+/* The Help dialog, opened from More and from the build guide. */
+.help details { border-top: 1px solid var(--line); }
+.help summary { min-height: 44px; padding: 10px 0; font-weight: 500; cursor: pointer; }
+.help ul { margin: 0; padding: 0 0 12px 20px; line-height: 1.5; }
+.help h3 { margin: 0; padding-top: 18px; border-top: 1px solid var(--line); font-size: 1.05rem; }
+.help p { margin: 8px 0 12px; line-height: 1.5; }
+.help pre { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--bg); font: inherit; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.help-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 13px; background: var(--ink); color: #fff; font-weight: 600; text-decoration: none; }
+/* On a phone the build guide's bar has room for its two buttons; the list of steps under it shows the place. */
+@media (max-width: 520px) {
+  .guide .topbar .progress-text { display: none; }
+}
