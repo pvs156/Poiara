@@ -45,10 +45,21 @@ test("the first screen has the headline, one text box and one button", async ({ 
 
 test("the opening types the sentence, prints the bot and ends by itself, without console errors", async ({ page }) => {
   const errors = errorsOf(page);
+  // Everything the button says on the way: a slow computer can be past the printing before a test looks.
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    new MutationObserver(() => {
+      const t = document.querySelector("#go")?.textContent;
+      if (t && t !== said.at(-1)) said.push(t);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
   await page.goto("/");
-  await expect(landing(page)).toHaveClass(/typing/);
-  await expect(go(page)).toHaveText(/^Printing \d+ mm$/);
+  await expect(landing(page)).not.toHaveClass(/typing/, { timeout: 60_000 });
   await expect(go(page)).toHaveText("Build it for real");
+  const said = await page.evaluate(() => (window as unknown as { said: string[] }).said);
+  expect(said).toContain("Sketching");
+  expect(said.some((x) => /^Printing \d+ mm$/.test(x))).toBe(true);
   await expect(box(page)).toHaveValue(OPENING);
   expect(errors).toEqual([]);
 });

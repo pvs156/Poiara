@@ -295,7 +295,6 @@ button:focus-visible, textarea:focus-visible, select:focus-visible, input:focus-
 @media (max-width: 1099px) and (min-width: 640px) {
   .studio.ws { grid-template-columns: clamp(260px, 34vw, 340px) minmax(0, 1fr); }
   .ws .design-name { max-width: 28vw; }
-  .ws .brand .mark { width: 72px; }
   .tab { padding: 7px 8px; font-size: 0.82rem; }
   .tab-step { padding: 0 8px 1px; }
   .ws .stage-tools .views { max-width: 100%; overflow-x: auto; }
@@ -425,3 +424,5 @@ button.readiness-button { font: inherit; font-size: 0.75rem; font-weight: 600; c
 .guide-stage .hint, .bot-panel .stage-empty { color: var(--room-ink, var(--muted)); }
 .bot-panel .stage :is(.views, .exploded, .model-status), .guide-stage .model-status { background: #fff; border-color: transparent; }
 input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+/* last, so it wins over the logo's own size: the name and labels beside it need the room */
+@media (max-width: 639px) { .ws .brand .mark { width: 72px; } }

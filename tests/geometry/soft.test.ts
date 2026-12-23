@@ -113,6 +113,18 @@ describe.each(NODDING_STYLES)("a new %s", (styleId) => {
   });
 });
 
+it("a new Pod is bevelled round its front edge, all the way round, with its wall behind the bevel", async () => {
+  const p = design("pod"), d = p.shell.params, e = d.edgeRadius!;
+  const body = (await buildPieces(p)).solids.body!;
+  const hw = d.width / 2, y = -d.depth / 2, zc = 6 + d.height / 2;
+  expect(body.boundingBox.bounds[0][1]).toBeCloseTo(y, 2);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const at = (inset: number, back: number): [number, number, number] => [dx * (hw - inset), y + back, zc + dz * (d.height / 2 - inset)];
+    expect(probeSolid(body, at(e / 4, e / 4), 0.5), `${dx},${dz} edge`).toBe(0);
+    expect(probeSolid(body, at(e * 0.75, e * 0.75), 0.5), `${dx},${dz} wall`).toBeCloseTo(0.5 ** 3, 4);
+  }
+}, 120000);
+
 describe.each(STYLE_IDS)("the %s's screen frame", (styleId) => {
   it("fills the recess round the screen, clear of its edges, and lies flat to print", async () => {
     const p = design(styleId), d = p.shell.params;

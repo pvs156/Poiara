@@ -114,39 +114,19 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   const p = project.shell.params;
   const hw = p.width / 2, hd = p.depth / 2;
   const f = POD.foot, top = f + p.height;
-  // The soft finish bevels the front edge at 45°: it is on the bed, and prints without support.
-  const outer = edgeOf(p) ? (skin(p, 0).chamfer(edgeOf(p), (f) => f.inPlane("XZ", -hd)) as Shape3D) : skin(p, 0);
+  const outer = skin(p, 0);
+  // The grooves first, while the block is solid: every cut takes longer the more faces it has to go through.
   let body = outer
+    .cut(seam(p, outer, -hd + SEAM.fromFront))
+    .cut(seam(p, outer, hd - W - SEAM.w))
     .cut(skin(p, W).intersect(block([-p.width, -hd + POD_FRONT, -10], [p.width, hd + 1, 300])) as Shape3D)
     .cut(block([-p.width, hd - W, -10], [p.width, hd + 1, 300]));
-  body = body.cut(seam(p, outer, -hd + SEAM.fromFront)).cut(seam(p, outer, hd - W - SEAM.w));
 
   // Feet under the floor and the button stub on the roof, both fused into the shell.
   for (const sx of [-1, 1]) body = body.fuse(cylZ(POD.footD / 2, 0, f + 0.4, sx * (POD.footGap / 2 + POD.footD / 2 - 10), 0));
   body = body.fuse(cylZ(POD.stubD / 2, top - 2, top + POD.stubH, 0, 0));
   // Switch pocket open into the body; the switch body sits 1 mm below the stub top, its cap through the hole.
   body = body.cut(block([-6.2, -6.2, top - W - 3], [6.2, 6.2, top + POD.stubH - 1])).cut(cylZ(6.25, top + POD.stubH - 1.01, top + POD.stubH + 1, 0, 0));
-
-  // Screen window: the visible area through the front, in a 2 mm-deep recess 2 mm wider on every side.
-  const screen = project.parts.find((l) => getPart(l.partId).category === "display");
-  if (screen) {
-    const win = screenWindow("pod", p, getPart(screen.partId));
-    // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
-    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, recessCorner(p, win)).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
-    body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
-    // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
-    const b = win.board;
-    const [x0, x1, z0, z1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
-    const yf = -hd + POD_FRONT, yb = yf + C + (b.max[1] - b.min[1]);
-    for (const sx of [-1, 1]) {
-      const xi = sx < 0 ? x0 - C : x1 + C;
-      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
-      body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
-      const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
-      body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
-    }
-    body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
-  }
 
   // Board rails along its sides, and end posts under its two short ends, as in the other bodies.
   const by0 = hd - W - C - 69, by1 = hd - W - C;
@@ -170,6 +150,31 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
     face === "right" ? [hw - W - 2, hw + POD_BULGE + 2] : face === "left" ? [-hw - POD_BULGE - 2, -hw + W + 2] : null,
   ))
     body = body.cut(hole);
+
+  // The soft finish bevels the front edge at 45°: it is on the bed, and prints without support. The front is still
+  // whole here, so its outline is the only edge on it. ("XZ" faces -Y: hd along it is y = -hd.)
+  if (edgeOf(p)) body = (body as Shape3D).chamfer(edgeOf(p), (e) => e.inPlane("XZ", hd)) as Shape3D;
+
+  // Screen window: the visible area through the front, in a 2 mm-deep recess 2 mm wider on every side.
+  const screen = project.parts.find((l) => getPart(l.partId).category === "display");
+  if (screen) {
+    const win = screenWindow("pod", p, getPart(screen.partId));
+    // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, recessCorner(p, win)).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
+    body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
+    // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
+    const b = win.board;
+    const [x0, x1, z0, z1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
+    const yf = -hd + POD_FRONT, yb = yf + C + (b.max[1] - b.min[1]);
+    for (const sx of [-1, 1]) {
+      const xi = sx < 0 ? x0 - C : x1 + C;
+      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
+      body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
+      const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
+      body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
+    }
+    body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
+  }
 
   // The logo mark, debossed so the front still lies flat on the bed: a 7 mm ring with a dot.
   const lx = -hw + 14, lz = f + 12;

@@ -275,7 +275,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   }
   function light(night: number, r: Robot) {
     for (const l of lamps) {
-      l.intensity = 0.42 * (1 - night * 0.86);
+      l.intensity = (level ? 0.42 * lamps.length : 0.42) * (1 - night * 0.86);
       l.color.set(night > 0.5 ? "#e6e6ff" : "#fff4e6");
     }
     scene.environmentIntensity = 0.62 * (1 - night * 0.83);
@@ -286,14 +286,39 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     floorMat.opacity = 0.34 + night * 0.1;
   }
 
+  /**
+   * A computer without a graphics chip draws this slowly, and a page that only draws can't be clicked. After a run of
+   * slow frames the picture gets simpler: one shadow and fewer dots first, then fewer dots still and pauses in between.
+   */
+  let level = 0;
+  let slow = 0;
+  let rest = 0;
+  function keepUp(ms: number) {
+    // One long gap is a tab that was away or a page that was busy.
+    slow = ms > 55 && ms < 3000 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow < 6 || level === 2) return;
+    slow = 0;
+    level++;
+    gl.setPixelRatio(level === 1 ? 1 : 0.6);
+    W = 0; // sizes the canvas again
+    lamps.forEach((l, i) => {
+      l.castShadow = i === 0;
+      l.visible = i === 0;
+    });
+  }
+
   let raf = 0;
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     if (document.hidden) return;
-    const dt = clamp((now - before) / 1000, 0, 0.05);
+    if (now < rest) return;
+    const took = now - before;
+    const dt = clamp(took / 1000, 0, level === 2 ? 0.2 : 0.05);
     const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
     before = now;
     if (opts.paused?.()) return;
+    keepUp(took);
+    if (level === 2) rest = now + 90;
     for (const q of Object.keys(to) as (keyof View)[]) V[q] += (to[q] - V[q]) * ease(4.6);
     act.apart += (act.apartTo - act.apart) * ease(4.2);
     act.button += ((show.button ? 1 : 0) - act.button) * ease(9);

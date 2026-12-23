@@ -173,7 +173,7 @@ export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): st
       const labels = ps
         .map((p, i) => `<text x="${partX + 12}" y="${b.y + 44 + i * rowH}" font-size="12">${esc(p.partPin)}</text>`)
         .join("");
-      return `<g><rect x="${partX}" y="${b.y}" width="${partW}" height="${b.h}" rx="8" fill="#f7f7f7" stroke="#333"/><text x="${partX + 10}" y="${b.y + 18}" font-size="13" font-weight="bold">${esc(getPart(b.partId).name)}</text>${labels}</g>`;
+      return `<g><rect x="${partX}" y="${b.y}" width="${partW}" height="${b.h}" rx="8" fill="#f7f7f7" stroke="#333"/><text x="${partX + 10}" y="${b.y + 18}" font-size="13" font-weight="bold">${esc(getPart(b.partId).name.replace(/ \(.*\)$/, ""))}</text>${labels}</g>`;
     })
     .join("");
   const wires = pins

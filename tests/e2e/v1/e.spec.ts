@@ -62,7 +62,7 @@ test("a 120 × 100 mm bed names the pieces that are too big and blocks the pack;
   await card(page).getByLabel("Bed depth").fill("100");
   await expect(card(page)).toContainText(/Too big for this printer: body \([\d.]+ × [\d.]+ × [\d.]+ mm\), head \(/);
   const blockers = page.getByRole("region", { name: "Before you export" });
-  await expect(blockers).toContainText(/Print bed: The body \(.*and the head \(/);
+  await expect(blockers).toContainText(/Print bed: The body \(.*the head \(/);
   await expect(packButton(page)).toBeDisabled();
   await blockers.getByRole("button", { name: "Fix on Bot" }).click();
   await expect(page.getByRole("tab", { name: "Bot", exact: true })).toHaveAttribute("aria-selected", "true");

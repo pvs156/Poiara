@@ -51,20 +51,20 @@ test("the first message starts the design: reply, change notes and the clock's p
   await expect(table).toContainText("IPS colour screen");
 });
 
-test("wider shows 111 → 116 with Undo; Undo restores it, then says it is gone", async ({ page }) => {
+test("wider shows 122 → 127 with Undo; Undo restores it, then says it is gone", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("111 → 116");
+  await expect(chatLog(page)).toContainText("122 → 127");
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
-  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("111");
+  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("122");
   await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
 });
 
 test("moving a size slider in Adjust makes that change's Undo unavailable", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("111 → 116");
+  await expect(chatLog(page)).toContainText("122 → 127");
   await expect(chatLog(page).getByRole("button", { name: "Undo" }).last()).toBeVisible();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
   const width = page.getByLabel("Width", { exact: true });
@@ -93,7 +93,7 @@ test("with no Claude key the offline note shows once across several messages", a
   await say(page, "add a speaker");
   await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("111 → 116");
+  await expect(chatLog(page)).toContainText("122 → 127");
   await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
 });
 
@@ -165,7 +165,7 @@ for (const [label, fail] of [
     await say(page, "add a speaker");
     await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
     await say(page, "make it wider");
-    await expect(chatLog(page)).toContainText("111 → 116");
+    await expect(chatLog(page)).toContainText("122 → 127");
     await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
   });
 }

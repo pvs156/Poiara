@@ -92,7 +92,7 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("make it wider");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("Width 109 → 114 mm.");
+  await expect(chatLog(page)).toContainText("Width 120 → 125 mm.");
   await box.fill("make it blue");
   await box.press("Enter");
   await expect(chatLog(page)).toContainText("Changed the colour.");
@@ -100,7 +100,7 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await page.getByRole("button", { name: "Adjust", exact: true }).click();
   await expect(page.locator("#p-color")).toHaveValue(/^#(?!3b82f6)/);
-  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("114");
+  await expect(page.getByLabel("Width", { exact: true })).toHaveValue("125");
 });
 
 test("collapsing the chat is remembered after a reload", async ({ page }) => {
