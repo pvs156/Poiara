@@ -87,7 +87,7 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   let add = uniq(ofKind(planned, "set_features").flatMap((e) => e.add));
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
   const rules = change || !aboutRules ? [] : [...theirs, ...(first || b.schedules.length ? [] : ofKind(planned, "remove_rule"))];
-  const printers = b.printer ? [] : ofKind(planned, "set_printer");
+  const printers = b.printer || b.answers.printerAccess === "none" || b.answers.printerAccess === "service" ? [] : ofKind(planned, "set_printer");
   const named = asked(b).filter((f) => !ruledOutBy(f, extra.map((x) => x.what)));
   let blocked: FeatureId[] = [];
   const louder: Edit[] = [];

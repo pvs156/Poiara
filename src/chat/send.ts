@@ -169,8 +169,8 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
   if (which) return handleReply(designId, which, []);
   if (!edits.length && source === "claude") {
     const request = readMessage(message).kind === "request";
-    // A first description Claude made nothing of and asked nothing about is read by the rules.
-    if (request && !doc.parts.length && !/\?\s*$/.test(reply)) {
+    // A request the model made nothing of and asked nothing about is read by the rules.
+    if (request && (!doc.parts.length || (!proposed.length && ADDS.test(message))) && !/\?\s*$/.test(reply)) {
       const local = chatRules(message, doc);
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
@@ -209,6 +209,7 @@ function noteOffline(designId: string): void {
 }
 
 /** `rules`: the server answered with its own rules (no Claude key, or past the daily limit). */
+const ADDS = /^\W*(?:please\s+)?(?:add|include|put\s+in)\b/i;
 type Answer = { reply: string; edits: Edit[]; rules: boolean } | null;
 /** Did the model make something of it? */
 const builds = (a: Answer): boolean => Boolean(a && !a.rules && a.edits.some((e) => e.kind === "set_rule" || (e.kind === "set_features" && e.add.length > 0)));

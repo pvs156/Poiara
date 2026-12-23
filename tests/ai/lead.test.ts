@@ -55,6 +55,26 @@ describe("honest about what it did", () => {
     expect(r.last.text).toMatch(/can't build "brew coffee" yet/);
     expect(r.last.text).not.toMatch(/poke me"|"I always/);
   });
+  it.each([
+    ["A retro tv. it should remind me to breathe at 2pm. it shouldn't talk or move", [rule("14:00", "Time to breathe")], ["talk", "move"]],
+    ["a clock with voice control, but absolutely no moving parts", [add("clock", "voice")], ["moving parts"]],
+    ["A silent pod that nudges me to stand up every 45 minutes from 9 to 6 on workdays", [], ["weekday-only 9-to-6 schedule"]],
+  ])("doesn't list what was ruled out or scheduled as missing: %s", async (m, edits, cant) => {
+    expect((await say(m, edits as Edit[], ["clock"], cant)).last.text).not.toMatch(/can't build/);
+  });
+  it("picks no printer for someone who has none", async () => {
+    const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube" }) : json({ source: "claude", reply: "Ok.", edits: [add("clock"), { kind: "set_printer", presetId: "generic-fdm" }] })));
+    await t.send("A silent clock. I don't have a Bambu A1 mini, I have no printer");
+    expect(t.s().project.printer ?? null).toBeNull();
+  });
+  it("adds what is asked for by name when the model does nothing", async () => {
+    let edits: Edit[] = [add("clock")];
+    const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube" }) : json({ source: "claude", reply: "It is silent.", edits })));
+    await t.send("A silent clock");
+    edits = [];
+    await t.send("add a speaker");
+    expect(t.on()).toContain("speech");
+  });
   it("keeps to characters the bot's screen has", async () => {
     expect((await say("remind me about standup at 2 pm", [rule("14:00", "Standup — go ☕ “now”!")])).rules).toEqual([["14:00", 'Standup - go "now"!', true]]);
   });

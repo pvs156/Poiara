@@ -2,7 +2,8 @@
  * Reminders a model proposed, checked against the person's own words. The words decide the days; a model may word the
  * message better, work a time out ("5 minutes before") and read a time the word rules can't. Pure.
  */
-import { ALL_DAYS, readTime, type SaidSchedule } from "@/intake/when";
+import { statedExclusions } from "@/intake/exclude";
+import { ALL_DAYS, readDays, readTime, type SaidSchedule } from "@/intake/when";
 import type { When } from "@/model/v1/behavior";
 import type { Edit } from "./edits";
 
@@ -50,12 +51,14 @@ export function improved(schedules: SaidSchedule[], planned: RuleEdit[], message
 }
 
 const ASKS_REMINDER = /\b(?:remind|nag|pok|nudg|prod|ping|alert|tell|wak|prompt|notif)\w*\s+(?:me|us|him|her|them|my)\b/i;
-/** What is left of a list of things Poiara lacks, once these reminders are made: not the reminders themselves. */
-export function stillLacking(lacking: string[], edits: Edit[]): string[] {
+/** What is left of a list of things Poiara lacks after these edits: not the reminders they make, nor what they rule out. */
+export function stillLacking(all: string[], edits: Edit[]): string[] {
+  const ruledOut = edits.flatMap((e) => (e.kind === "set_exclusions" ? e.add.map((x) => x.what) : []));
+  const lacking = all.filter((u) => !statedExclusions(`no ${u}`).exclude.some((x) => ruledOut.includes(x.what)) && !(ruledOut.includes("motion") && /^(?:to\s+)?mov(?:e|es|ing|ement)\b/i.test(u)) && !(ruledOut.includes("voice") && /^(?:to\s+)?(?:talk|speak)(?:s|ing)?$/i.test(u)));
   const made = edits.filter((e): e is RuleEdit => e.kind === "set_rule" && (e.when.kind === "at" || e.when.kind === "every"));
   if (!made.length) return lacking;
   const about = new Set(made.flatMap((e) => stems(textOf(e))));
-  return lacking.filter((u) => !ASKS_REMINDER.test(u) && !readTime(u).moment && !stems(u).some((w) => about.has(w)));
+  return lacking.filter((u) => !ASKS_REMINDER.test(u) && !readTime(u).moment && !readDays(u).days && !/\bschedule/i.test(u) && !stems(u).some((w) => about.has(w)));
 }
 
 /** A model leaves the days empty when none was named, and a rule on no day never runs. */
