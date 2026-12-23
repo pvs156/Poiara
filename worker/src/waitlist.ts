@@ -4,6 +4,7 @@ import { sessionUser } from "./authSession";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, visitorKey } from "./rate";
+import { logFailure } from "./watch";
 
 export const WAITLIST_LIMIT = { count: 5, windowSec: 60 * 60 };
 
@@ -26,7 +27,7 @@ export async function handleWaitlist(req: Request, env: Env, now = Date.now()): 
       .run();
     return json({ ok: true });
   } catch {
-    console.error("waitlist: database unavailable");
+    logFailure("database", "waitlist", { reason: "failed" });
     return json({ error: "unavailable" }, 500);
   }
 }

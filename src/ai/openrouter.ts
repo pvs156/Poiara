@@ -14,7 +14,7 @@ type Request = {
   output_config?: { effort?: string; format?: { type: string; schema: unknown } };
 };
 type Completion = {
-  error?: { message?: string };
+  error?: { message?: string; code?: unknown };
   model?: string;
   choices?: { finish_reason?: string; message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] } }[];
   usage?: Record<string, unknown>;
@@ -27,6 +27,13 @@ export const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
 const EXTRAS: Record<string, Record<string, unknown>> = {
   [DEFAULT_MODEL]: { reasoning: { enabled: false }, provider: { sort: "throughput", max_price: { prompt: 0.3, completion: 1.2 } } },
 };
+/** The model's answer was an error. `status`: the HTTP status, or the code OpenRouter gave inside a 200. */
+export class ModelError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+    this.name = "ModelError";
+  }
+}
 const TIMEOUT_MS = 25_000;
 const STOP: Record<string, string> = { stop: "end_turn", tool_calls: "tool_use", length: "max_tokens", content_filter: "refusal" };
 
@@ -53,9 +60,15 @@ export function openRouter({ key, model = DEFAULT_MODEL, url = OPENROUTER_URL, f
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(opts?.timeout ?? TIMEOUT_MS),
       });
-      const res = (await r.json()) as Completion;
+      const res = (await r.json().catch((e: unknown) => {
+        if (r.ok) throw e;
+        return {}; // an error page: its status says enough
+      })) as Completion;
       const choice = res.choices?.[0];
-      if (!r.ok || !choice?.message) throw new Error(`The model didn't answer (${r.status}): ${res.error?.message ?? "no choice"}`);
+      if (!r.ok || !choice?.message) {
+        const status = r.ok && typeof res.error?.code === "number" ? res.error.code : r.status;
+        throw new ModelError(status, `The model didn't answer (${status}): ${res.error?.message ?? "no choice"}`);
+      }
       const { content, tool_calls = [] } = choice.message;
       return {
         model: res.model,

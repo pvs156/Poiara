@@ -96,9 +96,16 @@ const FORGOT = "If I asked for something to happen at a time, you left it out: a
 /** A first description with a time in it that the word rules can't make a reminder of: only the model can. */
 const namesUnreadTime = (said: string): boolean => readMessage(said).kind === "request" && readTime(said).moment !== null && !readBrief(said).schedules.length;
 
+/** For the whole answer, both calls together. The browser gives up at 30 s, and would then throw a good first answer away. */
+const ANSWER_MS = 25_000;
+/** With less than this left, the second call isn't begun. */
+const SECOND_ASK_MS = 3000;
+
 type Block = { type: string; text?: unknown; name?: unknown; input?: unknown };
 
-export async function chatWithClaude(turns: ChatTurn[], summary: string, built: boolean, messages: MessagesLike, doc: ProjectDoc = newProject("")): Promise<ChatReply> {
+export async function chatWithClaude(turns: ChatTurn[], summary: string, built: boolean, messages: MessagesLike, doc: ProjectDoc = newProject(""), clock: () => number = Date.now): Promise<ChatReply> {
+  const until = clock() + ANSWER_MS;
+  const left = () => until - clock();
   const lastUser = [...turns].reverse().find((t) => t.role === "user")?.text ?? "";
   const rules = (): ChatReply => chatRules(lastUser, doc);
   const msgs = toMessages(turns);
@@ -116,7 +123,7 @@ export async function chatWithClaude(turns: ChatTurn[], summary: string, built: 
       ],
       tools: CHAT_TOOLS,
       messages: messagesNow,
-    })) as { stop_reason?: unknown; content?: unknown };
+    }, { timeout: left(), maxRetries: 0 })) as { stop_reason?: unknown; content?: unknown };
     if ((res.stop_reason !== "end_turn" && res.stop_reason !== "tool_use") || !Array.isArray(res.content)) return null;
     const blocks = res.content as Block[];
     const text = blocks
@@ -136,7 +143,7 @@ export async function chatWithClaude(turns: ChatTurn[], summary: string, built: 
   try {
     const a = await ask(msgs);
     if (!a) return rules();
-    if (!doc.parts.length && a.edits.length && !a.edits.some((e) => e.kind === "set_rule") && namesUnreadTime(lastUser)) {
+    if (!doc.parts.length && a.edits.length && !a.edits.some((e) => e.kind === "set_rule") && namesUnreadTime(lastUser) && left() >= SECOND_ASK_MS) {
       const more = await ask([...msgs, { role: "assistant", content: a.text || "Done." }, { role: "user", content: FORGOT }]).catch(() => null);
       a.edits.push(...(more?.edits.filter((e) => e.kind === "set_rule") ?? []));
     }

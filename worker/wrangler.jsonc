@@ -12,6 +12,9 @@
     "not_found_handling": "404-page",
     "run_worker_first": ["/api/*"]
   },
+  // Failures are logged as one line each, without what people typed (src/watch.ts). A line for every request is off:
+  // it would keep addresses and paths nobody needs.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Workers AI for voice commands and spoken reminders (free daily allowance; see DEPLOY.md).
   "ai": { "binding": "AI" },
   "d1_databases": [
