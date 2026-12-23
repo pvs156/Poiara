@@ -141,7 +141,7 @@ describe("the top bar", () => {
     m = await mount(<Studio />);
     const ext = m.host.querySelector(".topbar-ext")!;
     expect(texts(ext.querySelectorAll(":scope > .topbar-more"))).toEqual(["More"]);
-    expect(texts(ext.querySelectorAll('[aria-labelledby="more-poiara"] button'))).toEqual(["Library", "Undo", "History", "Workshop", "Projects", "New project"]);
+    expect(texts(ext.querySelectorAll('[aria-labelledby="more-poiara"] button'))).toEqual(["Library", "Undo", "History", "Workshop", "Projects", "New project", "Help"]);
   });
   it("More opens and closes the menu", async () => {
     openDesign(doc);

@@ -58,11 +58,11 @@ afterEach(async () => {
 });
 
 describe("the workspace top bar", () => {
-  it("has the views, More and Build it; More has the robot's pages, Projects and New project, and no Workshop", async () => {
+  it("has the views, More and Build it; More has the robot's pages, Projects, New project and Help, and no Workshop", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
     expect([...m.host.querySelector(".topbar")!.children].map((e) => e.className)).toEqual(["brand", "design-name", "mk-views", "topbar-ext", "mk-go"]);
-    expect(texts(m.host.querySelectorAll(".topbar-ext-items button"))).toEqual(["Summary", "Adjust", "Parts", "Wiring", "Export", "Build guide", "Projects", "New project"]);
+    expect(texts(m.host.querySelectorAll(".topbar-ext-items button"))).toEqual(["Summary", "Adjust", "Parts", "Wiring", "Export", "Build guide", "Projects", "New project", "Help"]);
     const badge = m.host.querySelector('[data-testid="readiness-badge"]')!;
     expect(badge.nextElementSibling).toBeNull();
   });
@@ -190,14 +190,14 @@ describe("the build guide", () => {
     expect(panel.querySelector("a")!.textContent).toBe("Download firmware");
     expect(m.host.querySelectorAll(".action-panel")).toHaveLength(1);
   });
-  it("the guide's own top bar is unchanged", async () => {
+  it("the guide's own top bar has Help and the way back", async () => {
     openDesign(doc);
     useUi.getState().setMode("guide");
     m = await mount(<Studio />);
     expect(m.host.children).toHaveLength(1);
     expect(m.host.firstElementChild!.className).toBe("guide");
-    expect(texts(m.host.querySelectorAll(".topbar-right > *")).slice(1)).toEqual(["Back to design"]);
-    await click(m.host.querySelector(".topbar-right button"));
+    expect(texts(m.host.querySelectorAll(".topbar-right > *")).slice(1)).toEqual(["Help", "Back to design"]);
+    await click([...m.host.querySelectorAll(".topbar-right button")].find((b) => b.textContent === "Back to design"));
     expect(useUi.getState().mode).toBe("design");
   });
 });

@@ -10,7 +10,7 @@ Describe a small desk robot in a sentence. Poiara designs a body you can 3D prin
 
 ## Where it stands
 
-**Nobody has physically built one yet.** The shapes, wiring, power figures and firmware are checked by software: the tests build the real CAD models, check that parts and wires fit, compile the firmware, and walk through the build guide in a browser. None of that replaces a real print on a real desk. Measure your parts before you print, and expect to find problems. If you do, [open an issue](https://github.com/pvs156/Poiara/issues).
+**Nobody has physically built one yet.** The shapes, wiring, power figures and firmware are checked by software: the tests build the real CAD models, check that parts and wires fit, compile the firmware, and walk through the build guide in a browser. None of that replaces a real print on a real desk. Part sizes come from Poiara's catalogue, and some are nominal: measure your parts with calipers before you print, and expect to find problems. If you do, [open an issue](https://github.com/pvs156/Poiara/issues).
 
 ## What it does
 
