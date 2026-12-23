@@ -12,9 +12,11 @@ import { BotTabs } from "./workspace/BotTabs";
 import { mounts } from "./ext";
 import { ExtBoundary } from "./ext/Slot";
 import { WorkshopDialog } from "./ext/Workshop";
+import { useShownTab } from "./shell/TabNav";
 import { Topbar } from "./shell/Topbar";
 import { roomOf } from "./make/room";
 import { useDesignName } from "./make/useDesignName";
+import { useView } from "./make/view";
 import "./make/make.css";
 
 /** Rebuild the printable model whenever the shape or parts change, or another design opens, and the shape is valid. */
@@ -101,12 +103,18 @@ function Workspace() {
   useExistingDesignNote(name);
   const hasParts = project.parts.length > 0;
   const startGuide = () => setMode("guide");
+  const empty = !hasParts && chatCount === 0;
+  const tab = useShownTab();
+  const shelf = useView((s) => s.shelf);
+  // The greeting, a page of details and the ready designs each have a heading of their own.
+  const headed = empty || shelf || (tab !== "bot" && tab !== "code");
   const { room, tone, toneInk } = roomOf(project.shell.params.color);
   return (
     <div className="studio ws" style={{ "--room": room, "--tone": tone, "--tone-ink": toneInk } as CSSProperties}>
       <Topbar name={name} hasParts={hasParts} onStartGuide={startGuide} />
+      {!headed && <h1 className="mk-unseen">{name}</h1>}
       <aside className="chat-pane" aria-label="Chat with Poiara">
-        <ChatPanel empty={!hasParts && chatCount === 0} onGuide={startGuide} />
+        <ChatPanel empty={empty} onGuide={startGuide} />
       </aside>
       <main className="bot-pane">
         <BotTabs onStartGuide={startGuide} />

@@ -25,6 +25,7 @@ import { exportBlockers, type Blocker } from "../workspace/blockers";
 import { openTab } from "../workspace/open";
 import { advance, buildAt, goBack, isAlive, works } from "./build";
 import { Icon } from "./icons";
+import { KeepDesign } from "./KeepDesign";
 import { setView } from "./view";
 
 const nice = (pin: string) => pin.replace(/^GND.*/, "Ground").replace(/^V(CC|DD|BUS)$/, "Power").replace(/^\+$/, "Signal").replace(/_(IN|OUT)$/, "");
@@ -91,6 +92,7 @@ function Kit({ step }: { step: GuideStep }) {
           </li>
         ))}
       </ul>
+      <KeepDesign />
     </>
   );
 }

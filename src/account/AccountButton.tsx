@@ -4,7 +4,7 @@ import { AccountPanel } from "./AccountPanel";
 import { createPasskey, PASSKEY_MESSAGES, PasskeyError, signInWithPasskey } from "./passkey";
 import { useAccount } from "./useAccount";
 
-function SignInDialog({ onClose }: { onClose: () => void }) {
+export function SignInDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
