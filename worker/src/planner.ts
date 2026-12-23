@@ -5,7 +5,7 @@ import { openRouter } from "../../src/ai/openrouter";
 import type { Env } from "./env";
 
 export function plannerFor(env: Pick<Env, "ANTHROPIC_API_KEY" | "OPENROUTER_API_KEY" | "AI_MODEL">): MessagesLike | null {
-  if (env.OPENROUTER_API_KEY && env.AI_MODEL) return openRouter({ key: env.OPENROUTER_API_KEY, model: env.AI_MODEL });
+  if (env.OPENROUTER_API_KEY) return openRouter({ key: env.OPENROUTER_API_KEY, model: env.AI_MODEL || undefined });
   if (env.ANTHROPIC_API_KEY) return new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).beta.messages as unknown as MessagesLike;
   return null;
 }

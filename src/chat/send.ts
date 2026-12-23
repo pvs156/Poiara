@@ -8,6 +8,7 @@ import { restyle } from "@/derive/design";
 import { cantBuild, clarify, explainUnsupported, TIMER, waysTo } from "@/intake/clarify";
 import { gatedDraft, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent, type Intent } from "@/intake/intent";
+import { readTime } from "@/intake/when";
 import { answerFor, readMessage, type Message } from "@/intake/message";
 import { onlyTopics } from "@/intake/words";
 import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from "@/intake/summary";
@@ -18,6 +19,7 @@ import { checkpoint } from "@/stores/checkpoint";
 import { briefEdits, readBrief } from "@/intake/brief";
 import { resolveFeatures } from "@/derive/resolve";
 import { exclusionsOf } from "@/model/v1/brief";
+import { stillLacking } from "./aiRules";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
 import { actionsFor, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
 import { keepsBody, planEdits } from "./plan";
@@ -179,7 +181,9 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
     doc.parts.length || !edits.length
       ? undefined
       : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}) };
-  handleReply(designId, reply, edits, { ...extra, ...(first ? { first } : { note: untimedText(brief.untimed) }) });
+  const { patch } = extra;
+  const honest = patch?.unsupported ? { patch: { ...patch, unsupported: stillLacking(patch.unsupported, edits) } } : {};
+  handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note: untimedText(brief.untimed) }) });
 }
 
 /** The edits a button under a reply makes, or none for one that only opens something. */
@@ -205,7 +209,11 @@ function noteOffline(designId: string): void {
 }
 
 /** `rules`: the server answered with its own rules (no Claude key, or past the daily limit). */
-async function askServer(turns: ChatTurn[]): Promise<{ reply: string; edits: Edit[]; rules: boolean } | null> {
+type Answer = { reply: string; edits: Edit[]; rules: boolean } | null;
+/** Did the model make something of it? */
+const builds = (a: Answer): boolean => Boolean(a && !a.rules && a.edits.some((e) => e.kind === "set_rule" || (e.kind === "set_features" && e.add.length > 0)));
+
+async function askServer(turns: ChatTurn[]): Promise<Answer> {
   const { project: doc } = project();
   const summary = designSummary(doc, fitIssuesFor(doc));
   try {
@@ -225,9 +233,9 @@ const turnsOf = (designId: string): ChatTurn[] =>
     .map((m) => ({ role: m.role, text: [m.text, ...(m.refused ?? [])].join(" ") }));
 
 /** Asks for a reply to the design's last message and applies it. `instead`: says whether it has answered the message itself. */
-async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>, instead?: () => Promise<boolean>): Promise<void> {
-  const answer = await askServer(turnsOf(designId));
-  if (await instead?.()) return;
+async function answerChat(designId: string, message: string, extra?: () => Promise<Extra>, instead?: (answer: Answer) => Promise<boolean>, had?: Answer): Promise<void> {
+  const answer = had ?? (await askServer(turnsOf(designId)));
+  if (await instead?.(answer)) return;
   const more = await extra?.();
   if (answer) {
     if (answer.rules) noteOffline(designId);
@@ -337,6 +345,13 @@ export async function startChat(text: string): Promise<void> {
   const mapped = intent.ambiguity && clear ? Promise.resolve(rules) : mapPrompt(message);
   if (!clear) intent = readIntent(message, await mapped);
 
+  // Before saying that nothing can be built, ask the model. A vague wish still gets its card, unless it names a time.
+  let had: Answer = null;
+  if (!intent.features.length && !intent.blocked.length && (readTime(message).moment || (!intent.ambiguity && (await mapped).source === "claude"))) {
+    const answer = await askServer(turnsOf(designId));
+    if (builds(answer)) had = answer;
+  }
+
   const s = project();
   if (s.openId !== designId) return say(designId, "assistant", SWITCHED);
   // It got its parts some other way meanwhile: this is an ordinary message about that design.
@@ -344,7 +359,7 @@ export async function startChat(text: string): Promise<void> {
   const prompt = s.project.prompt.trim();
   const unnamed = !prompt || earlier.has(prompt);
 
-  if (!intent.features.length && !intent.blocked.length) {
+  if (!had && !intent.features.length && !intent.blocked.length) {
     // Something Poiara can't build is kept as the description, so the bot can be found again in Projects; an ambiguous
     // one is named once it is chosen, and words that ask for nothing name nothing.
     // The set also saves a design that has never been changed: without it a reload would lose the card with its design.
@@ -361,7 +376,8 @@ export async function startChat(text: string): Promise<void> {
   const begun = project().project;
   // Claude's reading arrives only now. When it finds nothing Poiara can build, the card comes after all, and the
   // body and the answers go back to what they were, unless the person changed them meanwhile.
-  const gate = async (): Promise<boolean> => {
+  const gate = async (answer: Answer): Promise<boolean> => {
+    if (builds(answer)) return false;
     const map = await mapped;
     const now = project();
     if (map.source !== "claude" || map.features.length || !map.unsupported.length || now.openId !== designId || now.project.parts.length) return false;
@@ -371,7 +387,7 @@ export async function startChat(text: string): Promise<void> {
     say(designId, "assistant", cardText(read), gatedDraft(bodyKept(read), message));
     return true;
   };
-  await answerChat(designId, message, async () => ({ patch: { unsupported: readIntent(message, await mapped).unsupported }, always: true, offer: true }), gate);
+  await answerChat(designId, message, async () => ({ patch: { unsupported: readIntent(message, await mapped).unsupported }, always: true, offer: true }), gate, had ?? undefined);
 }
 
 export type RequirementsResult = { status: "applied" | "asked" | "saved" | "unchanged" } | { status: "refused"; reasons: string[] };

@@ -1,7 +1,7 @@
 /**
  * How well a model plans bots, through the same code the site uses. Costs money, so it only runs when asked:
  *   OPENROUTER_API_KEY=... COMPARE_MODEL=openai/gpt-6-luna COMPARE_OUT=/tmp/luna.json npx vitest run tests/models
- * COMPARE_LIMIT takes that many briefs of each set, spread evenly; COMPARE_MAX_USD stops it (default 1).
+ * COMPARE_EXTRA is JSON with settings for the model. COMPARE_LIMIT takes that many briefs of each set, spread evenly; COMPARE_MAX_USD stops it (default 1).
  */
 import { writeFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
@@ -14,13 +14,13 @@ import { newProject } from "@/model/project";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { BRIEFS, type Brief } from "../promise/briefs";
 import { HARD } from "../promise/hard";
-import { consistent, matches } from "../promise/_check";
+import { consistent, matches, rulesOf } from "../promise/_check";
 import { json, load } from "../v1/c/_load";
 import { IDEAS } from "./ideas";
 
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: () => "v1", restoreVersion: () => false }));
 
-const { OPENROUTER_API_KEY: key, COMPARE_MODEL: model, COMPARE_OUT: out, COMPARE_LIMIT, COMPARE_MAX_USD } = process.env;
+const { OPENROUTER_API_KEY: key, COMPARE_MODEL: model, COMPARE_OUT: out, COMPARE_LIMIT, COMPARE_MAX_USD, COMPARE_EXTRA } = process.env;
 const LIMIT = Number(COMPARE_LIMIT ?? 1000);
 const MAX_USD = Number(COMPARE_MAX_USD ?? 1);
 /** What the browser waits for each route before its own rules answer. */
@@ -34,6 +34,8 @@ const turn = () => {
   next = at + GAP_MS;
   return new Promise((r) => setTimeout(r, at - Date.now()));
 };
+/** Do both name the same thing? */
+const about = (a: string, b: string) => (b.toLowerCase().match(/[a-z]{2,}/g) ?? []).some((w) => a.toLowerCase().includes(w.slice(0, 5)));
 /** What a set of exclusions really rules out: "no sound" already means no buzzer. */
 const ruledOut = (xs: ExclusionId[]) => [...new Set(xs.flatMap((x) => [...EXCLUSIONS[x].features, ...EXCLUSIONS[x].parts]))].sort();
 
@@ -53,7 +55,7 @@ const check = (f: () => void): string | null => {
 
 it.runIf(Boolean(key && model && out))("compares", async () => {
   const calls: Call[] = [];
-  const inner = openRouter({ key: key!, model: model!, fetchFn: realFetch });
+  const inner = openRouter({ key: key!, model: model!, fetchFn: realFetch, extra: COMPARE_EXTRA ? JSON.parse(COMPARE_EXTRA) : undefined });
   const messages: MessagesLike = {
     async create(req, opts) {
       if (calls.reduce((n, c) => n + c.usd, 0) > MAX_USD) throw new Error("over budget");
@@ -109,7 +111,9 @@ it.runIf(Boolean(key && model && out))("compares", async () => {
       replies.push(reply);
       wrong ??= check(() => {
         consistent(t.s().project, reply);
-        matches(t.s().project, { ...want, exclude: undefined }, reply);
+        // a model may word the message its own way: the time, the days and the subject have to be right
+        matches(t.s().project, { ...want, exclude: undefined, rules: undefined, says: want.says?.filter((re) => !/“/.test(re.source)) }, reply);
+        if (want.rules) expect(rulesOf(t.s().project).map(([when, days, text, draft], i) => [when, days, about(String(text), String(want.rules![i]?.[2])), draft])).toEqual(want.rules.map(([when, days, , draft]) => [when, days, true, draft]));
         if (want.exclude) expect(ruledOut(exclusionsOf(t.s().project))).toEqual(ruledOut(want.exclude));
       });
     }

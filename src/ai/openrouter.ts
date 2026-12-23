@@ -19,13 +19,18 @@ type Completion = {
   choices?: { finish_reason?: string; message?: { content?: string | null; tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] } }[];
   usage?: Record<string, unknown>;
 };
-export type Settings = { key: string; model: string; url?: string; fetchFn?: typeof fetch };
+export type Settings = { key: string; model?: string; url?: string; fetchFn?: typeof fetch; /** Settings for this model, over the request's own. */ extra?: Record<string, unknown> };
 
 export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+/** The best score for its price in tests/models, once it answers without thinking first: half a second instead of two to eleven. */
+export const DEFAULT_MODEL = "deepseek/deepseek-v4.1-flash";
+const EXTRAS: Record<string, Record<string, unknown>> = {
+  [DEFAULT_MODEL]: { reasoning: { enabled: false }, provider: { sort: "throughput", max_price: { prompt: 0.3, completion: 1.2 } } },
+};
 const TIMEOUT_MS = 25_000;
 const STOP: Record<string, string> = { stop: "end_turn", tool_calls: "tool_use", length: "max_tokens", content_filter: "refusal" };
 
-export function openRouter({ key, model, url = OPENROUTER_URL, fetchFn }: Settings): MessagesLike {
+export function openRouter({ key, model = DEFAULT_MODEL, url = OPENROUTER_URL, fetchFn, extra = EXTRAS[model] }: Settings): MessagesLike {
   return {
     async create(raw, opts) {
       const req = raw as unknown as Request;
@@ -38,8 +43,9 @@ export function openRouter({ key, model, url = OPENROUTER_URL, fetchFn }: Settin
         ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
         ...(format ? { response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: format.schema } } } : {}),
         ...(req.output_config?.effort ? { reasoning: { effort: req.output_config.effort } } : {}),
+        ...extra,
         // Only hosts that take every setting above, and that don't keep what people type.
-        provider: { require_parameters: true, data_collection: "deny" },
+        provider: { require_parameters: true, data_collection: "deny", ...(extra?.provider as object | undefined) },
       };
       const r = await (fetchFn ?? fetch)(url, {
         method: "POST",

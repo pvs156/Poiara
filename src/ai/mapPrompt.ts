@@ -60,7 +60,7 @@ export type MessagesLike = { create: (req: Record<string, unknown>, opts?: { tim
 const SYSTEM = `You map a person's description of a small desk gadget onto a fixed feature catalog.
 Catalog ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name}: ${FEATURES[id].description})`).join("; ")}.
 Style ids: rounded-cube (soft modern cube), retro-tv (little vintage TV), pod (one soft block with a big colour screen; it cannot nod).
-Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Do not guess: when the description names no capability of the catalog (for example "help me relax"), return no features. What the person says about themselves (budget, skill, tools, owned parts, printer, Wi-Fi, soldering) is not a capability: leave it out of both lists. Pick the style that best fits the words; default rounded-cube.`;
+Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Do not guess: when the description names no capability of the catalog (for example "help me relax"), return no features. A wish for company, a pet, a smile or a character is the face. What the person says about themselves (budget, skill, tools, owned parts, printer, Wi-Fi, soldering) is not a capability: leave it out of both lists. Pick the style that best fits the words; default rounded-cube.`;
 
 const SCHEMA = {
   type: "object",

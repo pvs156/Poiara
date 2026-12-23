@@ -43,7 +43,8 @@ describe("the gate", () => {
     const none = await load((url) => (url === "/api/map" ? json({ features: [], unsupported: ["someone to grin at me"], styleId: "pod", source: "claude" }) : json({ reply: "x", edits: [], source: "claude" })));
     await none.send("someone to grin at me all day");
     expect(none.last().intake).toMatchObject({ why: "unsupported", unsupported: ["someone to grin at me"] });
-    expect(none.fetchMock.mock.calls.map((c) => c[0])).toEqual(["/api/map"]);
+    // the model that plans the bot is asked before saying no
+    expect(none.fetchMock.mock.calls.map((c) => c[0])).toEqual(["/api/map", "/api/chat"]);
   });
   it("a nonsense answer from /api/map falls back to the rules", async () => {
     const t = await load(() => json({ features: ["teleport"] }));

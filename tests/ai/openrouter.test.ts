@@ -39,3 +39,9 @@ it("takes a rule with a made-up id as a new one", async () => {
   const { edits } = await chatWithClaude([{ role: "user", text: "say goodnight at 10 pm on Mondays" }], "", false, using(f));
   expect(edits).toEqual([{ kind: "set_rule", ...rule }]);
 });
+
+it("DeepSeek answers without thinking first, on a fast host at a fair price", async () => {
+  const f = reply({ content: "Hi." });
+  await chatWithClaude([{ role: "user", text: "hello" }], "", false, openRouter({ key: "k", fetchFn: f }));
+  expect(sent(f)).toMatchObject({ model: "deepseek/deepseek-v4.1-flash", reasoning: { enabled: false }, provider: { sort: "throughput", max_price: { prompt: 0.3, completion: 1.2 }, data_collection: "deny" } });
+});
