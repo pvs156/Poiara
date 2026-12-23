@@ -4,6 +4,7 @@ import { assignPins } from "@/derive/assignPins";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
 import type { FeatureId, StyleId } from "@/model/ids";
 import type { Placement } from "@/geometry/types";
+import type { Route } from "@/geometry/wiring";
 
 /** The desk bot the hero shows. */
 export const HERO_FEATURES: FeatureId[] = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"];
@@ -42,6 +43,9 @@ export type LandingMesh = {
   pins: PinAssignment[];
   hash: string;
 };
+
+/** The bot cut open (public/landing/<style>-inside.json): what is left of each piece, and every wire. */
+export type InsideMesh = { styleId: StyleId; cutX: number; pieces: Partial<Record<HeroPieceName, PackedPiece>>; routes: Route[] };
 
 const PER_MM = 100;
 /** The furthest corner an Int16 can hold (mm). Beyond it a corner would wrap round to the other side. */

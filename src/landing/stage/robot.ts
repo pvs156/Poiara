@@ -4,11 +4,11 @@
  */
 import * as THREE from "three";
 import { getPart } from "@/catalog/parts";
-import { visibleArea } from "@/geometry/styles";
+import { DUPONT, visibleArea } from "@/geometry/styles";
 import type { Placement } from "@/geometry/types";
 import type { PartId, StyleId } from "@/model/ids";
 import { wireEnds } from "@/ui/wireEnds";
-import { unpackPiece, type HeroPieceName, type LandingMesh, type PackedPiece } from "../meshData";
+import { unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
 import { WIRE_HEX } from "../tones";
 import { boxOf, groupOf, meshOf, metal, rod } from "./shapes";
 
@@ -39,7 +39,7 @@ function geometryOf(piece: PackedPiece): THREE.BufferGeometry {
   return g;
 }
 
-export type Look = { shell: THREE.Material; sketch: THREE.ShaderMaterial; face: THREE.Material };
+export type Look = { shell: THREE.Material; sketch: THREE.ShaderMaterial; face: THREE.Material; /** The bot cut open: its plastic, and the faces of the cut. */ section: THREE.Material; slice: THREE.Material };
 
 /** The parts you buy, drawn to size in their own box. Width X, height Y, depth Z. */
 function partModel(p: Placement): THREE.Object3D | null {
@@ -187,12 +187,60 @@ export function buildRobot(data: LandingMesh, look: Look) {
     });
   };
 
-  return { style, nods, root, body, neck, head, pivot, front, inside, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt: [bx, roof + 2, bz] as V, screenAt: [sx, sy, glassZ] as V };
+  return { style, nods, root, holder, shells, opened: null as Opened | null, body, neck, head, pivot, front, inside, parts, panel, cap, plug, sketches, wires, glow, rise, forward: FORWARD, pivotY: data.pivotZ, top: Math.ceil(box.max.y), box, drawWires, capAt: [bx, roof + 2, bz] as V, screenAt: [sx, sy, glassZ] as V };
+}
+
+/** One wire inside the bot. `key`: its part and that part's pin. */
+type Strand = { key: string; partId: PartId; mesh: THREE.Group; plastic: THREE.MeshStandardMaterial[] };
+export type Opened = { cutX: number; pieces: THREE.Mesh[]; strands: Strand[] };
+
+/** Adds the bot cut open, with the wires where the planner put them. Hidden until the stage opens it. */
+export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
+  const pieces: THREE.Mesh[] = [];
+  for (const [name, piece] of Object.entries(data.pieces) as [HeroPieceName, PackedPiece][]) {
+    const g = geometryOf(piece);
+    // The faces of the cut are drawn in a lighter tone, so the walls read as solid.
+    const at = g.getAttribute("position");
+    const all = Array.from(g.index!.array);
+    const cut: number[] = [];
+    const rest: number[] = [];
+    for (let i = 0; i < all.length; i += 3) {
+      const t = all.slice(i, i + 3);
+      (t.every((v) => Math.abs(at.getX(v) - data.cutX) < 0.03) ? cut : rest).push(...t);
+    }
+    g.setIndex([...rest, ...cut]);
+    g.addGroup(0, rest.length, 0);
+    g.addGroup(rest.length, cut.length, 1);
+    const m = new THREE.Mesh(g, [look.section, look.slice]);
+    m.castShadow = m.receiveShadow = true;
+    r.holder[name].add(m);
+    pieces.push(m);
+  }
+  const up = new THREE.Vector3(0, 0, 1);
+  const strands = data.routes.map((w): Strand => {
+    const color = metal(WIRE_HEX[w.color] ?? "#888888", 0.55);
+    const black = metal("#1a1b1f", 0.6);
+    const p = w.path.map((q) => new THREE.Vector3(...turn(q)));
+    const mesh = new THREE.Group();
+    const plug = (a: THREE.Vector3, b: THREE.Vector3) => {
+      const o = meshOf(boxOf(2.5, 2.5, a.distanceTo(b)), black);
+      o.position.copy(a).add(b).multiplyScalar(0.5);
+      o.quaternion.setFromUnitVectors(up, b.clone().sub(a).normalize());
+      mesh.add(o);
+    };
+    // A header pin has a plug on it: the first or last stretch, as long as a plug.
+    if (Math.abs(p[0].distanceTo(p[1]) - DUPONT) < 0.3) plug(p.shift()!, p[0]);
+    if (Math.abs(p[p.length - 1].distanceTo(p[p.length - 2]) - DUPONT) < 0.3) plug(p.pop()!, p[p.length - 1]);
+    mesh.add(meshOf(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p, false, "centripetal"), Math.min(160, p.length * 5), 0.75, 8), color));
+    r.inside.add(mesh);
+    return { key: `${w.partId}-${w.partPin}`, partId: w.partId, mesh, plastic: [color, black] };
+  });
+  return (r.opened = { cutX: data.cutX, pieces, strands });
 }
 
 /** Frees the graphics memory of a bot that is no longer shown. Shared materials stay. */
 export function dropRobot(r: Robot, keep: Look): void {
-  const kept = new Set<THREE.Material>([keep.shell, keep.sketch, keep.face]);
+  const kept = new Set<THREE.Material>([keep.shell, keep.sketch, keep.face, keep.section, keep.slice]);
   r.root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.geometry.dispose();

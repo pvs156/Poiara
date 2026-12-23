@@ -2,18 +2,20 @@
  * The Pod's two print pieces: a front shell (`body`) printed face-down, whose board posts then need supports
  * (src/print/settingsText.ts says so), and a flat back plate screwed into it.
  */
-import { drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
+import { draw, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
-import { getPart } from "@/catalog/parts";
+import { getPart, type Part } from "@/catalog/parts";
 import { POD, BOARD_LIFT, PIN_DEPTH, STYLES, bossPositions, displayOf, edgeOf, screenWindow, type ScreenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
-import type { Placement, Vec3 } from "./types";
+import type { AABB, Placement, Vec3 } from "./types";
 import { placementsFor } from "./fit";
 
 /** The Pod's front wall: the 2 mm bezel recess plus a 1 mm lip that holds the screen. */
 export const POD_FRONT = POD.lip + 1;
 /** How far the top, bottom and side panels bulge outward at their middle (mm). */
 export const POD_BULGE = 1.5;
+/** How high the gates in the board's rails are: under the board there is 26 mm, so the rail still holds it. */
+const GATE_H = 14;
 const SEAM = { w: 0.8, depth: 0.5, fromFront: 5 };
 
 const block = (min: Vec3, max: Vec3) => makeBox(min, max);
@@ -92,6 +94,26 @@ export function partOpenings(placements: Placement[], span: (face: Face) => [num
   return out;
 }
 
+/**
+ * The room for the plugs on a screen's header, cut out of the back stop on that side: eight pins with a plug on each.
+ * Its roof rises 45° away from the rail, so an upright print needs no support. `xRail` is the stop's end at the rail,
+ * `xFree` its free end. Null for a screen with its pins along the top: no stop is in their way.
+ */
+export function plugGap(part: Part, board: AABB, side: -1 | 1, xRail: number, xFree: number, y0: number, y1: number): Shape3D | null {
+  if (part.extra?.pinSide !== side) return null;
+  const zc = (board.min[2] + board.max[2]) / 2;
+  const half = (part.pins.length * 2.54) / 2 + 1.2;
+  const run = Math.abs(xFree - xRail) + 0.2;
+  const far = xRail + Math.sign(xFree - xRail) * run;
+  // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+  return draw([xRail, zc - half]).lineTo([far, zc - half]).lineTo([far, zc + half + run]).lineTo([xRail, zc + half]).close().sketchOnPlane("XZ", [0, y1, 0]).extrude(y1 - y0) as Shape3D;
+}
+
+/** Two gates low in each of the board's rails, where the wires come out from under it. `x0`..`x1` is the rail. */
+export function railGates(x0: number, x1: number, y0: number, floor: number): Shape3D[] {
+  return [6, 21].map((y) => block([x0 - 0.1, y0 + y, floor], [x1 + 0.1, y0 + y + 12, floor + GATE_H]));
+}
+
 /** The soft block, `inset` mm in from the outer skin: flat front and back, panels bulging between them. */
 function skin(p: ShellParams, inset: number): Shape3D {
   const hd = p.depth / 2;
@@ -135,6 +157,8 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
     const xi = sx * (13 + C);
     const [a, b] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
     body = body.fuse(block([a, by0, f], [b, by1, pcbZ + 6]));
+    // A body saved without the soft finish keeps the shape it was printed with.
+    if (edgeOf(p)) for (const gate of railGates(a, b, by0, f + W)) body = body.cut(gate);
   }
   body = body.fuse(block([-11, by0, f], [11, by0 + 4, pcbZ])).fuse(block([-11, by1 - 4, f], [11, by1, pcbZ]));
 
@@ -172,6 +196,8 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
       body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
       const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
       body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
+      const gap = edgeOf(p) && plugGap(getPart(screen.partId), b, sx as -1 | 1, xi, sx < 0 ? sb : sa, yb - 0.1, yb + 1.6);
+      if (gap) body = body.cut(gap);
     }
     body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
   }

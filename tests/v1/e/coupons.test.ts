@@ -4,7 +4,7 @@ import { makeBox, measureVolume, type Shape3D } from "replicad";
 import { buildCoupons, couponCuts, type BuiltCoupon, type CouponId } from "@/geometry/coupons";
 import { buildSolids, type Solids } from "@/geometry/build";
 import { CLEAR as C, WALL as W } from "@/geometry/checks";
-import { BOARD_LIFT, HINGE, PIN_DEPTH, POD, SERVO, STYLES, bossPositions, displayOf, neckFor, screenWindow } from "@/geometry/styles";
+import { edgeOf, BOARD_LIFT, HINGE, PIN_DEPTH, POD, SERVO, STYLES, bossPositions, displayOf, neckFor, screenWindow } from "@/geometry/styles";
 import { STYLE_IDS, type StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { bot, boundsOf, enclosed, grown, inside, loadCad, meshFaults, solidCount } from "./mesh";
@@ -58,10 +58,15 @@ function features(doc: ProjectDoc): Partial<Record<CouponId, { solid: Record<str
       "left rail": [x0 - C - 1, mid, low] as Point,
       "right rail": [x1 + C + 1, mid, low] as Point,
       ledge: [(x0 + x1) / 2, mid, z0 - C - 0.5] as Point,
-      "left back stop": [x0 - C + 1.5, stops + 0.75, low] as Point,
+      // Below the gap for the plugs on the screen's header.
+      "left back stop": [x0 - C + 1.5, stops + 0.75, z0 + 5] as Point,
       "right back stop": [x1 + C - 1.5, stops + 0.75, low] as Point,
     },
-    open: { "room for the screen": [(x0 + x1) / 2, mid, low] as Point, window: [win.cx, wall - 0.5, win.cz - win.h / 4] as Point },
+    open: {
+      "room for the screen": [(x0 + x1) / 2, mid, low] as Point,
+      window: [win.cx, wall - 0.5, win.cz - win.h / 4] as Point,
+      ...(edgeOf(p) && displayOf(doc.parts)!.extra?.pinSide === -1 ? { "room for the screen's plugs": [x0 + 1.3, stops + 0.75, (z0 + z1) / 2 - 1] as Point } : {}),
+    },
   };
   if (!s.nods) return { "board-corner": board, "screen-mount": screen };
 

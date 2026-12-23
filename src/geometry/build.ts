@@ -5,7 +5,7 @@ import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, bu
 import { NECK_OPENING_HALF_Y } from "./checks";
 import { WALL as W, CLEAR as C } from "./checks";
 import type { Vec3 } from "./types";
-import { buildFrame, buildPodBody, buildPodBack, partOpenings, recessCorner } from "./buildPod";
+import { buildFrame, buildPodBody, buildPodBack, partOpenings, plugGap, railGates, recessCorner } from "./buildPod";
 import { placementsFor } from "./fit";
 
 let ready: Promise<void> | null = null;
@@ -66,6 +66,8 @@ function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
     const xi = sx * (13 + C);
     const [a, b] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
     body = body.fuse(block([a, by0, W], [b, by1, pcbZ + 6]));
+    // A body saved without the soft finish keeps the shape it was printed with.
+    if (e) for (const gate of railGates(a, b, by0, W)) body = body.cut(gate);
   }
   body = body.fuse(block([-11, by0, W], [11, by0 + 4, pcbZ])).fuse(block([-11, by1 - 4, W], [11, by1, pcbZ]));
   const nk = neckFor(project.parts);
@@ -152,6 +154,8 @@ function buildHead(s: StyleDef, project: ProjectDoc): Shape3D {
       head = head.fuse(block([a, -hd + W, bz0], [c, yb + 1.5, bz1]));
       const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
       head = head.fuse(block([sa, yb, bz0], [sb, yb + 1.5, bz1]));
+      const gap = e && plugGap(display, b, sx as -1 | 1, xi, sx < 0 ? sb : sa, yb - 0.1, yb + 1.6);
+      if (gap) head = head.cut(gap);
     }
     head = head.fuse(block([x0 - C - 2, -hd + W, bz0 - C - 2], [x1 + C + 2, yb, bz0 - C]));
     // A 45° brace under the ledge, from the front wall, so the head still prints upright without supports.

@@ -1,10 +1,10 @@
 /** The bot in its 3D printer, and everything it can do on the landing page. Browser only. Millimetres, Y up, front +Z. */
 import * as THREE from "three";
 import type { PartId, StyleId } from "@/model/ids";
-import type { LandingMesh } from "../meshData";
+import type { InsideMesh, LandingMesh } from "../meshData";
 import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
 import { buildPrinter, usbCable } from "./printer";
-import { buildRobot, dropRobot, type Look, type Robot } from "./robot";
+import { buildRobot, dropRobot, openRobot, type Look, type Robot } from "./robot";
 import { clamp, clockText, smooth, TAU } from "./util";
 
 export type Show = {
@@ -24,15 +24,21 @@ export type Show = {
   wired: number;
   /** Only the printed pieces. */
   bare: boolean;
+  /** Cut open: the wires that are in (`part-pin`), or null for all of them. */
+  strands: string[] | null;
+  /** Cut open: the part the talk is about. The other wires fade. */
+  about: PartId | null;
 };
 export type View = { dist: number; y: number; x: number; oy: number; tilt: number; yaw: number; night: number };
 /** What a line on the page can point at. */
-export type Spot = "screen" | "face" | "head" | "neck" | "button" | "body" | "board" | "servo" | "sound";
+export type Spot = "screen" | "face" | "head" | "neck" | "button" | "body" | "board" | "servo" | "sound" | "power";
 export type StillOptions = { w: number; h: number; view: Partial<View>; min: number; shots?: number; happy?: boolean; msg?: string };
 
 export type StageOptions = {
   /** Fetches the printed pieces of a body. */
   load: (style: StyleId) => Promise<LandingMesh>;
+  /** Fetches a body cut open. Without it, `open` does nothing. */
+  loadInside?: (style: StyleId) => Promise<InsideMesh>;
   /** Where a drag turns the bot. */
   grab?: HTMLElement;
   /** The bot was pressed while it showed a message. */
@@ -47,6 +53,7 @@ const LAMPS: [number, number][] = [[0, 0], [62, 26], [-62, -22], [24, -60], [-26
 /** Higher than anything: nothing is cut off. */
 const ALL = 1e5;
 const NEVER = -9e9;
+const WHITE = new THREE.Color("#fff");
 const SOUND: PartId[] = ["buzzer-passive-12mm", "speaker-28mm"];
 
 export type Stage = ReturnType<typeof createStage>;
@@ -106,13 +113,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   const cut = new THREE.Plane(new THREE.Vector3(0, -1, 0), ALL);
   const cutAt = { value: ALL };
   const shell = plastic("#e5472b", cutAt);
+  const door = new THREE.Plane(new THREE.Vector3(-1, 0, 0), ALL);
+  const section = plastic("#e5472b", cutAt);
+  const slice = new THREE.MeshStandardMaterial({ roughness: 0.8 });
   const screen = screenPicture();
-  const look: Look = { shell, sketch: sketchLines(), face: new THREE.MeshBasicMaterial({ map: screen.texture, transparent: true, toneMapped: false, depthWrite: false }) };
+  const look: Look = { shell, section, slice, sketch: sketchLines(), face: new THREE.MeshBasicMaterial({ map: screen.texture, transparent: true, toneMapped: false, depthWrite: false }) };
 
-  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false };
+  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false, strands: null, about: null };
   const now0 = performance.now();
   const act = {
-    nodAt: NEVER, happyTo: 0, msg: "", msgTo: 0, wake: 0, apart: 0, apartTo: 0, look: 0, lookY: 0, eye: [0, 0] as [number, number], eyeTo: 0,
+    nodAt: NEVER, happyTo: 0, msg: "", msgTo: 0, wake: 0, apart: 0, apartTo: 0, open: 0, openTo: 0, look: 0, lookY: 0, eye: [0, 0] as [number, number], eyeTo: 0,
     pressAt: NEVER, turn: 0, speed: 0, button: 0, squash: NEVER, armY: 210,
     /** Printing: when it began and how long it takes. */
     printAt: NEVER, printMs: 1, wasPrinting: false,
@@ -153,12 +163,20 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       if (!(o instanceof THREE.Mesh)) return;
       for (const m of [o.material].flat() as THREE.Material[]) {
         if (m === look.sketch) continue;
-        m.clippingPlanes = [cut];
+        m.clippingPlanes = m === shell ? [cut, door] : [cut];
         m.clipShadows = true;
       }
     });
+    section.clippingPlanes = slice.clippingPlanes = [cut];
+    if (act.openTo) cutOpen();
     printer.post.scale.y = (bot.top + 68) / 250;
     printer.post.position.y = (bot.top + 68) / 2 - 7;
+  }
+  /** Fetches the open bot for the body on show, once. */
+  function cutOpen(): void {
+    const r = bot;
+    if (!r || r.opened || !opts.loadInside) return;
+    opts.loadInside(r.style).then((d) => { if (!ended && bot === r && !r.opened) openRobot(r, d, look); }).catch(() => {});
   }
   /** Shows the body the design has. Until its pieces are here, the last one stays. */
   async function dress(): Promise<void> {
@@ -220,7 +238,23 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     r.pivot.position.y = r.pivotY + r.rise.head * e + (r.nods ? breath : 0);
     r.neck.position.y = -r.pivotY + (r.rise.neck - r.rise.head) * e;
     r.front.position.z = r.forward * e;
-    const open = e > 0.02 && !show.bare;
+    // Cut open: a knife goes through the shell from the side, and what it leaves is the real half with its real walls.
+    const k = r.opened ? smooth(clamp(act.open)) : 0;
+    const cutOpen = k > 0.985;
+    door.normal.set(-1, 0, 0);
+    door.constant = k > 0.005 ? r.box.max.x + 2 + (r.opened!.cutX - r.box.max.x - 2) * k : ALL;
+    door.applyMatrix4(rig.matrixWorld);
+    for (const m of r.shells) if (m.material === shell) m.visible = !cutOpen;
+    for (const m of r.opened?.pieces ?? []) m.visible = cutOpen;
+    for (const s of r.opened?.strands ?? []) {
+      s.mesh.visible = k > 0.005 && show.parts.includes(s.partId) && (!show.strands || show.strands.includes(s.key));
+      const faint = !!show.about && show.about !== s.partId;
+      for (const m of s.plastic) {
+        m.transparent = faint;
+        m.opacity = faint ? 0.16 : 1;
+      }
+    }
+    const open = (e > 0.02 || k > 0.005) && !show.bare;
     r.inside.visible = r.panel.visible = open;
     for (const [id, o] of r.parts) o.visible = SOUND.includes(id) ? show.parts.some((x) => SOUND.includes(x)) : show.parts.includes(id);
     const nodding = r.nods && show.nod && nod >= 0 && nod < 1.5 && !still ? Math.sin(nod * 8.6) * 0.2 * Math.pow(1 - nod / 1.5, 1.2) : 0;
@@ -229,8 +263,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     const pr = (now - act.pressAt) / 1000;
     const down = pr >= 0 && pr < 0.35 ? Math.sin((pr / 0.35) * Math.PI) * 2.4 : 0;
     r.cap.position.y = (1 - act.button) * -9 - down;
-    r.cap.visible = act.button > 0.02;
-    r.plug.visible = !show.button;
+    // Its wall is cut away: so is a button in it.
+    const held = k < 0.005 || r.capAt[0] < r.opened!.cutX + 8;
+    r.cap.visible = act.button > 0.02 && held;
+    r.plug.visible = !show.button && held;
 
     const q = (now - act.squash) / 620;
     const s = q >= 0 && q < 1 && !still ? Math.sin(q * TAU * 1.25) * 0.075 * (1 - q) : 0;
@@ -322,7 +358,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     for (const q of Object.keys(to) as (keyof View)[]) V[q] += (to[q] - V[q]) * ease(4.6);
     act.apart += (act.apartTo - act.apart) * ease(4.2);
     act.button += ((show.button ? 1 : 0) - act.button) * ease(9);
+    act.open += (act.openTo - act.open) * ease(3.4);
+    if (Math.abs(act.openTo - act.open) < 0.004) act.open = act.openTo;
     shell.color.lerp(tint, ease(7));
+    section.color.copy(shell.color);
+    slice.color.copy(shell.color).lerp(WHITE, 0.5);
+    slice.emissive.copy(slice.color);
+    slice.emissiveIntensity = 0.45;
     if (!drag) {
       act.turn += act.speed;
       act.speed *= 0.92;
@@ -380,6 +422,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       case "body": return [r.body, min.x * 0.7, 26, max.z * 0.86];
       case "board": return part("esp32s3-devkitc1", 2);
       case "servo": return part("servo-sg90", 5);
+      case "power": return part("power-hub", 7);
       case "sound": return part("buzzer-passive-12mm", 5);
     }
   }
@@ -395,6 +438,13 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     },
     explode: (k: number) => void (act.apartTo = k),
     get apart() { return act.apart; },
+    /** Cuts the bot open (1) or closes it (0). */
+    open(k: number) {
+      act.openTo = k;
+      if (k) cutOpen();
+    },
+    /** How far it is open; 0 while the open bot is still being fetched. */
+    get opened() { return bot?.opened ? act.open : 0; },
     onFrame: (f: (t: number) => void) => void hooks.push(f),
     /** Changes what is shown. The promise is done when the right body is on screen; it fails when that can't be fetched. */
     set(p: Partial<Show>): Promise<void> {
