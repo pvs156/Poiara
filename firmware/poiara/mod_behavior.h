@@ -7,12 +7,14 @@
 // is dismissed; without one it goes after a minute. The alarm stops after a minute either way.
 #include <Preferences.h>
 #include "behavior_core.h"
+#include "minute_core.h"
 
 static const uint32_t BEH_ALARM_MS = 60000;  // as long as the buzzer rings (mod_buzzer.h)
 static const uint32_t BEH_PAGE_MS = 4000;    // an alert with several texts shows them in turn
 static const uint32_t BEH_SMILE_MS = 1400;   // as long as face_smile()
 
 static BehStamps behStamps;
+static MinuteWatch behWatch = {false, 0, 0};
 static bool behClockSet = false;
 static uint32_t behClockTried = 0;
 static uint32_t behSmileUntil = 0;
@@ -137,18 +139,37 @@ static void beh_add_page(const char* text) {
   if (behAlert.pages < sizeof(behAlert.page) / sizeof(behAlert.page[0])) behAlert.page[behAlert.pages++] = text;
 }
 
+/** The timed rules that are due, each once: of this minute, and of the ones the loop missed before it. */
+static int beh_due(BehFiring* out) {
+  struct tm t;
+  if (!beh_clock(&t)) return 0;
+  int n = 0;
+  const int look = minutesToLook(behWatch, t);
+  for (int back = look - 1; back >= 0; back--) {
+    const MinuteAt m = minuteBack(t, back);
+    const BehMoment at = {m.weekday, m.minute, (int32_t)m.year * 366 + m.yday, BEH_TICK};
+    BehFiring fire[BEH_MAX_RULES];
+    const int found = behRulesFiring(*S.beh, at, behStamps, fire);
+    for (int i = 0; i < found; i++) {
+      if (back && look > MINUTES_LATE_EVERY && fire[i].rule->when != BEH_AT) continue;
+      behStamp(behStamps, fire[i].rule->id, at.day, at.minute);
+      bool twice = false;
+      for (int k = 0; k < n; k++) twice |= out[k].rule == fire[i].rule;
+      if (!twice) out[n++] = fire[i];
+    }
+  }
+  minutesSeen(behWatch, t);
+  // Stored before anything is done: a restart in the middle of it must not start it again.
+  if (n) beh_stamps_save();
+  return n;
+}
+
 /** Runs every rule this event (or this minute) fires, as one alert at most. True when any did. */
 static bool beh_run(BehEvent event) {
   if (!S.beh) return false;
-  BehMoment now = beh_moment(event);
   BehFiring fire[BEH_MAX_RULES];
-  const int n = behRulesFiring(*S.beh, now, behStamps, fire);
+  const int n = event == BEH_TICK ? beh_due(fire) : behRulesFiring(*S.beh, beh_moment(event), behStamps, fire);
   if (!n) return false;
-  if (event == BEH_TICK) {
-    // Stored before anything is done: a restart in the middle of it must not start it again.
-    for (int i = 0; i < n; i++) behStamp(behStamps, fire[i].rule->id, now.day, now.minute);
-    beh_stamps_save();
-  }
   const char* first = nullptr;
   bool alarm = false, happy = false, chimes = false, nods = false;
   for (int i = 0; i < n; i++) {
@@ -259,10 +280,19 @@ bool behavior_on_button() {
 
 /** An on-bot reminder went off (alert_start in poiara.ino). */
 void behavior_on_alert_start(const char* text) {
+  static char words[4][sizeof(g.alertText)];
+  static uint8_t used = 0;
   const bool quiet = beh_quiet_hours();
-  behAlert = {};
+  // One that comes while another is still showing takes turns with it: two for the same minute must both be seen.
+  if (behAlert.rule || !behAlert.pages) {
+    behAlert = {};
+    used = 0;
+  }
   behAlert.since = g.alertSince;
-  beh_add_page(g.alertText);
+  if (used < 4) {
+    copyStr(words[used], g.alertText, sizeof(words[0]));
+    beh_add_page(words[used++]);
+  }
   beh_event_alert("reminder", text, !quiet);
   beh_run(BEH_ON_REMINDER);
 }
@@ -275,6 +305,7 @@ void behavior_on_alert_stop() {
 /** Back to the real clock, and to what really ran. */
 static void beh_test_end() {
   behTestOn = false;
+  minuteMoves++;
   reminders_after_test();
   beh_stamps_load();
 }
@@ -299,7 +330,7 @@ void loop_behavior() {
   static uint32_t last = 0;
   if (millis() - last < 1000) return;
   last = millis();
-  if (S.beh) beh_run(BEH_TICK);
+  if (S.beh && !g.listening) beh_run(BEH_TICK);  // a rule's alarm waits until the recording is over
 }
 
 /** "HH:MM" or "HH:MM:SS" as seconds since midnight, or -1. */
@@ -340,6 +371,7 @@ static void beh_sim_time(JsonVariantConst args, LinkReply& reply) {
   behTestFrom = to;
   behTestSetAt = behTestHeard = millis();
   behTestOn = true;
+  minuteMoves++;
   reply.out["test"] = true;
   reply.out["d"] = day;
   reply.out["t"] = String(args["t"].as<const char*>());

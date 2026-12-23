@@ -26,40 +26,46 @@ static void link_ping(JsonVariantConst, LinkReply& r) {
 static const LinkCommand CORE_COMMANDS[] = {{"hello", link_hello}, {"ping", link_ping}, {nullptr, nullptr}};
 static const LinkCommand* const LINK_TABLES[] = {CORE_COMMANDS, BEHAVIOR_COMMANDS, CHECK_COMMANDS, IDENT_COMMANDS, nullptr};
 
-static LinkLine linkLine;
+// One line in the making for each way in: two computers, or two tabs, never mix their letters.
+static LinkLine linkLines[LINK_PORT_COUNT];
 static char linkOut[LINK_MAX_REPLY + 2];
 /** False when two modules claim one command name: every request is then refused, so the mistake shows at once. */
 static bool linkTablesOk = false;
 
-static void link_send(size_t n) {
+static void link_send(Print& to, size_t n) {
   if (!n) return;
-  Serial.write((const uint8_t*)linkOut, n);
-  Serial.write('\n');
+  linkOut[n] = '\n';  // in one piece, so nothing can come in between
+  to.write((const uint8_t*)linkOut, n + 1);
 }
 
 void setup_link() {
-  linkLineReset(linkLine);
+  for (LinkLine& line : linkLines) linkLineReset(line);
   const char* bad = nullptr;
   linkTablesOk = linkCheckTables(LINK_TABLES, &bad);
   if (!linkTablesOk) Serial.printf("link: the command name \"%s\" is used twice or is not a valid name\n", bad ? bad : "?");
 }
 
 // Reads what has arrived, a bounded amount per pass so the rest of the loop keeps its pace.
-void loop_link() {
-  for (int budget = 256; budget > 0 && Serial.available() > 0; budget--) {
-    if (!linkFeed(linkLine, (char)Serial.read())) continue;
+static void loop_link_port(Stream& port, LinkLine& linkLine) {
+  for (int budget = 256; budget > 0 && port.available() > 0; budget--) {
+    if (!linkFeed(linkLine, (char)port.read())) continue;
     LinkRequest req;
     if (linkParse(linkLine.buf, &req)) {
       if (!linkTablesOk && !req.error) {
         req.error = "bad-request";
         snprintf(req.errorText, sizeof(req.errorText), "this firmware's command tables are broken");
       }
-      link_send(linkDispatch(LINK_TABLES, req, linkOut, sizeof(linkOut)));
+      link_send(port, linkDispatch(LINK_TABLES, req, linkOut, sizeof(linkOut)));
     }
     linkLineReset(linkLine);
   }
 }
 
+// The answer goes back the way the question came.
+void loop_link() {
+  for (int i = 0; i < LINK_PORT_COUNT; i++) loop_link_port(*LINK_PORTS[i], linkLines[i]);
+}
+
 void link_event(const char* name, JsonObjectConst data) {
-  link_send(linkFormatEvent(name, data, linkOut, sizeof(linkOut)));
+  link_send(Serial, linkFormatEvent(name, data, linkOut, sizeof(linkOut)));
 }

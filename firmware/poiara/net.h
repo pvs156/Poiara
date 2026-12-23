@@ -49,7 +49,9 @@ static bool net_read(HTTPClient& http, uint8_t** out, size_t* outLen) {
 
 static bool net_begin(HTTPClient& http, NetworkClientSecure& tls, const char* path) {
   tls.useBuiltinCACertBundle();
-  tls.setTimeout(NET_TIMEOUT_MS / 1000);
+  // Milliseconds in this core. The handshake has a limit of its own, in seconds, which is two minutes unless it is set.
+  tls.setTimeout(NET_TIMEOUT_MS);
+  tls.setHandshakeTimeout(NET_TIMEOUT_MS / 1000);
   http.setTimeout(NET_TIMEOUT_MS);
   http.setConnectTimeout(NET_TIMEOUT_MS);
   http.useHTTP10(true);  // a plain body with no chunk headers, read straight off the stream

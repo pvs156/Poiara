@@ -2,7 +2,8 @@
 // buzzer and reminders behind it, so what a start-up rule does to the bot's address can be seen on the fake screens.
 // alert_start()/alert_stop() are cut out of poiara.ino by the test, into ino_alerts.h.
 // Usage: startup_screen_host <settings json> <step>...   Every step prints "<step> | <the words on the screen>".
-//   boot:<text>       setup(): the screen, then what setup_wifi() says (<text>), then the start-up rule
+//   boot:<text>       setup(): the screen, then the bot's address (<text>, or nothing), then the start-up rule
+//   wifi:<message>|<note>|<0|1>   what the Wi-Fi puts on the screen from now on, and whether that comes first
 //   at:<ms>           loop passes (7 ms each) until that long after the boot step
 //   status:<text>     something else in the firmware puts a line on the screen (voice does)
 //   remind:<text>     an on-bot reminder goes off
@@ -81,6 +82,12 @@ static std::string words() {
   return out;
 }
 
+static std::string wifiMessage, wifiLine;
+static bool wifiFirst = false;
+const char* wifi_screen() { return wifiMessage.c_str(); }
+const char* wifi_note() { return wifiLine.c_str(); }
+bool wifi_holds_screen() { return wifiFirst; }
+
 int main(int argc, char** argv) {
   if (argc < 3) return 2;
   std::string json;
@@ -99,7 +106,7 @@ int main(int argc, char** argv) {
       if (S.has(F_ALARM_SOUND) && S.pins.buzzer >= 0) setup_buzzer();
       if ((S.has(F_DISMISS_BUTTON) || S.has(F_VOICE)) && S.pins.button >= 0) setup_button();
       now_ms += 3000;
-      ui_status(rest.c_str());
+      if (!rest.empty()) ui_address(rest.c_str());
       setup_clock();
       if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
       setup_behavior();
@@ -112,6 +119,9 @@ int main(int argc, char** argv) {
         loop_button();
         loop_behavior();
       }
+    } else if (step.rfind("wifi:", 0) == 0) {
+      const size_t a = rest.find('|'), b = rest.rfind('|');
+      wifiMessage = rest.substr(0, a), wifiLine = rest.substr(a + 1, b - a - 1), wifiFirst = rest[b + 1] == '1';
     } else if (step.rfind("status:", 0) == 0) {
       ui_status(rest.c_str());
     } else if (step.rfind("remind:", 0) == 0) {
@@ -127,5 +137,8 @@ int main(int argc, char** argv) {
   (void)reminder_next;
   (void)reminders_routes;
   (void)reminders_html;
+  (void)reminders_speech;
+  (void)ui_test_picture;
+  (void)tft_look;
   return 0;
 }

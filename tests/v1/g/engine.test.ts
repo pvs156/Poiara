@@ -7,7 +7,7 @@ import { settingsFor } from "@/firmware/settings";
 import type { Action, Behavior, Rule } from "@/model/v1/behavior";
 import type { SimEvent } from "@/model/v1/sim";
 import type { FeatureId, StyleId } from "@/model/ids";
-import { clockAt, nodDegAt, ringingAt, simulate, stateAt, viewAt } from "@/sim/engine";
+import { BOOT_MS, clockAt, nodDegAt, REJOIN_MS, ringingAt, simulate, stateAt, viewAt } from "@/sim/engine";
 import type { Timeline } from "@/sim/types";
 import { designWith } from "../_kit/docs";
 import vectors from "./vectors.json";
@@ -80,18 +80,24 @@ describe("starting up", () => {
     expect(fx(t)).toEqual(["beeps", "nod"]);
     expect([3000, 3300, 3600, 3900, 4200].map((ms) => nodDegAt(t, ms))).toEqual([0, -20, 20, 0, 0]);
   });
-  it("without Wi-Fi it waits three minutes in its Wi-Fi setup, then says 'syncing time...' and runs no timed rule", () => {
+  it("without Wi-Fi it runs all the same, says so on its screen, and runs no timed rule while its clock is not set", () => {
     const t = run(water, [{ at: 0, type: "wifi-off" }, ON], { hours: 9 });
-    expect(viewAt(t, 60_000)).toMatchObject({ text: expect.stringContaining("Poiara-Setup") });
-    expect(stateAt(t, 180_000).power).toBe("starting");
-    expect(viewAt(t, 185_000)).toMatchObject({ text: expect.stringContaining("working offline") });
-    expect(viewAt(t, 200_000)).toEqual({ kind: "home", face: false, happy: false, clock: "syncing time...", note: "time not set" });
+    expect(stateAt(t, BOOT_MS).power).toBe("on");
+    expect(viewAt(t, 60_000)).toEqual({ kind: "home", face: false, happy: false, clock: "syncing time...", note: "No Wi-Fi, retrying" });
+    expect(viewAt(t, 8_000)).toMatchObject({ note: "time not set" }); // the two lines take turns
     expect(fired(t)).toEqual([]);
     expect(log(t)).toContain("Wed 09:01:00 Rule 1 did not run at 09:00: the clock wasn't set.");
   });
-  it("Wi-Fi that comes back after an offline start is not used until the next start, as the bot's screen says", () => {
-    const t = run(water, [{ at: 0, type: "wifi-off" }, ON, { at: 600, type: "wifi-on" }, { at: 3 * HOUR, type: "power-off" }, { at: 3 * HOUR + 5, type: "power-on" }], { hours: 5 });
-    expect(fired(t)).toEqual(["3 12:00", "3 13:00"]);
+  it("Wi-Fi that comes back after an offline start is joined without a restart, and the clock is set then", () => {
+    const t = run(water, [{ at: 0, type: "wifi-off" }, ON, { at: 600, type: "wifi-on" }], { hours: 2.2 });
+    expect(fired(t)).toEqual(["3 10:00", "3 11:00"]);
+    expect(viewAt(t, 600_000 + REJOIN_MS + 1000)).toMatchObject({ kind: "status", text: expect.stringContaining("Connected!") });
+  });
+  it("a router that is away for a while does not stop the rules, and the address does not fill the screen again", () => {
+    const t = run(water, [ON, { at: 600, type: "wifi-off" }, { at: 650, type: "button" }, { at: 4000, type: "wifi-on" }, { at: 4010, type: "button" }], { hours: 2.2 });
+    expect(fired(t)).toEqual(["3 09:00", "3 10:00", "3 11:00"]);
+    expect(viewAt(t, 700_000)).toMatchObject({ kind: "home", note: "No Wi-Fi, retrying" });
+    expect(viewAt(t, 4_000_000 + REJOIN_MS + 1000)).toMatchObject({ kind: "home", note: "" });
   });
 });
 
@@ -188,7 +194,9 @@ describe("the button", () => {
   });
   it("talking needs Wi-Fi, and does not dismiss an alert", () => {
     const offline = run(undefined, [ON, { at: 60, type: "wifi-off" }, { at: 70, type: "voice-hold" }], { features: VOICE });
-    expect(offline.entries.at(-1)!.text).toContain("I couldn't reach Poiara. Check the Wi-Fi.");
+    expect(offline.entries.at(-1)!.text).toContain("Voice needs Wi-Fi and an install from Poiara.");
+    const cut = run(undefined, [ON, { at: 70, type: "voice-hold" }, { at: 72, type: "wifi-off" }], { features: VOICE });
+    expect(cut.entries.at(-1)!.text).toContain("I couldn't reach Poiara. Check the Wi-Fi.");
     const alert = run(water, [ON, { at: 310, type: "voice-hold" }], { features: VOICE });
     expect(trace(alert).map((e) => e.name)).toEqual(["boot", "beh.fire", "alert.start"]);
     expect(viewAt(alert, 330_000).kind).toBe("alert");

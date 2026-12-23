@@ -110,24 +110,89 @@ describeHost(modules, "mod_ident.h, on the running robot", () => {
 });
 
 describeHost(modules, "mod_wifi.h", () => {
-  it("a robot with no Wi-Fi opens its own setup network, and names it on its screen", () => {
-    expect(lines("wifi", "A0B1C2D3E4F5", "1", "1", "240")).toEqual([
-      "portal timeout 180",
-      "network Poiara-Setup-E4F5",
-      "screen Join the Wi-Fi network Poiara-Setup-E4F5 on your phone to connect me.",
-      "mdns poiara-e4f5",
-      "screen Connected! Open http://poiara-e4f5.local or http://192.168.1.20",
-      "wifi 1",
-    ]);
+  const MAC = "A0B1C2D3E4F5";
+  const fresh = () => modules.file("", "nvs");
+  /** One start of a robot whose storage is this file. */
+  const wifi = (nvs: string, ...steps: string[]) => lines("wifi", MAC, "240", nvs, ...steps);
+  const setUp = ["start", "phone:1", "save:ssid=HomeNet&pass=correct horse", "on:192.168.1.20"];
+
+  it("a robot with no Wi-Fi opens its own setup network, for two phones, and names it on its screen", () => {
+    const out = wifi(fresh(), "start", "look");
+    expect(out).toContain("network Poiara-Setup-E4F5 open, 2 phones");
+    expect(out.at(-1)).toBe("[On your phone, join Wi-Fi Poiara-Setup-E4F5] [] wifi 0");
+    expect(out.join("\n")).not.toMatch(/\njoin |\.local/);
+  });
+  it("a login typed on its page is stored once it works; the address follows, and setup closes", () => {
+    const nvs = fresh();
+    const out = wifi(nvs, ...setUp, "get:/", "+11", "look");
+    expect(out).toContain("join HomeNet correct horse");
+    expect(out).toContain("address Connected! Open http://poiara-e4f5.local or http://192.168.1.20");
+    expect(out.filter((l) => l === "online" || l === "mdns poiara-e4f5")).toHaveLength(2);
+    expect(out.join("\n")).toContain("Your bot is on Wi-Fi");
+    expect(out).toContain("setup radio off");
+    expect(out.at(-1)).toBe("[] [] wifi 1");
+    // The next start joins at once, and never opens the setup network.
+    const again = wifi(nvs, "start", "+1", "on:192.168.1.20");
+    expect(again).toContain("join HomeNet correct horse");
+    expect(again.join("\n")).not.toContain("network ");
+    expect(again).toContain("mdns poiara-e4f5");
+  });
+  it("a wrong password leads back to the page with a message, and is not stored", () => {
+    const nvs = fresh();
+    const out = wifi(nvs, "start", "phone:1", "save:pick=HomeNet&pass=wrong word", "fail:15", "fail:15", "look", "get:/").join("\n");
+    expect(out.match(/join HomeNet/g)).toHaveLength(2); // the first refusal may be a weak signal: it tries twice
+    expect(out).toContain("[Password did not work. Try again on your phone.]");
+    expect(out).toContain("<p class=bad>Password did not work. Check it and try again.</p>");
+    expect(out).not.toContain("wrong word</");
+    expect(wifi(nvs, "start")).toContain("network Poiara-Setup-E4F5 open, 2 phones");
+  });
+  it("the page lists the networks in reach, each once, as text; a login that can't be right is refused at once", () => {
+    const page = wifi(fresh(), "near:HomeNet,<b>,HomeNet,,Cafe", "start", "get:/").join("\n");
+    expect(page.match(/<option value="HomeNet">/g)).toHaveLength(1);
+    expect(page).toContain('<option value="&lt;b&gt;">&lt;b&gt;</option>');
+    const bad = wifi(fresh(), "start", "save:ssid=HomeNet&pass=short", "get:/").join("\n");
+    expect(bad).toContain("A Wi-Fi password has at least 8 characters.");
+    expect(bad).not.toMatch(/^join /m);
+    expect(wifi(fresh(), "start", "save:pass=", "get:/").join("\n")).toContain("Pick your Wi-Fi network, or type its name.");
+    expect(wifi(fresh(), "start", "save:ssid=Cafe&pass=")).toContain("join Cafe open");
+  });
+  it("any other address on the setup network leads to the page, and there is nothing else on it", () => {
+    for (const path of ["/generate_204", "/update", "/erase", "/restart", "/settings"]) expect(wifi(fresh(), "start", `get:${path}`).slice(-2), path).toEqual(["Location: http://192.168.4.1/", "status 302"]);
+  });
+  it("after a login worked, the home network does not get to see the setup page", () => {
+    expect(wifi(fresh(), ...setUp, "home:/").join("\n")).toContain("One moment. The bot is finishing its Wi-Fi setup.");
+  });
+  it("the router goes away and comes back: it joins again by itself, without the address filling the screen again", () => {
+    const nvs = fresh();
+    wifi(nvs, ...setUp);
+    const out = wifi(nvs, "start", "on:192.168.1.20", "+60", "off", "look", "+120", "on:192.168.1.20", "look");
+    expect(out.filter((l) => l.startsWith("address"))).toHaveLength(1);
+    expect(out.filter((l) => l === "online")).toHaveLength(2);
+    expect(out).toContain("[] [No Wi-Fi, retrying] wifi 0");
+    expect(out.at(-1)).toBe("[] [] wifi 1");
+    // a new address is worth showing
+    expect(wifi(nvs, "start", "on:192.168.1.20", "off", "+1", "on:192.168.1.77").filter((l) => l.startsWith("address"))).toHaveLength(2);
+  });
+  it("a robot that was set up with older firmware keeps its Wi-Fi", () => {
+    const nvs = fresh();
+    expect(wifi(nvs, "old:HomeNet/correct horse", "start")).toContain("join HomeNet correct horse");
+    expect(wifi(nvs, "start")).toContain("join HomeNet correct horse"); // copied: the radio's own is not needed again
+  });
+  it("plugged in three times in a row, each for a moment, it opens setup and keeps the login it has", () => {
+    const nvs = fresh();
+    wifi(nvs, ...setUp, "+11");
+    const starts = [1, 2, 3].map(() => wifi(nvs, "start", "+2").join("\n"));
+    expect(starts.map((s) => s.includes("network Poiara-Setup-E4F5"))).toEqual([false, false, true]);
+    expect(wifi(nvs, "start")).toContain("join HomeNet correct horse");
+    // a start that lasts breaks the row, and so does the installer's restart
+    const calm = fresh();
+    wifi(calm, ...setUp, "+11");
+    for (const steps of [["start", "+2"], ["start", "+11"], ["start", "+2"], ["start", "+2"], ["reset", "start", "+2"]]) expect(wifi(calm, ...steps).join("\n")).not.toMatch(/^network /m);
   });
   it("two robots have two names, and the small screen gets the short form", () => {
-    expect(lines("wifi", "A0B1C2D30A1B", "0", "1", "128")).toEqual(["portal timeout 180", "mdns poiara-0a1b", "screen Connected! Open poiara-0a1b.local or 192.168.1.20", "wifi 1"]);
-    expect(lines("wifi", "A0B1C2D30A1B", "0", "1", "0")).toContain("screen Connected! Open http://poiara-0a1b.local or http://192.168.1.20");
-  });
-  it("without a network it claims no address", () => {
-    const out = lines("wifi", "A0B1C2D3E4F5", "1", "0", "240");
-    expect(out.join("\n")).not.toMatch(/mdns|\.local/);
-    expect(out.slice(-2)).toEqual(["screen No Wi-Fi - working offline. Replug me to set up Wi-Fi.", "wifi 0"]);
+    const said = (width: string) => lines("wifi", "A0B1C2D30A1B", width, fresh(), ...setUp).find((l) => l.startsWith("address"));
+    expect(said("128")).toBe("address Connected! Open poiara-0a1b.local or 192.168.1.20");
+    expect(said("0")).toBe("address Connected! Open http://poiara-0a1b.local or http://192.168.1.20");
   });
 });
 
@@ -139,7 +204,7 @@ describeHost(modules, "mod_web.h", () => {
     expect(page).toContain("Installing again from Poiara can keep these.");
   });
   it("its settings form still saves, and stays inside the limits", () => {
-    expect(lines("page", "A0B1C2D3E4F5", "post", "name=Rosie", `tz=${LONDON}`, "blink=90", "nodmin=0", "nodmax=100", "nodevery=60")).toEqual([
+    expect(lines("page", "A0B1C2D3E4F5", "ask", "POST", "/settings", "name=Rosie", `tz=${LONDON}`, "blink=90", "nodmin=0", "nodmax=100", "nodevery=60")).toEqual([
       `time zone ${LONDON}`,
       "Location: /",
       "status 303",

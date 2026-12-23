@@ -10,7 +10,7 @@ import { READINESS_COPY } from "@/model/readiness";
 import type { ProjectDoc } from "@/model/project";
 import type { SimEvent } from "@/model/v1/sim";
 import { settingsFor } from "@/firmware/settings";
-import { simulate, stateAt } from "@/sim/engine";
+import { simulate, stateAt, viewAt } from "@/sim/engine";
 import { designWith } from "../_kit/docs";
 
 const run = (doc: ProjectDoc) => runChecks({ doc, designName: "Bot", fitIssues: [], pinError: null, inventory: [], pieces: null });
@@ -55,9 +55,9 @@ it("Not ready points to the list of every problem, not to one tab (g-03)", () =>
   expect(READINESS_COPY.invalid).toBe("Not ready — fix the issues listed on the Export tab first.");
 });
 
-describe("the simulator's screen names each bot's own address and setup network, as the firmware does", () => {
+describe("the simulator's screen names each bot's own address, as the firmware does", () => {
   const screen = (script: SimEvent[], ms: number) => stateAt(simulate(settingsFor(designWith(["clock"]), { timeZone: "UTC" }), undefined, script, { until: 60_000 }), ms).status?.text;
   const on: SimEvent = { at: 0, type: "power-on" };
   it("connected", () => expect(screen([on], 4000)).toBe("Connected! Open http://poiara-xxxx.local"));
-  it("no Wi-Fi", () => expect(screen([{ at: 0, type: "wifi-off" }, on], 4000)).toBe("Join the Wi-Fi network Poiara-Setup-XXXX on your phone to connect me."));
+  it("no Wi-Fi: it says so in one line over the clock", () => expect(viewAt(simulate(settingsFor(designWith(["clock"]), { timeZone: "UTC" }), undefined, [{ at: 0, type: "wifi-off" }, on], { until: 60_000 }), 4000)).toMatchObject({ kind: "home", note: "No Wi-Fi, retrying" }));
 });

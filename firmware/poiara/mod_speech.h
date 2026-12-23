@@ -49,19 +49,21 @@ void speech_fetch(const char* text) {
   free(out);
 }
 
-// Fetches wait for the main loop, so adding a reminder on the bot's page answers at once.
-static char speechQueue[4][48];
+// Fetches wait for the main loop, so adding a reminder on the bot's page answers at once, and for the network: a
+// reminder added while the router is away is still spoken later. There is room for every reminder.
+static char speechQueue[20][48];
 static uint8_t speechQueued = 0;
 
 void speech_request(const char* text) {
-  if (!speechOn || speechQueued >= 4) return;
-  strncpy(speechQueue[speechQueued], text, sizeof(speechQueue[0]) - 1);
-  speechQueue[speechQueued][sizeof(speechQueue[0]) - 1] = 0;
-  speechQueued++;
+  if (!speechOn || speechQueued >= 20 || SPIFFS.exists(speech_path(text))) return;
+  for (int i = 0; i < speechQueued; i++)
+    if (!strcmp(speechQueue[i], text)) return;
+  copyStr(speechQueue[speechQueued++], text, sizeof(speechQueue[0]));
 }
 
 void loop_speech() {
-  if (!speechQueued) return;
+  // A fetch holds the loop for a few seconds: not while an alarm sounds or someone is speaking.
+  if (!speechQueued || !net_ready() || g.alerting || g.listening) return;
   char text[48];
   strcpy(text, speechQueue[0]);
   for (int i = 1; i < speechQueued; i++) strcpy(speechQueue[i - 1], speechQueue[i]);
