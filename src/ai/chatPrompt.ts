@@ -23,7 +23,7 @@ export const CHAT_SYSTEM = (built: boolean): string =>
     ...(built ? ["4. This bot is already built: tell the person that changes to features, body or size will ask them first."] : []),
     `${built ? 5 : 4}. Keep replies to at most 3 short sentences.`,
     "What the person rules out (no sound, no buzzer, no voice, no motion, no button) goes in set_exclusions. Never turn on something that is ruled out unless they ask for it now.",
-    "A message at a time (\"remind me to stretch at 3 pm on weekdays\") is a rule: use set_rule, not the reminders feature. Without sound, give it only the message action. To change a rule, pass its id from the summary.",
+    "A message at a time (\"remind me to stretch at 3 pm on weekdays\") is a rule: use set_rule, not the reminders feature. Without sound, give it only the message action. To change a rule, pass its id from the summary; leave the id out of a new one.",
     "If the time or the days are unclear, set the rule with on: false and ask.",
     `Feature ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name})`).join(", ")}.`,
     "Body styles: rounded-cube (soft modern cube), retro-tv (little vintage TV), pod (one soft block with a big colour screen; it cannot nod).",
@@ -118,7 +118,9 @@ export async function chatWithClaude(turns: ChatTurn[], summary: string, built: 
     // `kind` comes from the tool's name and is set last, so an input can't name a different edit.
     const raw = blocks
       .filter((b) => b?.type === "tool_use")
-      .map((b) => ({ ...(typeof b.input === "object" && b.input !== null && !Array.isArray(b.input) ? b.input : {}), kind: String(b.name) }));
+      .map((b): Record<string, unknown> => ({ ...(typeof b.input === "object" && b.input !== null && !Array.isArray(b.input) ? b.input : {}), kind: String(b.name) }))
+      // Models like to name a new rule: an id the design doesn't have means a new one.
+      .map(({ id, ...e }) => (id === undefined || (e.kind === "set_rule" && !doc.behavior?.rules.some((r) => r.id === id)) ? e : { ...e, id }));
     const { edits, dropped } = parseEdits(raw);
     const reply = [text, dropped.length ? DROPPED : ""].filter(Boolean).join(" ");
     if (!reply && !edits.length) return rules();
