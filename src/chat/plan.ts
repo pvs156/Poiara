@@ -10,7 +10,7 @@ import { featuresNamed } from "@/intake/words";
 import type { FeatureId, StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
-import { everyDay, improved, schedulesFrom } from "./aiRules";
+import { everyDay, improved, known, schedulesFrom } from "./aiRules";
 import type { Edit } from "./edits";
 import { changesRule, ruleChange } from "./ruleChange";
 
@@ -43,6 +43,8 @@ const NOISE: ExclusionId[] = ["sound", "buzzer", "voice"];
 const TALK = /\b(?:voice|talk|speak|spoken|listen|hear|mic|microphone|record|eavesdrop|privacy)\w*/i;
 /** "Nothing that listens to me" names a feature to refuse it. */
 const NEGATES = /\b(?:no|not|nothing|never|without|nor|none|\w+n['’]t)\b/i;
+/** Words about noise that rule nothing out by themselves. */
+const HUSH = /\b(?:bab(?:y|ies)|sleep\w*|asleep|nois\w*|loud\w*|wak\w*|disturb\w*|hear\w*|listen\w*|talk\w*|speak\w*|voice|sounds?|beep\w*)\b/i;
 const QUIET = /\b(?:silent(?:ly)?|quiet(?:ly)?|mute)\b/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
 
@@ -71,16 +73,18 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   // A rule nobody gave a time for is an invention.
   const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
   let theirs = b.schedules.length ? [] : ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)).map(everyDay);
+  const heard = b.schedules;
   if (source === "claude" && !change) {
     if (b.schedules.length) b.schedules = improved(b.schedules, ofKind(planned, "set_rule"), message);
     else if (aboutRules && !AGREES.test(message)) ({ schedules: b.schedules, others: theirs } = schedulesFrom(theirs, message));
   }
+  if (b.schedules.length && rulesNow.length) b.schedules = known(b.schedules, heard, rulesNow);
 
   const had = exclusionsOf(doc);
   const other = planned.filter((e) => !(e.kind === "set_budget" && typeof b.answers.budgetUsd === "number") && !["set_exclusions", "set_features", "set_rule", "remove_rule", "set_printer"].includes(e.kind));
   const exclusions = ofKind(planned, "set_exclusions");
   // Claude's own exclusions count; it can't lift one the person has not talked about.
-  const extra = exclusions.flatMap((e) => e.add).filter((x) => !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
+  const extra = exclusions.flatMap((e) => e.add).filter((x) => !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)) || (b.exclude.length > 0 && !HUSH.test(message)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
   const stated: SaidBrief = { ...b, exclude: [...b.exclude, ...extra.map((x) => ({ what: x.what, said: x.said ?? message.slice(0, 300) }))] };
   const now = (): ExclusionId[] => uniq([...had.filter((x) => !stated.allow.includes(x)), ...stated.exclude.map((e) => e.what)]);
 

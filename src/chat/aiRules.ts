@@ -4,6 +4,7 @@
  */
 import { statedExclusions } from "@/intake/exclude";
 import { ALL_DAYS, readDays, readTime, type SaidSchedule } from "@/intake/when";
+import { featuresNamed } from "@/intake/words";
 import type { When } from "@/model/v1/behavior";
 import type { Edit } from "./edits";
 
@@ -54,7 +55,14 @@ const ASKS_REMINDER = /\b(?:remind|nag|pok|nudg|prod|ping|alert|tell|wak|prompt|
 /** What is left of a list of things Poiara lacks after these edits: not the reminders they make, nor what they rule out. */
 export function stillLacking(all: string[], edits: Edit[]): string[] {
   const ruledOut = edits.flatMap((e) => (e.kind === "set_exclusions" ? e.add.map((x) => x.what) : []));
-  const lacking = all.filter((u) => !statedExclusions(`no ${u}`).exclude.some((x) => ruledOut.includes(x.what)) && !(ruledOut.includes("motion") && /^(?:to\s+)?mov(?:e|es|ing|ement)\b/i.test(u)) && !(ruledOut.includes("voice") && /^(?:to\s+)?(?:talk|speak)(?:s|ing)?$/i.test(u)));
+  const added = edits.flatMap((e) => (e.kind === "set_features" ? e.add : []));
+  /** "Never reminds me": a bot without it is what was asked for. */
+  const without = (u: string): boolean => {
+    const m = u.match(/^\W*(?:never|no|not|without|doesn't|does not|don't)\b(.*)/i);
+    const named = m ? featuresNamed(m[1]) : [];
+    return named.length > 0 && !named.some((f) => added.includes(f));
+  };
+  const lacking = all.filter((u) => !without(u) && !(ruledOut.includes("sound") && /^\W*(?:(?:is|be|being|stays?)\s+)?(?:quiet|silent|mute)\w*\W*$/i.test(u)) && !statedExclusions(`no ${u}`).exclude.some((x) => ruledOut.includes(x.what)) && !(ruledOut.includes("motion") && /^(?:to\s+)?mov(?:e|es|ing|ement)\b/i.test(u)) && !(ruledOut.includes("voice") && /^(?:to\s+)?(?:talk|speak)(?:s|ing)?$/i.test(u)));
   const made = edits.filter((e): e is RuleEdit => e.kind === "set_rule" && (e.when.kind === "at" || e.when.kind === "every"));
   if (!made.length) return lacking;
   const about = new Set(made.flatMap((e) => stems(textOf(e))));
@@ -63,6 +71,16 @@ export function stillLacking(all: string[], edits: Edit[]): string[] {
 
 /** A model leaves the days empty when none was named, and a rule on no day never runs. */
 export const everyDay = (e: RuleEdit): RuleEdit => ("days" in e.when && !e.when.days.length ? { ...e, when: { ...e.when, days: [...ALL_DAYS] } } : e);
+
+/** A reminder there already is, asked for again, keeps the words it has: it is the same one. */
+export function known(schedules: SaidSchedule[], asked: SaidSchedule[], rules: readonly { when: When; do: RuleEdit["do"] }[]): SaidSchedule[] {
+  return schedules.map((s, i) => {
+    const words = stems(asked[i]?.message ?? s.message);
+    const had = rules.flatMap((r) => (sameTime(s.when as Timed, r.when) && "days" in r.when && String([...r.when.days].sort()) === String([...s.when.days].sort()) ? r.do.flatMap((a) => (a.kind === "message" ? [a.text] : [])) : []));
+    const same = words.length ? had.find((t) => words.every((w) => stems(t).includes(w))) : undefined;
+    return same ? { ...s, message: same } : s;
+  });
+}
 
 /** Reminders only the model could read, as if the words had named them. One without a message stays a rule of its own. */
 export function schedulesFrom(planned: RuleEdit[], message: string): { schedules: SaidSchedule[]; others: RuleEdit[] } {

@@ -62,6 +62,28 @@ describe("honest about what it did", () => {
   ])("doesn't list what was ruled out or scheduled as missing: %s", async (m, edits, cant) => {
     expect((await say(m, edits as Edit[], ["clock"], cant)).last.text).not.toMatch(/can't build/);
   });
+  it.each([
+    ["A clock robot that is quiet", "quiet"],
+    ["A bot that never reminds me of anything, just shows the time", "never reminds me of anything"],
+  ])("doesn't list a wish it kept as missing: %s", async (m, cant) => {
+    expect((await say(m, [add("clock")], ["clock"], [cant])).last.text).not.toMatch(/can't build/);
+  });
+  it("still lists a wish it can't keep, however it is put", async () => {
+    expect((await say("A clock that never needs charging", [add("clock")], ["clock"], ["never needs charging"])).last.text).toMatch(/can't build "never needs charging"/);
+  });
+  it("knows the same reminder asked for twice, in the model's words", async () => {
+    let edits: Edit[] = [add("clock")];
+    const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube" }) : json({ source: "claude", reply: "Ok.", edits })));
+    await t.send("A silent clock");
+    edits = [rule("15:00", "Time to stretch! Stand up.", [1, 2, 3, 4, 5])];
+    await t.send("remind me to stretch at 3 pm on weekdays");
+    edits = [];
+    await t.send("remind me to stretch at 3 pm on weekdays");
+    expect(t.s().project.behavior?.rules).toHaveLength(1);
+    expect(t.last().text).toMatch(/Nothing in your design changed/);
+    await t.send("remind me to call mum at 3 pm on weekdays");
+    expect(t.s().project.behavior?.rules).toHaveLength(2);
+  });
   it("picks no printer for someone who has none", async () => {
     const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube" }) : json({ source: "claude", reply: "Ok.", edits: [add("clock"), { kind: "set_printer", presetId: "generic-fdm" }] })));
     await t.send("A silent clock. I don't have a Bambu A1 mini, I have no printer");
@@ -71,7 +93,8 @@ describe("honest about what it did", () => {
     let edits: Edit[] = [add("clock")];
     const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube" }) : json({ source: "claude", reply: "It is silent.", edits })));
     await t.send("A silent clock");
-    edits = [];
+    // what it proposes isn't what was asked for
+    edits = [add("alarm-sound")];
     await t.send("add a speaker");
     expect(t.on()).toContain("speech");
   });
@@ -90,6 +113,10 @@ describe("what is ruled out", () => {
     const deaf = await say("A clock, and nothing that listens to me", [no("voice"), add("clock")]);
     expect(deaf.out).toEqual(["voice"]);
     expect(deaf.on).toEqual(["clock"]);
+  });
+  it("no button isn't no sound, unless the words are about noise", async () => {
+    expect((await say("A buttonless clock", [no("button", "sound"), add("clock")])).out).toEqual(["button"]);
+    expect((await say("A buttonless clock, the baby sleeps next to it", [no("button", "sound"), add("clock")])).out.sort()).toEqual(["button", "sound"]);
   });
   it("a quiet room isn't a silent bot", async () => {
     const r = await say("A clock with an alarm for my silent office", [no("sound"), add("clock")]);

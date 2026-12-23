@@ -170,7 +170,7 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
   if (!edits.length && source === "claude") {
     const request = readMessage(message).kind === "request";
     // A request the model made nothing of and asked nothing about is read by the rules.
-    if (request && (!doc.parts.length || (!proposed.length && ADDS.test(message))) && !/\?\s*$/.test(reply)) {
+    if (request && (!doc.parts.length || ADDS.test(message)) && !/\?\s*$/.test(reply)) {
       const local = chatRules(message, doc);
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
