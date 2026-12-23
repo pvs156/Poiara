@@ -1,7 +1,9 @@
 "use client";
 /** The landing page: describe a bot, watch it get drawn and printed, then follow it from idea to alive. */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import "@/release/noEval";
 import "./landing.css";
 import { needBed, needTime, solderFaq } from "./claims";
 import { mountLanding } from "./controller";
@@ -179,6 +181,7 @@ export function Landing() {
             </a>
           ))}
           <a href={REPO}>GitHub</a>
+          <Link href="/privacy">Privacy and terms</Link>
         </footer>
         <div className="lp-logo">
           <Logo hidden />

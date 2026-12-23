@@ -67,7 +67,7 @@ export const FEATURES: Record<FeatureId, Feature> = {
   voice: {
     name: "Voice commands",
     description:
-      "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare and Anthropic) to be understood. Poiara doesn't keep it.",
+      "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare, and an AI model through OpenRouter) to be understood. Poiara doesn't keep it.",
     needs: ["mic-inmp441", "button-tact-12mm"],
     module: "voice",
     keywords: ["voice", "listen", "listens", "ask", "command", "commands", "hear", "microphone", "mic", "voice-controlled", "voice-activated"],

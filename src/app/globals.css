@@ -165,6 +165,8 @@ input.bot-name { padding: 4px 6px; border: 1px solid var(--line); border-radius:
 .sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sheet-warning { color: var(--bad); background: #fdf0ee; border-radius: 8px; padding: 8px 10px; }
 .sheet-error { color: var(--bad); margin: 12px 0 0; }
+.sheet-privacy { margin: 16px 0 0; color: var(--muted); }
+.sheet-privacy a { color: inherit; }
 .danger { background: none; border: 1px solid var(--bad); color: var(--bad); padding: 10px 18px; border-radius: 999px; }
 .sync-status { align-self: center; font-size: 0.8rem; color: var(--muted); }
 .sync-status:is(.offline, .full) { color: var(--bad); }
