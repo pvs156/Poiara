@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { buildRobot, type Look, type RobotData } from "@/landing/stage/robot";
 import { placementsFor } from "@/geometry/fit";
-import { STYLES } from "@/geometry/styles";
+import { getPart } from "@/catalog/parts";
+import { STYLES, visibleArea } from "@/geometry/styles";
 import type { FeatureId } from "@/model/ids";
 import { designWith } from "../v1/_kit/docs";
 
@@ -37,5 +38,17 @@ describe("a design's own bot", () => {
     expect(r.panel.children).toHaveLength(0);
     r.drawWires(8, 0, 0);
     expect(r.wires.children).toHaveLength(0);
+  });
+  it.each([["without", false], ["with", true]])("%s a frame piece, the dark glass is the size of the screen and not of the body", (_n, framed) => {
+    const frame = { positions: new Float32Array([-31, -31, 20, 31, -31, 20, 0, -31, 70]), normals: new Float32Array([0, -1, 0, 0, -1, 0, 0, -1, 0]) };
+    const r = buildRobot(dataOf(["clock", "face"], { body: mesh(), ...(framed ? { frame } : {}) }), look());
+    const glass = r.front.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry);
+    expect(glass).toHaveLength(1);
+    const { width, height } = (glass[0].geometry as THREE.BoxGeometry).parameters;
+    const seen = visibleArea(getPart("ips-2.4-st7789"));
+    expect(width).toBeGreaterThanOrEqual(seen.w);
+    expect(height).toBeGreaterThanOrEqual(seen.h);
+    expect(width).toBeLessThanOrEqual(seen.w + 8);
+    expect(height).toBeLessThanOrEqual(seen.h + 8);
   });
 });

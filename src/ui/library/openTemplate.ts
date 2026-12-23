@@ -4,6 +4,7 @@ import { useChat } from "@/chat/store";
 import { isBuilt } from "@/model/built";
 import { displayName } from "@/model/designs";
 import { useProject } from "@/model/store";
+import { setView } from "../make/view";
 import { modelKey, useModel, useUi } from "../state";
 
 /** Nothing would be lost by putting a template here: no parts, no conversation, and no bot was built from it. */
@@ -37,4 +38,6 @@ export function openTemplate(t: Template, tab: "bot" | "export"): void {
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab(tab);
+  // The robot itself, from its outside: the ready designs and anything else that was open over it are closed.
+  setView({ shelf: false, inside: false, chosen: false, drawer: null, picking: false, picked: null, building: null });
 }

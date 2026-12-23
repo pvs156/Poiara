@@ -119,10 +119,16 @@ export function RobotStage({ covered }: { covered: boolean }) {
       stage.hush();
       worn.current = { openId, key: "", style: "", filled: "" };
       debut.current = false;
-      if (!useProject.getState().project.parts.length) stage.clear();
-      else stage.stopPrint();
     }
-  }, [stage, openId]);
+    // A design that is here already shows at once, in a plain body until its own is made. No design: an empty printer.
+    if (making) return;
+    if (!hasParts) {
+      stage.shed();
+      stage.clear();
+      worn.current = { openId, key: "", style: "", filled: "" };
+      debut.current = false;
+    } else if (!worn.current.key) stage.stopPrint();
+  }, [stage, openId, hasParts, making]);
   useEffect(() => {
     if (!stage) return;
     stage.ink(roomOf(project.shell.params.color).line);

@@ -14,12 +14,14 @@ import { unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, typ
 import { WIRE_HEX } from "../tones";
 import { boxOf, groupOf, meshOf, metal, rod } from "./shapes";
 
-const SCREEN: PartId = "ips-2.4-st7789";
+const SCREENS: PartId[] = ["ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
 const BUTTON: PartId = "button-tact-12mm";
 
 /** How far each group rises when the bot comes apart (mm). */
 const RISE = { nodding: { body: 52, neck: 72, head: 94 }, still: { body: 56, neck: 0, head: 0 } };
 const FORWARD = 44;
+/** How far the glass goes on behind the edge of the window (mm), so that no plastic shows between the two. */
+const GLASS = 2;
 
 type V = [number, number, number];
 const turn = ([x, y, z]: readonly number[]): V => [x, z, -y];
@@ -113,7 +115,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const nods = !!data.pieces.head;
   const rise = nods ? RISE.nodding : RISE.still;
   const at = new Map(data.placements.map((p) => [p.partId, p]));
-  const screen = at.get(SCREEN);
+  const screen = SCREENS.flatMap((id) => at.get(id) ?? [])[0];
   const button = at.get(BUTTON);
 
   const root = new THREE.Group();
@@ -152,15 +154,15 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   if (screen) {
     const [sx, sy, sz] = centre(screen);
     // The glass sits right behind the frame, so no plastic shows between the two.
-    const frame = new THREE.Box3().setFromObject(data.pieces.frame ? front : root);
-    const glassZ = data.pieces.frame ? frame.min.z - 0.1 : sz + 3;
-    const seen = visibleArea(getPart(SCREEN));
+    const glassZ = data.pieces.frame ? new THREE.Box3().setFromObject(front).min.z - 0.1 : sz + 3;
+    const seen = visibleArea(getPart(screen.partId));
+    const [bw, , bh] = size(screen);
     const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
     const picture = meshOf(new THREE.PlaneGeometry(seen.w, seen.h), look.face, sx + seen.offX, sy + seen.offY, glassZ + 0.05, false);
     picture.renderOrder = 3;
-    panel.add(meshOf(boxOf(70, 43, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(62, 42.6, 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
+    panel.add(meshOf(boxOf(bw - 0.8, bh - 0.8, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(Math.min(bw - 0.8, seen.w + 12), Math.min(bh - 1.2, seen.h + 6), 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
     glow.position.set(sx, sy - 48, glassZ + 46);
-    front.add(meshOf(boxOf(frame.max.x - frame.min.x - 3, frame.max.y - frame.min.y - 1.5, 0.6), glass, (frame.min.x + frame.max.x) / 2, (frame.min.y + frame.max.y) / 2, glassZ - 0.3), picture);
+    front.add(meshOf(boxOf(seen.w + 2 * GLASS, seen.h + 2 * GLASS, 0.6), glass, sx + seen.offX, sy + seen.offY, glassZ - 0.3), picture);
     screenAt = [sx, sy, glassZ];
   }
 
@@ -196,7 +198,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const wires = new THREE.Group();
   root.add(wires);
   // The screen's own wires, from its pins to the board and the power board.
-  const ends = wireEnds(data.pins, data.placements).filter((e) => e.partId === SCREEN);
+  const ends = wireEnds(data.pins, data.placements).filter((e) => e.partId === screen?.partId);
   let drawn = "";
   const drawWires = (count: number, headUp: number, out: number) => {
     const key = `${count} ${headUp.toFixed(1)} ${out.toFixed(1)}`;
