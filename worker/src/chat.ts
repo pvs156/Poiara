@@ -1,5 +1,4 @@
 /** POST /api/chat: the chat workspace's turns → a reply and validated design edits, via Claude when it can, the rules otherwise. Always 200. */
-import Anthropic from "@anthropic-ai/sdk";
 import { chatWithClaude, type ChatTurn } from "../../src/ai/chatPrompt";
 import type { MessagesLike } from "../../src/ai/mapPrompt";
 import { chatRules } from "../../src/chat/rules";
@@ -7,6 +6,7 @@ import { newProject, ProjectDocSchema, type ProjectDoc } from "../../src/model/p
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, sweep, visitorKey } from "./rate";
+import { plannerFor } from "./planner";
 
 export const CHAT_LIMIT = { count: 30, windowSec: 10 * 60 };
 /** Site-wide ceiling on Claude chat calls per day. Past it, everyone gets the rules. */
@@ -62,7 +62,7 @@ export async function handleChat(req: Request, env: Env, deps: { messages?: Mess
     allowed = false; // no counter, no Claude: the rules are free
   }
   if (!allowed) return rules();
-  const messages = deps.messages ?? (env.ANTHROPIC_API_KEY ? (new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).beta.messages as unknown as MessagesLike) : null);
+  const messages = deps.messages ?? plannerFor(env);
   if (!messages) return rules();
   return json(await chatWithClaude(turns, summary, built, messages, doc));
 }

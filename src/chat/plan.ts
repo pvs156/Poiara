@@ -10,6 +10,7 @@ import { featuresNamed } from "@/intake/words";
 import type { FeatureId, StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
+import { everyDay, improved, known, schedulesFrom } from "./aiRules";
 import type { Edit } from "./edits";
 import { changesRule, ruleChange } from "./ruleChange";
 
@@ -37,6 +38,14 @@ const KEEP = /\b(?:don't|do\s+not|never)\s+(?:remove|delete|drop|lose|disable|ta
 const AGREES = /^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|do\s+(?:it|that|so)|go\s+(?:ahead|for\s+it)|sounds\s+good|perfect|great|exactly|correct|right|the\s+(?:first|second|third|last)|both|that\s+one)\b/i;
 /** Words about what the bot does by itself. A planner's rule for "make it blue" is an invention. */
 const ABOUT_RULES = /\b(?:remind\w*|alert\w*|messages?|rules?|schedule\w*|show\w*|says?|display\w*|when|whenever|press\w*|tap\w*|alarm\w*|notif\w*|tell\w*|wak\w*|nudg\w*|prompt\w*|greet\w*|starts?|startup|dismiss\w*|cancel\w*)\b/i;
+/** Kinds of noise. The word rules read these well: a model's extra one is more than was asked for. */
+const NOISE: ExclusionId[] = ["sound", "buzzer", "voice"];
+const TALK = /\b(?:voice|talk|speak|spoken|listen|hear|mic|microphone|record|eavesdrop|privacy)\w*/i;
+/** "Nothing that listens to me" names a feature to refuse it. */
+const NEGATES = /\b(?:no|not|nothing|never|without|nor|none|\w+n['’]t)\b/i;
+/** Words about noise that rule nothing out by themselves. */
+const HUSH = /\b(?:bab(?:y|ies)|sleep\w*|asleep|nois\w*|loud\w*|wak\w*|disturb\w*|hear\w*|listen\w*|talk\w*|speak\w*|voice|sounds?|beep\w*)\b/i;
+const QUIET = /\b(?:silent(?:ly)?|quiet(?:ly)?|mute)\b/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
 
 /** Asking for something by name lifts what ruled it out. A speaker lifts "no sound", but not the beeps that went with it. */
@@ -61,21 +70,29 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   if (change) [b.schedules, b.untimed] = [[], []];
   if (change && "which" in change) return { edits: [], brief: b, which: change.which };
 
+  // A rule nobody gave a time for is an invention.
+  const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
+  let theirs = b.schedules.length ? [] : ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)).map(everyDay);
+  const heard = b.schedules;
+  if (source === "claude" && !change) {
+    if (b.schedules.length) b.schedules = improved(b.schedules, ofKind(planned, "set_rule"), message);
+    else if (aboutRules && !AGREES.test(message)) ({ schedules: b.schedules, others: theirs } = schedulesFrom(theirs, message));
+  }
+  if (b.schedules.length && rulesNow.length) b.schedules = known(b.schedules, heard, rulesNow);
+
   const had = exclusionsOf(doc);
   const other = planned.filter((e) => !(e.kind === "set_budget" && typeof b.answers.budgetUsd === "number") && !["set_exclusions", "set_features", "set_rule", "remove_rule", "set_printer"].includes(e.kind));
   const exclusions = ofKind(planned, "set_exclusions");
   // Claude's own exclusions count; it can't lift one the person has not talked about.
-  const extra = exclusions.flatMap((e) => e.add).filter((x) => !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !asked(b).some((f) => ruledOutBy(f, [x.what])));
+  const extra = exclusions.flatMap((e) => e.add).filter((x) => !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)) || (b.exclude.length > 0 && !HUSH.test(message)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
   const stated: SaidBrief = { ...b, exclude: [...b.exclude, ...extra.map((x) => ({ what: x.what, said: x.said ?? message.slice(0, 300) }))] };
   const now = (): ExclusionId[] => uniq([...had.filter((x) => !stated.allow.includes(x)), ...stated.exclude.map((e) => e.what)]);
 
   let add = uniq(ofKind(planned, "set_features").flatMap((e) => e.add));
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
-  // A rule nobody gave a time for is an invention.
-  const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
-  const rules = b.schedules.length || change || !aboutRules ? [] : [...ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)), ...(first ? [] : ofKind(planned, "remove_rule"))];
-  const printers = b.printer ? [] : ofKind(planned, "set_printer");
-  const named = asked(b);
+  const rules = change || !aboutRules ? [] : [...theirs, ...(first || b.schedules.length ? [] : ofKind(planned, "remove_rule"))];
+  const printers = b.printer || b.answers.printerAccess === "none" || b.answers.printerAccess === "service" ? [] : ofKind(planned, "set_printer");
+  const named = asked(b).filter((f) => !ruledOutBy(f, extra.map((x) => x.what)));
   let blocked: FeatureId[] = [];
   const louder: Edit[] = [];
 
@@ -83,6 +100,8 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
     if (!planned.length && !b.schedules.length) return { edits: [], brief: b };
     // A planner that proposed no feature at all has lost what the words name.
     if (!add.length) add = mapPromptRules(text).features;
+    // One it left out is put back.
+    else if (source === "claude") add = uniq([...add, ...named.filter((f) => !(f === "reminders" && b.schedules.length))]);
     const quiet = now().some((x) => x === "sound" || x === "buzzer" || x === "button");
     // The button and the alarm that come along with Reminders are not asked for by themselves.
     if (b.schedules.length && quiet) add = add.filter((f) => (f !== "dismiss-button" && f !== "alarm-sound" && f !== "reminders") || (f !== "reminders" && named.includes(f)));

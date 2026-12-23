@@ -2,7 +2,6 @@
  * POST /api/voice: the bot's push-to-talk recording → one of five commands, what to say, and the speech for it.
  * Audio and transcripts are used for this one request: never stored, never logged.
  */
-import Anthropic from "@anthropic-ai/sdk";
 import type { MessagesLike } from "../../src/ai/mapPrompt";
 import type { Env } from "./env";
 import { json } from "./guard";
@@ -10,6 +9,7 @@ import { allow } from "./rate";
 import { botFromAuth } from "./bots";
 import { speak, toBase64, transcribe } from "./ai";
 import { interpretCommand, sayFor } from "./intent";
+import { plannerFor } from "./planner";
 
 /** Voice requests a day: per bot, and for the whole site (Workers AI and Claude both cost). */
 export const VOICE_LIMIT = { perBot: 30, site: 300 };
@@ -75,7 +75,7 @@ export async function handleVoice(req: Request, env: Env, deps: { messages?: Mes
   } catch {
     return json(CANNED, 503);
   }
-  const messages = deps.messages ?? (env.ANTHROPIC_API_KEY ? (new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).beta.messages as unknown as MessagesLike) : null);
+  const messages = deps.messages ?? plannerFor(env);
   const intent = await interpretCommand(transcript, now, messages);
   const say = sayFor(intent, { now, next });
   const body = { intent: intent.intent, args: intent.args, say };

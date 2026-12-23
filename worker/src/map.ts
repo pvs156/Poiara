@@ -1,9 +1,9 @@
 /** POST /api/map: a sentence → catalog features, via Claude when it can, the rules otherwise. Always 200. */
-import Anthropic from "@anthropic-ai/sdk";
 import { mapPromptRules, mapWithClaude, type MessagesLike } from "../../src/ai/mapPrompt";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, sweep, visitorKey } from "./rate";
+import { plannerFor } from "./planner";
 
 export const MAP_LIMIT = { count: 20, windowSec: 10 * 60 };
 /** Site-wide ceiling on Claude calls per day, whatever the addresses. Past it, everyone gets the rules. */
@@ -25,7 +25,7 @@ export async function handleMap(req: Request, env: Env, deps: { messages?: Messa
     allowed = false; // no counter, no Claude: the rules are free
   }
   if (!allowed) return json(mapPromptRules(prompt));
-  const messages = deps.messages ?? (env.ANTHROPIC_API_KEY ? (new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }).beta.messages as unknown as MessagesLike) : null);
+  const messages = deps.messages ?? plannerFor(env);
   if (!messages) return json(mapPromptRules(prompt));
   return json(await mapWithClaude(prompt, messages));
 }
