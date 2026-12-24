@@ -33,6 +33,16 @@ describe("a request that changes nothing", () => {
     expect(t.last().text).not.toMatch(/nod/);
     expect(ideas(t).length).toBe(2);
   });
+  it("says a repeated message is an extra one, and keeps the first where it was", async () => {
+    const t = await after(GREETS, () => ({}));
+    const first = structuredClone(t.s().project.behavior!.rules[0]);
+    t.runAction({ kind: "idea", idea: "again", label: "Repeat the message" });
+    const rules = t.s().project.behavior!.rules;
+    expect(rules).toHaveLength(2);
+    expect(rules[0]).toEqual(first);
+    expect(t.last().text).toMatch(/also runs at 8:05 AM, every day, as well as at 8 AM, every day\./);
+    expect(t.last().text).not.toMatch(/now runs/);
+  });
   it("never repeats a claim of the model's that is not true", async () => {
     const t = await after(GREETS, () => ({ reply: "I made it smaller: 126 × 109 × 61 mm." }));
     await t.send("make it better for a small desk");
