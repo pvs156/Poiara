@@ -28,18 +28,19 @@ export type BuildCheck = {
 };
 type Patch = Partial<Pick<ProjectDoc, "guide" | "commission">>;
 
-const SCREENS: PartId[] = ["ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
-const SOUND: PartId[] = ["amp-max98357a", "buzzer-passive-12mm"];
+const SCREENS: PartId[] = ["ips-2.4-ili9341", "ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
+const SOUND: PartId[] = ["amp-max98357a", "buzzer-ps1240", "buzzer-passive-12mm"];
+const BUTTONS: PartId[] = ["button-adafruit-4431", "button-tact-12mm"];
 /** Everything runs on the board and its power. */
-const BASE: PartId[] = ["esp32s3-devkitc1", "power-hub", "usbc-power-in", "adapter-usbc-5v3a"];
+const BASE: PartId[] = ["esp32s3-waveshare", "charger-usbc-5v", "esp32s3-devkitc1", "power-hub", "usbc-power-in", "adapter-usbc-5v3a"];
 const PERSON_PARTS: Record<BotTest["id"], PartId[]> = {
   time: SCREENS,
   face: SCREENS,
   chime: ["amp-max98357a"],
-  beep: ["button-tact-12mm", ...SOUND],
+  beep: [...BUTTONS, ...SOUND],
   nod: ["servo-sg90"],
   reminder: [...SCREENS, ...SOUND],
-  voice: ["mic-inmp441", "button-tact-12mm", "amp-max98357a"],
+  voice: ["mic-inmp441", ...BUTTONS, "amp-max98357a"],
 };
 const SHORT: Record<string, string> = {
   "person.time": "The screen shows the right time",
@@ -78,7 +79,7 @@ export function checksFor(doc: ProjectDoc, steps: GuideStep[] = buildGuide(doc))
     device("device.firmware", [`Redo ${title("flash")}: it puts this app's software and your design's settings on the bot.`], [], [softwareFingerprint(doc)]),
     device("device.wifi", [`Redo ${title("wifi")}.`, "Move the bot closer to your router. It only joins 2.4 GHz Wi-Fi."]),
     ...(on.has("clock") || on.has("voice") ? [device("device.clock", ["The clock sets itself over the internet: get Wi-Fi working first.", "Then wait a minute and run the checks again."])] : []),
-    ...(has("button-tact-12mm") ? [device("device.button", ["Check the button's two wires, then reseat the button in its hole."], ["button-tact-12mm"])] : []),
+    ...(BUTTONS.some(has) ? [device("device.button", [has("button-tact-12mm") ? "Check the button's two wires, then reseat the button in its hole." : "Check the button's white and black wires, and that its cable is all the way in the button's own socket."], BUTTONS)] : []),
   ];
 }
 

@@ -146,7 +146,7 @@ describe("the d2.purchases check", () => {
     const both = { ...line("servo-sg90", "received"), ...line("mic-inmp441", "ordered"), ...line("buzzer-passive-12mm", "mismatch"), ...line("screws-m2x8", "ordered", 13) };
     const c = check(without({ ...nodding, sourcing: { lines: both, dismissed: ["servo-sg90", "mic-inmp441"], spareOk: { "screws-m2x8": 3 } } }));
     expect(c.status).toBe("pass");
-    expect(c.detail).toContain("2 parts you bought are not in this design (SG90 micro servo, INMP441 I²S microphone board)");
+    expect(c.detail).toContain("2 parts you bought are not in this design (SG90 micro servo, INMP441 I²S microphone board (pins soldered))");
     expect(c.detail).toContain("1 part that did not match");
     expect(c.detail).toContain("You have 3 spare");
     expect(c.detail).not.toMatch(EVERY);

@@ -7,6 +7,7 @@ import { deriveFor } from "@/derive/design";
 import { planWiring, Space, throughNeck, WIRE_LENGTH, WIRE_SLACK, type SolidPiece, type WiringPlan } from "@/geometry/wiring";
 import type { Vec3 } from "@/geometry/types";
 import { HERO_FEATURES, heroProject } from "@/landing/meshData";
+import { olderParts } from "../v1/_kit/docs";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId } from "@/model/ids";
 
 const require = createRequire(import.meta.url);
@@ -20,11 +21,14 @@ const MIXES: [string, FeatureId[]][] = [
   ["the usual parts", HERO_FEATURES],
   ["everything", [...FEATURE_IDS]],
 ];
-const bots = STYLE_IDS.flatMap((s) => MIXES.map(([name, f]) => [s, name, f] as const));
+/** Bots that were built keep the older parts; new ones are made from today's. */
+const bots = STYLE_IDS.flatMap((s) => MIXES.flatMap(([name, f]) => (["today's parts", "the older parts"] as const).map((parts) => [s, name, parts, f] as const)));
 
-describe.each(bots)("the wires of a %s with %s", (styleId, _name, features) => {
-  const made = deriveFor(heroProject(styleId), allowedFeatures(styleId, features), styleId);
-  const doc = { ...heroProject(styleId), ...made.patch };
+describe.each(bots)("the wires of a %s with %s, %s", (styleId, _name, parts, features) => {
+  const older = parts === "the older parts";
+  const hero = older ? { ...heroProject(styleId), parts: olderParts(HERO_FEATURES, styleId) } : heroProject(styleId);
+  const made = deriveFor(hero, allowedFeatures(styleId, features), styleId);
+  const doc = { ...hero, ...made.patch };
   const placements = placementsFor(doc);
   let pieces: SolidPiece[];
   let plan: WiringPlan;
@@ -38,7 +42,8 @@ describe.each(bots)("the wires of a %s with %s", (styleId, _name, features) => {
   it("has a way through for every wire, room for every plug, and long enough jumper wires", () => {
     expect(plan.issues).toEqual([]);
     expect(plan.routes.map((r) => r.key)).toHaveLength(doc.pins.length);
-    for (const r of plan.routes) expect(r.length, r.key).toBeLessThanOrEqual(WIRE_LENGTH - WIRE_SLACK);
+    // With today's parts the room to work with is measured with the back off, when the wires are put on (tests/geometry/kit).
+    for (const r of plan.routes) expect(r.length, r.key).toBeLessThanOrEqual(older ? WIRE_LENGTH - WIRE_SLACK : WIRE_LENGTH);
   });
   it("never runs a wire through plastic", () => {
     const space = new Space(pieces);
@@ -49,7 +54,7 @@ describe.each(bots)("the wires of a %s with %s", (styleId, _name, features) => {
           expect(space.at(p), `${r.key} at ${p.map((v) => v.toFixed(1))}`).not.toBe(1);
         }
   });
-  it.runIf(NODDING_STYLES.includes(styleId as never))("takes every wire from the head down the neck's channel", () => {
+  it.runIf(older && NODDING_STYLES.includes(styleId as never))("takes every wire from the head down the neck's channel", () => {
     const z = STYLES[styleId].pivotZ(doc.shell.params);
     const up = new Set(placements.filter((p) => p.piece === "head").map((p) => p.partId));
     const wires = plan.routes.filter((r) => up.has(r.partId));

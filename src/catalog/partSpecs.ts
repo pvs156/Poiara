@@ -288,7 +288,7 @@ const SPECS: Record<PartId, PartSpec> = {
     ],
   },
   "buzzer-ps1240": {
-    mustMatch: ["Model: TDK PS1240P02BT (Adafruit sells it as product 160)", "Type: piezo buzzer without its own electronics (passive)", "Two legs about 15 mm long", "Size: about 12.2 mm across and 6.5 mm high"],
+    mustMatch: ["Model: TDK PS1240P02BT (Adafruit sells it as product 160)", "Type: piezo buzzer without its own electronics (passive)", "Two legs about 15 mm long", size("buzzer-ps1240")],
     rejectIf: ["The listing says active buzzer: it plays only one sound", "It is a magnetic buzzer: it can draw more than the board's pin can give"],
     solder: "none",
     specRev: 1,

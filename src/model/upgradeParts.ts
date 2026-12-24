@@ -12,12 +12,19 @@ import { applySubstitutes } from "@/substitution/apply";
 
 const OLD_SCREENS: PartId[] = ["oled-1.3-sh1106", "ips-1.69-st7789"];
 
+/** Someone is building it, so they have the parts: a step ticked, a check answered, or the guide open past its first pages. */
+function underWay(doc: ProjectDoc): boolean {
+  const { completed, tests } = doc.guide;
+  const { currentId, checks } = doc.commission ?? {};
+  return completed.length > 0 || Object.keys({ ...tests, ...checks }).length > 0 || (currentId !== undefined && !["kit", "prep"].includes(currentId));
+}
+
 /**
- * Designs no load-time upgrade may change: one with parts already ordered, received or checked, and one whose old
- * screen was chosen on purpose (it is the target of a substitute).
+ * Designs no load-time upgrade may change: one with parts already ordered, received or checked, one being built, and one
+ * whose old screen was chosen on purpose (it is the target of a substitute).
  */
 export function keepsItsParts(doc: ProjectDoc): boolean {
-  if (hasPurchases(doc)) return true;
+  if (hasPurchases(doc) || underWay(doc)) return true;
   return (doc.substitutes ?? []).some((s) => OLD_SCREENS.includes(s.to) && doc.parts.some((l) => l.partId === s.to));
 }
 

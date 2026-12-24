@@ -39,7 +39,8 @@ export { docOf };
 /** The design this robot already has, as it was installed: a newer draft could need other parts or wires. */
 export function reinstallOf(r: DeviceRecord, browserZone: string): InstallTarget | null {
   if (!r.installed) return null;
-  const doc = docOf(r.installed.snapshot);
+  // Installed already: what stops a new build does not stop putting back what this robot runs.
+  const doc = { ...docOf(r.installed.snapshot), installedAt: r.installed.at };
   // With a time zone of the robot's own, `zone` names that one, not the design's.
   const zone = (r.overrides.tz ? undefined : r.zone) ?? browserZone;
   return { doc, designId: r.designId ?? "", designName: r.designName ?? r.nickname, timeZone: designTimeZone(doc, zone), mac: r.mac, keep: true };
@@ -60,6 +61,6 @@ export function currentOf(design: LocalDesign, r: DeviceRecord, browserZone: str
 /** The install that did not finish, again. Null when the design was not kept with it. */
 export function retryOf(p: PendingInstall, browserZone: string): InstallTarget | null {
   if (!p.snapshot || !p.designId) return null;
-  const doc = docOf(p.snapshot);
+  const doc = { ...docOf(p.snapshot), installedAt: p.startedAt }; // it was let through once
   return { doc, designId: p.designId, designName: p.designName ?? doc.prompt, timeZone: p.timeZone ?? designTimeZone(doc, browserZone), ...(p.mac && { mac: p.mac }), keep: p.keep ?? null };
 }

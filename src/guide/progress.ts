@@ -52,7 +52,7 @@ const stampOf = (p: ProjectDoc, step: GuideStep): string => (aboutSoftware(step)
 function sameStep(p: ProjectDoc, step: GuideStep, stamp: string): boolean {
   const [text, software] = stamp.split(".");
   if (software !== undefined && software !== softwareFingerprint(p)) return false;
-  return text === stepFingerprint(step) || (!!step.was && text === stepFingerprint({ ...step, ...step.was }));
+  return text === stepFingerprint(step) || [step.was ?? []].flat().some((was) => text === stepFingerprint({ ...step, ...was }));
 }
 
 /** Steps ticked on the design as it is now: ticked, and the step is unchanged since (no stamp = a legacy tick, still done). */

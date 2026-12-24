@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** History and the Parts tab give the same parts total for the same design, and History says what it leaves out. */
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { SOLD_BY } from "@/catalog/packs";
 import { getPart } from "@/catalog/parts";
 import { estimateCost } from "@/cost/estimate";
 import { TEMPLATES } from "@/catalog/templates";
@@ -31,6 +32,7 @@ beforeEach(() => {
 afterEach(async () => {
   await m?.unmount();
   m = null;
+  delete SOLD_BY["wires-dupont-ff-20"];
 });
 
 it.each(TEMPLATES.map((t) => [t.id, t] as const))("%s: a version's total is the Parts tab's", (_id, t) => {
@@ -39,6 +41,7 @@ it.each(TEMPLATES.map((t) => [t.id, t] as const))("%s: a version's total is the 
 });
 
 it("the History list and Compare name the part whose price isn't counted", async () => {
+  SOLD_BY["wires-dupont-ff-20"] = "pack"; // no part is sold this way today
   openDesign({ ...designWith(["clock", "face"], "rounded-cube", "a clock"), region: "US" });
   const id = saveNamed(openSource(useProject.getState()), "Clock")!;
   m = await mount(<HistoryDialog onClose={() => {}} />);

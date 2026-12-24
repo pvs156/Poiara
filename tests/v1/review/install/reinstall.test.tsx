@@ -19,9 +19,12 @@ import { MyRobots } from "@/ui/robots/MyRobots";
 import { makeSwap } from "@/ui/sourcing/substituteActions";
 import { mount, click, change, type Mounted } from "../../_kit/render";
 import { openDesign } from "../../_kit/screens";
-import { AT, MAC_A, POD, robot } from "../../i/fixtures";
+import { olderWith } from "../../_kit/docs";
+import { AT, MAC_A, robot } from "../../i/fixtures";
 import { button, plugIn, settled, setUp, tearDown, written } from "./_bench";
 
+/** Only the older 2.4-inch screen has another to swap for. */
+const POD: ProjectDoc = { ...olderWith(["clock", "face"], "pod", "a pod clock"), layout: "zones" };
 const g = globalThis as Record<string, unknown>;
 let m: Mounted;
 const doc = () => useProject.getState().project;

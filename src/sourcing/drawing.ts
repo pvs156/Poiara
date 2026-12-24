@@ -131,7 +131,7 @@ function art(id: PartId): Art {
       };
     }
     case "cable-jst-ph3":
-      return { body: `${rect(62, 78, 30, 28, { fill: PAPER })}${[82, 92, 102].map((y, i) => `${line(92, y, 226, y, [ACCENT, INK, MUTED][i], 3)}${rect(224, y - 4, 34, 8, { fill: INK })}`).join("")}${text(77, 122, "small plug", { size: 9 })}${text(241, 122, "sockets", { size: 9 })}`, size: "20 cm long", note: "Three separate sockets at the far end, no bare pins" };
+      return { body: `${rect(62, 78, 30, 28, { fill: PAPER })}${[82, 92, 102].map((y, i) => `${line(92, y, 226, y, [ACCENT, INK, MUTED][i], 3)}${rect(224, y - 4, 34, 8, { fill: INK })}`).join("")}${text(77, 122, "small plug", { size: 9 })}${text(241, 122, "sockets", { size: 9 })}`, size: "20 cm long, not to scale", note: "Three separate sockets at the far end, no bare pins" };
     case "charger-usbc-5v":
       return { body: `${rect(92, 56, 68, 72, { fill: BOARD, rx: 10 })}${text(126, 96, "5V 1A+")}${line(80, 78, 92, 78, INK, 4)}${line(80, 104, 92, 104, INK, 4)}<path d="M160 92 H200" fill="none" stroke="${INK}" stroke-width="3"/>${rect(200, 82, 26, 20, { fill: LINE, rx: 8, mark: "usb-c" })}${text(213, 118, "USB-C", { size: 9 })}`, size: "not to scale", note: "Any phone charger with 5V and 1A or more" };
     case "button-tact-12mm": {

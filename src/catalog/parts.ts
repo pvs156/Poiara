@@ -233,7 +233,7 @@ export const PARTS: Part[] = [
   {
     /** Power: typical 50 mA, peak 250 mA into the 1 W speaker. Source: Analog Devices (Maxim) MAX98357A datasheet (quiescent 2.4 mA at 3.7 V; 3.2 W into 4 Ohm at 5 V), peak scaled to 1 W into 8 Ohm at about 90 percent efficiency. */
     id: "amp-max98357a",
-    name: "MAX98357A I²S amplifier board, pins and terminal soldered",
+    name: "MAX98357A I²S amplifier board (pins and terminal soldered)",
     category: "audio",
     size: [17.8, 19.4, 3],
     mountHoles: [],
@@ -277,7 +277,7 @@ export const PARTS: Part[] = [
   {
     /** Power: typical 1.4 mA, peak 2 mA. Source: TDK InvenSense INMP441 datasheet (supply current 1.4 mA at 1.8-3.3 V). */
     id: "mic-inmp441",
-    name: "INMP441 I²S microphone board, pins soldered",
+    name: "INMP441 I²S microphone board (pins soldered)",
     category: "input",
     size: [14, 14, 3],
     mountHoles: [],
@@ -484,7 +484,7 @@ export const PARTS: Part[] = [
   {
     /** Adafruit 4431: a button with its cap on a small board with two holes and a socket for a cable, five in a pack. Sizes from its maker's 3D model. Power: pull-up current only. */
     id: "button-adafruit-4431",
-    name: "Adafruit STEMMA wired button, 5-pack (product 4431)",
+    name: "Adafruit STEMMA wired button (product 4431, 5-pack)",
     category: "input",
     size: [20.8, 27.8, 14.1],
     sizeFrom: "drawing",
@@ -510,7 +510,7 @@ export const PARTS: Part[] = [
   {
     /** The cables in the button's pack end in pins, which do not go on the board's pins. This one ends in female plugs. */
     id: "cable-jst-ph3",
-    name: "Adafruit STEMMA cable with female plugs, 3 wires (product 3894)",
+    name: "Adafruit STEMMA cable with female plugs (3 wires, product 3894)",
     category: "consumable",
     size: [0, 0, 0],
     mountHoles: [],
@@ -548,7 +548,7 @@ export const PARTS: Part[] = [
   {
     /** Any charger of 1 A or more: the bot draws under 500 mA. It plugs into the board's own USB-C port with the cable the software is installed with. */
     id: "charger-usbc-5v",
-    name: "USB-C phone charger, 5V, 1A or more",
+    name: "USB-C phone charger (5V, 1A or more)",
     category: "consumable",
     size: [0, 0, 0],
     mountHoles: [],

@@ -49,7 +49,8 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
   const holder: PieceName = pod ? "body" : "neck";
   const only = (...names: PieceName[]) => names.filter((n) => pieces.includes(n));
   const slide = (target: AnimSpec["target"], at: [number, number, number]): AnimSpec => ({ target, kind: "slide", from: at, ms: 1600 });
-  const draw = (id: PartId, n: number, after = 0): AnimSpec[] => Array.from({ length: n }, (_, wire) => ({ target: id, kind: "wire", wire, from: after + wire * 400, ms: 700 }));
+  /** A step's wires drawn one after the other. `wire` is the wire's place in the step. */
+  const draw = (pins: WirePin[]): AnimSpec[] => pins.map((x, wire) => ({ target: x.partId, kind: "wire", wire, from: wire * 400, ms: 700 }));
   const screws = (n: number) => `${n} small screws`;
   const DRIVER = "Small Phillips screwdriver", GLUE = "Hot glue";
 
@@ -200,7 +201,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       instructions: [...(own.before ?? [HOLD, CLOSER]), ...mine.map((w) => w.say!), ...(own.after ?? []), PUSH],
       needs: own.needs ?? [],
       ...(own.warning ? { warning: own.warning } : {}),
-      scene: { pieces: only("body", "head", "neck", "back", "board-clamp"), parts: [KIT_BOARD, ...ids], highlight: ids, highlightPins: mine, ghost: true, anim: ids.flatMap((id, i) => draw(id, of(id).length, i ? 400 * of(ids[0]).length : 0)), camera: "back" },
+      scene: { pieces: only("body", "head", "neck", "back", "board-clamp"), parts: [KIT_BOARD, ...ids], highlight: ids, highlightPins: mine, ghost: true, anim: draw(mine), camera: "back" },
     });
   };
   if (amp)

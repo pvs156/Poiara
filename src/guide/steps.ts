@@ -34,11 +34,13 @@ export type GuideStep = {
     camera: CameraView;
   };
   action?: "print" | "flash" | "wifi" | "test";
-  /** The step as it was worded before, when only the wording changed: a tick made then still counts. */
-  was?: { instructions: string[]; needs?: string[] };
+  /** The step as it was worded before, once or more often, when only the wording changed: a tick made then still counts. */
+  was?: Wording | Wording[];
   /** The kit step: where to buy each part, in the project's country. */
   buy?: { partId: PartId; name: string; links: { label: string; url: string }[] }[];
 };
+
+type Wording = { instructions: string[]; needs?: string[] };
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
 
@@ -83,6 +85,32 @@ export const hasScreen = (p: ProjectDoc): boolean => screenOf(p.parts) !== null;
 export const botAddress = (p: ProjectDoc): string => (hasScreen(p) ? "the address on the bot's screen" : "the address in the bot's log");
 
 /** Getting the bot online, for every bot: its own page asks for the network. */
+/** What three parts were called before their names said that they come with pins or wires. */
+const NAME_BEFORE: Partial<Record<PartId, string>> = { "amp-max98357a": "MAX98357A I²S amplifier board", "speaker-28mm": "28 mm 8 Ω speaker", "mic-inmp441": "INMP441 I²S microphone board" };
+
+const CONFIGURE_WIFI = "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.";
+/** How a bot got on Wi-Fi with the software before this one: a bot that did it that way is still on Wi-Fi. */
+const wifiBefore = (screen: boolean): Wording[] => [
+  {
+    instructions: [
+      screen ? "The screen says to join the Wi-Fi network whose name starts with Poiara-Setup." : "The bot is now waiting on the Wi-Fi network whose name starts with Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join it. A setup page opens (if not, tap your phone's “Sign in to network” message).",
+      CONFIGURE_WIFI,
+      screen
+        ? "The bot restarts and shows “Connected”, with its address. Write down the address on the bot's screen: it shows for a few seconds, each time the bot starts."
+        : "The bot restarts and prints “Connected” with its address in its log. Write down the address in the bot's log: it is printed each time the bot starts.",
+    ],
+  },
+  {
+    instructions: [
+      screen ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
+      CONFIGURE_WIFI,
+      "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
+    ],
+  },
+];
+
 function wifiStep(p: ProjectDoc): Pick<GuideStep, "instructions" | "needs"> {
   const screen = hasScreen(p);
   return {
@@ -118,15 +146,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   // The pieces on screen while wiring: the body and, on a nodding body, the head and neck.
   const wirePieces: PieceName[] = allPieces.filter((x) => x !== "back" && x !== "pin");
 
+  const kitLines = [
+    "Lay out every part from the parts list and the printed pieces.",
+    "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
+  ];
+  const kitNeeds = (name: (id: PartId) => string) => [...p.parts.map((x) => `${x.qty}× ${name(x.partId)}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge", ...(style.nods ? ["2 small cable ties"] : [])];
   steps.push({
     id: "kit",
     section: 1,
     title: "Check your kit",
-    instructions: [
-      "Lay out every part from the parts list and the printed pieces.",
-      "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
-    ],
-    needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge", ...(style.nods ? ["2 small cable ties"] : [])],
+    instructions: kitLines,
+    needs: kitNeeds((id) => getPart(id).name),
+    ...(p.parts.some((x) => NAME_BEFORE[x.partId]) ? { was: { instructions: kitLines, needs: kitNeeds((id) => NAME_BEFORE[id] ?? getPart(id).name) } } : {}),
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
     buy: p.parts.map((x) => {
       const part = getPart(x.partId);
@@ -385,6 +416,7 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     section: 9,
     title: "Connect to Wi-Fi",
     ...wifiStep(p),
+    was: wifiBefore(hasScreen(p)),
     action: "wifi",
     scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : [], anim: [], camera: "front" },
   });

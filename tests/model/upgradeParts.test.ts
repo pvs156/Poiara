@@ -49,8 +49,8 @@ describe("an unbuilt design with nothing bought", () => {
     expect(p.cornerRadius).toBe(STYLES["rounded-cube"].defaults.cornerRadius);
     expect(p.edgeRadius).toBe(STYLES["rounded-cube"].defaults.edgeRadius);
   });
-  it("still counts as unbuilt when its guide only got as far as printing", () => {
-    expect(isKit(upgradeSaved({ ...old, guide: { completed: ["kit", "prep"], current: 1 } }, NOW).parts)).toBe(true);
+  it("a look at the guide's first pages is not a start", () => {
+    for (const currentId of ["kit", "prep"]) expect(isKit(upgradeSaved({ ...old, guide: { completed: [], current: 1 }, commission: { currentId } }, NOW).parts), currentId).toBe(true);
   });
 });
 
@@ -65,6 +65,10 @@ describe("a design that is left exactly as it is", () => {
     ["with a part received", bought("received")],
     ["with a part checked", bought("verified")],
     ["with its screen chosen on purpose", chosen],
+    ["with the parts in hand: the guide's first step is ticked", { ...old, guide: { completed: ["kit"], current: 1 } }],
+    ["with its wiring under way", { ...old, commission: { currentId: "wire-ips-2.4-st7789", op: 2 } }],
+    ["with a check answered", { ...old, guide: { completed: [], current: 0, tests: { time: { answer: "no" as const, fp: "0" } } } }],
+    ["with something the bot reported", { ...old, commission: { checks: { "device.wifi": { status: "fail" as const, source: "device" as const, fp: "0", at: NOW } } } }],
     ["without parts", { ...old, parts: [], pins: [] }],
   ])("%s", (_what, d) => expect(upgradeSaved(d, NOW)).toBe(d));
   it("a part that turned out wrong is not a purchase", () => expect(keepsItsParts(bought("mismatch"))).toBe(false));
