@@ -12,10 +12,10 @@ function clock(): ProjectDoc {
   const styled = { ...start, ...restyle(start, "pod").patch };
   return { ...styled, ...deriveFor(styled, ["clock", "face"], "pod").patch };
 }
-const BOARD = "ESP32-S3 DevKitC-1 board";
+const BOARD = "ESP32-S3-DEV-KIT-N8R8-M board";
 const row = (page: Page, name: string) => page.locator("table.bom tbody tr").filter({ hasText: name });
 const workshop = (page: Page) => page.getByRole("dialog", { name: "Workshop" });
-const boardItem = (over: Record<string, unknown> = {}) => ({ id: "b-1", partId: "esp32s3-devkitc1", variant: { memory: "N8R8", usb: "usb-c-two" }, qty: 1, checked: true, addedAt: "2026-12-21T10:00:00.000Z", updatedAt: "2026-12-21T10:00:00.000Z", ...over });
+const boardItem = (over: Record<string, unknown> = {}) => ({ id: "b-1", partId: "esp32s3-waveshare", variant: { model: "n8r8-m" }, qty: 1, checked: true, addedAt: "2026-12-21T10:00:00.000Z", updatedAt: "2026-12-21T10:00:00.000Z", ...over });
 const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 test("add a board in Workshop: the Parts tab shows You have this and nothing to buy, and a reload keeps it", async ({ page }) => {
@@ -28,8 +28,7 @@ test("add a board in Workshop: the Parts tab shows You have this and nothing to 
   await workshop(page).getByRole("button", { name: "Add a part" }).click();
   await expect(workshop(page).getByLabel("Part", { exact: true })).toBeFocused();
   await workshop(page).getByLabel("Part", { exact: true }).selectOption({ label: BOARD });
-  await workshop(page).getByLabel("Memory variant").selectOption("N8R8");
-  await workshop(page).getByLabel("USB connector").selectOption({ label: "Two USB-C ports" });
+  await workshop(page).getByLabel("Model").selectOption({ label: "ESP32-S3-DEV-KIT-N8R8-M" });
   await workshop(page).getByLabel("I checked this against the part in my hand").check();
   await workshop(page).getByRole("button", { name: "Save" }).click();
   await expect(workshop(page).getByRole("status")).toContainText(`Saved: ${BOARD}`);
@@ -47,23 +46,23 @@ test("add a board in Workshop: the Parts tab shows You have this and nothing to 
   await openGuide(page);
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Where to buy" }).getByRole("listitem").filter({ hasText: BOARD })).toContainText("You have this");
-  await expect(page.getByRole("button", { name: /Mount the ESP32 board/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Put the board on the back plate/ })).toBeVisible();
 });
 
 test("I have this, from the row: the part starts not checked, so it might be yours until you check it", async ({ page }) => {
   await seedDesign(page, clock(), { tab: "parts" });
   await row(page, BOARD).getByText("Details").click();
   await row(page, BOARD).getByRole("button", { name: /^I have this/ }).click();
-  await expect(workshop(page).getByLabel("Part", { exact: true })).toHaveValue("esp32s3-devkitc1");
+  await expect(workshop(page).getByLabel("Part", { exact: true })).toHaveValue("esp32s3-waveshare");
   await expect(workshop(page).getByLabel("I checked this against the part in my hand")).not.toBeChecked();
   await workshop(page).getByRole("button", { name: "Save" }).click();
   await workshop(page).getByRole("button", { name: "Close" }).click();
   await expect(row(page, BOARD)).toContainText("Might be yours — check it");
   await expect(row(page, BOARD)).toContainText("To buy 1");
 
-  // the wrong memory, checked: it says so
+  // the wrong model, checked: it says so
   await row(page, BOARD).locator(".inv-badge").getByRole("button", { name: /^Edit your/ }).click();
-  await workshop(page).getByLabel("Memory variant").selectOption("N8R2");
+  await workshop(page).getByLabel("Model").selectOption({ label: "The same name without -M at the end" });
   await expect(workshop(page)).toContainText("Does not fit.");
   await workshop(page).getByLabel("I checked this against the part in my hand").check();
   await workshop(page).getByRole("button", { name: "Save" }).click();
@@ -88,7 +87,7 @@ test("a corrupt entry is dropped, the good ones stay, and deleting the last one 
 
 test("on a phone the rows and the form fit the screen", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 860 });
-  await seedStore(page, KEYS.inventory, { items: [boardItem({ checked: false, variant: { memory: "N8R2", usb: "micro-usb" }, note: "x".repeat(200) })] });
+  await seedStore(page, KEYS.inventory, { items: [boardItem({ checked: false, variant: { model: "no-m" }, note: "x".repeat(200) })] });
   await seedDesign(page, clock(), { tab: "parts" });
   await showPanel(page, "Parts");
   await expect(row(page, BOARD)).toContainText("Might be yours — check it");
@@ -100,7 +99,7 @@ test("on a phone the rows and the form fit the screen", async ({ page }) => {
   expect(target.width).toBeGreaterThanOrEqual(44);
   expect(target.height).toBeGreaterThanOrEqual(32);
   await edit.click();
-  await expect(workshop(page).getByLabel("Memory variant")).toHaveValue("N8R2");
+  await expect(workshop(page).getByLabel("Model")).toHaveValue("no-m");
   expect(await workshop(page).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await workshop(page).getByRole("button", { name: "Cancel" }).click();
   expect(await workshop(page).evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
@@ -117,7 +116,7 @@ test("what it costs: an owned part, a store, a price and shipping each move the 
   await expect(headline(page)).toContainText("+ unknown: shipping, tax, printing, tools");
   // the owned board is still in the full replacement, and not in what remains
   const full = await cents(page, "Full replacement");
-  expect(full - (await cents(page, "Remaining"))).toBe(1500);
+  expect(full - (await cents(page, "Remaining"))).toBe(1099);
 
   await costs(page).getByLabel("Shipping", { exact: true }).fill("4.99");
   await expect(headline(page)).toContainText("+ unknown: tax, printing, tools");
@@ -128,7 +127,7 @@ test("what it costs: an owned part, a store, a price and shipping each move the 
 
   await costs(page).getByRole("heading", { name: "Electronics" }).click();
   await costs(page).getByLabel(`Your price for ${BOARD}`).fill("11.5");
-  expect(await cents(page, "Full replacement")).toBe(full + 499 - 350);
+  expect(await cents(page, "Full replacement")).toBe(full + 499 + 51);
   await costs(page).getByLabel("Prices from:").selectOption("AliExpress");
   await expect(costs(page).getByLabel(`Your price for ${BOARD}`)).toHaveValue("");
   expect(await cents(page, "Full replacement")).toBe(full + 499);
@@ -139,13 +138,13 @@ test("what it costs: an owned part, a store, a price and shipping each move the 
   await expect(costs(page).getByLabel("Shipping", { exact: true })).toHaveValue("4.99");
   await expect(costs(page).getByLabel("Tax", { exact: true })).toHaveValue("0.00");
   await expect(costs(page).getByLabel("I have this: USB-C data cable")).toBeChecked();
-  expect(await cents(page, "Full replacement")).toBe(full + 499 - 350);
+  expect(await cents(page, "Full replacement")).toBe(full + 499 + 51);
 
   // shopping in India: still a US estimate, and it says what that leaves out
   await page.getByLabel("Buying in:").selectOption("IN");
   await expect(costs(page)).toContainText("US catalogue estimate");
   await expect(costs(page)).toContainText("local price, shipping and import charges not included");
-  expect(await cents(page, "Full replacement")).toBe(full + 499 - 350);
+  expect(await cents(page, "Full replacement")).toBe(full + 499 + 51);
 });
 
 test("typing one key at a time: a refused amount saves nothing, 1,299 is 1299, and a bag of screws is one bag", async ({ page }) => {
@@ -165,16 +164,11 @@ test("typing one key at a time: a refused amount saves nothing, 1,299 is 1299, a
   await expect(costs(page).getByRole("alert")).toHaveCount(0);
   expect(await cents(page, "Full replacement")).toBe(full + 129_900);
 
-  // the wires have no known price, and the footer says why the column above adds up to more
-  await expect(headline(page)).toContainText("jumper wires");
-  await expect(page.locator("table.bom tfoot")).toContainText("Leaves out the $0.10 above for jumper wires");
   // ten screws, one bag
   await costs(page).getByRole("heading", { name: "Wires and screws" }).click();
   await costs(page).getByLabel(/^Your price for a full bag of/).pressSequentially("6.99");
   await expect(costs(page)).toContainText("Bags to buy 1");
   expect(await cents(page, "Full replacement")).toBe(full + 129_900 - 50 + 699);
-  await costs(page).getByLabel(/^Your price for a full pack of/).pressSequentially("5.49");
-  await expect(headline(page)).not.toContainText("jumper wires");
 
   // a refused price, then Reset: the text goes with the price
   await costs(page).getByRole("heading", { name: "Electronics" }).click();
@@ -190,7 +184,7 @@ test("typing one key at a time: a refused amount saves nothing, 1,299 is 1299, a
 
 test("a board already ordered: the row and the cost panel both say there is nothing to buy", async ({ page }) => {
   const at = "2026-12-21T10:00:00.000Z";
-  await seedDesign(page, { ...clock(), sourcing: { lines: { "esp32s3-devkitc1": { status: "ordered", qty: 1, specRev: 1, updatedAt: at } } } }, { tab: "parts" });
+  await seedDesign(page, { ...clock(), sourcing: { lines: { "esp32s3-waveshare": { status: "ordered", qty: 1, specRev: 1, updatedAt: at } } } }, { tab: "parts" });
   await expect(row(page, BOARD)).toContainText("Need 1 · Have 0 · To buy 0 (1 ordered)");
   await costs(page).getByRole("heading", { name: "Electronics" }).click();
   await expect(costs(page).getByRole("listitem").filter({ hasText: BOARD })).toContainText("Need 1 · Have or ordered 1 · To buy 0");

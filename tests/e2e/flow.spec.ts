@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
-import { selectParts } from "../../src/derive/selectParts";
+import { olderParts } from "../v1/_kit/docs";
 import { assignPins } from "../../src/derive/assignPins";
 import { expectOpen, more, panel, showPanel } from "./panel";
 
@@ -17,13 +17,13 @@ async function startWith(page: Page, sentence: string) {
 const adjust = (page: Page) => more(page, "Adjust");
 
 test("chat → adjust → export, with a fit error on a too-small width", async ({ page }) => {
-  await startWith(page, "a cute desk robot that shows the time, reminds me of things and nods");
+  await startWith(page, "a cute desk robot that shows the time and reminds me of things");
   await adjust(page);
   await expect(page.getByLabel("Show the time")).toBeChecked();
 
   await showPanel(page, "Parts");
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByRole("table").getByText("ESP32-S3 DevKitC-1 board")).toBeVisible();
+  await expect(page.getByRole("table").getByText("ESP32-S3-DEV-KIT-N8R8-M board")).toBeVisible();
 
   await showPanel(page, "Bot");
   await expect(page.locator("canvas")).toBeVisible();
@@ -104,7 +104,7 @@ test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
 
   await showPanel(page, "Parts");
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)').first()).toBeVisible();
+  await expect(page.getByText("Waveshare 2.4inch LCD Module (ILI9341, 240×320)").first()).toBeVisible();
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 
   await showPanel(page, "Bot");
@@ -113,10 +113,10 @@ test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
   await expect(page.getByText("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.")).toBeVisible();
 });
 
-test("a saved design with the old OLED moves to the bigger screen", async ({ page }) => {
+test("a saved design with the old OLED moves to today's parts", async ({ page }) => {
   const doc = newProject("an old clock bot");
   doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }];
-  doc.parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+  doc.parts = olderParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
   doc.pins = assignPins(doc.parts);
   doc.shell.params = { ...doc.shell.params, width: 80, cornerRadius: 12 };
   const designs = { state: { designs: [{ id: "old", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "old" }, version: 0 };
@@ -128,15 +128,15 @@ test("a saved design with the old OLED moves to the bigger screen", async ({ pag
   }, designs);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
-  await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)')).toBeVisible();
+  await expect(page.getByText("Updated to parts you can buy today, in a body they can be put together in.")).toBeVisible();
+  await expect(page.getByText("Waveshare 2.4inch LCD Module (ILI9341, 240×320)")).toBeVisible();
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 });
 
-test("an unbuilt design saved before the power hub moves to it and says so", async ({ page }) => {
+test("an unbuilt design saved before the power hub moves to today's parts and says so", async ({ page }) => {
   const doc = newProject("an old nodding bot");
   doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }, { id: "nod", enabled: true }];
-  doc.parts = selectParts(["clock", "face", "nod"], "rounded-cube", { power: false });
+  doc.parts = olderParts(["clock", "face", "nod"], "rounded-cube", { power: false });
   doc.pins = assignPins(doc.parts);
   const designs = { state: { designs: [{ id: "old", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "old" }, version: 0 };
   await page.goto("/make");
@@ -147,14 +147,14 @@ test("an unbuilt design saved before the power hub moves to it and says so", asy
   }, designs);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByText("Updated to power through the hub from a 5V 3A adapter.")).toBeVisible();
-  await expect(page.getByText("USB-C power adapter, 5V 3A — you may already have one")).toBeVisible();
+  await expect(page.getByText("Updated to parts you can buy today, in a body they can be put together in.")).toBeVisible();
+  await expect(page.getByText("USB-C phone charger (5V, 1A or more)")).toBeVisible();
 });
 
-test("a half-built design moved to the bigger screen says so in the guide", async ({ page }) => {
+test("a half-built design keeps its parts and its place in the guide", async ({ page }) => {
   const doc = newProject("a half-built clock bot");
   doc.features = [{ id: "clock", enabled: true }, { id: "face", enabled: true }];
-  doc.parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+  doc.parts = olderParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
   doc.pins = assignPins(doc.parts);
   doc.guide = { completed: ["kit", "prep"], current: 2 };
   const designs = { state: { designs: [{ id: "half", name: null, doc, updatedAt: "2026-01-01T00:00:00.000Z", baseUpdatedAt: null, dirty: false }], openId: "half" }, version: 0 };
@@ -166,7 +166,7 @@ test("a half-built design moved to the bigger screen says so in the guide", asyn
   }, designs);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Mount the ESP32 board" })).toBeVisible();
-  await expect(page.getByRole("main").getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
+  await expect(page.getByText(/^Updated to /)).toHaveCount(0);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Check your kit/ }).click();
-  await expect(page.getByRole("main").getByText("Updated to the bigger 2.4-inch screen.")).toBeVisible();
+  await expect(page.getByText(/^Updated to /)).toHaveCount(0);
 });

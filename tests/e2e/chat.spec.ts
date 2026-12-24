@@ -47,9 +47,9 @@ test("the first message starts the design: reply, change notes and the clock's p
   await expect(chatLog(page).getByRole("list", { name: "Changes" })).toContainText("Body → Retro TV");
   await showPanel(page, "Parts");
   const table = page.getByRole("tabpanel", { name: "Parts" }).getByRole("table");
-  await expect(table).toContainText("ESP32-S3 DevKitC-1 board");
-  await expect(table).toContainText("Passive buzzer 12 mm");
-  await expect(table).toContainText("IPS colour screen");
+  await expect(table).toContainText("ESP32-S3-DEV-KIT-N8R8-M board");
+  await expect(table).toContainText("TDK PS1240P02BT buzzer");
+  await expect(table).toContainText("Waveshare 2.4inch LCD Module");
 });
 
 test("wider shows 122 → 127 with Undo; Undo restores it, then says it is gone", async ({ page }) => {
