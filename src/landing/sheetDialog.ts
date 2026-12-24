@@ -35,9 +35,9 @@ function markup(sheet: Sheet, sentence: string): Html {
           </ul>
         </div>
         <div class="lp-hub">
-          <strong>Power board</strong>
+          <strong>${hub ? "Power board" : "Its power pins"}</strong>
           <ul>
-            ${["5V", "3V3", "GND"].map((x) => html`<li data-pin="${x}">${x === "GND" ? "Ground" : x}</li>`)}
+            ${["5V", "3V3", "GND"].filter((x) => hub || wired.some((r) => r.wires.some((w) => w.to === x))).map((x) => html`<li data-pin="${x}">${x === "GND" ? "Ground" : x}</li>`)}
           </ul>
         </div>
       </div>
@@ -57,9 +57,11 @@ export function sheetDialog(dialog: HTMLDialogElement, signal: AbortSignal) {
     const o = box.getBoundingClientRect();
     svg.setAttribute("viewBox", `0 0 ${o.width} ${o.height}`);
     const used: Record<string, number> = {};
+    const board = sheet.rows.some((r) => r.id === HUB);
     const end = (to: string): [number, number] | null => {
-      const hub = to.startsWith("HUB-");
-      const pin = hub ? to.slice(4).replace("_IN", "") : to;
+      // Without a power board, those wires go to the brain's own power pins.
+      const hub = to.startsWith("HUB-") || (!board && !to.startsWith("GPIO"));
+      const pin = hub ? to.replace("HUB-", "").replace("_IN", "") : to;
       const r = box.querySelector(`${hub ? ".lp-hub" : ".lp-chip"} [data-pin="${pin}"]`)?.getBoundingClientRect();
       if (!r) return null;
       const key = `${hub} ${pin}`;

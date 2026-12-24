@@ -160,7 +160,11 @@ test("every part and wire can be opened and closed", async ({ page }) => {
   await ready(page);
   await page.locator("#build").getByRole("button", { name: "See every part and wire" }).click();
   const sheet = page.getByRole("dialog", { name: "Every part and wire" });
-  await expect(sheet).toContainText("ESP32-S3-DEV-KIT-N8R8-M board");
+  await expect(sheet).toContainText("ESP32-S3-DEV-KIT-N8R8-M");
+  // there is no power board any more: every wire is drawn to a pin of the brain
+  await expect(sheet).not.toContainText("Power board");
+  const wires = Number(/(\d+) wires, and/.exec((await sheet.textContent())!)![1]);
+  await expect(sheet.locator(".lp-wires path")).toHaveCount(wires);
   await expect(sheet.locator("svg path").first()).toBeAttached();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
