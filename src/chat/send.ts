@@ -12,6 +12,7 @@ import { readTime } from "@/intake/when";
 import { answerFor, readMessage, type Message } from "@/intake/message";
 import { readName } from "@/intake/name";
 import { readQuiet } from "@/intake/quiet";
+import { notEnglish } from "@/intake/spelling";
 import { featuresNamed, leftOut, onlyTopics } from "@/intake/words";
 import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
@@ -25,7 +26,7 @@ import { stillLacking } from "./aiRules";
 import { factAnswer } from "./facts";
 import { asksUndo, isPraise, YOURE_WELCOME } from "./talk";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
-import { actionsFor, alreadyText, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
+import { actionsFor, alreadyText, trueOf, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
 import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { designSummary } from "./summary";
@@ -188,14 +189,25 @@ function handleReply(designId: string, reply: string, edits: Edit[], extra?: Ext
   applyAndReply(designId, text, edits, extra);
 }
 
+/** Their printer, money and home: known, but nothing to build. */
+const ABOUT_THEM = /\b(?:printers?|print\s+(?:it|the|my)|budget|dollars|wi-?fi|solder\w*)\b/i;
+const stemsOf = (s: string): string[] => (s.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !/^(?:with|that|this|your|from|some|able|like|have|around|does)$/.test(w)).map((w) => w.replace(/(?:ing|es|s)$/, "").slice(0, 6));
+function sameWish(a: string, b: string): boolean {
+  const [x, y] = [stemsOf(a), stemsOf(b)];
+  const both = y.filter((w) => x.includes(w)).length;
+  return a.toLowerCase() === b.toLowerCase() || (both > 0 && both * 2 >= Math.min(x.length, y.length));
+}
+
 /** The wishes among these edits that Poiara really lacks. A model may list what was ruled out, or a feature there is. */
 function lackingIn(message: string, edits: Edit[]): string[] {
   const all = edits.flatMap((e) => (e.kind === "cannot" ? e.wishes : []));
   const known = Object.values(FEATURES).map((f) => f.name.toLowerCase());
   const vague = /^\W*(?:surprise(?:\s+me)?|something|anything|(?:be\s+)?(?:fun|cute|nice|cool|small|tiny|loud|gentle))\W*$/i;
   const list = all.filter((w) => !known.includes(w.trim().toLowerCase()) && !vague.test(w) && !(featuresNamed(w).length > 0 && !leftOut(w).length) && !(/\bname|\bcalled\b/i.test(w)) && !(readName(message).name && w.includes(readName(message).name!)) && !readQuiet(w).quiet);
-  const lacking = stillLacking(list, edits);
-  return lacking.filter((w, i) => lacking.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i && !lacking.some((x) => x !== w && x.length < w.length && w.toLowerCase().includes(x.toLowerCase())));
+  const reminds = edits.some((e) => e.kind === "set_features" && e.add.includes("reminders"));
+  const lacking = stillLacking(list, edits).filter((w) => !ABOUT_THEM.test(w) && !(reminds && /\b(?:remember|forget\w*|keep\s+track)\b/i.test(w)));
+  // The two looks at a message name the same wish in other words: "shows the weather", "show the weather".
+  return lacking.filter((w, i) => !lacking.slice(0, i).some((x) => sameWish(x, w)));
 }
 const lackText = (wishes: string[]): string => `I can't build ${wishes.map((w) => `"${w}"`).join(" or ")} yet, so I left that out.`;
 
@@ -219,7 +231,7 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
       const local = chatRules(message, doc);
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
-    const honest = honestWords(reply, request) || (already.length ? alreadyText(already) : "") || (wishes.length ? lackText(wishes) : "") || (asks ? (factAnswer(message, doc) ?? "") : "");
+    const honest = trueOf(honestWords(reply, request), doc) || (already.length ? alreadyText(already) : "") || (wishes.length ? lackText(wishes) : "") || (asks ? (factAnswer(message, doc) ?? "") : "");
     return handleReply(designId, honest || NOTHING_CHANGED, [], extra);
   }
   const first: FirstContext | undefined =
@@ -227,9 +239,11 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
       ? undefined
       : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}), ...(notes.length ? { notes } : {}) };
   const { patch } = extra;
-  const honest = patch?.unsupported ? { patch: { ...patch, unsupported: lackingIn(message, [...edits, { kind: "cannot", wishes: [...patch.unsupported, ...wishes] }]) } } : {};
+  // Words of another language can't be checked against what was built: there only the model that built it is asked.
+  const looked = patch?.unsupported && !(notEnglish(message) && source === "claude") ? patch.unsupported : [];
+  const honest = patch?.unsupported ? { patch: { ...patch, unsupported: lackingIn(message, [...edits, { kind: "cannot", wishes: [...looked, ...wishes] }]) } } : {};
   // A question beside the change: the model's own answer to it, without anything it says it did.
-  const answer = source === "claude" && !first && message.includes("?") ? honestWords(reply, !/\?\s*$/.test(message)).replace(/[^.!?]*\?/g, "").trim() : "";
+  const answer = source === "claude" && !first && message.includes("?") ? trueOf(honestWords(reply, !/\?\s*$/.test(message)), doc).replace(/[^.!?]*\?/g, "").trim() : "";
   const note = [untimedText(brief.untimed), ...notes, wishes.length && !answer ? lackText(wishes) : "", answer].filter(Boolean).join(" ");
   handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note, already: alreadyText(already) }) });
 }
@@ -309,6 +323,9 @@ export async function sendChat(text: string): Promise<void> {
   const designId = project().openId;
   say(designId, "user", message);
   if (asksUndo(message)) return undoInWords(designId);
+  // "Perfect!" after a question is a yes; by itself it asks for nothing, whatever a model makes of it.
+  const asked = [...(useChat.getState().byDesign[designId] ?? [])].reverse().find((m) => m.role === "assistant");
+  if (isPraise(message) && !/\?/.test([asked?.text, ...(asked?.refused ?? [])].join(" "))) return say(designId, "assistant", YOURE_WELCOME);
   await answerChat(designId, message);
 }
 
@@ -433,8 +450,10 @@ export async function startChat(text: string): Promise<void> {
   // Claude's reading arrives only now. When it finds nothing Poiara can build, the card comes after all, and the
   // body and the answers go back to what they were, unless the person changed them meanwhile.
   const gate = async (answer: Answer): Promise<boolean> => {
-    if (builds(answer)) return false;
     const map = await mapped;
+    // "A robot that brews coffee": the model may offer a clock with it, but nothing of that was asked for.
+    const other = answer?.edits.some((e) => e.kind === "cannot" && e.wishes.length) && !answer.edits.some((e) => e.kind === "set_rule") && !map.features.length && !mapPromptRules(message).features.length;
+    if (builds(answer) && !other) return false;
     const now = project();
     if (map.source !== "claude" || map.features.length || !map.unsupported.length || now.openId !== designId || now.project.parts.length) return false;
     const read = readIntent(message, map);

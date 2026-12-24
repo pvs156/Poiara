@@ -4,6 +4,7 @@ import type { Edit } from "@/chat/edits";
 import { exclusionsOf } from "@/model/v1/brief";
 import { fitIssuesFor } from "@/geometry/fit";
 import { messageOf } from "@/behavior/say";
+import { colourName } from "@/model/plastics";
 import { displayName } from "@/model/designs";
 import { json, load } from "../c/_load";
 
@@ -162,6 +163,46 @@ describe("what it can't do", () => {
   it("thanks gets a friendly word", async () => {
     expect((await talk(CLOCK, ["thanks, that's perfect!", []])).text).not.toMatch(/Nothing in your design/);
   });
+});
+
+describe("small things people say", () => {
+  it("let it beep: the sound comes back, for the message too", async () => {
+    const r = await talk(STRETCH, ["I changed my mind, let it beep", [{ kind: "set_exclusions", add: [], remove: ["sound"] }]]);
+    expect(r.out).toEqual([]);
+    expect(r.on).toContain("alarm-sound");
+    expect(r.rules[0].does).toEqual(["message", "sound"]);
+  });
+  it("a baby that sleeps lifts nothing", async () => {
+    const r = await talk(STRETCH, ["make it blue, my baby sleeps here", [{ kind: "set_exclusions", add: [], remove: ["sound"] }, { kind: "set_color", hex: "#0000ff" }]]);
+    expect(r.out).toEqual(["sound"]);
+  });
+  it("thanks changes nothing, whatever the model makes of it", async () => {
+    const r = await talk(STRETCH, ["thanks, that's perfect!", [feats("reminders", "face")]]);
+    expect(r.on).toEqual(["clock"]);
+  });
+  it("a wish for coffee alone builds nothing, and says why", async () => {
+    const r = await talk(["make me a robot that brews coffee", [feats("clock"), { kind: "cannot", wishes: ["brew coffee"] }], "", { features: [], unsupported: ["brews coffee"] }]);
+    expect(r.on).toEqual([]);
+    expect(r.text).toMatch(/can't build "brews coffee"/);
+  });
+  it("says one wish once, and never their printer", async () => {
+    const r = await talk(["a clock that also shows the weather, I don't own a 3D printer", [feats("clock"), { kind: "cannot", wishes: ["show the weather", "print the body myself"] }], "", { unsupported: ["shows the weather"] }]);
+    expect(r.text.match(/weather/g)).toHaveLength(1);
+    expect(r.text).not.toMatch(/print the body myself/);
+  });
+  it("words beside timed messages are not called reminders without a time", async () => {
+    const r = await talk(["pills at 8, 14 and 20 every day, loud please", ["08:00", "14:00", "20:00"].map((t) => at(t, "Time for your pills!"))]);
+    expect(r.rules).toHaveLength(3);
+    expect(r.text).not.toMatch(/gave no time/);
+  });
+  it("never says a silent design speaks", async () => {
+    const r = await talk(CLOCK, ["can you connect it to Alexa?", [], "No, it can't work with Alexa. It can show the time and speak on its own."]);
+    expect(r.text).toBe("No, it can't work with Alexa.");
+  });
+});
+
+it("a dark colour keeps its name", () => {
+  expect(["#1e3a24", "#111111", "#9ca3af", "#1f3864", "#ffb6c1", "#f4efe6"].map(colourName)).toEqual(["dark green", "black", "grey", "dark blue", "pink", "white"]);
 });
 
 describe("a voice without ears", () => {

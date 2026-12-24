@@ -17,6 +17,8 @@ export type MapResult = {
 /** The features with everything they need. With exclusions, without what they rule out. */
 export const withDependencies = (ids: FeatureId[], excluded: readonly ExclusionId[] = []): FeatureId[] => resolveFeatures(ids, excluded).features;
 
+/** "I keep forgetting everything." */
+const FORGETS = /\b(?:i|i'm|we)\s+(?:\w+\s+){0,2}forget(?:ful|ting)?\b/i;
 function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
   if (w.some((x) => ["pod", "pods"].includes(x))) return "pod";
@@ -51,6 +53,7 @@ export function mapPromptRules(prompt: string): MapResult {
     list = remindsOf(clause);
     unsupported.push(...leftOut(clause));
   });
+  if (!found.size && FORGETS.test(prompt)) return fitToStyle({ features: withDependencies(["reminders"]), unsupported: [], styleId: styleFrom(prompt), source: "rules" });
   // Company, a gift, a friend: a face to look at, when nothing else is named.
   if (!found.size && wantsSomeone(prompt) && !unsupported.some((u) => !wantsSomeone(u))) return fitToStyle({ features: withDependencies(["face"]), unsupported: [], styleId: styleFrom(prompt), source: "rules" });
   return fitToStyle({ features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" });

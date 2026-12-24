@@ -56,8 +56,8 @@ export function colourName(hex: string): string {
   const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)];
   const light = (max + min) / 2;
   const d = max - min;
-  if (max < 0.2) return "black";
-  if (d < (light > 0.82 ? 0.07 : 0.12)) return light > 0.82 ? "white" : light < 0.25 ? "black" : "grey";
+  if (max < 0.15) return "black";
+  if (light > 0.82 ? d < 0.07 : d / max < 0.2) return light > 0.82 ? "white" : light < 0.25 ? "black" : "grey";
   const hue = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
   if ((hue < 20 || hue > 285) && light > 0.7) return "pink";
   if (hue >= 15 && hue < 45 && light < 0.38) return "brown";

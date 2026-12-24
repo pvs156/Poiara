@@ -70,6 +70,8 @@ const TALKING = /\b(?:speech|speak\w*|talk\w*|speakers?)\b/i;
 const A_BIT = /\b(?:a\s+(?:little|tiny|wee)?\s*(?:bit|touch|tad|smidge|hair)|a\s+little|slightly|somewhat)\b/i;
 const EURO = /(?:[£€₹¥]\s?\d[\d,.]*|\d[\d,.]*\s?(?:[£€₹¥]|euros?|pounds?|quid|rupees|gbp|eur|inr|yen|cad|aud))/i;
 const TWO_TONE = /\b(?:two|2|three|3|multi)[\s-]*(?:tone|colou?r)/i;
+/** "Let it beep", "it should talk", "add a sound": asks for it now. */
+const LETS = /\b(?:let|allow|add|give|want|need|bring|use|should|may|can)\b/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
 
 /** Asking for something by name lifts what ruled it out. A speaker lifts "no sound", but not the beeps that went with it. */
@@ -147,10 +149,15 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const exclusions = ofKind(planned, "set_exclusions");
   // Claude's own exclusions count; it can't lift one the person has not talked about.
   const extra = exclusions.flatMap((e) => e.add).filter((x) => !(deaf && x.what === "voice") && (foreign || x.what !== "button" || BUTTON.test(message)) && (foreign || x.what !== "motion" || MOVES.test(message)) && !(b.quiet && NOISE.includes(x.what)) && !byModel.some((e) => e.add.some((f) => asked(b).includes(f) && ruledOutBy(f, [x.what]))) && !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)) || (b.exclude.length > 0 && !HUSH.test(message)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
+  // "Let it beep": the model may lift what the person talks about now, as long as they don't say no to anything.
+  const spokenOf = (x: ExclusionId): boolean => asked(b).some((f) => ruledOutBy(f, [x])) || (x === "sound" && /\b(?:sounds?|noises?|loud\w*)\b/i.test(message));
+  const lifted = NEGATES.test(message) || !LETS.test(message) || /\?\s*$/.test(message) || said.kind !== "request" ? [] : exclusions.flatMap((e) => e.remove).filter((x) => had.includes(x) && spokenOf(x) && !b.allow.includes(x));
+  b.allow = [...b.allow, ...lifted];
   const stated: SaidBrief = { ...b, exclude: [...b.exclude, ...extra.map((x) => ({ what: x.what, said: x.said ?? message.slice(0, 300) }))] };
   const now = (): ExclusionId[] => uniq([...had.filter((x) => !stated.allow.includes(x)), ...stated.exclude.map((e) => e.what)]);
 
   let add = uniq(byModel.flatMap((e) => e.add)).filter(allowed);
+  if (lifted.length) add = uniq([...add, ...asked(b).filter((f) => ruledOutBy(f, lifted))]);
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
   const rules = change || !aboutRules ? [] : [...theirs, ...(first || b.schedules.length ? [] : ofKind(planned, "remove_rule"))];
   const printers = b.printer || b.answers.printerAccess === "none" || b.answers.printerAccess === "service" ? [] : ofKind(planned, "set_printer");
@@ -225,7 +232,7 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const plastic = first && !other.some((e) => e.kind === "set_color") ? hexIn(b.rest) : null;
   const theirName = ofKind(planned, "rename").at(-1)?.name;
   // A name nobody asked for is a label: the design makes a short one from what it does.
-  const name = b.name ?? (theirName && (source === "rules" || foreign || asksForName(message) || AGREES.test(message)) ? theirName : null);
+  const name = b.name ?? (theirName && (source === "rules" || foreign || asksForName(message) || AGREES.test(message)) && !(foreign && !b.name && !asksForName(message) && !(theirName.length <= 24 && whole.indexOf(theirName) > 0)) ? theirName : null);
   const wishes = uniq(ofKind(planned, "cannot").flatMap((e) => e.wishes));
   const painted = ofKind(planned, "set_color").at(-1)?.hex;
   if ((TWO_TONE.test(message) || new Set(plasticsIn(b.rest).map((p) => p.plastic)).size > 1) && (painted || plastic)) notes.push(`The whole body is printed in one colour, so I chose ${colourName(painted ?? plastic!)}.`);
@@ -235,6 +242,8 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
     notes.push(usd ? `I count in US dollars, so I took ${money} as about $${Math.round(usd)}.` : `I count in US dollars: tell me what ${money} is in dollars and I'll keep to it.`);
   }
   const colour: Edit[] = plastic ? [{ kind: "set_color", hex: plastic }] : [];
+  // "Nods" and "loud please" beside timed messages are no reminders of their own.
+  b.untimed = b.untimed.filter((x) => !featuresNamed(x).length && !/^\W*(?:loud(?:ly)?|please|quiet(?:ly)?|silent(?:ly)?|thanks|thank\s+you)\b/i.test(x));
   return {
     brief: b,
     ...(already.length ? { already } : {}),

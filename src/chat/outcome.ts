@@ -93,6 +93,8 @@ export function quietText(doc: ProjectDoc): string {
 }
 const quietLines = (before: ProjectDoc, after: ProjectDoc): string[] => (same(hoursOf(before), hoursOf(after)) ? [] : [quietText(after) || "It has no quiet hours any more."]);
 
+const sizeOf = (d: ProjectDoc): string => (["width", "depth", "height"] as const).map((k) => roundMm(d.shell.params[k])).join(" × ");
+
 function partLines(before: ProjectDoc, after: ProjectDoc): string[] {
   const ids = (d: ProjectDoc) => new Set(d.parts.map((l) => l.partId));
   const [a, b] = [ids(before), ids(after)];
@@ -130,7 +132,8 @@ export function changeLines(before: ProjectDoc, after: ProjectDoc, names: { befo
   if (before.parts.length) out.push(...partLines(before, after));
   if (before.shell.styleId === after.shell.styleId) {
     const sized = SIZES.filter(([k]) => before.shell.params[k] !== after.shell.params[k]);
-    if (sized.length) out.push(`The ${list(sized.map(([k, label]) => `${label} is now ${roundMm(after.shell.params[k] as number)}${k === "faceScale" ? "" : " mm"} (it was ${roundMm(before.shell.params[k] as number)})`))}.`);
+    if (sized.length > 3) out.push(`It is now ${sizeOf(after)} mm (it was ${sizeOf(before)}).`);
+  else if (sized.length) out.push(`The ${list(sized.map(([k, label]) => `${label} is now ${roundMm(after.shell.params[k] as number)}${k === "faceScale" ? "" : " mm"} (it was ${roundMm(before.shell.params[k] as number)})`))}.`);
   }
   // A new body comes in its own colour: only another one was asked for.
   const { styleId, params } = after.shell;
@@ -154,7 +157,7 @@ export function changeReply(before: ProjectDoc, after: ProjectDoc, more: { /** S
 /** Words that say something was changed. Said by a planner that changed nothing, they would be false. */
 export const CLAIMS = /\b(?:done|all set|(?:i(?:'ve| have)?|it(?:'s| is| now)?|that(?:'s| is)?)\s+(?:now\s+|just\s+|been\s+)?(?:added|removed|moved|changed|set|made|turned|switched|updated|renamed|scheduled|muted|swapped|will\s+now)|^(?:added|removed|moved|changed|updated|renamed|scheduled|switched)|(?:let\s+me|i'll|i\s+will)\s+(?:\w+\s+)?(?:set|add|remove|move|change|make|turn|switch|update|schedule|put))\b/im;
 
-const REFUSES = /\?\s*$|\b(?:can't|cannot|can\s+not|unable|doesn't|don't|isn't|aren't|not\s+(?:yet|possible|supported|something)|no\s+(?:way|part))\b/i;
+const REFUSES = /\?\s*$|\bcan\s+only\s+help\b|\b(?:can't|cannot|can\s+not|unable|doesn't|don't|isn't|aren't|not\s+(?:yet|possible|supported|something)|no\s+(?:way|part))\b/i;
 /**
  * What may be shown of a planner's words when nothing changed: never a sentence that says something was done. For a
  * request, only what it can't do or asks back, so "Here is your silent clock!" is never said of an empty design.
@@ -167,6 +170,22 @@ export function honestWords(reply: string, request: boolean): string {
     .filter((x) => x.trim() && !CLAIMS.test(x) && (!request || REFUSES.test(x)))
     .join(" ")
     .trim();
+}
+
+/** What it does, said of a robot that has no such part. A sentence that says no, or what could be added, is fine. */
+const TELLS: [FeatureId[], RegExp][] = [
+  [["speech", "voice"], /\b(?:speaks?|talks?|says?\s+(?:it|them)|out\s+loud)\b/i],
+  [["voice"], /\b(?:listens?|hears?|voice\s+commands?)\b/i],
+  [["nod"], /\bnods?\b/i],
+];
+const UNLESS = /\b(?:no|not|never|without|can't|cannot|doesn't|don't|isn't|won't|if|could|add|adding|would|want|other)\b/i;
+/** The model's words without a claim about a part this design doesn't have. */
+export function trueOf(reply: string, doc: ProjectDoc): string {
+  if (!doc.parts.length) return reply;
+  const has = on(doc);
+  const wrong = (s: string) => TELLS.some(([ids, re]) => !ids.some((id) => has.includes(id)) && re.test(s));
+  // A comma apart, "no Alexa, but it can speak" says both: the part that is wrong goes with its sentence.
+  return reply.split(/(?<=[.!?])\s+|\n+/).filter((s) => !wrong(s) || (UNLESS.test(s) && !/\bit\s+can\b(?:(?!\bnot\b)[^.])*\b(?:speak|talk|listen|nod)\b/i.test(s))).join(" ").trim();
 }
 
 /** Things to be reminded of that had no time beside others that did. */
