@@ -214,7 +214,7 @@ describe("small things people say", () => {
   it("a size asked for in the first message is answered", async () => {
     const size = (v: number) => (["width", "depth", "height"] as const).map((param): Edit => ({ kind: "set_size", param, value: v }));
     const small = await talk(["a tiny desk clock, no bigger than 7 cm in any direction", [feats("clock"), ...size(70)]]);
-    expect(small.text).toMatch(/It is 116 × 74 × 70 mm\. That is as small as the parts inside allow\./);
+    expect(small.text).toMatch(/It is 111.5 × 84 × 70 mm\. That is as small as the parts inside allow\./);
     const wide = await talk(["a mint green clock, 12 cm wide", [feats("clock"), { kind: "set_size", param: "width", value: 120 }]]);
     expect(wide.text).toMatch(/It is 120 × 104 × 58 mm\./);
     expect(wide.text).not.toMatch(/as small as/);

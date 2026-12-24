@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { pinBudget, powerBudget, budgetIssues, hubPorts } from "@/derive/budgets";
 import { getPart } from "@/catalog/parts";
-import { selectParts } from "@/derive/selectParts";
+import { selectParts as todaysParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { SIGNAL_POOL } from "@/derive/assignPins";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";
@@ -38,6 +39,21 @@ describe("power budget", () => {
     const one = powerBudget([{ partId: "servo-sg90", qty: 1, role: "x" }]);
     const two = powerBudget([{ partId: "servo-sg90", qty: 2, role: "x" }]);
     expect(two.typicalMa).toBe(2 * one.typicalMa);
+  });
+});
+
+describe("today's parts, powered through the board's own USB port", () => {
+  const all = (style: "rounded-cube" | "retro-tv" | "pod") => todaysParts(withDependencies(["clock", "face", "reminders", "dismiss-button", "speech", "voice"]), style);
+  it("every mix stays under the 500 mA a USB port gives", () => {
+    for (const style of STYLE_IDS) {
+      const b = powerBudget(all(style));
+      expect(b.budgetMa).toBe(500);
+      expect(b.peakMa).toBeLessThanOrEqual(500);
+      expect(budgetIssues(all(style))).toEqual([]);
+    }
+  });
+  it("one more part that needs 5V is refused: the board has one such pin", () => {
+    expect(budgetIssues([...all("pod"), { partId: "amp-max98357a", qty: 1, role: "x" }]).length).toBeGreaterThan(0);
   });
 });
 

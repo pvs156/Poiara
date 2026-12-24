@@ -20,9 +20,10 @@ import { setView, useView } from "@/ui/make/view";
 import { useWork } from "@/ui/workspace/work";
 import { designWith } from "../v1/_kit/docs";
 import { change, click, mount, type Mounted } from "../v1/_kit/render";
+import { FAKE_PIECES } from "../v1/_kit/pack";
 import { openDesign, openNothing, texts } from "../v1/_kit/screens";
 
-const doc = () => designWith(["clock", "face", "nod"], "rounded-cube", "a desk robot");
+const doc = () => designWith(["clock", "face"], "rounded-cube", "a desk robot");
 let m: Mounted | null = null;
 const $ = (s: string) => m!.host.querySelector<HTMLElement>(s)!;
 const button = (name: string | RegExp, root: ParentNode = m!.host) => [...root.querySelectorAll("button")].find((b) => (typeof name === "string" ? b.textContent!.trim() === name : name.test(b.textContent!)))!;
@@ -135,11 +136,22 @@ describe("the conversation", () => {
 });
 
 describe("building the real one", () => {
-  const go = async () => {
-    await open();
-    await change(() => useModel.setState({ status: "ready", pieces: [], builtKey: modelKey(useProject.getState().project) }));
+  const still = () => designWith(["clock", "face"], "rounded-cube", "a desk robot");
+  const go = async (d = still()) => {
+    openDesign(d);
+    m = await mount(<Studio />);
+    await change(() => useModel.setState({ status: "ready", pieces: [{ ...FAKE_PIECES[0], assembly: [] }], builtKey: modelKey(useProject.getState().project) }));
     await click($(".mk-go"));
   };
+  it("a nodding robot can't be built yet: one press goes on without nodding", async () => {
+    await go(designWith(["clock", "face", "nod"], "rounded-cube", "a desk robot"));
+    expect($(".mk-build").textContent).toContain("The nodding neck can't be built yet");
+    await click(button("Continue without nodding"));
+    const p = useProject.getState().project;
+    expect(p.features.filter((f) => f.enabled).map((f) => f.id)).toEqual(["clock", "face"]);
+    expect(p.shell).toEqual(doc().shell);
+    expect(p.parts.some((l) => l.partId === "servo-sg90")).toBe(false);
+  });
   it("happens in the chat, one step at a time, and yes moves it on", async () => {
     await go();
     expect(useUi.getState().mode).toBe("design");
@@ -157,7 +169,7 @@ describe("building the real one", () => {
     expect(button("All of these are in")).toBeTruthy();
   });
   it("what stops the build comes first, with its fix", async () => {
-    const d = doc();
+    const d = still();
     openDesign({ ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 60 } } });
     m = await mount(<Studio />);
     await click($(".mk-go"));

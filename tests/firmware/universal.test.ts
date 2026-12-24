@@ -4,7 +4,7 @@ import { tmpdir, homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
 import { encodeSettings, decodeSettings, settingsFor, SERVO_SAFE, startupLine, crc32, SETTINGS_OFFSET } from "@/firmware/settings";

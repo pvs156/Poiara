@@ -1,6 +1,7 @@
 /** Which buttons under a message still do something for the design as it is now, with words that are still true. Pure. */
+import { buttonOf } from "@/catalog/roles";
 import { messageOf } from "@/behavior/say";
-import { noddingBlocked } from "@/chat/buildable";
+import { noddingBlocked } from "@/catalog/nodding";
 import { freeTimeFor } from "@/chat/edits";
 import type { ChatAction } from "@/chat/outcome";
 import type { ProjectDoc } from "@/model/project";
@@ -23,7 +24,7 @@ export function liveActions(actions: ChatAction[], doc: ProjectDoc): ChatAction[
         return exclusionsOf(doc).includes(a.what) ? [a] : [];
       case "keep-until-dismissed": {
         const goes = rules.some((r) => r.on && messageOf(r));
-        return goes && !doc.parts.some((p) => p.partId === "button-tact-12mm") && !exclusionsOf(doc).includes("button") ? [a] : [];
+        return goes && !buttonOf(doc.parts) && !exclusionsOf(doc).includes("button") ? [a] : [];
       }
       case "without-nodding":
         return noddingBlocked(doc) ? [a] : [];

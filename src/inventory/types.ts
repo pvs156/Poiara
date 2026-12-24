@@ -1,13 +1,13 @@
 /** Parts the builder already owns, and how they match a design. Pure types for src/stores/inventory.ts. Owner: stream D1. */
 import { z } from "zod";
-import { getPart } from "@/catalog/parts";
+import { canBeOwned } from "@/catalog/roles";
 import { PART_IDS, type PartId } from "@/model/ids";
 import { softArray } from "@/model/v1/soft";
 
 export const OwnedItemSchema = z.object({
   id: z.string().min(1),
-  /** Only parts that new designs use can be recorded. */
-  partId: z.enum(PART_IDS).refine((id) => getPart(id).approved),
+  /** Parts that new designs use, and those of older bots: a row somebody saved is never dropped because the parts moved on. */
+  partId: z.enum(PART_IDS).refine(canBeOwned),
   /** The builder's answer to each variant question for this part, by question id. */
   variant: z.record(z.string(), z.string()),
   qty: z.number().int().min(1),

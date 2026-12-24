@@ -223,8 +223,8 @@ export function settingsFor(project: ProjectDoc, opts: SettingsOptions = {}): Bo
     pins: {
       sda: pin("oled-1.3-sh1106", "SDA"),
       scl: pin("oled-1.3-sh1106", "SCL"),
-      buzzer: pin("buzzer-passive-12mm", "+"),
-      button: pin("button-tact-12mm", "A"),
+      buzzer: fitted.has("buzzer-ps1240") ? pin("buzzer-ps1240", "leg 1") : pin("buzzer-passive-12mm", "+"),
+      button: fitted.has("button-adafruit-4431") ? pin("button-adafruit-4431", "white") : pin("button-tact-12mm", "A"),
       servo: pin("servo-sg90", "Signal"),
     },
     tz: opts.tz ?? posixTz(designTimeZone(project, opts.timeZone ?? "")),

@@ -4,11 +4,11 @@ import { FEATURE_IDS, type FeatureId, type PartId } from "@/model/ids";
 import type { ExclusionId } from "@/model/v1/brief";
 
 export const EXCLUSIONS: Record<ExclusionId, { /** "no sound" */ name: string; features: FeatureId[]; parts: PartId[]; /** "Allow sound" */ allow: string }> = {
-  sound: { name: "no sound", features: ["alarm-sound", "speech", "voice"], parts: ["buzzer-passive-12mm", "amp-max98357a", "speaker-28mm"], allow: "Allow sound" },
-  buzzer: { name: "no buzzer", features: ["alarm-sound"], parts: ["buzzer-passive-12mm"], allow: "Allow the buzzer" },
+  sound: { name: "no sound", features: ["alarm-sound", "speech", "voice"], parts: ["buzzer-ps1240", "buzzer-passive-12mm", "amp-max98357a", "speaker-28mm"], allow: "Allow sound" },
+  buzzer: { name: "no buzzer", features: ["alarm-sound"], parts: ["buzzer-ps1240", "buzzer-passive-12mm"], allow: "Allow the buzzer" },
   voice: { name: "no voice", features: ["speech", "voice"], parts: ["amp-max98357a", "speaker-28mm", "mic-inmp441"], allow: "Allow voice" },
   motion: { name: "no motion", features: ["nod"], parts: ["servo-sg90"], allow: "Allow motion" },
-  button: { name: "no button", features: ["dismiss-button", "voice"], parts: ["button-tact-12mm"], allow: "Allow a button" },
+  button: { name: "no button", features: ["dismiss-button", "voice"], parts: ["button-adafruit-4431", "button-tact-12mm"], allow: "Allow a button" },
 };
 
 /** The exclusion that rules this feature out itself, or null. */

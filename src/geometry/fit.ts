@@ -14,6 +14,7 @@ import { getPart } from "@/catalog/parts";
 import { STYLES, legacyMinimums } from "./styles";
 import { checkFit, fitsZones, headClipsBody, requiredNeckGap } from "./checks";
 import { placeParts } from "./placer";
+import { isKit, kitMinimums, kitPlacements } from "./kit/layout";
 import type { FitIssue, Placement } from "./types";
 
 export const GROW_STEP = 0.02;
@@ -25,11 +26,13 @@ export type SizeKey = (typeof SCALED)[number];
 
 /** Whether the design fits for that layout: `checkFit(...)` is []. */
 export function fits(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams, layout: Layout): boolean {
+  if (isKit(parts)) return checkFit(parts, styleId, params, layout).length === 0;
   return layout === "zones" ? fitsZones(parts, styleId, params) : checkFit(parts, styleId, params, "legacy").length === 0;
 }
 
 /** Where every part sits, for that layout. */
 export function placementsIn(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams, layout: Layout): Placement[] {
+  if (isKit(parts)) return kitPlacements(styleId, parts, params);
   return layout === "legacy" ? STYLES[styleId].legacyLayout(parts, params) : placeParts(styleId, parts, params).placements;
 }
 
@@ -66,8 +69,27 @@ export type FitScale = {
   issues: FitIssue[];
 };
 
+/** A kit's smallest even growth: its minimums say it outright. */
+function kitScale(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams): FitScale {
+  const min = kitMinimums(styleId, parts, params);
+  const need = Math.max(1, ...SCALED.map((k) => (min[k] && params[k] ? min[k] / params[k] : 1)));
+  const s = r2(Math.ceil(need * 100 - 1e-6) / 100);
+  const q: ShellParams = { ...params, neckGap: STYLES[styleId].nods ? Math.max(params.neckGap, min.neckGap ?? 0) : params.neckGap };
+  if (s > 1) for (const k of SCALED) q[k] = r2(params[k] * s);
+  let issues = s > GROW_CAP ? [] : checkFit(parts, styleId, q);
+  if (s > GROW_CAP || issues.length) {
+    // Even growth makes an odd-shaped body too big for its cables: grow only the sizes that are too small.
+    for (const k of SCALED) q[k] = Math.max(params[k], Math.ceil((min[k] ?? 0) * 10 - 1e-6) / 10);
+    issues = SCALED.some((k) => params[k] && q[k] > r2(params[k] * GROW_CAP)) ? [{ code: "too-big", message: "" }] : checkFit(parts, styleId, q);
+    if (!issues.length) return { scale: r2(need), params: q, grownFor: null, issues: [] };
+  }
+  if (s > GROW_CAP || issues.length) return { scale: 1, params, grownFor: null, issues: [{ code: "too-big", message: issues[0]?.message || "This body doesn't fit its parts, even at the largest size." }] };
+  return { scale: s, params: s === 1 && q.neckGap === params.neckGap ? params : q, grownFor: null, issues: [] };
+}
+
 /** The smallest even growth (s ≥ 1, step 0.02, up to 1.6) at which a "zones" design fits. */
 export function fitScale(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams): FitScale {
+  if (isKit(parts)) return kitScale(styleId, parts, params);
   const grownFor = (p: ShellParams) => placeParts(styleId, parts, p).unplaced[0] ?? null;
   if (fitsZones(parts, styleId, params)) return { scale: 1, params, grownFor: null, issues: [] };
   const steps = Math.round((GROW_CAP - 1) / GROW_STEP);
@@ -127,6 +149,7 @@ export function sliderMin(styleId: StyleId, parts: ProjectDoc["parts"], params: 
 
 /** The smallest each size slider can go, by the design's layout: the hand-written minimums, or `sliderMin`. */
 export function minimumsFor(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams, layout: Layout): Partial<Record<SizeKey, number>> {
+  if (isKit(parts)) return Object.fromEntries(Object.entries(kitMinimums(styleId, parts, params)).filter(([k]) => k !== "neckGap").map(([k, v]) => [k, Math.ceil(v * 2) / 2]));
   if (layout === "legacy") return legacyMinimums(styleId, parts, params.cornerRadius);
   const keys = STYLES[styleId].nods ? SCALED : SCALED.filter((k) => k !== "headHeight");
   return Object.fromEntries(keys.map((k) => [k, sliderMin(styleId, parts, params, k)]));

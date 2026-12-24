@@ -34,7 +34,7 @@ describe("a design's own bot", () => {
   });
   it("stands without a screen", () => {
     const data = dataOf(["clock"], { body: mesh() });
-    const r = buildRobot({ ...data, placements: data.placements.filter((p) => p.partId !== "ips-2.4-st7789") }, look());
+    const r = buildRobot({ ...data, placements: data.placements.filter((p) => p.partId !== "ips-2.4-ili9341") }, look());
     expect(r.panel.children).toHaveLength(0);
     r.drawWires(8, 0, 0);
     expect(r.wires.children).toHaveLength(0);

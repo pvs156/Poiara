@@ -3,6 +3,9 @@ import { ruleErrors } from "@/behavior/rules";
 import { messageOf, sayWhen } from "@/behavior/say";
 import type { ProjectDoc } from "@/model/project";
 import type { Action, Rule } from "@/model/v1/behavior";
+import { buttonOf } from "@/catalog/roles";
+import { isKit } from "@/geometry/kit/layout";
+import { after, kitFixes } from "./kitFixes";
 import { botAddress, buildGuide, type GuideStep } from "./steps";
 
 type Words = { question: string; onNo: string[] };
@@ -62,16 +65,19 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
   const hub = p.parts.some((x) => x.partId === "power-hub");
   const rail = (r: string) => (hub ? `the power hub's ${r} pins` : r);
   const restarts = "The bot restarts when it nods or speaks: use the 5V 3A adapter, not a laptop port.";
+  const kit = isKit(p.parts) ? kitFixes(p, steps, stepRef) : null;
   const tftPart = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => p.parts.some((x) => x.partId === id));
   if (on.has("speech") && !starts)
     out.push({
       id: "chime",
       question: "Did it play a chime when it started?",
-      onNo: [
-        `Check the amplifier's wires: VIN to ${rail("5V")}, GND to ${rail("GND")}, BCLK to ${pin("amp-max98357a", "BCLK")}, LRC to ${pin("amp-max98357a", "LRC")}, DIN to ${pin("amp-max98357a", "DIN")}.`,
-        "Check the speaker's two wires are screwed tight into the amplifier's terminals.",
-        ...(hub ? [restarts] : []),
-      ],
+      onNo: kit
+        ? [kit.amp, kit.speaker, kit.restarts]
+        : [
+            `Check the amplifier's wires: VIN to ${rail("5V")}, GND to ${rail("GND")}, BCLK to ${pin("amp-max98357a", "BCLK")}, LRC to ${pin("amp-max98357a", "LRC")}, DIN to ${pin("amp-max98357a", "DIN")}.`,
+            "Check the speaker's two wires are screwed tight into the amplifier's terminals.",
+            ...(hub ? [restarts] : []),
+          ],
     });
   const address = botAddress(p);
   if (on.has("clock")) {
@@ -81,7 +87,9 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
       return {
         question,
         onNo: [
-          tftPart
+          kit
+            ? after("Blank screen:", kit.screen)
+            : tftPart
             ? `Blank screen: check the screen's wires${wires}VCC to ${rail("3V3")}, GND to ${rail("GND")}, SCL (yellow) to ${pin(tftPart, "SCL")}, SDA (blue) to ${pin(tftPart, "SDA")}, and the four green wires (CS, DC, RES, BLK).`
             : `Blank screen: check the display's 4 wires${wires}VCC to ${rail("3V3")}, GND to ${rail("GND")}, SDA (blue) to ${pin("oled-1.3-sh1106", "SDA")}, SCL (yellow) to ${pin("oled-1.3-sh1106", "SCL")}.`,
           ...(tftPart ? ["Screen stays dark but the bot is running: some screens can't take the backlight from a pin. Move the BLK wire to 3V3."] : []),
@@ -95,28 +103,32 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
     out.push({ id: "time", ...words(onPhone, wifiRef, false), was: [words(onPhone, oldRef, true), words(local, oldRef, true)] });
   }
   if (on.has("face"))
-    out.push({ id: "face", question: "Do you see two blinking eyes?", onNo: [tftPart ? "Check the screen's 8 wires (VCC, GND, SCL, SDA, RES, DC, CS, BLK), then unplug and replug the board's USB cable." : "Check the display's 4 wires, then unplug and replug the board's USB cable."] });
+    out.push({ id: "face", question: "Do you see two blinking eyes?", onNo: [kit ? kit.screen : tftPart ? "Check the screen's 8 wires (VCC, GND, SCL, SDA, RES, DC, CS, BLK), then unplug and replug the board's USB cable." : "Check the display's 4 wires, then unplug and replug the board's USB cable."] });
   if (on.has("dismiss-button") && on.has("alarm-sound") && !presses)
     out.push({
       id: "beep",
       question: "Press the button. Does it beep?",
       onNo: [
-        p.parts.some((x) => x.partId === "amp-max98357a")
+        kit
+          ? kit.sound
+          : p.parts.some((x) => x.partId === "amp-max98357a")
           ? "No sound: the speaker plays the beep. Check the amplifier's wires and the speaker's two terminal screws."
           : `No beep: check the buzzer's + wire is on ${pin("buzzer-passive-12mm", "+")} and its − wire on GND.`,
-        `Still nothing: check the button wire is on ${pin("button-tact-12mm", "A")} and the other leg on GND. Reseat the button in its hole.`,
+        kit ? after("Still nothing:", kit.button) : `Still nothing: check the button wire is on ${pin("button-tact-12mm", "A")} and the other leg on GND. Reseat the button in its hole.`,
       ],
     });
-  const button = p.parts.some((x) => x.partId === "button-tact-12mm");
+  const button = !!buttonOf(p.parts);
   if (button && !presses && !on.has("alarm-sound") && !on.has("nod") && on.has("face"))
-    out.push({ id: "press", question: "Press the button. Does it smile?", onNo: [`Check the button wire is on ${pin("button-tact-12mm", "A")} and the other leg on GND. Reseat the button in its hole.`] });
+    out.push({ id: "press", question: "Press the button. Does it smile?", onNo: [kit ? kit.button : `Check the button wire is on ${pin("button-tact-12mm", "A")} and the other leg on GND. Reseat the button in its hole.`] });
   if (on.has("alarm-sound") && !on.has("speech") && !starts && !out.some((t) => t.id === "beep"))
     out.push({
       id: "sound",
       question: "Did it give two short beeps when it started?",
       onNo: [
         "Unplug the bot and plug it back in to hear its start again.",
-        p.parts.some((x) => x.partId === "amp-max98357a")
+        kit
+          ? kit.sound
+          : p.parts.some((x) => x.partId === "amp-max98357a")
           ? "No sound: check the amplifier's wires and the speaker's two terminal screws."
           : `No beeps: check the buzzer's + wire is on ${pin("buzzer-passive-12mm", "+")} and its − wire on GND.`,
       ],
@@ -136,7 +148,7 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
     });
   }
   if (on.has("reminders")) {
-    const ask = (where: string) => `On your phone, open ${where} and add a reminder for one minute from now. When it fires, does it show the text${on.has("alarm-sound") ? ", beep" : ""}${on.has("nod") ? " and nod" : ""}?`;
+    const ask = (where: string) => `On your phone, open ${where} and add a reminder for one minute from now. When it fires, does it show the text${on.has("alarm-sound") ? (kit && !on.has("nod") ? " and beep" : ", beep") : ""}${on.has("nod") ? " and nod" : ""}?`;
     const time = "It fired at the wrong time: set your time zone at the bottom of the page.";
     const rest = [time, "Press the button to dismiss a reminder."];
     const wontOpen = "The page won't open: put your phone on the same Wi-Fi as the bot. Then unplug the bot and plug it back in to see its address again. If it gives two, use the one made of numbers.";
@@ -157,7 +169,7 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
       onNo: [
         "Check the bot is on Wi-Fi.",
         "Install again while you're online, so the bot gets its voice key.",
-        `Check the microphone's wires: VDD to ${rail("3V3")}, GND and L/R to ${rail("GND")}, SCK to ${pin("mic-inmp441", "SCK")}, WS to ${pin("mic-inmp441", "WS")}, SD to ${pin("mic-inmp441", "SD")}.`,
+        kit ? kit.mic : `Check the microphone's wires: VDD to ${rail("3V3")}, GND and L/R to ${rail("GND")}, SCK to ${pin("mic-inmp441", "SCK")}, WS to ${pin("mic-inmp441", "WS")}, SD to ${pin("mic-inmp441", "SD")}.`,
         "Keep holding the button while you speak, then let go.",
       ],
     });

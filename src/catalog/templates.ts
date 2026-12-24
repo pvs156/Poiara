@@ -30,33 +30,34 @@ export type Template = {
   evidence: null;
 };
 
-/** What both Pod templates need besides the parts list. The parts list has the power adapter. */
+/** What both Pod templates need besides the parts list. The parts list has the charger. */
 const POD_EQUIPMENT = [
   // Its own pieces need this much (tests/promise/front/figures.test.ts builds and measures them).
-  "3D printer with a bed of at least 151 × 151 mm and 109 mm of height, and PLA",
-  "Small screwdriver",
-  "Flush cutters and a wire stripper",
-  "Hot glue or double-sided tape",
+  "3D printer with a bed of at least 149 × 149 mm and 109 mm of height, and PLA",
+  "Small Phillips screwdriver",
+  "Flush cutters or pliers",
+  "Hot glue",
+  "Calipers, or a ruler with millimetres",
   "USB-C cable that carries data",
   "Computer with Chrome or Edge",
   "Phone, to join the bot to Wi-Fi",
   "Soldering iron, only if a part comes without its pins fitted",
 ];
 
-/** The Pod with the 2.4-inch screen and the power hub. */
-const POD_SIZES: Template["params"] = { width: 124, depth: 110.5, height: 127, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1 };
+/** The Pod as every new one starts (src/geometry/styles/pod.ts). */
+const POD_SIZES: Template["params"] = { width: 124, depth: 110.5, height: 127, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1, edgeRadius: 3 };
 
 /**
- * Estimates for the Pod at POD_SIZES, not measured on a printer. Its two pieces weigh about 237 g if printed solid
+ * Estimates for the Pod at POD_SIZES, not measured on a printer. Its pieces weigh 236 to 245 g if printed solid
  * (tests/v1/a/figures.test.ts builds them); the walls are thin, so a 15 % infill print is only a little lighter.
  * The hours assume 10 to 25 g an hour.
  */
-const POD_PRINT = { printHours: { min: 10, max: 22 }, filamentGrams: { min: 190, max: 250 } };
+const POD_PRINT = { printHours: { min: 10, max: 22 }, filamentGrams: { min: 200, max: 260 } };
 
 export const TEMPLATES: Template[] = [
   {
     id: "desk-clock",
-    version: 1,
+    version: 2,
     name: "Desk clock",
     summary: "Shows the time on a 2.4-inch colour screen. The simplest bot to build.",
     styleId: "pod",
@@ -72,14 +73,14 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "reminder-bot",
-    version: 1,
+    version: 2,
     name: "Reminder bot",
     summary: "Shows the time and beeps when a reminder is due. Press the button on top to dismiss it. You add reminders on the bot's own web page.",
     styleId: "pod",
     features: ["clock", "reminders", "alarm-sound", "dismiss-button"],
     params: POD_SIZES,
     difficulty: "some experience",
-    equipment: POD_EQUIPMENT,
+    equipment: [...POD_EQUIPMENT, "Tape"],
     connectivity: "Home Wi-Fi (2.4 GHz) with internet, to get the time. You open its page from the same Wi-Fi",
     assemblyMinutes: { min: 75, max: 150 },
     ...POD_PRINT,

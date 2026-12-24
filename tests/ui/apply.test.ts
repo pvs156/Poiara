@@ -11,13 +11,13 @@ describe("the body choice drives features, parts and pins", () => {
     applyStyle("pod");
     const p = useProject.getState().project;
     expect(p.features.map((f) => f.id)).toEqual(["clock", "face"]);
-    expect(p.parts.map((x) => x.partId)).toContain("ips-2.4-st7789");
+    expect(p.parts.map((x) => x.partId)).toContain("ips-2.4-ili9341");
     expect(p.pins.some((x) => x.partId === "servo-sg90" || x.partId === "oled-1.3-sh1106")).toBe(false);
-    expect(p.pins.some((x) => x.partId === "ips-2.4-st7789" && x.boardPin === "GPIO12")).toBe(true);
+    expect(p.pins.some((x) => x.partId === "ips-2.4-ili9341" && x.boardPin === "GPIO12")).toBe(true);
     applyStyle("rounded-cube");
     const q = useProject.getState().project;
     expect(q.features.map((f) => f.id)).not.toContain("nod");
-    expect(q.parts.map((x) => x.partId)).toContain("ips-2.4-st7789");
+    expect(q.parts.map((x) => x.partId)).toContain("ips-2.4-ili9341");
   });
   it("ticking nod on the pod does nothing", () => {
     applyStyle("pod");
@@ -30,7 +30,7 @@ describe("ticking a feature grows the body or refuses", () => {
   const small = () => {
     applyFeatures(["clock", "face"]);
     const { project, set } = useProject.getState();
-    set({ shell: { ...project.shell, params: { ...project.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } } });
+    set({ shell: { ...project.shell, params: { ...project.shell.params, width: 112, depth: 84, height: 58, headHeight: 76 } } });
   };
   it("adding voice to a small Classic grows it and returns the note", () => {
     small();

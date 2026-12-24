@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { guideLook, lookIn } from "@/ui/guide/look";
-import { designWith } from "../_kit/docs";
+import { designWith as kitWith, olderWith as designWith } from "../_kit/docs";
 
 const doc = designWith(["clock", "face", "nod", "alarm-sound", "dismiss-button"], "rounded-cube");
 const steps = buildGuide(doc);
@@ -57,5 +57,24 @@ describe("the robot while it is built", () => {
     const { slides, draw } = at("power");
     expect(lookIn(at("power"), 0)).toEqual(at("power").strands.filter((k) => !draw.includes(k)));
     expect(lookIn(at("power"), Math.max(...slides.map((s) => s.ms)) + draw.length * 400)).toEqual(at("power").strands);
+  });
+});
+
+describe("a robot made from today's parts", () => {
+  const kit = buildGuide(kitWith(["clock", "face", "alarm-sound", "dismiss-button"], "rounded-cube"));
+  const look = (id: string) => at(id, undefined, kit);
+  it("prints first, then shows the cleaned pieces apart", () => {
+    expect(look("print")).toMatchObject({ printing: true, bare: true, apart: false });
+    expect(look("prep")).toMatchObject({ printing: false, bare: true, apart: true });
+  });
+  it("puts the head on without a hinge, as it has none", () => {
+    for (const id of ["head-on", "neck-on"]) {
+      expect(look(id)).toMatchObject({ inside: true, hinge: false });
+      expect(look(id).slides.map((s) => s.target)).toEqual(["head"]);
+    }
+  });
+  it("is closed again at the end and doesn't nod", () => {
+    expect(look("close")).toMatchObject({ inside: false, view: "back" });
+    expect(look("test")).toMatchObject({ inside: false, nod: false });
   });
 });

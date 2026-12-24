@@ -10,7 +10,7 @@ import { READINESS_COPY } from "@/model/readiness";
 import { printPrep } from "@/print/prep";
 import { settingsText } from "@/print/settingsText";
 import { PartsStep } from "@/ui/steps/Parts";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 import { mount, type Mounted } from "../../_kit/render";
 import { openDesign } from "../../_kit/screens";
 

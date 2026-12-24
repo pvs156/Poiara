@@ -67,7 +67,28 @@ function art(id: PartId): Art {
         note: "Both USB-C ports are on one short end",
       };
     }
-    case "ips-2.4-ili9341":
+    case "esp32s3-waveshare": {
+      const f = frame(w, h);
+      const dots = (y: number) => rect(f.x0 + 14, y, f.w - 28, 5, { fill: ACCENT, stroke: ACCENT, rx: 1, mark: "header-row" });
+      const holes = [f.x0 + 5, f.x1 - 5].flatMap((x) => [f.y0 + 5, f.y1 - 5].map((y) => circle(x, y, 2.4))).join("");
+      return {
+        body: `${rect(f.x0, f.y0, f.w, f.h, { fill: BOARD })}${dots(f.y0 + 3)}${dots(f.y1 - 8)}${holes}${rect(f.x0 + 4, CY - 17, 62, 34)}${text(f.x0 + 35, CY + 3, "N8R8")}${rect(f.x1 - 16, CY - 12, 20, 24, { fill: LINE, rx: 8, mark: "usb-c" })}${text(f.x1 + 8, CY - 2, "one", { size: 9, anchor: "start" })}${text(f.x1 + 8, CY + 9, "USB-C", { size: 9, anchor: "start" })}${text(CX, f.y0 - 6, "pins, already soldered", { size: 9, fill: ACCENT })}${text(CX, f.y1 + 13, "pins, already soldered", { size: 9, fill: ACCENT })}`,
+        size: sizeOf(id, w, h),
+        note: "One USB-C port, a hole in each corner",
+      };
+    }
+    case "ips-2.4-ili9341": {
+      const f = frame(w, h, 150);
+      const glass = part.cutouts[0];
+      const gw = glass.w * f.k, gh = glass.h * f.k;
+      const gx = CX + glass.offset[0] * f.k - gw / 2, gy = CY - glass.offset[1] * f.k - gh / 2;
+      const wires = Array.from({ length: 8 }, (_, i) => line(f.x1 - 4, CY - 14 + i * 4, f.x1 + 34, CY - 14 + i * 4, ACCENT, 2)).join("");
+      return {
+        body: `${wires}${rect(f.x0, f.y0, f.w, f.h, { fill: BOARD })}${rect(gx, gy, gw, gh, { fill: INK, mark: "glass" })}${text(CX, gy + gh / 2 + 3, "ILI9341", { fill: PAPER })}${text(f.x1 + 20, CY + 30, "8 wires", { size: 9 })}`,
+        size: sizeOf(id),
+        note: "Seen from the front. Its cable plugs into the back",
+      };
+    }
     case "ips-2.4-st7789":
     case "ips-1.69-st7789":
     case "oled-1.3-sh1106": {
@@ -76,7 +97,7 @@ function art(id: PartId): Art {
       const glass = part.cutouts[0];
       const gw = glass.w * f.k, gh = glass.h * f.k;
       const gx = CX + glass.offset[0] * f.k - gw / 2, gy = CY - glass.offset[1] * f.k - gh / 2;
-      const chip = id === "oled-1.3-sh1106" ? "SH1106" : id === "ips-2.4-ili9341" ? "ILI9341" : "ST7789";
+      const chip = id === "oled-1.3-sh1106" ? "SH1106" : "ST7789";
       return {
         body: `${rect(f.x0, f.y0, f.w, f.h, { fill: BOARD })}${rect(gx, gy, gw, gh, { fill: INK, mark: "glass" })}${text(CX, gy + gh / 2 + 3, chip, { fill: PAPER })}${left ? pinsLeft(f, names) : pinsTop(f, names)}`,
         size: sizeOf(id),
@@ -92,6 +113,27 @@ function art(id: PartId): Art {
         note: "Two legs: the longer one is +",
       };
     }
+    case "buzzer-ps1240": {
+      const r = (w / 2) * MAX_SCALE;
+      return {
+        body: `${circle(CX, CY, r, { fill: BOARD })}${circle(CX, CY, 6, { fill: INK })}${line(CX - 12, CY + r - 4, CX - 12, CY + r + 26, ACCENT, 3)}${line(CX + 12, CY + r - 4, CX + 12, CY + r + 26, ACCENT, 3)}`,
+        size: `about ${w} mm across`,
+        note: "Two long legs. Either one can go to ground",
+      };
+    }
+    case "button-adafruit-4431": {
+      const f = frame(w, h);
+      const y = f.y0 + part.extra!.capFromEdge * f.k;
+      return {
+        body: `${rect(f.x0, f.y0, f.w, f.h, { fill: BOARD })}${circle(CX, y, 5.7 * f.k, { fill: PAPER })}${text(CX, y + 3, "cap")}${rect(CX - 5 * f.k, f.y1 - 6.3 * f.k, 10 * f.k, 6.3 * f.k, { fill: PAPER, mark: "socket" })}${[-7.4, 7.4].map((x) => circle(CX + x * f.k, f.y1 - 2.4 * f.k, 1.6 * f.k)).join("")}`,
+        size: sizeOf(id),
+        note: "Seen from above: the cap, the socket and two holes",
+      };
+    }
+    case "cable-jst-ph3":
+      return { body: `${rect(62, 78, 30, 28, { fill: PAPER })}${[82, 92, 102].map((y, i) => `${line(92, y, 226, y, [ACCENT, INK, MUTED][i], 3)}${rect(224, y - 4, 34, 8, { fill: INK })}`).join("")}${text(77, 122, "small plug", { size: 9 })}${text(241, 122, "sockets", { size: 9 })}`, size: "20 cm long, not to scale", note: "Three separate sockets at the far end, no bare pins" };
+    case "charger-usbc-5v":
+      return { body: `${rect(92, 56, 68, 72, { fill: BOARD, rx: 10 })}${text(126, 96, "5V 1A+")}${line(80, 78, 92, 78, INK, 4)}${line(80, 104, 92, 104, INK, 4)}<path d="M160 92 H200" fill="none" stroke="${INK}" stroke-width="3"/>${rect(200, 82, 26, 20, { fill: LINE, rx: 8, mark: "usb-c" })}${text(213, 118, "USB-C", { size: 9 })}`, size: "not to scale", note: "Any phone charger with 5V and 1A or more" };
     case "button-tact-12mm": {
       const f = frame(w, h);
       const legs = [f.y0 + 12, f.y1 - 12].map((y) => line(f.x0 - 10, y, f.x0, y, ACCENT, 3) + line(f.x1, y, f.x1 + 10, y, ACCENT, 3)).join("");

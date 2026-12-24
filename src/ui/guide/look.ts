@@ -47,7 +47,7 @@ export function guideLook(steps: GuideStep[], index: number, wire?: number): Gui
   const mine = sceneWires(step).map(key);
   const before = steps.slice(0, index).flatMap((s) => sceneWires(s).map(key));
   const slides = wire === undefined ? scene.anim.flatMap((a): Slide[] => (a.kind === "slide" && Array.isArray(a.from) ? [{ target: a.target, from: a.from, ms: a.ms }] : [])) : [];
-  const hinge = isHinge(step) || slides.some((s) => s.target === "head");
+  const hinge = isHinge(step) || slides.some((s) => s.target === "pin");
   const printing = isPrint(step);
   const loose = !printing && !!scene.exploded;
   const kit = loose && scene.parts !== "none";

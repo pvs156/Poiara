@@ -129,18 +129,20 @@ const SPECS: Record<PartId, PartSpec> = {
   "ips-1.69-st7789": colourScreen("ips-1.69-st7789", "1.69", "240×280", "the top edge, seen from the front"),
   "ips-2.4-st7789": colourScreen("ips-2.4-st7789", "2.4", "240×320", "the left short edge, seen from the front"),
   "ips-2.4-ili9341": {
-    mustMatch: ["Model: Waveshare 2.4inch LCD Module", "Driver chip: ILI9341, SPI connection", "Screen: 2.4 inch colour, 240×320 pixels"],
-    rejectIf: ["The driver is any chip other than ILI9341", "It is a touch screen or a shield for an Arduino board"],
+    mustMatch: ["Model: Waveshare 2.4inch LCD Module (SKU 18366)", "Driver chip: ILI9341, SPI connection", "Screen: 2.4 inch colour, 240×320 pixels", "Comes with a cable that ends in eight separate female plugs", size("ips-2.4-ili9341")],
+    rejectIf: ["The driver is any chip other than ILI9341", "It is a touch screen or a shield for an Arduino board", "It has pins along an edge instead of a socket for a cable: the board is a different size"],
     solder: "none",
     specRev: 1,
     checks: [
       { id: "driver", text: "The listing or the back of the screen says ILI9341" },
-      { id: "size", text: "The screen is 2.4 inch" },
+      { id: "size", text: "The screen is 2.4 inch, and its board measures about 70.5 × 43.3 mm" },
+      { id: "thickness", text: "From the glass to the back of its board it is no more than 5 mm thick, without the socket" },
+      { id: "cable", text: "The cable is in the box, and its other end is eight separate plugs with holes" },
     ],
   },
   "amp-max98357a": {
-    mustMatch: ["Chip: MAX98357A, I²S connection", `Pins labelled ${labels("amp-max98357a")}`, "Two screw terminals for the speaker, + and −", size("amp-max98357a")],
-    rejectIf: ["The chip is anything other than MAX98357A", "There are no screw terminals for the speaker's wires"],
+    mustMatch: ["Sold as pre-soldered: the pins and the screw terminal are already on the board", "Chip: MAX98357A, I²S connection", `Pins labelled ${labels("amp-max98357a")}`, "Two screw terminals for the speaker, + and −", size("amp-max98357a")],
+    rejectIf: ["The chip is anything other than MAX98357A", "There are no screw terminals for the speaker's wires", "The pins or the terminal come loose in the bag: they have to be soldered"],
     solder: "may-need",
     specRev: 1,
     checks: [
@@ -150,8 +152,8 @@ const SPECS: Record<PartId, PartSpec> = {
     ],
   },
   "speaker-28mm": {
-    mustMatch: ["Round speaker, 8 Ω, 1 W", "Two wires already attached: they screw into the amplifier", size("speaker-28mm")],
-    rejectIf: ["It is not 8 Ω", "It is much larger or smaller than 28 mm: it sits in a round grille", "It has no wires attached"],
+    mustMatch: ["Model: PUI Audio AS02808MR-LW152-R, or one with the same size", "Round speaker, 8 Ω, 1 W", "Two wires already attached: they screw into the amplifier", size("speaker-28mm")],
+    rejectIf: ["It is not 8 Ω", "It is much larger or smaller than 28 mm across, or more than 5.5 mm deep: it sits in a pocket", "It has no wires attached: they have to be soldered"],
     solder: "may-need",
     specRev: 1,
     checks: [
@@ -161,8 +163,8 @@ const SPECS: Record<PartId, PartSpec> = {
     ],
   },
   "mic-inmp441": {
-    mustMatch: ["Chip: INMP441, I²S connection", `Six pins labelled ${labels("mic-inmp441")}`, "Runs on 3.3 V", size("mic-inmp441")],
-    rejectIf: ["It is an analog microphone", "The chip is anything other than INMP441"],
+    mustMatch: ["Sold as pre-soldered: both rows of three pins are already on the board", "A round board, about 14 mm across", "Chip: INMP441, I²S connection", `Six pins labelled ${labels("mic-inmp441")}`, "Runs on 3.3 V", size("mic-inmp441")],
+    rejectIf: ["It is an analog microphone", "The chip is anything other than INMP441", "The pins come loose in the bag: they have to be soldered"],
     solder: "may-need",
     specRev: 1,
     checks: [
@@ -240,6 +242,69 @@ const SPECS: Record<PartId, PartSpec> = {
     specRev: 1,
     checks: [
       { id: "rating", text: "The small print on the adapter lists 5V and 3A together" },
+      { id: "plug", text: "It ends in a USB-C plug, or you have the cable for it" },
+    ],
+  },
+  "esp32s3-waveshare": {
+    mustMatch: [
+      "Model: Waveshare ESP32-S3-DEV-KIT-N8R8-M. ESP32-S3-DEV-KIT-N16R8-M fits too",
+      "The name ends in -M: its two rows of pins are already soldered",
+      "One USB-C port, in the middle of a short end",
+      size("esp32s3-waveshare"),
+    ],
+    rejectIf: [
+      "The name doesn't end in -M: its pins come loose and have to be soldered",
+      "It has two USB ports, or a Micro-USB port: that is another board, and it doesn't fit",
+      "The memory is anything other than N8R8 or N16R8",
+    ],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "usb-c", text: "It has one USB-C port, in the middle of a short end" },
+      { id: "memory", text: "The board, the bag or the order says N8R8 or N16R8" },
+      { id: "headers", text: "Both long edges have pins, already soldered" },
+      { id: "size", text: "It measures about 63.3 × 25.4 mm, and has a small hole in each corner" },
+    ],
+  },
+  "button-adafruit-4431": {
+    mustMatch: ["Model: Adafruit 4431, STEMMA Wired Tactile Push-Button, a pack of five (you need one)", "A round cap on a small board with two holes and a white socket", size("button-adafruit-4431")],
+    rejectIf: ["It is a loose button without a board: it needs soldering, and the holder doesn't fit it"],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "cap", text: "A round cap is on the button" },
+      { id: "size", text: "Its board measures about 20.8 × 27.8 mm" },
+      { id: "socket", text: "It has a white three-pin socket on the same side as the button" },
+    ],
+  },
+  "cable-jst-ph3": {
+    mustMatch: ["Model: Adafruit 3894, or any JST PH 2 mm three-pin cable with female plugs", "The other end: three separate plugs with holes", "Length: 20 cm"],
+    rejectIf: ["It ends in bare pins (male), like the cables in the button's pack: they don't go on the board's pins"],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "ends", text: "One end clicks into the button's socket; the other end is three plugs with holes" },
+      { id: "colours", text: "Its wires are white, red and black" },
+    ],
+  },
+  "buzzer-ps1240": {
+    mustMatch: ["Model: TDK PS1240P02BT (Adafruit sells it as product 160)", "Type: piezo buzzer without its own electronics (passive)", "Two legs about 15 mm long", size("buzzer-ps1240")],
+    rejectIf: ["The listing says active buzzer: it plays only one sound", "It is a magnetic buzzer: it can draw more than the board's pin can give"],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "model", text: "The bag or the order says PS1240" },
+      { id: "size", text: "It is round and about 12 mm across" },
+      { id: "legs", text: "It has two long legs, and a jumper wire's plug stays on them when you pull gently" },
+    ],
+  },
+  "charger-usbc-5v": {
+    mustMatch: ["Any USB-C phone charger that gives 5 V and 1 A or more", "A USB-C plug, or a socket and a cable"],
+    rejectIf: ["Its 5 V output is under 1 A"],
+    solder: "none",
+    specRev: 1,
+    checks: [
+      { id: "rating", text: "The small print on the charger lists 5V with 1A or more" },
       { id: "plug", text: "It ends in a USB-C plug, or you have the cable for it" },
     ],
   },

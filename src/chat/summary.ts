@@ -6,13 +6,19 @@ import { partSpec } from "@/catalog/partSpecs";
 import { bomRows } from "@/derive/selectParts";
 import { shownDone } from "@/guide/progress";
 import { buildGuide } from "@/guide/steps";
+import { wiresNeeded } from "@/sourcing/need";
+import { NODDING_TITLE, noddingBlocked } from "@/catalog/nodding";
 import { EXCLUSIONS } from "@/derive/resolve";
 import { STYLES } from "@/geometry/styles";
 import { roundMm } from "@/geometry/fit";
 import type { FitIssue } from "@/geometry/types";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
-import { isBuilt } from "@/model/upgradeScreen";
+import { isBuilt } from "@/model/built";
+import { OWN_CABLE } from "@/geometry/wiring";
+import { isScreen } from "@/catalog/roles";
+
+const jumpersIn = (doc: ProjectDoc): number => wiresNeeded(doc, "wires-dupont-ff-20");
 
 export const SUMMARY_MAX_BYTES = 8192;
 const NAME_MAX_CHARS = 200;
@@ -42,11 +48,13 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const done = steps.filter((s) => shown.has(s.id)).map((s) => s.title);
 
   const stripped = doc.pins.filter((x) => x.partId === "usbc-power-in").length;
-  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
+  const cabled = doc.pins.length - jumpersIn(doc);
+  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name.split(/,| with /)[0]);
+  const cables = [...new Set(doc.pins.filter((x) => jumpersIn(doc) < doc.pins.length && OWN_CABLE.includes(x.partId)).map((x) => (isScreen(x.partId) ? "the screen's" : "the button's")))];
   const building = doc.parts.length
     ? [
-        `Wiring: ${doc.pins.length} jumper wires. ${stripped ? `${stripped} of them need one end cut and stripped for a screw terminal, the rest push on` : "They push on"}. The build guide shows each one`,
-        ...(loose.length ? [`Soldering: these may come with loose pins that need soldering: ${loose.join(", ")}. Buying them with pins fitted avoids it`] : []),
+        `Wiring: ${jumpersIn(doc)} jumper wires${cabled ? `, and ${cabled} more in ${cables.join(" and ")} own cable` : ""}. ${stripped ? `${stripped} of them need one end cut and stripped for a screw terminal, the rest push on` : "They push on"}. The build guide shows each one`,
+        ...(loose.length ? [`Soldering: some shops sell these with loose pins or without wires, which then need soldering: ${loose.join(", ")}. Buying them with pins and wires fitted avoids it`] : []),
         `Build guide: ${steps.length} steps`,
       ]
     : [];
@@ -59,6 +67,7 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
     ...(doc.behavior?.quietHours ? [`Quiet hours: no sound from ${doc.behavior.quietHours.from} to ${doc.behavior.quietHours.to}, and timed messages are skipped then`] : []),
     ...(doc.parts.length ? [`Parts cost: about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} in all (US prices, before shipping and plastic)`] : []),
     ...building,
+    ...(noddingBlocked(doc) ? [`${NODDING_TITLE}: this design is a preview. It can be designed and tried on screen, but not bought, printed or installed until nodding is taken off`] : []),
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [

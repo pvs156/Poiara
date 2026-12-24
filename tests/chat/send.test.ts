@@ -16,7 +16,8 @@ vi.mock("@/derive/selectParts", async (orig) => {
     },
   };
 });
-const POWER = "This draws more than a 3A adapter can give.";
+/** The board has one 5V pin, and the amplifier that comes with "speech" uses it. */
+const POWER = "This needs more 5V pins than the board has.";
 
 const OFFLINE_NOTE = "Working offline — I understand simple commands like *add a speaker* or *make it wider*.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
@@ -204,7 +205,7 @@ describe("replies that change nothing", () => {
   it("a reply whose changes were all refused says so instead of its own text, with the reason apart from the changes", async () => {
     const t = await load();
     extra.on = "speech";
-    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    extra.parts = [{ partId: "amp-max98357a", qty: 1 }];
     const before = structuredClone(t.s().project);
     const rev0 = t.s().rev;
     fetchMock.mockImplementationOnce(() => reply({ reply: "Okay, adding speaks out loud.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }], source: "claude" }));
@@ -213,7 +214,7 @@ describe("replies that change nothing", () => {
     expect(t.s().rev).toBe(rev0);
     const a = t.last();
     expect(a.text).toBe("Nothing in your design changed.");
-    expect(a.refused).toEqual([POWER]);
+    expect(a.refused).toContain(POWER);
     expect(a.notes).toBeUndefined();
     expect(a.undoId).toBeUndefined();
   });
@@ -221,12 +222,12 @@ describe("replies that change nothing", () => {
   it("a reply with one change refused and one applied says only what changed, with the refusal apart, and Undo", async () => {
     const t = await load();
     extra.on = "speech";
-    extra.parts = [{ partId: "servo-sg90", qty: 20 }];
+    extra.parts = [{ partId: "amp-max98357a", qty: 1 }];
     fetchMock.mockImplementationOnce(() => reply({ reply: "Blue, and a speaker.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }, { kind: "set_color", hex: "#3b82f6" }], source: "claude" }));
     await t.sendChat("blue with a speaker");
     const a = t.last();
     expect(a.text).toBe("It is blue now.");
-    expect(a.refused).toEqual([POWER]);
+    expect(a.refused).toContain(POWER);
     expect(a.undoId).toBeTruthy();
   });
 

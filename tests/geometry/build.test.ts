@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { STYLES, NODDING_STYLES, screenWindow } from "@/geometry/styles";
 import { getPart } from "@/catalog/parts";
 import { WALL as W, CLEAR as C } from "@/geometry/checks";

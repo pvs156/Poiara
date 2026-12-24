@@ -3,7 +3,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
 import { checkFit } from "@/geometry/checks";
 import { deriveFor } from "@/derive/design";
-import { designWith } from "../v1/_kit/docs";
+import { designWith, olderWith } from "../v1/_kit/docs";
 import { designSummary } from "@/chat/summary";
 
 const classic = (): ProjectDoc => {
@@ -18,8 +18,8 @@ describe("designSummary", () => {
     const d = classic();
     const s = designSummary(d, checkFit(d.parts, d.shell.styleId, d.shell.params));
     expect(s).toContain("Body: Rounded cube");
-    expect(s).toContain('2.4" IPS colour screen');
-    expect(s).toContain("SCL → GPIO12");
+    expect(s).toContain("Waveshare 2.4inch LCD Module");
+    expect(s).toContain("CLK → GPIO12");
     expect(s).toContain("built: no");
     expect(bytes(s)).toBeLessThanOrEqual(8192);
   });
@@ -74,15 +74,19 @@ describe("what it costs", () => {
   it("the parts total is in the summary, so a question about the price can be answered", () => {
     const doc = designWith(["clock"]);
     expect(designSummary(doc, [])).toMatch(/^Parts cost: about \$\d+ in all \(US prices, before shipping and plastic\)$/m);
+    const today = designSummary(designWith(["clock", "dismiss-button", "speech"]), []);
+    expect(today).toMatch(/^Wiring: 5 jumper wires, and 10 more in the button's and the screen's own cable\. They push on\. The build guide shows each one$/m);
+    expect(today).toMatch(/^Soldering: .*MAX98357A.*speaker/m);
+    expect(designSummary(designWith(["clock"]), [])).not.toMatch(/^Soldering:/m);
     expect(designSummary(newProject("nothing yet"), [])).not.toContain("Parts cost");
   });
 });
 
 describe("how it is built", () => {
   it("says how many wires and steps there are, and which parts may come with loose pins", () => {
-    const s = designSummary(designWith(["clock"]), []);
+    const s = designSummary(olderWith(["clock"]), []);
     expect(s).toMatch(/^Wiring: \d+ jumper wires\. 2 of them need one end cut and stripped for a screw terminal, the rest push on\. The build guide shows each one$/m);
-    expect(s).toMatch(/^Soldering: these may come with loose pins that need soldering: .*screen.*\. Buying them with pins fitted avoids it$/m);
+    expect(s).toMatch(/^Soldering: some shops sell these with loose pins or without wires, which then need soldering: .*screen.*\. Buying them with pins and wires fitted avoids it$/m);
     expect(s).toMatch(/^Build guide: \d+ steps$/m);
     expect(designSummary(newProject("nothing yet"), [])).not.toMatch(/^(Wiring|Soldering|Build guide):/m);
   });

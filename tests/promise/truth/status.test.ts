@@ -8,7 +8,7 @@ import { designWith } from "../../v1/_kit/docs";
 import { FAKE_PIECES } from "../../v1/_kit/pack";
 import { ctxOf } from "../../v1/f/_ctx";
 
-const pieces = FAKE_PIECES.map((p) => ({ name: p.name, positions: p.mesh.positions, volume: p.volume }));
+const pieces = FAKE_PIECES.map((p) => ({ name: p.name, positions: p.mesh.positions, volume: p.volume, assembly: p.assembly }));
 const of = (doc: ProjectDoc) => statusOf(runChecks(ctxOf(doc, { pieces })), doc);
 const line = (doc: ProjectDoc, id: StatusId) => of(doc).lines.find((l) => l.id === id)!;
 const A1: ProjectDoc["printer"] = { presetId: "bambu-a1-mini", name: "Bambu Lab A1 mini", bed: { x: 180, y: 180, z: 180 }, nozzleMm: 0.4, material: "PLA", slicer: "other" };

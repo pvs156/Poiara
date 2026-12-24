@@ -100,7 +100,7 @@ describe("honest conflicts", () => {
   });
   it("over budget: the estimate, and only the nice-to-haves that would lower it", () => {
     const doc = { ...designWith(["clock", "face", "nod"]), intake: { must: ["clock" as const], nice: ["face" as const, "nod" as const], budgetUsd: 40 } };
-    const prices = cost({ "esp32s3-devkitc1": 38, "servo-sg90": 6 });
+    const prices = cost({ "esp32s3-waveshare": 38, "servo-sg90": 6 });
     const [c] = conflicts(doc, openDraft(), { cost: prices });
     expect(c.id).toBe("budget");
     expect(c.text).toBe('Priced parts are about $44, $4 over your $40 budget, before shipping and tax. Leaving out Nodding head would save about $6.00.');
@@ -109,30 +109,30 @@ describe("honest conflicts", () => {
   });
   it("under budget with something unpriced is no conflict, and is never called affordable", () => {
     const doc = { ...designWith(["clock"]), intake: { budgetUsd: 45 } };
-    const prices = cost({ "esp32s3-devkitc1": 40.5 });
+    const prices = cost({ "esp32s3-waveshare": 40.5 });
     expect(conflicts(doc, openDraft(), { cost: prices })).toEqual([]);
     expect(allowanceText(allowanceFor(doc, openDraft(), { cost: prices })!)).toBe("Priced parts are about $40.50, leaving $4.50 of your $45 for what has no price yet: shipping and tax. I can't confirm the full budget yet.");
     expect(allowanceFor(designWith(["clock"]), openDraft())).toBeNull();
   });
   it("over budget with nothing to drop says so", () => {
     const doc = { ...designWith(["clock"]), intake: { budgetUsd: 10 } };
-    expect(conflicts(doc, openDraft(), { cost: cost({ "esp32s3-devkitc1": 15 }) })[0].text).toContain("Nothing here marked Nice to have would lower it.");
+    expect(conflicts(doc, openDraft(), { cost: cost({ "esp32s3-waveshare": 15 }) })[0].text).toContain("Nothing here marked Nice to have would lower it.");
   });
   it("no budget, an unknown budget or a total inside it: no budget conflict", () => {
     const doc = designWith(["clock"]);
-    for (const budgetUsd of [undefined, "unknown" as const, 15]) expect(conflicts({ ...doc, intake: { budgetUsd } }, openDraft(), { cost: cost({ "esp32s3-devkitc1": 15 }) })).toEqual([]);
+    for (const budgetUsd of [undefined, "unknown" as const, 15]) expect(conflicts({ ...doc, intake: { budgetUsd } }, openDraft(), { cost: cost({ "esp32s3-waveshare": 15 }) })).toEqual([]);
   });
   it("new to this, or can't solder, with a part that may need soldering", () => {
-    const spec = (id: PartId) => (id === "ips-2.4-st7789" ? ({ solder: "may-need" } as PartSpec) : null);
+    const spec = (id: PartId) => (id === "ips-2.4-ili9341" ? ({ solder: "may-need" } as PartSpec) : null);
     const doc = { ...designWith(["clock"]), intake: { skill: "new" as const } };
-    expect(conflicts(doc, openDraft(), { spec })).toEqual([{ id: "solder", text: expect.stringMatching(/^You're new to this, and the 2\.4" IPS colour screen.* may need soldering\./) }]);
+    expect(conflicts(doc, openDraft(), { spec })).toEqual([{ id: "solder", text: expect.stringMatching(/^You're new to this, and the Waveshare 2\.4inch LCD Module.* may need soldering\./) }]);
     expect(conflicts({ ...doc, intake: { canSolder: "no" } }, openDraft(), { spec })[0].text).toMatch(/^You can't solder, and/);
     expect(conflicts({ ...doc, intake: { skill: "confident" } }, openDraft(), { spec })).toEqual([]);
     expect(conflicts(doc, openDraft())).toEqual([]);
   });
   it("an empty design is priced from the choice that was picked", () => {
     const d = pick(draftFor("Help me focus, under $10"), "A big clock to keep time in view");
-    expect(conflicts(newProject(""), d, { cost: cost({ "esp32s3-devkitc1": 15 }) }).map((c) => c.id)).toEqual(["budget"]);
+    expect(conflicts(newProject(""), d, { cost: cost({ "esp32s3-waveshare": 15 }) }).map((c) => c.id)).toEqual(["budget"]);
   });
 });
 

@@ -13,7 +13,7 @@ import { EMPTY_INVENTORY, type OwnedItem } from "@/inventory/types";
 import { shownTicks } from "@/guide/progress";
 import { buildGuide } from "@/guide/steps";
 import type { PartId } from "@/model/ids";
-import { LEGACY_DOC, designWith, saved } from "../_kit/docs";
+import { LEGACY_DOC, olderWith as designWith, saved } from "../_kit/docs";
 import type { ProjectDoc } from "@/model/project";
 import { openDesign } from "../_kit/screens";
 import { click, mount, type Mounted } from "../_kit/render";

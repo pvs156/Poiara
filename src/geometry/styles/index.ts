@@ -3,6 +3,7 @@ import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
 import { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, edgeOf, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
+import { isKit, KIT_BUTTON, KIT_SCREEN } from "../kit/layout";
 import { podStyle, podLegacyMinimums, podScreenWindow } from "./pod";
 export { podCornerIssue } from "./pod";
 
@@ -52,16 +53,29 @@ export function buttonAt(styleId: StyleId, parts: ProjectDoc["parts"], p: ShellP
 export const hasFrame = (p: ShellParams, parts: ProjectDoc["parts"]): boolean => edgeOf(p) > 0 && displayOf(parts) !== null;
 
 /** The pieces this design prints, in the body's order. */
-export const piecesOf = (doc: Pick<ProjectDoc, "shell" | "parts">): PieceName[] =>
-  STYLES[doc.shell.styleId].pieces.filter((n) => (n !== "pin" || has(doc.parts, "servo-sg90")) && (n !== "frame" || hasFrame(doc.shell.params, doc.parts)));
+export const piecesOf = (doc: Pick<ProjectDoc, "shell" | "parts">): PieceName[] => {
+  const { styleId, params } = doc.shell;
+  if (isKit(doc.parts))
+    return [
+      ...(styleId === "pod" ? (["body", "back"] as const) : (["body", "head", "neck", "back"] as const)),
+      ...(hasFrame(params, doc.parts) ? (["frame"] as const) : []),
+      "board-clamp",
+      ...(styleId === "pod" && has(doc.parts, KIT_SCREEN) ? (["screen-clamp"] as const) : []),
+      ...(styleId === "pod" && has(doc.parts, KIT_BUTTON) ? (["button-holder"] as const) : []),
+    ];
+  return STYLES[doc.shell.styleId].pieces.filter((n) => (n !== "pin" || has(doc.parts, "servo-sg90")) && (n !== "frame" || hasFrame(doc.shell.params, doc.parts)));
+};
 
 /** The head's screen: the board centred in the head against the front wall, the window on its visible area. */
 function headScreenWindow(bezel: number, p: ShellParams, part: Part): ScreenWindow {
   const [sw, sh, st] = part.size;
   const v = visibleArea(part);
   const hd = p.depth / 2;
-  const zc = p.height + p.neckGap + p.headHeight / 2;
-  const cx = v.offX, cz = zc + v.offY;
+  // The current screen's picture is off the middle of its board: the board moves over, so the window stays in the middle.
+  const centred = Boolean(part.extra?.centred);
+  const middle = p.height + p.neckGap + p.headHeight / 2;
+  const zc = centred ? middle - v.offY : middle, bx = centred ? -v.offX : 0;
+  const cx = bx + v.offX, cz = zc + v.offY;
   // The recess is the frame round the window, sized by faceScale, kept on the flat of the front and inside the
   // head's height, and never smaller than the visible area.
   const flatW = p.width - 2 * Math.max(p.cornerRadius, W) - 4 - 2 * Math.abs(cx);
@@ -69,7 +83,7 @@ function headScreenWindow(bezel: number, p: ShellParams, part: Part): ScreenWind
   // The soft bodies' frame is wider at the sides: a dark visor, not a thin line round the picture.
   const side = e ? bezel + 9 : bezel;
   return {
-    board: box([-sw / 2, -hd + W + C, zc - sh / 2], [sw / 2, -hd + W + C + st, zc + sh / 2]),
+    board: box([bx - sw / 2, -hd + W + C, zc - sh / 2], [bx + sw / 2, -hd + W + C + st, zc + sh / 2]),
     cx,
     cz,
     w: v.w,
@@ -84,7 +98,7 @@ export function screenWindow(styleId: StyleId, p: ShellParams, part: Part): Scre
   return STYLES[styleId].nods ? headScreenWindow(STYLES[styleId].bezel, p, part) : podScreenWindow(p, part);
 }
 
-const NODDER = { pieces: ["body", "head", "neck", "back", "pin", "frame"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
+const NODDER = { pieces: ["body", "head", "neck", "back", "pin", "frame"] as PieceName[], nods: true, display: "ips-2.4-ili9341" as PartId, unavailable: {} };
 
 /** Depth of a wall zone, from the wall inward (mm). */
 export const WALL_ZONE = 15;

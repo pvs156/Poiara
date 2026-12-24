@@ -58,7 +58,7 @@ export function sceneOf(doc: ProjectDoc): Scene {
   const { steps, index, step, operations, op, wired } = buildAt(doc);
   const flash = steps.findIndex((s) => s.action === "flash");
   if (step.id === "kit") return { inside: true, printing: false, about: null, strands: [] };
-  if (isPrint(step) || (step.id === "prep" && !steps.some(isPrint))) return { inside: false, printing: true, about: null, strands: null };
+  if (isPrint(step) || step.id === "prep") return { inside: false, printing: isPrint(step) || !steps.some(isPrint), about: null, strands: null };
   if (isHinge(step)) return { inside: true, printing: false, about: null, strands: [], hinge: true };
   // From the software on it is one closed robot, whatever is still to be fitted.
   if (index >= flash) return { inside: false, printing: false, about: null, strands: null };

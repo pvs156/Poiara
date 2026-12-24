@@ -3,12 +3,14 @@ import { extrasFor } from "@/catalog/extras";
 import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 import { PACK_SIZES, PRICE_CHECKED_ON, SOLD_BY } from "@/catalog/packs";
 import { getPart } from "@/catalog/parts";
+import { isCharger } from "@/catalog/roles";
 import { ADAPTER_LINE } from "@/derive/selectParts";
 import { leftToBuy } from "@/inventory/fit";
 import { matchInventory } from "@/inventory/match";
 import type { PartId } from "@/model/ids";
 import type { PartLine, ProjectDoc } from "@/model/project";
 import type { Costs } from "@/model/v1/costs";
+import { wiresNeeded } from "@/sourcing/need";
 import { acquiredQty } from "@/model/v1/sourcing";
 import { MATERIAL_DENSITY_G_CM3, printerOf } from "@/print/profile";
 import { unknownNames } from "./text";
@@ -29,11 +31,10 @@ function merged(parts: PartLine[]): PartLine[] {
 }
 
 /** What to know about a part sold by the pack or the bag. `priced`: the builder gave a price for a whole one. */
-function soldByNote(doc: ProjectDoc, soldBy: CostLine["soldBy"], qty: number, price: number, priced: boolean): string | undefined {
+function soldByNote(soldBy: CostLine["soldBy"], qty: number, price: number, priced: boolean): string | undefined {
   if (soldBy === "bag") return priced ? `Counted as one full bag, so pick a bag with at least ${qty} screws.` : `Counted at ${formatUsd(price)} each. Shops often sell only a full bag: type what the bag costs.`;
   if (soldBy !== "pack") return undefined;
-  const wires = doc.pins.length ? `Your wiring uses ${doc.pins.length} wires. Check how many come in a pack before you order.` : "";
-  return [wires, priced ? "" : `The US price of ${formatUsd(price)} is far below what a pack costs, so it is not counted.`].filter(Boolean).join(" ") || undefined;
+  return priced ? undefined : `The US price of ${formatUsd(price)} is far below what a pack costs, so it is not counted.`;
 }
 
 /** One thing, bought once, at the builder's own figure. */
@@ -82,10 +83,11 @@ export function computeEstimate({ doc, inventory, pieceVolumesMm3 }: CostInput, 
     const qtyAcquired = matches[i].reuse + ordered;
     const packsToBuy = Math.ceil(leftToBuy(matches[i], ordered) / packSize);
     const unitCents = own !== undefined ? cents(own) : soldBy === "pack" ? null : cents(part.price);
-    const note = soldByNote(doc, soldBy, qty, cents(part.price), own !== undefined);
+    const wires = wiresNeeded(doc, partId);
+    const note = wires ? `Your wiring uses ${wires} loose wires. Check how many come in a pack before you order.` : soldByNote(soldBy, qty, cents(part.price), own !== undefined);
     return {
       key: partId,
-      group: part.category === "consumable" && partId !== "adapter-usbc-5v3a" ? "connectors" : "electronics",
+      group: part.category === "consumable" && !isCharger(partId) ? "connectors" : "electronics",
       name: partId === "adapter-usbc-5v3a" ? ADAPTER_LINE : part.name,
       qtyNeeded: qty,
       qtyAcquired,

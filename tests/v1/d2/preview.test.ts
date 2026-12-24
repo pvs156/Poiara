@@ -15,7 +15,7 @@ import { designMark } from "@/substitution/mark";
 import { previewSubstitute, substitutePatch } from "@/substitution/preview";
 import { switchBackPatch, unchangedSince } from "@/substitution/switchBack";
 import { STYLES } from "@/geometry/styles";
-import { designWith, saved, LEGACY_DOC } from "../_kit/docs";
+import { olderWith as designWith, saved, LEGACY_DOC } from "../_kit/docs";
 
 const BIG = "ips-2.4-st7789" as const;
 const SMALL = "ips-1.69-st7789" as const;

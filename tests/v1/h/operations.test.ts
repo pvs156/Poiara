@@ -3,17 +3,22 @@ import { describe, it, expect } from "vitest";
 import { buildGuide, sceneWires, wireLine, type GuideStep } from "@/guide/steps";
 import { stepFingerprint, shownDone, staleSteps, testAnswers } from "@/guide/progress";
 import { testsFor } from "@/guide/troubleshoot";
+import { kitWirePins } from "@/guide/kitSteps";
+import { isKit } from "@/geometry/kit/layout";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { operationsFor, wiredPins } from "@/commission/operations";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import type { ProjectDoc } from "@/model/project";
-import { designWith, LEGACY_DOC } from "../_kit/docs";
+import { designWith as todays, olderWith as designWith, LEGACY_DOC } from "../_kit/docs";
 
 const cube = designWith(["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");
 const pod = designWith(["clock", "face", "speech", "voice"], "pod");
 const noScreen = designWith(["speech"], "pod");
+/** Today's parts: the same promises hold for their guide. */
+const kitPod = todays(["clock", "face", "reminders", "alarm-sound", "dismiss-button", "speech", "voice"], "pod");
+const kitCube = todays(["clock", "face", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");
 const designs = [["a nodding design", cube], ["a Pod", pod]] as const;
-const wired = [...designs, ["a design with no screen", noScreen], ["a design from before the power hub", LEGACY_DOC as unknown as ProjectDoc]] as const;
+const wired = [...designs, ["a design with no screen", noScreen], ["a design from before the power hub", LEGACY_DOC as unknown as ProjectDoc], ["today's Pod", kitPod], ["today's cube", kitCube]] as const;
 const step = (steps: GuideStep[], id: string) => steps.find((s) => s.id === id)!;
 
 /** The same designs with the bodies they had when those ticks were saved: before the soft finish and its screen frame. */
@@ -32,16 +37,16 @@ const BEFORE = {
 };
 
 describe("operationsFor", () => {
-  it.each(designs)("%s: one operation per instruction line, in order, with the text untouched", (_n, doc) => {
+  it.each(wired)("%s: one operation per instruction line, in order, with the text untouched", (_n, doc) => {
     for (const s of buildGuide(doc)) expect(operationsFor(s).map((o) => o.text), s.id).toEqual(s.instructions);
   });
   it.each(wired)("%s: the 3D view has every wire the step's text names, in the order it names them", (_n, doc) => {
     for (const s of buildGuide(doc)) {
-      const lines = new Set(doc.pins.map(wireLine));
+      const lines = new Set((isKit(doc.parts) ? kitWirePins(doc) : doc.pins).map(wireLine));
       expect(sceneWires(s).map(wireLine), s.id).toEqual(s.instructions.filter((l) => lines.has(l)));
     }
   });
-  it.each(designs)("%s: each wire in the 3D view belongs to exactly one operation, and that operation names it", (_n, doc) => {
+  it.each(wired)("%s: each wire in the 3D view belongs to exactly one operation, and that operation names it", (_n, doc) => {
     for (const s of buildGuide(doc)) {
       const pins = sceneWires(s);
       const ops = operationsFor(s).filter((o) => o.wire !== undefined);
@@ -73,15 +78,15 @@ describe("existing ticks and answers stay valid", () => {
     expect(staleSteps(p, steps).size).toBe(0);
   });
   /** Reworded since: each keeps its old words in `was`, so the fingerprint of those words must still be the saved one. */
-  const REWORDED = ["wifi", "power", "wire-buzzer-passive-12mm", "wire-amp-max98357a"];
+  const REWORDED = { cube: ["wifi", "power", "wire-buzzer-passive-12mm"], pod: ["kit", "wifi", "power", "wire-amp-max98357a"] };
   it.each([["cube", oldBody(cube)], ["pod", oldBody(pod)]] as const)("%s: only the listed steps were reworded, and each keeps its old words; reading a step's operations changes no fingerprint", (key, doc) => {
     for (const s of buildGuide(doc)) {
       const before = stepFingerprint(s);
       operationsFor(s);
       toolsFor(s);
       expect(stepFingerprint(s)).toBe(before);
-      expect(!!s.was, s.id).toBe(REWORDED.includes(s.id));
-      expect(stepFingerprint({ ...s, ...s.was }), s.id).toBe((BEFORE[key].steps as Record<string, string>)[s.id]);
+      expect(!!s.was, s.id).toBe(REWORDED[key].includes(s.id));
+      expect((s.was ? [s.was].flat() : [{}]).map((was) => stepFingerprint({ ...s, ...was })), s.id).toContain((BEFORE[key].steps as Record<string, string>)[s.id]);
     }
   });
   it.each([["cube", oldBody(cube)], ["pod", oldBody(pod)]] as const)("%s: every answer given before this stream still counts", (key, doc) => {
@@ -114,7 +119,7 @@ describe("toolsFor", () => {
     expect(toolsFor(step(steps, "close"))).toEqual(["Screwdriver"]);
     expect(toolsFor(step(steps, "board"))).toEqual([]);
   });
-  it.each(designs)("%s: tools and the rest together are the step's needs, nothing lost or repeated", (_n, doc) => {
+  it.each(wired)("%s: tools and the rest together are the step's needs, nothing lost or repeated", (_n, doc) => {
     for (const s of buildGuide(doc)) {
       expect([...toolsFor(s), ...otherNeeds(s)].sort(), s.id).toEqual([...s.needs].sort());
       for (const t of toolsFor(s)) expect(t).not.toMatch(/^\d+× /);
@@ -123,7 +128,7 @@ describe("toolsFor", () => {
 });
 
 describe("wiring steps have something to replay", () => {
-  it.each(designs)("%s: one draw-on animation per wire the text names, one after the other", (_n, doc) => {
+  it.each(wired)("%s: one draw-on animation per wire the text names, one after the other", (_n, doc) => {
     for (const s of buildGuide(doc)) {
       const pins = wiredPins(doc, s);
       const wires = s.scene.anim.filter((a) => a.kind === "wire");
@@ -135,28 +140,30 @@ describe("wiring steps have something to replay", () => {
   });
 });
 
+/** The setup network's own address is the same on every bot: the one address the guide may name. */
+const SETUP = /192\.168\.4\.1/g;
 describe("no fixed host", () => {
-  it.each([...designs, ["a design with no screen", noScreen]] as const)("%s: the guide, its fixes and the offline copy name no address", (_n, doc) => {
+  it.each(wired.filter(([n]) => !n.includes("before")))("%s: the guide, its fixes and the offline copy name no address", (_n, doc) => {
     const steps = buildGuide(doc);
-    const text = [...steps.flatMap((s) => [...s.instructions, ...s.needs, s.warning ?? ""]), ...testsFor(doc, steps).flatMap((t) => [t.question, ...t.onNo])].join("\n");
+    const text = [...steps.flatMap((s) => [...s.instructions, ...s.needs, s.warning ?? ""]), ...testsFor(doc, steps).flatMap((t) => [t.question, ...t.onNo])].join("\n").replace(SETUP, "");
     expect(text).not.toMatch(/https?:\/\/|\.local\b|\d+\.\d+\.\d+\.\d+/);
-    const html = offlineGuideHtml(doc, steps, {}).replace(/href="[^"]*"|xmlns="[^"]*"/g, "");
+    const html = offlineGuideHtml(doc, steps, {}).replace(/href="[^"]*"|xmlns="[^"]*"/g, "").replace(SETUP, "");
     expect(html).not.toMatch(/https?:\/\/|\.local\b|\d+\.\d+\.\d+\.\d+/);
-    expect(text).toContain("the Wi-Fi network whose name starts with Poiara-Setup");
+    expect(text).toMatch(/Wi-Fi network (whose name|that) starts with Poiara-Setup/);
   });
   it("says where the address is: on the screen, or in the log of a bot without one", () => {
     const reminder = (d: typeof cube) => testsFor(d).find((t) => t.id === "reminder")!.question;
     expect(reminder(cube)).toContain("the address on the bot's screen");
     const wifi = (d: typeof cube) => step(buildGuide(d), "wifi").instructions.join(" ");
-    expect(wifi(cube)).toContain("the address on the bot's screen");
+    expect(wifi(cube)).toContain("Its screen says Connected and shows its address");
     expect(noScreen.parts.some((l) => /oled|ips/.test(l.partId))).toBe(false);
     expect(wifi(noScreen)).not.toMatch(/screen/);
-    expect(wifi(noScreen)).toContain("the address in the bot's log");
+    expect(wifi(noScreen)).toContain("prints Connected and its address in its log");
   });
 });
 
 describe("the offline guide", () => {
-  it.each(designs)("%s: one operation per line, and a wiring drawing for every wire step, with no stills", (_n, doc) => {
+  it.each(wired)("%s: one operation per line, and a wiring drawing for every wire step, with no stills", (_n, doc) => {
     const steps = buildGuide(doc);
     const html = offlineGuideHtml(doc, steps, {});
     const sections = html.split("<section>").slice(1);

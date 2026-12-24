@@ -15,6 +15,11 @@ import { templateLabel, templateStatus } from "@/templates/status";
 import type { Check } from "@/feasibility/types";
 import type { OwnedItem } from "@/inventory/types";
 import { statusOf, statusText } from "@/check/status";
+import { isKit } from "@/geometry/kit/layout";
+import { measureFirst, measureLine } from "@/geometry/kit/measure";
+import type { PieceName } from "@/model/ids";
+import { layText } from "@/print/orient";
+import { supportText } from "@/print/settingsText";
 import { CONTRIBUTORS } from "./contrib";
 import { addContributions } from "./contrib/run";
 import type { PackContext } from "./contrib/types";
@@ -60,8 +65,25 @@ const ORIENTATION: Record<string, string> = {
 };
 const ORIENTATION_ORDER = ["body", "head", "neck", "back", "pin", "frame"];
 
+/** The same for the current parts, whose pieces lie and are supported in their own way (src/print has the words). */
+const kitPrintSettings = (p: ProjectDoc, names: string[]) => `Poiara print settings
+=====================
+
+Material: PLA, one colour per piece (${p.shell.params.color})
+Layer height: 0.2 mm
+Walls: 3 perimeters
+Infill: 15 %
+Supports: ${supportText(p)}
+
+Orientation
+${(names as PieceName[]).map((n) => `- ${n}: ${layText(p.shell.styleId, n, true)}.`).join("\n")}
+
+Check before printing: that every piece fits your printer's bed.
+${measureFirst(p.parts).map(measureLine).join("\n")}
+`;
+
 /** Print settings, with an orientation line only for the pieces this bot really has. */
-export const printSettings = (p: ProjectDoc, pieceNames: string[]) => `Poiara print settings
+export const printSettings = (p: ProjectDoc, pieceNames: string[]) => isKit(p.parts) ? kitPrintSettings(p, pieceNames) : `Poiara print settings
 =====================
 
 Material: PLA, one colour per piece (${p.shell.params.color})
@@ -166,7 +188,7 @@ export async function buildPack(
   zip.file("print/PRINT-SETTINGS.txt", printSettings(p, pieces.map((x) => x.name)));
   zip.file("parts/bom.csv", bomCsv(p.parts, p.region ?? "US"));
   zip.file("wiring/wiring.svg", wiringSvg(p.parts, p.pins));
-  zip.file("wiring/pins.csv", csv(pinTable(p.pins)));
+  zip.file("wiring/pins.csv", csv(pinTable(p.pins, p.parts)));
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${[READINESS_COPY[readiness], ...(extra.checks?.length ? ["", ...statusText(statusOf(extra.checks, p))] : [])].join("\n")}\n`);

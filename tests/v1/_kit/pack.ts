@@ -20,7 +20,7 @@ export const fakePiece = (name: PieceName): BuiltPiece => ({
   stl: new Uint8Array(84 + 50),
   mesh: { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array(9) },
 });
-export const FAKE_PIECES = (["body", "head", "neck", "back", "pin"] as PieceName[]).map(fakePiece);
+export const FAKE_PIECES = (["body", "head", "neck", "back", "pin"] as PieceName[]).map(fakePiece).map((p) => (p.name === "body" ? { ...p, assembly: [] } : p));
 
 export async function unpack(blob: Blob): Promise<{ zip: JSZip; names: string[]; text: (path: string) => Promise<string>; bytes: (path: string) => Promise<Uint8Array> }> {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer());

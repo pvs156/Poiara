@@ -10,7 +10,7 @@ import type { Action, Behavior, Rule } from "@/model/v1/behavior";
 import type { FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { describeHost, hostCpp, FIRMWARE_DIR } from "../_kit/hostCpp";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { bot, mod } from "./moduleHost";
 import vectors from "./vectors.json";

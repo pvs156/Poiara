@@ -9,9 +9,9 @@ import { bomRows } from "@/derive/selectParts";
 import { buildGuide } from "@/guide/steps";
 import type { FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { NODDING_CAN_BE_BUILT, NODDING_NOTE } from "./buildable";
+import { NODDING_CAN_BE_BUILT, NODDING_NOTE } from "@/catalog/nodding";
 
-export const USUAL_COST = { from: 40, to: 60 };
+export const USUAL_COST = { from: 30, to: 75 };
 const SHOPS = "Amazon and AliExpress";
 
 const WIFI = "It needs Wi-Fi to set its clock. Without Wi-Fi it shows no time, and timed messages and reminders don't run; a face still blinks. Once set, the clock carries on if the Wi-Fi drops.";
@@ -39,7 +39,7 @@ export const factLines = (on: readonly FeatureId[]): string[] => [WIFI, POWER, P
 function buildingFact(doc: ProjectDoc): string {
   if (!doc.parts.length) return `You print the body, push the parts in and join them with jumper wires; a guide shows each step. ${NOBODY_YET}`;
   const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
-  return `The guide has ${buildGuide(doc).length} steps and ${doc.pins.length} wires, and shows each one. ${loose.length ? "Some parts may come with loose pins that need soldering; buy them with pins fitted to avoid that. " : ""}${NOBODY_YET}`;
+  return `The guide has ${buildGuide(doc).length} steps and ${doc.pins.length} wires, and shows each one. ${loose.length ? "Some parts may come with loose pins that need soldering; buy them with pins fitted to avoid that. " : "Nothing on its parts list should need soldering. "}${NOBODY_YET}`;
 }
 const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for this one come to about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} (US prices, before shipping and plastic).` : COST);
 

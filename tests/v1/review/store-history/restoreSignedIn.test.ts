@@ -4,12 +4,12 @@ import type { DesignsApi } from "@/account/api";
 import { useAccount } from "@/account/useAccount";
 import { saveDirty } from "@/account/useAccountSync";
 import { assignPins } from "@/derive/assignPins";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../../_kit/docs";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
 import { restoreVersion } from "@/stores/checkpoint";
 import { useHistory, versionsOf } from "@/stores/history";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const at = "2026-12-01T00:00:00.000Z";
 const parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
@@ -38,7 +38,7 @@ beforeEach(() => {
   // As it arrives from outside: Poiara updates its parts and keeps the older design as a version.
   s().apply({ designs: [{ id: "d-1", name: null, doc: older, updatedAt: at, baseUpdatedAt: at, dirty: false }], openId: "d-1" });
   useAccount.setState({ status: "signedIn", me: { id: "me", passkeys: 1 } });
-  expect(screens(s().project)).toEqual(["ips-2.4-st7789"]);
+  expect(screens(s().project)).toEqual(["ips-2.4-ili9341"]);
   expect(restoreVersion(versionsOf("d-1").find((v) => v.label === "Before Poiara updated its parts")!.id)).toBe(true);
   expect(screens(s().project)).toEqual(["oled-1.3-sh1106"]);
 });
@@ -62,5 +62,5 @@ it("saving another design, or writing to it by id, leaves it alone too", () => {
 
 it("a different older design that comes from the account is still updated", () => {
   s().apply({ openId: "d-1", designs: s().designs.map((d) => ({ ...d, doc: { ...older, prompt: "from computer 2" } })) });
-  expect(screens(s().project)).toEqual(["ips-2.4-st7789"]);
+  expect(screens(s().project)).toEqual(["ips-2.4-ili9341"]);
 });

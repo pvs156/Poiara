@@ -4,7 +4,7 @@ import { testsFor } from "@/guide/troubleshoot";
 import { stepFingerprint, shownDone, shownTicks, staleSteps, tick, testAnswers, setAnswer, doneBlocked } from "@/guide/progress";
 import { isBuilt, layoutOf } from "@/model/built";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";

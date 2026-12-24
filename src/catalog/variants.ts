@@ -49,6 +49,44 @@ const QUESTIONS: Partial<Record<PartId, VariantQuestion[]>> = {
       { id: "micro-usb", label: "Micro-USB", fit: "unknown", why: "The print and the guide are made for USB-C ports. Nobody has checked a Micro-USB board against them." },
     ]),
   ],
+  "esp32s3-waveshare": [
+    ask("model", "Model", "Read the shop page or the bag. Waveshare prints the full name, for example ESP32-S3-DEV-KIT-N8R8-M.", [
+      { id: "n8r8-m", label: "ESP32-S3-DEV-KIT-N8R8-M", fit: "fits" },
+      { id: "n16r8-m", label: "ESP32-S3-DEV-KIT-N16R8-M", fit: "fits" },
+      { id: "no-m", label: "The same name without -M at the end", fit: "does-not-fit", why: "Without -M the pins come loose and have to be soldered." },
+      { id: "other", label: "Another board", fit: "does-not-fit", why: "The print holds this one board, and the guide counts its pins. Others have another size or another order of pins." },
+    ]),
+  ],
+  "ips-2.4-ili9341": [
+    ask("model", "Model", "Read the back of the screen or the shop page it came from.", [
+      { id: "waveshare", label: "Waveshare 2.4inch LCD Module, ILI9341", fit: "fits" },
+      { id: "touch", label: "One with a touch panel or a card slot", fit: "does-not-fit", why: "It is a different size from the one the print is made for." },
+      { id: "other", label: "Another 2.4-inch screen", fit: "does-not-fit", why: "The print holds this one screen by its edges and its four posts. Others have another size." },
+    ]),
+    ask("cable", "Cable", "The box has a cable of 8 wires: a white plug at one end, single plugs at the other.", [
+      { id: "yes", label: "I have it", fit: "fits" },
+      { id: "no", label: "It is missing", fit: "unknown", why: "The screen's socket takes only this cable, a PH2.0 with 8 wires. Ask the shop for it." },
+    ]),
+  ],
+  "button-adafruit-4431": [
+    ask("model", "Model", "Look for a round push button on a small board with a white 3-pin socket behind it.", [
+      { id: "4431", label: "Adafruit 4431", fit: "fits" },
+      { id: "other", label: "Another button", fit: "does-not-fit", why: "The print is made for this one board: its two screw holes and the height of its cap." },
+    ]),
+  ],
+  "buzzer-ps1240": [
+    ask("kind", "Kind of buzzer", "Read the shop page or the bag it came in. This one is a piezo without an oscillator, which shops call passive.", [
+      { id: "ps1240", label: "TDK PS1240 (passive piezo)", fit: "fits" },
+      { id: "active", label: "Active", fit: "does-not-fit", why: "An active buzzer makes only its own one sound. The bot plays tones, which need a passive one." },
+      { id: "other", label: "Another passive buzzer", fit: "unknown", why: "Its holder is made for one 12.2 mm across and 6.5 mm high." },
+    ]),
+  ],
+  "charger-usbc-5v": [
+    ask("rating", "Rating at 5V", "Read the small print on the charger. The Output line lists volts and amps, for example 5V 2A.", [
+      { id: "1a", label: "5V, 1A or more", fit: "fits" },
+      { id: "less", label: "Less than 1A at 5V", fit: "does-not-fit", why: "The bot needs a charger rated for at least 1A at 5V." },
+    ]),
+  ],
   "ips-2.4-st7789": [
     ask("driver", "Driver chip", "Read the back of the screen or the shop page it came from. It names a chip such as ST7789.", [
       { id: "st7789", label: "ST7789 (also ST7789V)", fit: "fits" },
@@ -95,13 +133,19 @@ const QUESTIONS: Partial<Record<PartId, VariantQuestion[]>> = {
 /** What to look for on each part, besides its questions. From the notes in ./parts.ts. */
 const CHECK: Partial<Record<PartId, string>> = {
   "esp32s3-devkitc1": "The board says ESP32-S3 and its pins are already fitted, so jumper wires push on.",
+  "esp32s3-waveshare": "It has one USB-C port in the middle of one end, and its pins are already fitted.",
+  "ips-2.4-ili9341": "It has a white socket and four brass posts on its back, and its cable is in the box.",
+  "button-adafruit-4431": "It is a round push button on a small board with two screw holes and a white 3-pin socket.",
+  "cable-jst-ph3": "It has a white 3-pin plug at one end and three single plugs with a hole at the other.",
+  "buzzer-ps1240": "It is a round piezo, 12 mm across, with two thin legs.",
+  "charger-usbc-5v": "It is a wall charger that takes a USB-C cable.",
   "buzzer-passive-12mm": "It is round, 12 mm across, with two legs.",
   "button-tact-12mm": "It is a 12×12 mm push button that springs back.",
   "servo-sg90": "Its label says SG90 and it has three wires.",
   "ips-2.4-st7789": "It is a bare colour screen module with pins on one short side.",
-  "amp-max98357a": "The board says MAX98357A and has a screw terminal for the speaker.",
+  "amp-max98357a": "The board says MAX98357A, has a screw terminal for the speaker, and its pins are already soldered on.",
   "speaker-28mm": "It is 28 mm across and its back says 8 Ω.",
-  "mic-inmp441": "The board says INMP441 and its pins read VDD, GND, L/R, SCK, WS and SD.",
+  "mic-inmp441": "The board says INMP441 and its pins, already soldered on, read VDD, GND, L/R, SCK, WS and SD.",
   "usbc-power-in": "It has a USB-C socket and two screw terminals, and is rated 3 A.",
   "power-hub": "It has a screw terminal for power in and rows of pins for 5V, 3V3 and GND, and is rated 3 A.",
   "adapter-usbc-5v3a": "It is a wall adapter with USB-C. A laptop port does not count.",

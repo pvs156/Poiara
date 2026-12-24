@@ -21,19 +21,21 @@ describe("hero params", () => {
   });
   it("the pod hero has no servo and uses the colour screen", () => {
     const ids = heroProject("pod").parts.map((p) => p.partId);
-    expect(ids).toContain("ips-2.4-st7789");
+    expect(ids).toContain("ips-2.4-ili9341");
     expect(ids).not.toContain("servo-sg90");
     expect(heroProject("pod").shell.params).toEqual({ ...STYLES.pod.defaults, color: "#e9603f" });
     expect(heroPieces("pod")).toEqual(["body", "back", "frame"]);
     expect(heroPieces("rounded-cube")).toEqual(["body", "head", "neck", "back", "frame"]);
   });
-  it("keep the board, display and servo in the same place for every style", () => {
-    const at = (s: (typeof STYLE_IDS)[number], id: string) => placementsIn(s, heroProject(s).parts, HERO_PARAMS, "zones").find((p) => p.partId === id)!.box;
-    for (const id of ["esp32s3-devkitc1", "servo-sg90"]) expect(at("retro-tv", id)).toEqual(at("rounded-cube", id));
-  });
-  it("keeps the screen in the same place for every nodding style", () => {
-    const at = (s: (typeof NODDING_STYLES)[number]) => placementsIn(s, heroProject(s).parts, HERO_PARAMS, "zones").find((p) => p.partId === "ips-2.4-st7789")!.box;
-    for (const s of NODDING_STYLES) expect(at(s)).toEqual(at("rounded-cube"));
+  it("keep the board, screen and motor in the same place for both bodies with a head", () => {
+    const at = (s: (typeof STYLE_IDS)[number], id: string) => placementsIn(s, heroProject(s).parts, heroProject(s).shell.params, "zones").find((p) => p.partId === id)?.box;
+    expect(at("rounded-cube", "ips-2.4-ili9341")).toBeDefined();
+    for (const s of NODDING_STYLES) {
+      for (const id of ["esp32s3-waveshare", "servo-sg90"]) expect(at(s, id)).toEqual(at("rounded-cube", id));
+      // The screen's height follows the neck: across and front to back it stays.
+      const [a, b] = [at(s, "ips-2.4-ili9341")!, at("rounded-cube", "ips-2.4-ili9341")!];
+      expect([...a.min.slice(0, 2), ...a.max.slice(0, 2)]).toEqual([...b.min.slice(0, 2), ...b.max.slice(0, 2)]);
+    }
   });
 });
 
@@ -63,7 +65,7 @@ describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
   });
   it("includes the 2.4-inch screen on its board", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;
-    expect(committed.placements.map((p) => p.partId)).toContain("ips-2.4-st7789");
+    expect(committed.placements.map((p) => p.partId)).toContain("ips-2.4-ili9341");
   });
   it("matches what the CAD pipeline builds today (no drift)", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;

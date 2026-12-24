@@ -14,7 +14,7 @@ import { invalidateFor } from "@/commission/invalidate";
 import { judge, linkProblem, NOT_ANSWERING, parseRun, type Findings } from "@/commission/device";
 import { replaceableParts, wiredPins } from "@/commission/operations";
 import { revisionNote, savePosition } from "@/commission/resume";
-import { designWith, saved, LEGACY_DOC } from "../_kit/docs";
+import { olderWith as designWith, saved, LEGACY_DOC } from "../_kit/docs";
 
 const AT = "2026-12-21T10:00:00.000Z";
 const cube = designWith(["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");

@@ -34,7 +34,9 @@ describe("the facts", () => {
   });
   it("one USB-C cable and no battery on any parts list", () => {
     const all = designWith(["clock", "face", "reminders", "speech", "voice", "nod"], "retro-tv").parts.map((p) => p.partId);
-    expect(all).toContain("usbc-power-in");
+    expect(all).toContain("esp32s3-waveshare");
+    expect(all).toContain("charger-usbc-5v");
+    expect(all).not.toContain("usbc-power-in");
     expect(all.join()).not.toMatch(/batter|lipo/);
   });
   it("the usual cost covers the plainest and the fullest robot", () => {

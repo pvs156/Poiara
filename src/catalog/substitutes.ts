@@ -42,6 +42,11 @@ const WORD: Record<PartId, string> = {
   "usbc-power-in": "USB-C power input",
   "power-hub": "power hub",
   "adapter-usbc-5v3a": "power adapter",
+  "esp32s3-waveshare": "ESP32-S3 board",
+  "button-adafruit-4431": "button",
+  "cable-jst-ph3": "button's cable",
+  "buzzer-ps1240": "buzzer",
+  "charger-usbc-5v": "phone charger",
 };
 export const partWord = (partId: PartId): string => WORD[partId];
 
@@ -64,6 +69,11 @@ const WHY: Record<PartId, string> = {
   "usbc-power-in": EXACT_MODULE,
   "power-hub": EXACT_MODULE,
   "adapter-usbc-5v3a": "Buy one that matches the list; a weaker one can't power the bot.",
+  "esp32s3-waveshare": "Buy the exact board, with its pins soldered (the name ends in -M); the drawer it lies on and the wiring are made for it.",
+  "button-adafruit-4431": "Buy the exact model; its holder is made for it.",
+  "cable-jst-ph3": "Buy one with female plugs; the cable in the button's pack ends in pins, which don't go on the board.",
+  "buzzer-ps1240": "Buy the exact model; the pocket in the wall is made for it.",
+  "charger-usbc-5v": "Any USB-C phone charger with 5 V and 1 A or more will do.",
 };
 
 /** The approved alternative to a part, or the reason there is none, in words. */

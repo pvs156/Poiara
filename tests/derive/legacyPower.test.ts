@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins, powerWire } from "@/derive/assignPins";
 import { deriveFor } from "@/derive/design";
 import { deriveProject } from "@/ui/derive";

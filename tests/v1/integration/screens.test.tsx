@@ -127,7 +127,7 @@ describe("opening a project file over a design whose build has started (b-01)", 
 
 it("receiving says not to record the same parts in Parts I have, because both are counted (d1-02)", async () => {
   openDesign(clock(), "parts");
-  m = await mount(<Receiving partId="ips-2.4-st7789" name="Screen" />);
+  m = await mount(<Receiving partId="ips-2.4-ili9341" name="Screen" />);
   expect(text()).toContain("Don't add it to Parts I have as well: it would be counted twice.");
 });
 
@@ -148,7 +148,7 @@ describe("the install button and the checks (g-02, f-01, f-03)", () => {
   });
   it("so does a ground wire that is missing from the wiring table", async () => {
     const doc = clock();
-    await show({ ...doc, pins: doc.pins.filter((p) => p.partPin !== "GND_OUT") });
+    await show({ ...doc, pins: doc.pins.filter((p) => p.partPin !== "GND") });
     expect(button("Install to my bot").disabled).toBe(true);
   });
   it("a body its parts don't fit does not: a bot already printed keeps getting its software", async () => {

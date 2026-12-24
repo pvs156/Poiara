@@ -1,8 +1,9 @@
-import type { Check } from "@/feasibility/types";
+import type { Check, CheckFix } from "@/feasibility/types";
 import type { Derived } from "../derive";
 import type { Tab } from "../state";
 
-export type Blocker = { text: string; tab: Tab };
+/** `fix`: one press puts it right (the check's own patch), wherever the blocker is shown. */
+export type Blocker = { text: string; tab: Tab; fix?: CheckFix };
 
 /**
  * What stops an export, each with the tab that fixes it. Replaces the wizard's step gating.
@@ -18,6 +19,6 @@ export function exportBlockers(d: Pick<Derived, "project" | "enabled" | "issues"
     const more = d.issues.length - 1;
     out.push({ text: `The shape doesn't fit its parts: ${d.issues[0].message}${more ? ` (and ${more} more)` : ""}`, tab: "bot" });
   }
-  for (const c of checks) if (c.status === "fail" && c.blocks) out.push({ text: `${c.label}: ${c.detail}`, tab: c.fix?.tab ?? "check" });
+  for (const c of checks) if (c.status === "fail" && c.blocks) out.push({ text: `${c.label}: ${c.detail}`, tab: c.fix?.tab ?? "check", ...(c.fix?.patch ? { fix: c.fix } : {}) });
   return out;
 }

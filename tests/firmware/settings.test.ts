@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
 import { settingsFor, encodeSettings, decodeSettings, crc32, settingsSummary, startupLine, posixTz, timeZoneNote, SETTINGS_SIZE, SETTINGS_OFFSET, NVS_RANGE, SERVO_SAFE, clampNod } from "@/firmware/settings";

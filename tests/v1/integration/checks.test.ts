@@ -11,7 +11,7 @@ import type { ProjectDoc } from "@/model/project";
 import type { SimEvent } from "@/model/v1/sim";
 import { settingsFor } from "@/firmware/settings";
 import { simulate, stateAt, viewAt } from "@/sim/engine";
-import { designWith } from "../_kit/docs";
+import { designWith, olderWith } from "../_kit/docs";
 
 const run = (doc: ProjectDoc) => runChecks({ doc, designName: "Bot", fitIssues: [], pinError: null, inventory: [], pieces: null });
 const row = (doc: ProjectDoc, id: string) => run(doc).find((c) => c.id === id)!;
@@ -22,7 +22,7 @@ const swapped = (doc: ProjectDoc): ProjectDoc => {
 };
 
 describe("f.power and a part without a current figure (d2-01)", () => {
-  const clock = designWith(["clock", "face"]);
+  const clock = olderWith(["clock", "face"]);
   it("passes with a figure for every part", () => expect(row(clock, "f.power").status).toBe("pass"));
   it("is unknown after the swap, names the screen, and stops nothing", () => {
     const doc = swapped(clock);
@@ -33,7 +33,7 @@ describe("f.power and a part without a current figure (d2-01)", () => {
     expect(power.detail).toMatch(/no current figure for .*1\.69/);
   });
   it("still fails when the parts with a figure are already over the limit", () => {
-    const doc = swapped(designWith([...FEATURE_IDS]));
+    const doc = swapped(olderWith([...FEATURE_IDS]));
     const hungry = { ...doc, parts: doc.parts.map((l) => (l.partId === "servo-sg90" ? { ...l, qty: 40 } : l)) };
     expect(row(hungry, "f.power")).toMatchObject({ status: "fail", blocks: true });
   });

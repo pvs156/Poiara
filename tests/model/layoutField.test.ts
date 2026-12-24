@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { selectParts as todaysParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import { STYLES } from "@/geometry/styles";
 import { placementsFor } from "@/geometry/fit";
@@ -24,6 +25,11 @@ async function loadStore(seed: Record<string, string>) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+const todays = (f: FeatureId[]) => {
+  const parts = todaysParts(f);
+  return { parts, pins: assignPins(parts) };
+};
 
 /** A design saved before the layout field existed. */
 function saved(features: FeatureId[], screen: PartId, patch: Partial<ProjectDoc> = {}): ProjectDoc {
@@ -76,7 +82,7 @@ describe("the layout field in the store (Review Focus 1)", () => {
   });
 
   it("an unbuilt saved design loads as zones, its size untouched (Review Focus 4)", async () => {
-    const d = { ...saved(["clock", "face"], "ips-2.4-st7789"), shell: { styleId: "rounded-cube" as const, params: { ...STYLES["rounded-cube"].defaults, width: 70, depth: 130 } } };
+    const d = { ...saved(["clock", "face"], "ips-2.4-st7789"), ...todays(["clock", "face"]), shell: { styleId: "rounded-cube" as const, params: { ...STYLES["rounded-cube"].defaults, width: 70, depth: 130 } } };
     const { useProject } = await loadStore(seedOf(d));
     const p = useProject.getState().project;
     expect(p.layout).toBe("zones");

@@ -2,6 +2,7 @@
  * What the chat says about a change, written from the design before and after it. A planner's own words are never the
  * source, so a reply can't claim something that did not happen. Pure.
  */
+import { buttonOf, buzzerOf } from "@/catalog/roles";
 import { ruleErrors } from "@/behavior/rules";
 import { firstMoment, hour12, messageOf, sayRule, sayWhen } from "@/behavior/say";
 import { getPart } from "@/catalog/parts";
@@ -16,7 +17,7 @@ import type { ProjectDoc } from "@/model/project";
 import { colourName } from "@/model/plastics";
 import type { Rule } from "@/model/v1/behavior";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
-import { noddingBlocked, NODDING_LABEL, NODDING_NOTE } from "./buildable";
+import { noddingBlocked, NODDING_LABEL, NODDING_NOTE } from "@/catalog/nodding";
 import { freeTimeFor, rivalOf, THING } from "./edits";
 
 export const NOTHING_CHANGED = "Nothing in your design changed.";
@@ -46,9 +47,8 @@ const ALREADY: Record<FeatureId, string> = {
 export const alreadyText = (ids: FeatureId[]): string => (ids.length ? `It already ${list(ids.map((id) => ALREADY[id]))}.` : "");
 const speaks = (d: ProjectDoc): boolean => on(d).includes("speech");
 const nodsToo = (r: Pick<Rule, "do">): boolean => r.do.some((a) => a.kind === "nod");
-const SOUND_PARTS = ["buzzer-passive-12mm", "amp-max98357a"];
-export const makesSound = (d: ProjectDoc): boolean => d.parts.some((l) => SOUND_PARTS.includes(l.partId));
-const hasButton = (d: ProjectDoc): boolean => d.parts.some((l) => l.partId === "button-tact-12mm");
+export const makesSound = (d: ProjectDoc): boolean => !!buzzerOf(d.parts) || d.parts.some((l) => l.partId === "amp-max98357a");
+const hasButton = (d: ProjectDoc): boolean => !!buttonOf(d.parts);
 
 const SIZES: [keyof ProjectDoc["shell"]["params"], string][] = [
   ["width", "width"],

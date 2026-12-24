@@ -2,20 +2,20 @@
  * The bot on the landing page: the very pieces Poiara prints (public/landing/*.json), with the parts it is built around
  * drawn where the design puts them. The files are in CAD axes (Z up, front −Y); here Y is up and the front is +Z.
  */
+import { isButton, isScreen } from "@/catalog/roles";
 import * as THREE from "three";
 import { getPart } from "@/catalog/parts";
 import { DUPONT, visibleArea } from "@/geometry/styles";
 import type { PieceMesh } from "@/geometry/build";
+import { BOARD, BUTTON } from "@/geometry/kit/layout";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName, StyleId } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
 import { wireEnds } from "@/ui/wireEnds";
-import { unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
+import { isHeroPiece, unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
 import { WIRE_HEX } from "../tones";
 import { boxOf, groupOf, meshOf, metal, rod } from "./shapes";
 
-const SCREENS: PartId[] = ["ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
-const BUTTON: PartId = "button-tact-12mm";
 
 /** How far each group rises when the bot comes apart (mm). */
 const RISE = { nodding: { body: 52, neck: 72, head: 94 }, still: { body: 56, neck: 0, head: 0 } };
@@ -83,6 +83,26 @@ function partModel(p: Placement): THREE.Object3D | null {
         pins,
       );
     }
+    case "esp32s3-waveshare": {
+      // Its parts side down and its pins up, the USB port at the back.
+      const y = -h / 2 + BOARD.parts + BOARD.pcb / 2;
+      const pins = new THREE.InstancedMesh(boxOf(0.7, BOARD.pins, 0.7), gold, 2 * BOARD.count);
+      const at = new THREE.Matrix4();
+      for (let i = 0; i < 2 * BOARD.count; i++) pins.setMatrixAt(i, at.makeTranslation(i % 2 ? BOARD.row : -BOARD.row, h / 2 - BOARD.pins / 2, -d / 2 + BOARD.first + Math.floor(i / 2) * BOARD.pitch));
+      const middle = -d / 2 + BOARD.first + ((BOARD.count - 1) / 2) * BOARD.pitch;
+      return groupOf(
+        meshOf(boxOf(w, BOARD.pcb, d), metal("#14181d"), 0, y, 0),
+        meshOf(boxOf(18, 2.7, 19), steel, 0, y - 2.1, d / 2 - 12),
+        meshOf(boxOf(9, 2.7, 7.4), steel, 0, y - 2.1, -d / 2 + 3),
+        ...[-1, 1].map((k) => meshOf(boxOf(2.5, 2.5, BOARD.count * BOARD.pitch), black, k * BOARD.row, y + 2, middle)),
+        pins,
+      );
+    }
+    case "button-adafruit-4431": {
+      // Without its cap: that one moves when it is pressed.
+      const y = -h / 2 + BUTTON.pcb / 2;
+      return groupOf(meshOf(boxOf(w, BUTTON.pcb, d), black, 0, y, 0), meshOf(boxOf(12, 5, 12), metal("#22252b"), 0, y + 3.2, d / 2 - BUTTON.front), meshOf(boxOf(8, 4.6, 6), cream, 0, y + 3, -d / 2 + 3.5));
+    }
     case "servo-sg90": {
       const blue = new THREE.MeshPhysicalMaterial({ color: "#1c62c9", roughness: 0.25, clearcoat: 0.5 });
       const horn = meshOf(rod(5.8, 4), blue, w / 2 - 2, 0, -d / 2 + 11);
@@ -90,6 +110,7 @@ function partModel(p: Placement): THREE.Object3D | null {
       horn.rotation.z = shaft.rotation.z = Math.PI / 2;
       return groupOf(meshOf(boxOf(w - 4, h, d - 9.4), blue, -2, 0, 0), meshOf(boxOf(2.4, h, d), blue, w / 2 - 7, 0, 0), meshOf(boxOf(8, h + 0.2, d - 9.2), metal("#f1efe9", 0.6), -5, 0, 0), horn, shaft);
     }
+    case "buzzer-ps1240":
     case "buzzer-passive-12mm": {
       const can = meshOf(rod(h / 2, w), black);
       const hole = meshOf(rod(1.3, 0.3), metal("#000000"), w / 2 + 0.1);
@@ -116,8 +137,6 @@ function partModel(p: Placement): THREE.Object3D | null {
       else if (thin === d) o.rotation.x = Math.PI / 2;
       return groupOf(o);
     }
-    case BUTTON:
-      return groupOf(meshOf(boxOf(w, h * 0.5, d), black, 0, -h * 0.2, 0), meshOf(boxOf(w - 1, 0.6, d - 1), steel, 0, h * 0.07, 0));
     default:
       return null;
   }
@@ -137,9 +156,8 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const style: StyleId = data.styleId;
   const nods = !!data.pieces.head;
   const rise = nods ? RISE.nodding : RISE.still;
-  const at = new Map(data.placements.map((p) => [p.partId, p]));
-  const screen = SCREENS.flatMap((id) => at.get(id) ?? [])[0];
-  const button = at.get(BUTTON);
+  const screen = data.placements.find((p) => isScreen(p.partId));
+  const button = data.placements.find((p) => isButton(p.partId));
 
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -171,6 +189,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
       pin.add(meshOf(geometryOf(piece), look.slice));
       continue;
     }
+    if (!isHeroPiece(name)) continue; // inside: never seen
     const m = meshOf(geometryOf(piece), name === "frame" ? black : look.shell);
     holder[name].add(m);
     shells.push(m);
@@ -191,7 +210,8 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   if (screen) {
     const [sx, sy, sz] = centre(screen);
     // The glass sits right behind the frame, so no plastic shows between the two.
-    const glassZ = data.pieces.frame ? new THREE.Box3().setFromObject(front).min.z - 0.1 : sz + 3;
+    const frame = new THREE.Box3().setFromObject(data.pieces.frame ? front : root);
+    const glassZ = data.pieces.frame ? frame.min.z - 0.1 : sz + 3;
     const seen = visibleArea(getPart(screen.partId));
     const [bw, , bh] = size(screen);
     const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
@@ -208,7 +228,9 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   let cap: THREE.Group | null = null;
   let plug: THREE.Mesh | null = null;
   if (button) {
-    const [bx, by, bz] = centre(button);
+    const [bx, by, middle] = centre(button);
+    // On its own small board the cap is nearer the front edge.
+    const bz = button.partId === "button-adafruit-4431" ? middle + size(button)[1] / 2 - BUTTON.front : middle;
     const roof = by + size(button)[2] / 2 + 2;
     capAt = [bx, roof + 2, bz];
     const on = button.piece === "head" ? head : body;
@@ -288,7 +310,7 @@ function closeRobot(r: Robot): void {
 export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
   if (r.opened) closeRobot(r);
   const pieces: THREE.Mesh[] = [];
-  for (const [name, piece] of Object.entries(data.pieces) as [HeroPieceName, PackedPiece][]) {
+  for (const [name, piece] of Object.entries(data.pieces) as [PieceName, PackedPiece][]) {
     const g = geometryOf(piece);
     // The faces of the cut are drawn in a lighter tone, so the walls read as solid.
     const at = g.getAttribute("position");
@@ -304,7 +326,8 @@ export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
     g.addGroup(rest.length, cut.length, 1);
     const m = new THREE.Mesh(g, [look.section, look.slice]);
     m.castShadow = m.receiveShadow = true;
-    r.holder[name].add(m);
+    // The clamps and the button's holder are screwed to the body or its back.
+    (isHeroPiece(name) ? r.holder[name] : name === "board-clamp" ? r.holder.back : r.body).add(m);
     pieces.push(m);
   }
   const up = new THREE.Vector3(0, 0, 1);

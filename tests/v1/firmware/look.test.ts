@@ -10,7 +10,7 @@ import { withLook } from "@/firmware/merge";
 import { explainFlashError } from "@/flash/flasher";
 import type { ProjectDoc } from "@/model/project";
 import { describeHost, FIRMWARE_DIR, hostCpp } from "../_kit/hostCpp";
-import { designWith } from "../_kit/docs";
+import { designWith, olderWith } from "../_kit/docs";
 
 const look = hostCpp("tests/v1/firmware/host/look_host.cpp");
 const settings = hostCpp("tests/firmware/host/settings_host.cpp");
@@ -42,7 +42,7 @@ describe("settings for the ILI9341 screen and the microphone's L/R pin", () => {
     expect(startupLine(s, "dev")).toContain("2.4in display (ILI9341) on GPIO12/11/10/13/14/21");
   });
   it("a design whose L/R goes to GND has no such field, as before", () => {
-    const old = settingsFor(designWith(["clock", "face", "speech", "voice"], "pod"));
+    const old = settingsFor(olderWith(["clock", "face", "speech", "voice"], "pod"));
     expect(old.pins.mic).not.toHaveProperty("lr");
     expect(old.display).toBe("ips-2.4");
   });

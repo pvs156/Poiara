@@ -5,11 +5,11 @@
 import type { ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId } from "@/model/ids";
 import type { Action, Rule, When } from "@/model/v1/behavior";
+import { buttonOf, buzzerOf, screenOf } from "@/catalog/roles";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
 import { DAY_MINUTES, ruleMoments, toHhMm } from "./schedule";
 
-const SCREENS: PartId[] = ["ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
 const fitted = (doc: ProjectDoc, ...ids: PartId[]) => doc.parts.some((l) => ids.includes(l.partId));
 const turnOn = (...ids: FeatureId[]) => `Turn on ${ids.map((id) => FEATURES[id].name).join(" or ")} on the Bot tab.`;
 
@@ -18,9 +18,9 @@ export function whyNotAction(doc: ProjectDoc, kind: Action["kind"]): string | nu
   switch (kind) {
     case "message":
     case "happy":
-      return fitted(doc, ...SCREENS) ? null : `This bot has no screen. ${turnOn("clock", "face")}`;
+      return screenOf(doc.parts) ? null : `This bot has no screen. ${turnOn("clock", "face")}`;
     case "sound":
-      return fitted(doc, "buzzer-passive-12mm", "amp-max98357a") ? null : `This bot has nothing to make a sound with. ${turnOn("alarm-sound")}`;
+      return buzzerOf(doc.parts) || fitted(doc, "amp-max98357a") ? null : `This bot has nothing to make a sound with. ${turnOn("alarm-sound")}`;
     case "nod":
       return STYLES[doc.shell.styleId].unavailable.nod ?? (fitted(doc, "servo-sg90") ? null : `This bot has no servo to nod with. ${turnOn("nod")}`);
   }
@@ -36,7 +36,7 @@ export function whyNotWhen(doc: ProjectDoc, kind: When["kind"]): string | null {
     case "every":
       return on("clock") ? null : `This bot doesn't keep the time. ${turnOn("clock")}`;
     case "button":
-      return fitted(doc, "button-tact-12mm") ? null : `This bot has no button. ${turnOn("dismiss-button")}`;
+      return buttonOf(doc.parts) ? null : `This bot has no button. ${turnOn("dismiss-button")}`;
     case "reminder":
       return on("reminders") ? null : `This bot doesn't have reminders. ${turnOn("reminders")}`;
   }

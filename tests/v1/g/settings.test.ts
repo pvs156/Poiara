@@ -7,7 +7,7 @@ import { addFirmware } from "@/export/buildPack";
 import { ProjectDocSchema } from "@/model/project";
 import type { Behavior } from "@/model/v1/behavior";
 import JSZip from "jszip";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { FAKE_FIRMWARE } from "../_kit/pack";
 

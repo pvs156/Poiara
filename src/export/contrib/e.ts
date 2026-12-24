@@ -2,6 +2,7 @@
  * Stream E's files in the build pack: everything in print/ (the paths it may write are in ./run.ts). They replace the
  * core print files: the pieces are turned the way they print and laid out for the design's printer. Owner: stream E.
  */
+import { isKit } from "@/geometry/kit/layout";
 import { buildCouponsInWorker } from "@/geometry/client";
 import type { CouponId } from "@/geometry/coupons";
 import type { ProjectDoc } from "@/model/project";
@@ -18,7 +19,7 @@ async function coupons(doc: ProjectDoc): Promise<{ files: PackFile[]; ids: Coupo
   if (typeof Worker === "undefined") return { files: [], ids: null }; // outside a browser there is no CAD worker
   try {
     const built = await buildCouponsInWorker(doc);
-    return { files: couponFiles(doc.shell.styleId, built).map((f) => ({ path: `print/coupons/${f.name}`, data: f.data })), ids: built.map((c) => c.id) };
+    return { files: couponFiles(doc.shell.styleId, built, isKit(doc.parts)).map((f) => ({ path: `print/coupons/${f.name}`, data: f.data })), ids: built.map((c) => c.id) };
   } catch {
     return { files: [], ids: "failed" };
   }
@@ -30,7 +31,7 @@ export const pack: PackContributor = {
     const out: PackFile[] = [];
     const meshes: Record<string, Float32Array> = {};
     for (const piece of pieces) {
-      const turn = turnFor(styleId, piece.name);
+      const turn = turnFor(styleId, piece.name, isKit(doc.parts));
       // The STL keeps the CAD's fine triangles; the 3MF, whose triangles are text, takes the lighter mesh, as it always has.
       const fine = readStl(piece.stl);
       out.push({ path: `print/${piece.name}.stl`, data: writeStl(orient(fine.length ? fine : piece.mesh.positions, turn).positions, piece.name) });

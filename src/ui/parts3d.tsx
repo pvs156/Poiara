@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { RoundedBox } from "@react-three/drei";
 import type { Placement, Vec3 } from "@/geometry/types";
 import { getPart } from "@/catalog/parts";
+import { BOARD, BUTTON, KIT_SCREEN, SCREEN } from "@/geometry/kit/layout";
 import { visibleArea } from "@/geometry/styles";
 
 /** Detailed, recognisable part models drawn inside their layout boxes (model units: mm, Z up, front is −Y). */
@@ -53,6 +54,63 @@ function Board({ p }: { p: Placement }) {
   );
 }
 
+/** The board with one USB-C port, lying with its pins up and that port to the back. */
+function BoardUp({ p }: { p: Placement }) {
+  const [w, d, h] = size(p);
+  const pcbZ = -h / 2 + BOARD.parts + BOARD.pcb / 2;
+  const pins = useMemo(() => {
+    const out: Vec3[] = [];
+    for (const sx of [-1, 1]) for (let k = 0; k < BOARD.count; k++) out.push([sx * BOARD.row, d / 2 - BOARD.first - k * BOARD.pitch, h / 2 - BOARD.pins / 2]);
+    return out;
+  }, [d, h]);
+  return (
+    <group>
+      <mesh position={[0, 0, pcbZ]} material={M.pcbBlack} castShadow>
+        <boxGeometry args={[w, d, BOARD.pcb]} />
+      </mesh>
+      <mesh position={[0, -d / 2 + 13, pcbZ - 2.4]} material={M.metal}>
+        <boxGeometry args={[18, 20, 3.2]} />
+      </mesh>
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[sx * BOARD.row, d / 2 - BOARD.first - 10.5 * BOARD.pitch, pcbZ + 2]} material={M.black}>
+          <boxGeometry args={[2.5, BOARD.count * BOARD.pitch, 2.5]} />
+        </mesh>
+      ))}
+      {pins.map((q, i) => (
+        <mesh key={i} position={q} material={M.gold}>
+          <boxGeometry args={[0.64, 0.64, BOARD.pins]} />
+        </mesh>
+      ))}
+      <mesh position={[0, d / 2 - 3.2, pcbZ - 2.4]} material={M.metal}>
+        <boxGeometry args={[9, 7.4, 3.2]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The button on its own small board, with the socket for its cable at the back edge. */
+function ButtonBoard({ p }: { p: Placement }) {
+  const [w, d, h] = size(p);
+  // The button's middle is nearer the front edge.
+  const y = -d / 2 + BUTTON.front;
+  return (
+    <group>
+      <mesh position={[0, 0, -h / 2 + BUTTON.pcb / 2]} material={M.pcbBlack} castShadow>
+        <boxGeometry args={[w, d, BUTTON.pcb]} />
+      </mesh>
+      <mesh position={[0, y, -h / 2 + 5.5]} material={M.black}>
+        <boxGeometry args={[12, 12, 8]} />
+      </mesh>
+      <mesh position={[0, y, h / 2 - 2.2]} rotation={[Math.PI / 2, 0, 0]} material={M.red}>
+        <cylinderGeometry args={[BUTTON.capR, BUTTON.capR, 4.4, 32]} />
+      </mesh>
+      <mesh position={[0, d / 2 - 3.5, -h / 2 + BUTTON.pcb + 2.4]} material={M.white}>
+        <boxGeometry args={[8, 7, 4.8]} />
+      </mesh>
+    </group>
+  );
+}
+
 function Display({ p, face }: { p: Placement; face?: THREE.Texture }) {
   const [w, d, h] = size(p);
   return (
@@ -73,7 +131,7 @@ function Display({ p, face }: { p: Placement; face?: THREE.Texture }) {
   );
 }
 
-/** The 2.4" colour screen: a dark board with its glass face over the visible area, header pins down the left edge. */
+/** The 2.4" colour screen: a dark board with its glass face over the visible area, header pins down the left edge, or a socket near the right one. */
 function ColourScreen({ p, face }: { p: Placement; face?: THREE.Texture }) {
   const [w, d, h] = size(p);
   const v = visibleArea(getPart(p.partId));
@@ -86,7 +144,12 @@ function ColourScreen({ p, face }: { p: Placement; face?: THREE.Texture }) {
         <planeGeometry args={[v.w, v.h]} />
         {face ? <meshStandardMaterial map={face} emissive={0xffffff} emissiveMap={face} emissiveIntensity={1} /> : <meshStandardMaterial color={0x06090a} roughness={0.15} />}
       </mesh>
-      {Array.from({ length: 8 }, (_, k) => (
+      {p.partId === KIT_SCREEN && (
+        <mesh position={[SCREEN.socketX[0] + 4, d / 2 + 3, 0]} material={M.white}>
+          <boxGeometry args={[8, 6, 2 * SCREEN.socketZ]} />
+        </mesh>
+      )}
+      {p.partId !== KIT_SCREEN && Array.from({ length: 8 }, (_, k) => (
         <mesh key={k} position={[-w / 2 + 1.3, d / 2 + 3, (k - 3.5) * 2.54]} material={M.gold}>
           <boxGeometry args={[0.64, 6, 0.64]} />
         </mesh>
@@ -144,6 +207,9 @@ export function PartModel({ placement, faceTexture }: { placement: Placement; fa
   const c = mid(placement);
   let body: React.ReactNode = null;
   switch (placement.partId) {
+    case "esp32s3-waveshare":
+      body = <BoardUp p={placement} />;
+      break;
     case "esp32s3-devkitc1":
       body = <Board p={placement} />;
       break;
@@ -151,6 +217,7 @@ export function PartModel({ placement, faceTexture }: { placement: Placement; fa
     case "ips-1.69-st7789":
       body = <Display p={placement} face={faceTexture} />;
       break;
+    case "ips-2.4-ili9341":
     case "ips-2.4-st7789":
       body = <ColourScreen p={placement} face={faceTexture} />;
       break;
@@ -170,8 +237,12 @@ export function PartModel({ placement, faceTexture }: { placement: Placement; fa
     case "servo-sg90":
       body = <Servo p={placement} />;
       break;
+    case "buzzer-ps1240":
     case "buzzer-passive-12mm":
       body = <Buzzer p={placement} />;
+      break;
+    case "button-adafruit-4431":
+      body = <ButtonBoard p={placement} />;
       break;
     case "button-tact-12mm":
       body = <Button p={placement} />;

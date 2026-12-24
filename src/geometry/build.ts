@@ -1,4 +1,9 @@
 import { setOC, draw, drawRoundedRectangle, makeBox, makeCylinder, measureVolume, type Shape3D } from "replicad";
+import { block, cylX, cylY, cylZ, softBlock, FOOT_BEVEL } from "./solids";
+import { isKit } from "./kit/layout";
+import { kitMakers } from "./kit/build";
+import { tryAssembly } from "./kit/try";
+import { noddingBlocked } from "@/catalog/nodding";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PieceName } from "@/model/ids";
 import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, buttonAt, displayOf, edgeOf, piecesOf, screenWindow, type StyleDef } from "./styles";
@@ -20,29 +25,7 @@ export function initCad(factory: (opts: { locateFile: () => string }) => Promise
 }
 
 export type PieceMesh = { positions: Float32Array; normals: Float32Array };
-export type BuiltPiece = { name: PieceName; mesh: PieceMesh; stl: Uint8Array; volume: number };
-
-const block = (min: Vec3, max: Vec3) => makeBox(min, max);
-
-function rounded(w: number, d: number, h: number, r: number, z0: number, cx = 0, cy = 0): Shape3D {
-  const rr = Math.max(0.5, Math.min(r, w / 2 - 0.5, d / 2 - 0.5));
-  return drawRoundedRectangle(w, d, rr).sketchOnPlane("XY", z0).extrude(h).translate(cx, cy, 0) as Shape3D;
-}
-
-/** The bevel round the bottom edge of a soft piece: it stands on the bed and needs no support (mm). */
-const FOOT_BEVEL = 1.2;
-
-/** A rounded block whose top edge is rounded over by `e`, with a small bevel round the bottom. With e = 0, the plain block. */
-function softBlock(w: number, d: number, h: number, r: number, e: number, z0: number, bevel = 0): Shape3D {
-  let s = rounded(w, d, h, r, z0);
-  if (e > 0.3) s = s.fillet(e, (f) => f.inPlane("XY", z0 + h)) as Shape3D;
-  if (bevel) s = s.chamfer(bevel, (f) => f.inPlane("XY", z0)) as Shape3D;
-  return s;
-}
-
-const cylX = (r: number, x0: number, x1: number, y: number, z: number) => makeCylinder(r, x1 - x0, [x0, y, z], [1, 0, 0]);
-const cylY = (r: number, y0: number, y1: number, x: number, z: number) => makeCylinder(r, y1 - y0, [x, y0, z], [0, 1, 0]);
-const cylZ = (r: number, z0: number, z1: number, x: number, y: number) => makeCylinder(r, z1 - z0, [x, y, z0], [0, 0, 1]);
+export type BuiltPiece = { name: PieceName; mesh: PieceMesh; stl: Uint8Array; volume: number; /** On the body, for the current parts: what goes wrong when the bot is put together from these pieces, in words ([]: nothing). */ assembly?: string[] };
 
 function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
   const p = project.shell.params;
@@ -227,7 +210,11 @@ export type Solids = Partial<Record<PieceName, Shape3D>>;
 /** This design's pieces, in order, each with the function that builds its solid. */
 function pieceMakers(project: ProjectDoc): [PieceName, () => Shape3D][] {
   const s = STYLES[project.shell.styleId];
-  const make: Record<PieceName, () => Shape3D> = s.pieces.includes("head")
+  if (isKit(project.parts)) {
+    const make = kitMakers(project);
+    return piecesOf(project).map((name) => [name, make[name]!]);
+  }
+  const make: Partial<Record<PieceName, () => Shape3D>> = s.pieces.includes("head")
     ? {
         body: () => buildBody(s, project),
         head: () => buildHead(s, project),
@@ -240,11 +227,8 @@ function pieceMakers(project: ProjectDoc): [PieceName, () => Shape3D][] {
         body: () => buildPodBody(project),
         back: () => buildPodBack(project),
         frame: () => buildFrame(project),
-        head: () => { throw new Error("no head"); },
-        neck: () => { throw new Error("no neck"); },
-        pin: () => { throw new Error("no pin"); },
       };
-  return piecesOf(project).map((name) => [name, make[name]]);
+  return piecesOf(project).map((name) => [name, make[name]!]);
 }
 
 /** Only the solids, without the meshes and STL files (the fit-test pieces are cut from them: ./coupons.ts). */
@@ -264,6 +248,8 @@ export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltP
     const blob = shape.blobSTL({ binary: true, ...STL_PRECISION });
     pieces.push({ name, mesh: toMesh(shape), stl: new Uint8Array(await blob.arrayBuffer()), volume: measureVolume(shape) });
   }
+  const body = pieces.find((p) => p.name === "body");
+  if (body && isKit(project.parts) && !noddingBlocked(project)) body.assembly = tryAssembly(project, pieces);
   return { pieces, solids };
 }
 

@@ -16,7 +16,7 @@ import type { ProjectDoc } from "@/model/project";
 import type { Costs } from "@/model/v1/costs";
 import { MATERIAL_DENSITY_G_CM3 } from "@/print/profile";
 import { GOOD } from "../_kit/fields";
-import { designWith, LEGACY_DOC } from "../_kit/docs";
+import { designWith as todaysDesign, olderWith as designWith, LEGACY_DOC } from "../_kit/docs";
 import { AT, owned } from "./items";
 
 const doc = designWith(["clock", "face", "nod"]);
@@ -28,8 +28,8 @@ const VOLUMES = [60_000, 40_000];
 const est = (costs: Costs = {}, over: { doc?: ProjectDoc; inventory?: OwnedItem[]; volumes?: number[] | null } = {}): CostEstimate =>
   estimateCost({ doc: { ...(over.doc ?? doc), costs }, inventory: over.inventory ?? [], pieceVolumesMm3: over.volumes === undefined ? VOLUMES : over.volumes });
 const line = (e: CostEstimate, key: string) => e.lines.find((l) => l.key === key)!;
-/** The parts table's own column, without the jumper wires: their catalogue price is not the price of a pack. */
-const partsCents = (d: ProjectDoc) => Math.round(bomRows(d.parts, "US").reduce((a, r) => a + (r.partId === WIRES ? 0 : r.total), 0) * 100);
+/** The parts table's own column. */
+const partsCents = (d: ProjectDoc) => Math.round(bomRows(d.parts, "US").reduce((a, r) => a + r.total, 0) * 100);
 
 describe("the lines", () => {
   it("one line per part, at the catalogue price, in whole cents, plus tools, printing, shipping, tax and Wi-Fi", () => {
@@ -44,7 +44,7 @@ describe("the lines", () => {
   });
   it("a price nobody gave is null and is not added as 0", () => {
     const e = est();
-    for (const key of [WIRES, "screwdriver", "print", "shipping", "tax", "wifi"]) expect(line(e, key), key).toMatchObject({ unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
+    for (const key of ["screwdriver", "print", "shipping", "tax", "wifi"]) expect(line(e, key), key).toMatchObject({ unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
     for (const total of ["fullCents", "remainingCents"] as const) expect(e[total]).toBe(e.lines.reduce((a, l) => a + (l[total] ?? 0), 0));
   });
   it("two saved lines of the same part make one line with a unique key", () => {
@@ -95,39 +95,30 @@ describe("full replacement and remaining", () => {
 describe("pack sizes", () => {
   it("only where the catalogue name states a count; the 20 in the jumper wires' name is their length", () => {
     for (const id of PART_IDS) {
-      const stated = getPart(id).name.match(/\b(\d+)[ -]?(?:wires?|pcs|pieces|pack)\b/i)?.[1];
+      const stated = getPart(id).name.match(/\b(\d+)[ -]?(?:pcs|pieces|pack)\b/i)?.[1];
       expect(PACK_SIZES[id], id).toBe(stated ? Number(stated) : undefined);
     }
     expect(getPart("wires-dupont-ff-20").name).toContain("20 cm");
   });
-  it("the wires line says how many wires the design uses, since nobody knows what a pack holds", () => {
-    expect(line(est(), WIRES).note).toContain(`Your wiring uses ${doc.pins.length} wires`);
-    expect(line(est({}, { doc: { ...doc, pins: [] } }), WIRES).note).not.toContain("Your wiring uses");
+  it("the wires line says how many loose wires the design uses, to compare with the pack", () => {
+    expect(line(est(), WIRES).note).toContain(`Your wiring uses ${doc.pins.length} loose wires`);
+    expect(line(est({}, { doc: { ...doc, pins: [] } }), WIRES).note ?? "").not.toContain("Your wiring uses");
   });
 });
 
 describe("wires and screws: a shop sells them by the pack or the bag", () => {
-  it("wires: the catalogue's $0.10 is not the price of a pack, so the line is unknown, named everywhere, and says why", () => {
+  it("wires: counted once, at the price of a whole pack; your own price replaces it, and a pack you have leaves nothing to pay", () => {
     const e = est();
-    expect(line(e, WIRES)).toMatchObject({ qtyNeeded: 1, packsToBuy: 1, unitCents: null, fullCents: null, remainingCents: null, source: "unknown" });
-    expect(line(e, WIRES).note).toContain("$0.10");
-    expect(line(e, WIRES).note).toContain("not counted");
-    expect(e.unknown).toContain("jumper wires");
-    expect(headline(e)).toContain("jumper wires");
+    const pack = Math.round(getPart(WIRES).price * 100);
+    expect(pack).toBeGreaterThan(300); // a pack, never one wire
+    expect(line(e, WIRES)).toMatchObject({ qtyNeeded: 1, packsToBuy: 1, unitCents: pack, fullCents: pack, remainingCents: pack, source: "catalog" });
+    expect(e.unknown).not.toContain("jumper wires");
+    expect(line(est({ overrides: { amazon: { [WIRES]: 6.98 } } }), WIRES)).toMatchObject({ unitCents: 698, fullCents: 698, remainingCents: 698, source: "yours" });
+    expect(line(est({}, { inventory: [owned(WIRES)] }), WIRES)).toMatchObject({ packsToBuy: 0, fullCents: pack, remainingCents: 0 });
   });
-  it("wires: your price for a pack is counted once; a pack you have or ordered leaves nothing to pay", () => {
-    const mine = est({ overrides: { amazon: { [WIRES]: 6.98 } } });
-    expect(line(mine, WIRES)).toMatchObject({ unitCents: 698, fullCents: 698, remainingCents: 698, source: "yours" });
-    expect(line(mine, WIRES).note).not.toContain("not counted");
-    expect(mine.unknown).not.toContain("jumper wires");
-    const have = est({}, { inventory: [owned(WIRES)] });
-    expect(line(have, WIRES)).toMatchObject({ packsToBuy: 0, fullCents: null, remainingCents: 0 });
-    expect(unknownNames(have, "remaining")).not.toContain("jumper wires");
-    expect(have.unknown).toContain("jumper wires");
-  });
-  it("wires: once the owner gives a pack size with its price, the catalogue price counts", () => {
-    const e = computeEstimate({ doc, inventory: [], pieceVolumesMm3: null }, { packSizes: { [WIRES]: 40 }, checkedOn: null });
-    expect(line(e, WIRES)).toMatchObject({ packSize: 40, unitCents: 10, source: "catalog" });
+  it("a pack of five buttons is bought once", () => {
+    const d = todaysDesign(["clock", "dismiss-button"]);
+    expect(line(est({}, { doc: d }), "button-adafruit-4431")).toMatchObject({ qtyNeeded: 1, packSize: 5, packsToBuy: 1, fullCents: 750 });
   });
   it("screws: your price is for one whole bag, never ten of them", () => {
     const costs = { overrides: { amazon: { [SCREWS]: 6.99 } } };
@@ -147,18 +138,22 @@ describe("wires and screws: a shop sells them by the pack or the bag", () => {
 
 describe("tools and supplies", () => {
   const guideText = (d: ProjectDoc) => buildGuide(d).flatMap((s) => [...s.needs, ...s.instructions]).join("\n");
-  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "wire-stripper": /wire stripper/i, "glue-or-tape": /hot glue|double-sided tape/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
+  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "wire-stripper": /wire stripper/i, "glue-or-tape": /hot glue or double-sided tape/i, "hot-glue": /^Hot glue$/m, tape: /^Tape$/m, ruler: /ruler/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
   it.each<[string, FeatureId[], StyleId]>([
     ["a nodding body", ["clock", "nod"], "rounded-cube"],
     ["a pod", ["clock"], "pod"],
     ["a pod that speaks", ["clock", "speech"], "pod"],
     ["a retro TV", ["reminders", "nod"], "retro-tv"],
   ])("%s: exactly the ones its guide names", (_n, features, style) => {
-    const d = designWith(features, style);
+    for (const make of [designWith, todaysDesign]) check(make(features, style));
+  });
+  function check(d: ProjectDoc) {
     const text = guideText(d);
     expect(Object.keys(NAMED).sort()).toEqual(EXTRAS.map((x) => x.id).sort());
-    expect(extrasFor(d).map((x) => x.id).sort()).toEqual(Object.keys(NAMED).filter((id) => NAMED[id].test(text)).sort());
-  });
+    // An older guide shortens its "Hot glue or double-sided tape" in places: one supply, not two.
+    const ids = Object.keys(NAMED).filter((id) => NAMED[id].test(text) && !(id === "hot-glue" && NAMED["glue-or-tape"].test(text)));
+    expect(extrasFor(d).map((x) => x.id).sort()).toEqual(ids.sort());
+  }
   it("a design from before the power hub needs no glue when a servo holds its head, and needs it when nothing else does", () => {
     const fixed = LEGACY_DOC as unknown as ProjectDoc;
     const nods: ProjectDoc = { ...fixed, parts: [...fixed.parts, { partId: "servo-sg90", qty: 1, role: "Nods the head" }] };
@@ -229,10 +224,10 @@ describe("shipping and tax", () => {
     expect(typed.lines.some((l) => l.key === "shipping") && typed.lines.some((l) => l.key === "tax")).toBe(true);
   });
   it("with every price known the headline names nothing", () => {
-    const all = { [WIRES]: 5, screwdriver: 1, "flush-cutters": 1, "wire-stripper": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
+    const all = { screwdriver: 1, "flush-cutters": 1, "wire-stripper": 1, "glue-or-tape": 1, "usb-data-cable": 1, "cable-ties": 1 };
     const e = est({ printing: "service", serviceQuoteUsd: 10, shippingUsd: 0, taxUsd: 0, overrides: { amazon: all } });
     expect(e.unknown).toEqual([]);
-    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 2100) / 100).toFixed(2)}`);
+    expect(headline(e)).toBe(`US estimate $${((partsCents(doc) + 1600) / 100).toFixed(2)}`);
   });
 });
 

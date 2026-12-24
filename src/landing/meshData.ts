@@ -2,7 +2,7 @@ import { newProject, type ProjectDoc, type ShellParams, type PinAssignment } fro
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
-import type { FeatureId, StyleId } from "@/model/ids";
+import type { FeatureId, PieceName, StyleId } from "@/model/ids";
 import type { Placement } from "@/geometry/types";
 import type { Route } from "@/geometry/wiring";
 
@@ -24,6 +24,7 @@ export function heroProject(styleId: StyleId): ProjectDoc {
 export type HeroPieceName = "body" | "head" | "neck" | "back" | "frame";
 /** Every piece a hero mesh can have. */
 export const HERO_PIECES: HeroPieceName[] = ["body", "head", "neck", "back", "frame"];
+export const isHeroPiece = (name: string): name is HeroPieceName => (HERO_PIECES as string[]).includes(name);
 /** The pieces this body's hero mesh has (the hinge pin is too small to show). */
 export function heroPieces(styleId: StyleId): HeroPieceName[] {
   return HERO_PIECES.filter((n) => STYLES[styleId].pieces.includes(n));
@@ -45,7 +46,7 @@ export type LandingMesh = {
 };
 
 /** The bot cut open (public/landing/<style>-inside.json): what is left of each piece, and every wire. */
-export type InsideMesh = { styleId: StyleId; cutX: number; pieces: Partial<Record<HeroPieceName, PackedPiece>>; routes: Route[] };
+export type InsideMesh = { styleId: StyleId; cutX: number; pieces: Partial<Record<PieceName, PackedPiece>>; routes: Route[] };
 
 const PER_MM = 100;
 /** The furthest corner an Int16 can hold (mm). Beyond it a corner would wrap round to the other side. */

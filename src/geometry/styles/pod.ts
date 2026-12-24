@@ -44,12 +44,14 @@ export function podScreenWindow(p: ShellParams, part: Part): ScreenWindow {
   const v = visibleArea(part);
   const cz = POD.foot + POD.windowAt * p.height;
   const zc = cz - v.offY;
+  // The current screen's picture is off the middle of its board: the board moves over, so the window stays in the middle.
+  const cx = part.extra?.centred ? 0 : v.offX, bx = part.extra?.centred ? -v.offX : 0;
   const yf = -p.depth / 2 + POD.lip + 1 + C;
   // With its own frame the recess is wider: a dark visor round the picture.
   const [rw, rh] = edgeOf(p) ? [POD.visor[0], POD.visor[1]] : [POD.lip, POD.lip];
   return {
-    board: box([-sw / 2, yf, zc - sh / 2], [sw / 2, yf + st, zc + sh / 2]),
-    cx: v.offX,
+    board: box([bx - sw / 2, yf, zc - sh / 2], [bx + sw / 2, yf + st, zc + sh / 2]),
+    cx,
     cz,
     w: v.w,
     h: v.h,
@@ -93,7 +95,7 @@ export const podStyle: StyleDef = {
   buttonOn: "body",
   pieces: ["body", "back", "frame"],
   nods: false,
-  display: "ips-2.4-st7789",
+  display: "ips-2.4-ili9341",
   unavailable: { nod: "The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod." },
   legacyLayout,
   zones(p): Zone[] {

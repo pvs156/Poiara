@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
 import { addDesign, duplicateDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, sourceOf, updateOpen, type DesignsState, type LocalDesign } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
-import { upgradeSaved } from "./upgradePower";
+import { upgradeSaved } from "./upgradeParts";
 import { layoutOf, withLayout } from "./built";
 import { defaultCountry, isCountry } from "@/catalog/regions";
 import { useChat } from "@/chat/store";
@@ -46,7 +46,7 @@ const nowIso = () => new Date().toISOString();
 /** Every design gets a region (new, imported, synced or saved before regions). */
 const withRegions = (s: DesignsState): DesignsState =>
   s.designs.every((d) => isCountry(d.doc.region)) ? s : { ...s, designs: s.designs.map((d) => (isCountry(d.doc.region) ? d : { ...d, doc: withRegion(d.doc) })) };
-/** Unbuilt designs with an older screen move to the 2.4-inch one, and ones from before the power hub move to it
+/** Unbuilt designs made from the older parts move to the ones bots are made from now
  * (saved, synced, or from another tab). Each one is kept as a version first. A design that `isHere` already is left
  * alone: an older version the person restored stays until the next page load. */
 const withScreens = (s: DesignsState, isHere: (d: LocalDesign) => boolean = () => false): DesignsState => {

@@ -6,7 +6,7 @@ import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { SUBSTITUTES, type SubstituteOption } from "@/catalog/substitutes";
 import { previewSubstitute } from "@/substitution/preview";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 const require = createRequire(import.meta.url);
 beforeAll(async () => {

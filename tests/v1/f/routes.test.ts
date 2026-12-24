@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { runChecks } from "@/feasibility/registry";
 import type { WiringIssue, WiringPlan } from "@/geometry/wiring";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { ctxOf } from "./_ctx";
 
 const doc = designWith(["clock"]);

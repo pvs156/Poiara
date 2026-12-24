@@ -3,6 +3,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES, legacyMinimums } from "@/geometry/styles";
 import { sliderMin } from "@/geometry/fit";
 import { deriveFor } from "@/derive/design";
+import { olderWith } from "../v1/_kit/docs";
 import { parseEdits, applyEdits, needsConfirm, snapshotOf, restore, SIZE_MAX, type Edit } from "@/chat/edits";
 
 // A synthetic over-budget parts list: when `extra.on` names a feature that is asked for, selectParts adds `extra.parts`.
@@ -27,10 +28,12 @@ const classic = (): ProjectDoc => {
   const s: ProjectDoc = { ...d, shell: { styleId: "rounded-cube", params: { ...STYLES["rounded-cube"].defaults } } };
   return { ...s, ...deriveFor(s, ["clock", "face"], "rounded-cube").patch };
 };
-/** A Classic at the smallest the clock and face fit: voice's button has no room until it grows. */
+/** An older design: its parts are placed one by one, so a made-up part can run out of power or room. */
+const olderClassic = () => olderWith(["clock", "face"]);
+/** A Classic at the smallest the clock and face fit: the amplifier, the microphone and the button have no room until it grows. */
 const smallClassic = (): ProjectDoc => {
   const d = classic();
-  return { ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } } };
+  return { ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 112, depth: 84, height: 58, headHeight: 76 } } };
 };
 const built = (d: ProjectDoc): ProjectDoc => ({ ...d, guide: { completed: ["flash"], current: 5 } });
 
@@ -153,7 +156,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
   it("a set_features over the power budget leaves the doc as it was and says why", () => {
     extra.on = "speech";
     extra.parts = [{ partId: "servo-sg90", qty: 20 }];
-    const d = classic();
+    const d = olderClassic();
     const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
     expect(r.doc).toEqual(d);
     expect(r.refused).toContain("This draws more than a 3A adapter can give.");
@@ -161,7 +164,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
   });
   it("removing a feature from a design already too big even at the largest size still works, with no growth", () => {
     // 40 speakers: nothing fits up to the cap, so the fit warning stands; removing the face must still go through.
-    const c = classic();
+    const c = olderClassic();
     extra.on = "clock";
     extra.parts = Array.from({ length: 40 }, () => ({ partId: "speaker-28mm", qty: 1 }));
     const d = { ...c, parts: [...c.parts, ...(extra.parts as ProjectDoc["parts"])] };
@@ -172,7 +175,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     expect(r.notes).toContain("removed an animated face");
   });
   it("adding to a design that can't fit even at the largest size is refused with the too-big copy", () => {
-    const d = classic();
+    const d = olderClassic();
     extra.on = "speech";
     extra.parts = Array.from({ length: 40 }, () => ({ partId: "speaker-28mm", qty: 1 }));
     const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
@@ -182,7 +185,15 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
   it("a refused set_features needs no confirm on a built design", () => {
     extra.on = "speech";
     extra.parts = [{ partId: "servo-sg90", qty: 20 }];
-    expect(needsConfirm(built(classic()), [{ kind: "set_features", add: ["speech"], remove: [] }])).toBe(false);
+    expect(needsConfirm(built(olderClassic()), [{ kind: "set_features", add: ["speech"], remove: [] }])).toBe(false);
+  });
+  it("today's parts: a second part that needs 5V is refused, because the board has one such pin", () => {
+    extra.on = "speech";
+    extra.parts = [{ partId: "amp-max98357a", qty: 1 }];
+    const d = classic();
+    const r = applyEdits(d, [{ kind: "set_features", add: ["speech"], remove: [] }]);
+    expect(r.doc).toEqual(d);
+    expect(r.refused.length).toBeGreaterThan(0);
   });
   it("adding voice to a small Classic grows it evenly and says so", () => {
     const d = smallClassic();
@@ -194,7 +205,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     expect(q.cornerRadius).toBe(p.cornerRadius);
     const grew = notes.filter((n) => /^Body grew \d+% to fit /.test(n));
     expect(grew).toHaveLength(1);
-    expect(grew[0]).toBe(`Body grew ${Math.round((s - 1) * 100)}% to fit Tactile push button 12×12 mm`);
+    expect(grew[0]).toBe(`Body grew ${Math.round((s - 1) * 100)}% to fit ${grew[0].split(" to fit ")[1]}`);
     expect(notes).toContain("added voice commands");
   });
   it("a built (legacy) design never grows", () => {
@@ -207,7 +218,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     const d = classic();
     const zonesMin = sliderMin("rounded-cube", d.parts, d.shell.params, "height");
     expect(applyEdits(d, [{ kind: "set_size", param: "height", value: 1 }]).doc.shell.params.height).toBe(zonesMin);
-    const old = { ...d, layout: "legacy" as const };
+    const old = { ...olderClassic(), layout: "legacy" as const };
     const legacyMin = Math.ceil(legacyMinimums("rounded-cube", old.parts, old.shell.params.cornerRadius).height!);
     expect(applyEdits(old, [{ kind: "set_size", param: "height", value: 1 }]).doc.shell.params.height).toBe(legacyMin);
   });

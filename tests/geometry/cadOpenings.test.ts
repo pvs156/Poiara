@@ -9,7 +9,7 @@ import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { placementsFor } from "@/geometry/fit";
 import { PLACED_BY_RULE } from "@/geometry/placer";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { STYLES, allowedFeatures, POD } from "@/geometry/styles";
 import { WALL as W } from "@/geometry/checks";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type PieceName, type StyleId } from "@/model/ids";

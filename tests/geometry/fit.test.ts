@@ -3,7 +3,7 @@ import { fitScale, fits, sliderMin, placementsIn, minimumsFor } from "@/geometry
 import { placeParts } from "@/geometry/placer";
 import { checkFit, requiredNeckGap } from "@/geometry/checks";
 import { STYLES, allowedFeatures, legacyMinimums } from "@/geometry/styles";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { getPart } from "@/catalog/parts";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ShellParams } from "@/model/project";

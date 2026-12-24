@@ -5,7 +5,8 @@ import { NOT_SURE, VARIANT_SOURCE, checkLine, variantQuestions, type VariantChoi
 import type { OwnedDraft } from "@/inventory/model";
 import type { PartId } from "@/model/ids";
 
-const CHOICES = PARTS.filter((p) => p.approved);
+/** What new designs use, and the one the form was opened for. */
+const choicesFor = (opened?: PartId) => PARTS.filter((p) => p.approved || p.id === opened);
 const MAX_QTY = 9999;
 
 /** Focus now, and again when the dialog around it opens (showModal looks for the attribute, which React does not write). */
@@ -26,7 +27,7 @@ function Verdict({ choice }: { choice: VariantChoice }) {
 /** Adds or edits one owned part. Nothing is saved before Save. */
 export function OwnedPartForm({ title, initial, onSave, onCancel }: { title: string; initial: Partial<OwnedDraft>; onSave: (d: OwnedDraft) => void; onCancel: () => void }) {
   const id = useId();
-  const [partId, setPartId] = useState<PartId>(initial.partId ?? CHOICES[0].id);
+  const [partId, setPartId] = useState<PartId>(initial.partId ?? choicesFor()[0].id);
   const [variant, setVariant] = useState<Record<string, string>>({ ...unsure(partId), ...initial.variant });
   const [qty, setQty] = useState(String(initial.qty ?? 1));
   const [checked, setChecked] = useState(initial.checked ?? false);
@@ -58,7 +59,7 @@ export function OwnedPartForm({ title, initial, onSave, onCancel }: { title: str
       <div className="inv-field">
         <label htmlFor={`${id}-part`}>Part</label>
         <select id={`${id}-part`} ref={takeFocus} value={partId} onChange={(e) => pickPart(e.target.value as PartId)}>
-          {CHOICES.map((p) => (
+          {choicesFor(initial.partId).map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>

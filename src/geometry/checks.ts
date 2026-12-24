@@ -6,6 +6,9 @@ import type { Layout } from "@/model/built";
 import { getPart, type Part } from "@/catalog/parts";
 import { STYLES, legacyMinimums, C, NECK, BOARD_LIFT, podCornerIssue, displayOf, edgeOf, edgeInset } from "./styles";
 import { placeParts } from "./placer";
+import { isKit, kitIssues, kitLayout, kitPlacements } from "./kit/layout";
+import { tooFar } from "./kit/wires";
+import { assignPins } from "@/derive/assignPins";
 
 export const WALL = W;
 export const CLEAR = 0.4;
@@ -32,12 +35,23 @@ const LABEL: Record<string, string> = {
  * layout and minimums they were built with.
  */
 export function checkFit(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams, layout: Layout = "zones"): FitIssue[] {
+  if (isKit(parts)) return kitFit(parts, styleId, params);
   return layout === "legacy" ? legacyIssues(parts, styleId, params) : zonesIssues(parts, styleId, params, false);
 }
 
 /** Whether a "zones" design fits: `checkFit(...) === []`, without working out the words (fast, for the growth search). */
 export function fitsZones(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): boolean {
-  return zonesIssues(parts, styleId, params, true).length === 0;
+  return (isKit(parts) ? kitFit(parts, styleId, params) : zonesIssues(parts, styleId, params, true)).length === 0;
+}
+
+/** A body for the current parts: big enough, its walls and corners sound, and no piece bigger than the bed. */
+function kitFit(parts: ProjectDoc["parts"], styleId: StyleId, params: ShellParams): FitIssue[] {
+  const wall = wallIssue(params);
+  const corner = styleId === "pod" ? podCornerIssue(parts, params) : headScreenIssue(parts, params);
+  const issues = [...(wall ? [wall] : []), ...(corner ? [corner] : [])];
+  for (const i of kitIssues(styleId, parts, params)) if (!issues.some((j) => j.param === i.param && j.code === "too-small" && (j.min ?? 0) >= i.min!)) issues.push(i);
+  if (!issues.length && wiresTooShort(styleId, parts, params)) return [{ code: "too-big", message: "This size is too big for the wires inside: the screen's cable is 20 cm long. Make it smaller." }];
+  return issues.length ? issues : overlapAndBedIssues(styleId, kitPlacements(styleId, parts, params), params);
 }
 
 function wallIssue(params: ShellParams): FitIssue | null {
@@ -242,4 +256,13 @@ export function checkNodSweep(styleId: StyleId, p: ShellParams, stepDeg = 5): Fi
   }
   const need = requiredNeckGap(styleId, p);
   return [{ code: "collision", param: "neckGap", min: +need.toFixed(1), message: `Head hits the body when it nods to ${fail.angle}° — raise the neck gap to at least ${need.toFixed(1)} mm.` }];
+}
+
+/** The wires that come with the screen and the button are 20 cm, and they have to reach the board while it is still outside. */
+function wiresTooShort(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellParams): boolean {
+  try {
+    return tooFar(kitLayout(styleId, parts, params), assignPins(parts)) > 0;
+  } catch {
+    return false; // Too few pins: src/derive/budgets.ts says so.
+  }
 }

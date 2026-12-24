@@ -6,7 +6,7 @@ import { partSpec } from "@/catalog/partSpecs";
 import { revisionOf } from "@/model/v1/revision";
 import { STATUS_LABEL, failedTexts, markOrdered, orderReplacement, resetPart, saveChecks, setAnswer, setReceived, statusOf, summaryOf } from "@/sourcing/status";
 import type { OwnedItem } from "@/inventory/types";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 
 const NOW = "2026-12-21T10:00:00.000Z";
 const doc = designWith(["clock", "face", "nod"]);

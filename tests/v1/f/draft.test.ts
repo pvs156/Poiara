@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import { runChecks } from "@/feasibility/registry";
 import { ProjectDocSchema, type ProjectDoc } from "@/model/project";
 import { fakeBrowser, type FakeBrowser } from "../_kit/browser";
-import { designWith, LEGACY_SAVED, saved } from "../_kit/docs";
+import { olderWith as designWith, LEGACY_SAVED, saved } from "../_kit/docs";
 import { ctxOf } from "./_ctx";
 
 const good = designWith(["clock", "nod"]);
@@ -13,6 +13,8 @@ const failing: ProjectDoc = {
   region: "GB",
   parts: good.parts.map((l) => (l.partId === "servo-sg90" ? { ...l, qty: 25 } : l)),
   pins: good.pins.filter((p) => !(p.partId === "servo-sg90" && p.partPin === "GND")),
+  // Built with the older parts, which such a bot keeps.
+  installedAt: "2026-12-20T00:00:00.000Z",
   unsupported: ["flies"],
   intake: { budgetUsd: 1, wifi: "no" },
   measured: ["esp32s3-devkitc1"],
