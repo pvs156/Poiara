@@ -21,13 +21,13 @@ export default function PrivacyPage() {
       </header>
       <h1>Privacy and terms</h1>
       <p className="pv-lead">You can design a robot without an account. Poiara has no ads and doesn’t track you. Some things do leave your browser, and this page says which.</p>
-      <p className="pv-date">Last changed on 23 December 2026.</p>
+      <p className="pv-date">Last changed on 24 December 2026.</p>
 
       <section>
         <h2>In your browser</h2>
         <div>
           <p>Your projects and their earlier versions, the last 50 messages of each chat, your parts, your printer and the robots you installed are kept in this browser. So is a message you typed but didn’t send, until you close the tab.</p>
-          <p>Signing in uses two cookies. One keeps you signed in for 30 days after you last used Poiara. The other lasts five minutes, while you use your passkey. There are no other cookies.</p>
+          <p>Signing in uses two cookies. One keeps you signed in for 30 days after you last used Poiara. The other lasts five minutes, while you sign in. There are no other cookies.</p>
         </div>
       </section>
 
@@ -37,7 +37,10 @@ export default function PrivacyPage() {
           <p>The database is at Cloudflare. It holds:</p>
           <ul>
             <li>
-              <b>Your account, if you make one.</b> A random number and the public half of your passkey. No name, no email and no password.
+              <b>Your account, if you make one.</b> A random number and the public half of your passkey. No name and no password. If you sign in with Google, also Google’s number for you and your email address.
+            </li>
+            <li>
+              <b>A free place or a payment, if Poiara asks for one.</b> That you have a free place and since when, or Stripe’s number for the payment, its amount and its date. Never your card.
             </li>
             <li>
               <b>Your projects, if you sign in.</b> Everything in each one, with the description you typed. Chats are not saved to your account.
@@ -69,6 +72,12 @@ export default function PrivacyPage() {
               <b>What a robot says out loud.</b> The words, with the text of your reminders, go to Cloudflare to be turned into speech. Poiara doesn’t keep the recording, the words or the speech. The robot keeps its spoken reminders.
             </li>
             <li>
+              <b>Google, if you sign in with it.</b> Google learns that you use Poiara. Poiara asks Google only who you are and for your email address.
+            </li>
+            <li>
+              <b>Stripe, if you pay.</b> You pay on Stripe’s own page. Stripe gets your card and the email address you use there. Poiara sends it your account’s random number, and your email address if you signed in with Google.
+            </li>
+            <li>
               <b>Every visit.</b> Cloudflare runs the site, so it sees your network address and the pages you open. When something breaks, Poiara logs what kind of failure it was, without your text or your address.
             </li>
             <li>
@@ -87,7 +96,7 @@ export default function PrivacyPage() {
               <b>One project.</b> Open More, then Projects, and delete it. Signed in, that also deletes it from your account.
             </li>
             <li>
-              <b>Your account.</b> Open More, then Account, then “Delete my account”. That deletes the account, its passkeys, the projects saved to it, and your place on the kit list if you joined while signed in. Projects in your browser stay, and so does the passkey on your device: remove that one in your device’s password settings.
+              <b>Your account.</b> Open More, then Account, then “Delete my account”. That deletes the account, its passkeys, its link to Google, the projects saved to it, and your place on the kit list if you joined while signed in. Projects in your browser stay, and so does the passkey on your device: remove that one in your device’s password settings.
             </li>
             <li>
               <b>Everything in this browser.</b> Clear this site’s data in your browser’s settings.
@@ -99,6 +108,7 @@ export default function PrivacyPage() {
               <b>A robot’s entry.</b> Deleting your account unlinks the robot, so that its voice keeps working. The entry itself stays, and there is no button to remove it yet.
             </li>
           </ul>
+          <p>A free place or a payment stays on the list without your account, so it can’t be used again or by someone else. Stripe keeps its own record of a payment.</p>
           <p>Cloudflare can restore the database to an earlier day, for up to 7 days. Until then, something you deleted can still be in that history.</p>
         </div>
       </section>

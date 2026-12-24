@@ -1,4 +1,4 @@
-/** Passkey accounts: sign-up, sign-in, extra passkeys, sign-out and /api/me. No email, no password. */
+/** Accounts: passkeys, signing in with Google (google.ts), sign-out and /api/me. No password. */
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -23,6 +23,7 @@ import {
   withCookies,
 } from "./authSession";
 import type { Env } from "./env";
+import { finishGoogle, startGoogle } from "./google";
 import { clientIp, guardJson, json } from "./guard";
 import { allow, DAY, visitorKey } from "./rate";
 import { logFailure } from "./watch";
@@ -30,8 +31,9 @@ import { logFailure } from "./watch";
 export const AUTH_LIMIT = { count: 10, windowSec: 60 };
 /** New accounts one address may start in a day. Signing in to one that exists is not counted. */
 export const NEW_ACCOUNTS_DAY = 20;
-export type AuthDeps = { now?: number; verifyRegistration?: typeof verifyRegistrationResponse; verifyAuthentication?: typeof verifyAuthenticationResponse };
-export type Me = { id: string; passkeys: number };
+export type AuthDeps = { now?: number; fetch?: typeof fetch; verifyRegistration?: typeof verifyRegistrationResponse; verifyAuthentication?: typeof verifyAuthenticationResponse };
+/** `email`: only with Google. Null when Google had not checked it. */
+export type Me = { id: string; passkeys: number; email?: string | null };
 
 type Kind = "register" | "add" | "login";
 type PasskeyRow = { credential_id: string; user_id: string; public_key: string; counter: number; transports: string | null };
@@ -40,7 +42,8 @@ const transportsOf = (t: string | null) => (t ? (JSON.parse(t) as AuthenticatorT
 
 async function me(db: D1Database, userId: string): Promise<Me> {
   const r = await db.prepare("SELECT count(*) AS n FROM passkeys WHERE user_id = ?1").bind(userId).first<{ n: number }>();
-  return { id: userId, passkeys: Number(r?.n ?? 0) };
+  const google = await db.prepare("SELECT email FROM google_accounts WHERE user_id = ?1").bind(userId).first<{ email: string | null }>();
+  return { id: userId, passkeys: Number(r?.n ?? 0), ...(google ? { email: google.email } : {}) };
 }
 
 async function storeChallenge(db: D1Database, challenge: string, kind: Kind, userId: string | null, now: number): Promise<string> {
@@ -88,6 +91,8 @@ async function auth(req: Request, env: Env, deps: AuthDeps): Promise<Response> {
   const action = new URL(req.url).pathname.slice("/api/auth/".length);
   // Signing out is never refused: somebody leaving a shared computer has to get out.
   if (action !== "logout" && !(await allow(db, `auth:${visitorKey(clientIp(req))}`, AUTH_LIMIT.count, AUTH_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
+  // Google sends the person back with a plain visit: the state and the cookie are what is checked there.
+  if (action === "google/callback" && req.method === "GET") return finishGoogle(req, env, now, deps.fetch ?? fetch, NEW_ACCOUNTS_DAY);
   const g = await guardJson(req, 64 * 1024, env.ALLOWED_ORIGINS);
   if (!g.ok) return g.response;
   const body = (g.body ?? {}) as { id?: unknown };
@@ -177,6 +182,9 @@ async function auth(req: Request, env: Env, deps: AuthDeps): Promise<Response> {
       return withCookies(json({ user: await me(db, pk.user_id) }), clearChallengeCookie(), session);
     }
 
+    case "google/start":
+      return startGoogle(req, env, now);
+
     case "delete-account": {
       const s = await sessionUser(req, db, now);
       if (!s) return json({ error: "sign in" }, 401);
@@ -188,6 +196,10 @@ async function auth(req: Request, env: Env, deps: AuthDeps): Promise<Response> {
         "DELETE FROM passkeys WHERE user_id = ?1",
         "DELETE FROM sessions WHERE user_id = ?1",
         "DELETE FROM auth_challenges WHERE user_id = ?1",
+        "DELETE FROM google_accounts WHERE user_id = ?1",
+        "DELETE FROM google_trips WHERE user_id = ?1",
+        "UPDATE free_places SET user_id = NULL WHERE user_id = ?1",
+        "UPDATE payments SET user_id = NULL WHERE user_id = ?1",
         "DELETE FROM users WHERE id = ?1",
       ];
       await db.batch(parts.map((sql) => db.prepare(sql).bind(s.userId)));

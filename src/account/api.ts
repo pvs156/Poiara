@@ -1,7 +1,8 @@
 /** The browser's side of the account API (/api/me, /api/auth/*, /api/designs). */
 import type { ProjectDoc } from "@/model/project";
 
-export type Me = { id: string; passkeys: number };
+/** `email`: there only with Google; null when Google had not checked it. */
+export type Me = { id: string; passkeys: number; email?: string | null };
 export type RemoteMeta = { id: string; name: string; updatedAt: string };
 export type RemoteDesign = RemoteMeta & { doc: ProjectDoc };
 export type PutResult = { updatedAt: string; copy?: RemoteMeta } | { notFound: true };

@@ -5,6 +5,8 @@ import { useChat } from "@/chat/store";
 import { useDerived } from "./derive";
 import { useUi, useModel, modelKey, wiredKey } from "./state";
 import { buildInWorker, openInWorker } from "@/geometry/client";
+import { allowed, needsAccess, useAccess } from "@/account/access";
+import { AccessHost } from "@/account/AccessDialog";
 import { useAccountSync } from "@/account/useAccountSync";
 import { GuidePlayer } from "./guide/GuidePlayer";
 import { ChatPanel } from "./workspace/ChatPanel";
@@ -102,7 +104,7 @@ function Workspace() {
   const name = useDesignName();
   useExistingDesignNote(name);
   const hasParts = project.parts.length > 0;
-  const startGuide = () => setMode("guide");
+  const startGuide = () => allowed() && setMode("guide");
   const empty = !hasParts && chatCount === 0;
   const tab = useShownTab();
   const shelf = useView((s) => s.shelf);
@@ -128,6 +130,7 @@ export function Studio() {
   useWirePlanner();
   useAccountSync();
   const { mode, setMode } = useUi();
+  const locked = useAccess((s) => needsAccess(s.plan));
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => {
     setHydrated(true);
@@ -137,7 +140,8 @@ export function Studio() {
     <>
       <Mounts />
       <WorkshopDialog />
-      {mode === "guide" ? <GuidePlayer onExit={() => setMode("design")} /> : <Workspace />}
+      <AccessHost />
+      {mode === "guide" && !locked ? <GuidePlayer onExit={() => setMode("design")} /> : <Workspace />}
     </>
   );
 }

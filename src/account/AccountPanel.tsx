@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAccess } from "./access";
+import { GoogleButton } from "./GoogleButton";
 import { addPasskey, PASSKEY_MESSAGES, PasskeyError } from "./passkey";
 import { useOpener } from "@/ui/shell/useOpener";
 import { useAccount } from "./useAccount";
 
-export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. Designs in this browser stay.";
+export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. A free place or a payment to build is lost with it. Designs in this browser stay.";
 
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -26,6 +28,8 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
     }
   };
   const n = me?.passkeys ?? 0;
+  const google = me?.email !== undefined;
+  const plan = useAccess((s) => s.plan);
   return (
     <dialog ref={ref} className="sheet" aria-labelledby="account-title" onClose={onClose} onCancel={onClose}>
       <div className="sheet-head">
@@ -34,9 +38,12 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           ✕
         </button>
       </div>
-      <p>{n === 1 ? "1 passkey" : `${n} passkeys`}</p>
-      {n === 1 && <p className="sheet-warning">If you lose this device, you&apos;ll lose this account. Add a second passkey.</p>}
+      {google && <p>Google{me?.email ? `: ${me.email}` : ""}</p>}
+      {(n > 0 || !google) && <p>{n === 1 ? "1 passkey" : `${n} passkeys`}</p>}
+      {plan?.billing && plan.access && <p>{plan.access === "free" ? "You have a free place: building costs you nothing." : "Building is paid for."}</p>}
+      {n === 1 && !google && <p className="sheet-warning">If you lose this device, you&apos;ll lose this account. Add a second passkey.</p>}
       <div className="sheet-actions">
+        {plan?.google && !google && <GoogleButton label="Add Google" />}
         <button
           className="secondary"
           disabled={busy}

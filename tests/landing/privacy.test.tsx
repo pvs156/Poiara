@@ -26,7 +26,7 @@ describe("/privacy", () => {
   it("names everyone who is sent something, and what", async () => {
     const t = await text();
     expect(metadata.title).toMatch(/Privacy/);
-    for (const who of ["OpenRouter", "Cloudflare", "Amazon", "AliExpress"]) expect(t).toContain(who);
+    for (const who of ["Google", "Stripe", "OpenRouter", "Cloudflare", "Amazon", "AliExpress"]) expect(t).toContain(who);
     expect(DEFAULT_MODEL).toBe("deepseek/deepseek-v4.1-flash");
     expect(t).toContain("DeepSeek V4.1 Flash");
     expect(t).not.toContain("Anthropic");
@@ -37,7 +37,7 @@ describe("/privacy", () => {
     const tables = new Set([...sql.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)].map((x) => x[1]));
     const says: Record<string, RegExp | null> = {
       users: /random number/, passkeys: /public half of your passkey/, sessions: /signed in for 30 days/, auth_challenges: /five minutes/, designs: /Your projects/,
-      bots: /Robots with voice or speech/, waitlist: /kit list/, rate: /network address/, health: null, // no people in it
+      bots: /Robots with voice or speech/, waitlist: /kit list/, rate: /network address/, google_accounts: /Google’s number for you and your email address/, google_trips: /five minutes, while you sign in/, free_places: /you have a free place and since when/, payments: /Stripe’s number for the payment, its amount and its date/, health: null, // no people in it
     };
     expect([...tables].sort()).toEqual(Object.keys(says).sort());
     for (const re of Object.values(says)) if (re) expect(t).toMatch(re);

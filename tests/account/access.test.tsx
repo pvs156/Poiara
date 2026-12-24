@@ -1,0 +1,122 @@
+// @vitest-environment jsdom
+/** Asking for an account before building: only where the site says so, and never in the way of designing. */
+import { act } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AccessHost } from "@/account/AccessDialog";
+import { allowed, useAccess, type Plan } from "@/account/access";
+import { SignInDialog } from "@/account/AccountButton";
+import { useAccount } from "@/account/useAccount";
+import { useView, startBuilding } from "@/ui/make/view";
+import { useProject } from "@/model/store";
+import { mount, type Mounted } from "../v1/_kit/render";
+import { prepareBrowser } from "../v1/_kit/screens";
+
+const PLAN: Plan = { billing: true, google: true, price: 500, freeLeft: 7, access: null, ready: true };
+let m: Mounted | null = null;
+let answers: Record<string, unknown> = {};
+const sent: string[] = [];
+const text = () => m!.host.textContent!.replace(/\s+/g, " ");
+const button = (name: string) => [...m!.host.querySelectorAll("button")].find((b) => b.textContent!.trim() === name);
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+async function open(path: string, plan: unknown) {
+  answers["/api/plan"] = plan;
+  history.replaceState(null, "", path);
+  m = await mount(<AccessHost />);
+  await settle();
+}
+
+beforeEach(() => {
+  prepareBrowser();
+  sessionStorage.clear();
+  answers = {};
+  sent.length = 0;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    sent.push(`${init?.method ?? "GET"} ${url}`);
+    const a = answers[url];
+    return a === undefined ? Response.json({ error: "no" }, { status: 404 }) : a instanceof Response ? a.clone() : Response.json(a);
+  });
+  useAccess.setState({ plan: null, asking: false, note: null });
+  useAccount.setState({ status: "signedOut", me: null });
+  useView.setState({ building: null });
+});
+afterEach(async () => {
+  await m?.unmount();
+  m = null;
+  vi.unstubAllGlobals();
+});
+
+it.each([["the switch is off", { billing: false, google: false }], ["the site can't say", undefined]])("building asks for nothing when %s", async (_w, plan) => {
+  await open("/make", plan);
+  await act(async () => startBuilding());
+  expect(useView.getState().building).toBe(useProject.getState().openId);
+  expect(m!.host.querySelector("dialog")).toBeNull();
+});
+
+it("asks for an account before building, says what is free, and doesn't promise a tested robot", async () => {
+  await open("/make", PLAN);
+  await act(async () => startBuilding());
+  expect(useView.getState().building).toBeNull();
+  expect(text()).toMatch(/Designing is free/);
+  expect(text()).toMatch(/7 of the 10 free places are left/);
+  expect(text()).toMatch(/Nobody has finished a robot from these designs yet/);
+  expect(button("Continue with Google")).toBeTruthy();
+  expect(text()).not.toMatch(/\$5|4242/);
+});
+
+it("asks for five dollars once the places are gone, and says that it is a test", async () => {
+  useAccount.setState({ status: "signedIn", me: { id: "A", passkeys: 0, email: "a@example.com" } });
+  await open("/make", { ...PLAN, freeLeft: 0 });
+  await act(async () => void allowed());
+  expect(button("Pay $5 (test)")).toBeTruthy();
+  expect(text()).toMatch(/No real money is taken/);
+  expect(text()).toContain("4242 4242 4242 4242");
+});
+
+it("a passkey account can add Google for a free place, or pay", async () => {
+  useAccount.setState({ status: "signedIn", me: { id: "A", passkeys: 1 } });
+  await open("/make", PLAN);
+  await act(async () => void allowed());
+  expect(button("Add Google for a free place")).toBeTruthy();
+  expect(button("Pay $5 (test)")).toBeTruthy();
+});
+
+it("back from Google, takes the free place and goes on to building", async () => {
+  sessionStorage.setItem("poiara.wants-to-build", useProject.getState().openId);
+  useAccount.setState({ status: "signedIn", me: { id: "A", passkeys: 0, email: "a@example.com" } });
+  answers["/api/billing/free"] = { access: "free" };
+  await open("/make?account=google", PLAN);
+  expect(sent).toContain("POST /api/billing/free");
+  expect(useAccess.getState().plan?.billing && useAccess.getState().plan).toMatchObject({ access: "free" });
+  expect(useView.getState().building).toBe(useProject.getState().openId);
+  expect(location.search).toBe("");
+});
+
+it("back from paying, checks the payment and goes on; a payment that isn't there says so", async () => {
+  useAccount.setState({ status: "signedIn", me: { id: "A", passkeys: 1 } });
+  sessionStorage.setItem("poiara.wants-to-build", useProject.getState().openId);
+  answers["/api/billing/confirm"] = { access: "paid" };
+  await open("/make?paid=cs_test_1", { ...PLAN, freeLeft: 0 });
+  expect(useView.getState().building).toBe(useProject.getState().openId);
+  await m!.unmount();
+  useView.setState({ building: null });
+  answers["/api/billing/confirm"] = Response.json({ error: "not paid" }, { status: 402 });
+  await open("/make?paid=cs_test_1", { ...PLAN, freeLeft: 0 });
+  expect(useView.getState().building).toBeNull();
+  expect(text()).toMatch(/payment hasn’t reached Poiara/);
+});
+
+it.each([["account=cancelled", /Nothing changed/], ["account=failed", /didn’t work/], ["account=taken", /already belongs/], ["paid=cancelled", /No payment was made/]])("says how it went: %s", async (query, says) => {
+  await open(`/make?${query}`, PLAN);
+  expect(text()).toMatch(says);
+  expect(location.search).toBe("");
+});
+
+it("the sign-in window offers Google where it is set up, and only there", async () => {
+  useAccess.setState({ plan: { billing: false, google: false } });
+  m = await mount(<SignInDialog onClose={() => {}} />);
+  expect(button("Continue with Google")).toBeUndefined();
+  expect(text()).toMatch(/No email, no password/);
+  await act(async () => useAccess.setState({ plan: { billing: false, google: true } }));
+  expect(button("Continue with Google")).toBeTruthy();
+  expect(text()).not.toMatch(/No email/);
+});

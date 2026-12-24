@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { allowed } from "@/account/access";
 import { buildPack, packName } from "@/export/buildPack";
 import { openInWorker } from "@/geometry/client";
 import { loadFirmware } from "@/firmware/useFirmware";
@@ -32,6 +33,7 @@ export function usePack(blockers: number) {
   const [busy, setBusy] = useState<string | null>(null);
   const ready = modelIsCurrent(model, modelKey(project), issues.length) && blockers === 0;
   const download = async () => {
+    if (!allowed()) return;
     setBusy("Packing…");
     try {
       // The design as it is at the press: the pack, its manifest and the event all describe this one.

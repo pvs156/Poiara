@@ -56,9 +56,36 @@ They use the Worker's Workers AI binding `AI` inside Cloudflare's free day, and 
 
 **Migrations only add.** They run before the new Worker, and a rollback doesn't undo them, so the release before has to keep working on the changed database. New tables and new columns are fine. Dropping, renaming or rewriting is not. A test checks this.
 
+## The test address: Google sign-in, free places and the test payment
+
+`https://poiara-test.<your-subdomain>.workers.dev` is the same site with one switch on (`BILLING` in `worker/wrangler.test.jsonc`). It has its own database. The live site doesn't have the switch, so it asks nobody for anything.
+
+- Designing is free and needs no account. "Build it" needs one: the first 10 Google accounts get it free for good, and after that it costs $5 once. Both numbers are in `worker/src/access.ts`.
+- Only Stripe **test** keys work. With a live key, the site refuses to open a payment.
+- `npm run deploy:test` puts the current code there. GitHub never does.
+
+**Google sign-in**
+
+1. At https://console.cloud.google.com create a project called Poiara.
+2. Open "Google Auth Platform" and fill in the app name and your email. Choose "External".
+3. Under "Clients", create a "Web application". As the authorized redirect URI, give `https://poiara-test.<your-subdomain>.workers.dev/api/auth/google/callback`.
+4. Store the two values it shows. Each command asks for the value:
+   - `npx wrangler secret put GOOGLE_CLIENT_ID -c worker/wrangler.test.jsonc`
+   - `npx wrangler secret put GOOGLE_CLIENT_SECRET -c worker/wrangler.test.jsonc`
+5. While the app is in "Testing" at Google, only the people you list under "Audience" can sign in.
+
+**The test payment**
+
+1. Make a free Stripe account and stay in its test mode (a sandbox). No bank details are needed for that.
+2. Under "Developers", "API keys", copy the secret key that starts with `sk_test_`: `npx wrangler secret put STRIPE_SECRET_KEY -c worker/wrangler.test.jsonc`
+3. Under "Webhooks", add the endpoint `https://poiara-test.<your-subdomain>.workers.dev/api/billing/webhook` with the events `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `charge.refunded`. Then store its signing secret: `npx wrangler secret put STRIPE_WEBHOOK_SECRET -c worker/wrangler.test.jsonc`
+4. Pay with the card 4242 4242 4242 4242, any future date and any code.
+
+**Before taking real money:** build one robot from start to finish, change "Free and open source" on the home page, write terms with refunds, look into tax, check the licences of the libraries, and move to your own domain. The code also refuses live keys on purpose. The check for access is in the browser and the code is public, so somebody technical can get around it.
+
 ## Sign-in (passkeys)
 
-People can sign in with a passkey to keep their designs on every computer. There is no email and no password, and there are no secrets to set.
+People can sign in with a passkey to keep their designs on every computer. There is no password, and there are no secrets to set.
 
 - Passkeys are tied to the site's host they were made on (`poiara.<your-subdomain>.workers.dev` today).
 - Moving to a custom domain means everyone creates a new passkey there. Their designs stay in each browser and upload on their next sign-in.
