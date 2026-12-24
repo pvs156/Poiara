@@ -6,7 +6,7 @@ import type { InsideMesh, LandingMesh } from "../meshData";
 import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
 import { buildPrinter, usbCable } from "./printer";
 import { buildRobot, dropRobot, fromFile, openRobot, type Look, type Robot, type RobotData } from "./robot";
-import { clamp, clockText, smooth, TAU } from "./util";
+import { clamp, clockText, smooth, spun, TAU } from "./util";
 
 export type Show = {
   style: StyleId;
@@ -419,9 +419,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     slice.emissive.copy(slice.color);
     slice.emissiveIntensity = 0.45;
     if (!drag) {
-      act.turn += act.speed;
-      act.speed *= 0.92;
-      act.turn *= 1 - dt * 0.9;
+      Object.assign(act, spun(act.turn, act.speed, dt));
     }
     rig.rotation.y = V.yaw + act.turn;
     const w = canvas.clientWidth;
