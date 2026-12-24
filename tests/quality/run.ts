@@ -5,7 +5,7 @@
  *   MODE=live npx tsx tests/quality/run.ts             the real model, through a Worker you started on URL
  *   MODE=replay IN=tests/quality/recorded.json npx tsx tests/quality/run.ts      recorded answers: free, no network
  *
- * MODE=live costs money: 96 cases make about 165 calls to DeepSeek V4.1 Flash, some 3,500 tokens in and 150 out each,
+ * MODE=live costs money: 101 cases make about 165 calls to DeepSeek V4.1 Flash, some 3,500 tokens in and 150 out each,
  * so roughly 10 US cents. It stops after MAX calls (default 200) and never sees the key: that belongs to the Worker.
  * The Worker answers 30 chat messages and 20 first descriptions from one address in ten minutes, and 150 and 60 a day.
  * Past that the word rules answer, which would spoil the score, so this waits for the next ten minutes. Start the Worker

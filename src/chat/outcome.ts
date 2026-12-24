@@ -191,7 +191,7 @@ export function trueOf(reply: string, doc: ProjectDoc): string {
 /** Things to be reminded of that had no time beside others that did. */
 export const untimedText = (xs: string[]): string => (xs.length ? `You gave no time for ${list(xs.map((x) => `“${x}”`))}, so I left that out. Tell me when.` : "");
 
-export type FirstContext = { /** Reminders without a time. */ untimed?: string[]; /** What the sentence left open and was filled in. */ assumed?: string[]; /** Why a draft is off. */ unclear?: string[]; unsupported?: string[]; /** A printer that isn't in the catalogue. */ unknownPrinter?: string; /** How the message was taken, in sentences. */ notes?: string[]; inventory?: OwnedItem[] };
+export type FirstContext = { /** Reminders without a time. */ untimed?: string[]; /** What the sentence left open and was filled in. */ assumed?: string[]; /** Why a draft is off. */ unclear?: string[]; unsupported?: string[]; /** A printer that isn't in the catalogue. */ unknownPrinter?: string; /** How the message was taken, in sentences. */ notes?: string[]; /** The sizes asked for in figures, in mm. */ sized?: Partial<Record<"width" | "depth" | "height", number>>; inventory?: OwnedItem[] };
 
 const CAN: Partial<Record<FeatureId, string>> = { clock: "shows the time", reminders: "shows reminders you add on its own page", face: "has an animated face", nod: "nods", speech: "speaks", voice: "takes voice commands" };
 
@@ -229,6 +229,8 @@ export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
     out.push(does.length ? `Here is a ${body} that ${list(does)}.` : `Here is a ${body}, ready for its first job.`);
   }
   if (hoursOf(doc)) out.push(quietText(doc));
+  const sized = Object.entries(ctx.sized ?? {}) as ["width" | "depth" | "height", number][];
+  if (sized.length) out.push(`It is ${sizeOf(doc)} mm.${sized.some(([k, v]) => doc.shell.params[k] > v + 0.5) ? " That is as small as the parts inside allow." : ""}`);
   if (ctx.assumed?.length) out.push(`I took it as ${list(ctx.assumed.map((a) => a.replace(/^(\S+) as /, "$1 meaning ")))}.`);
   const silent = !makesSound(doc);
   const byMessage = live.some((r) => messageOf(r));

@@ -189,6 +189,9 @@ function handleReply(designId: string, reply: string, edits: Edit[], extra?: Ext
   applyAndReply(designId, text, edits, extra);
 }
 
+const IN_FIGURES = /\d\s*(?:mm|cm|centimet\w*|millimet\w*|inch(?:es)?|in\b|")/i;
+const sizesIn = (edits: Edit[]): NonNullable<FirstContext["sized"]> => Object.fromEntries(edits.flatMap((e) => (e.kind === "set_size" && ["width", "depth", "height"].includes(e.param) ? [[e.param, e.value]] : [])));
+
 /** Their printer, money and home: known, but nothing to build. */
 const ABOUT_THEM = /\b(?:printers?|print\s+(?:it|the|my)|budget|dollars|wi-?fi|solder\w*)\b/i;
 const stemsOf = (s: string): string[] => (s.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !/^(?:with|that|this|your|from|some|able|like|have|around|does)$/.test(w)).map((w) => w.replace(/(?:ing|es|s)$/, "").slice(0, 6));
@@ -203,7 +206,7 @@ function lackingIn(message: string, edits: Edit[]): string[] {
   const all = edits.flatMap((e) => (e.kind === "cannot" ? e.wishes : []));
   const known = Object.values(FEATURES).map((f) => f.name.toLowerCase());
   const vague = /^\W*(?:surprise(?:\s+me)?|something|anything|(?:be\s+)?(?:fun|cute|nice|cool|small|tiny|loud|gentle))\W*$/i;
-  const list = all.filter((w) => !known.includes(w.trim().toLowerCase()) && !vague.test(w) && !(featuresNamed(w).length > 0 && !leftOut(w).length) && !(/\bname|\bcalled\b/i.test(w)) && !(readName(message).name && w.includes(readName(message).name!)) && !readQuiet(w).quiet);
+  const list = all.filter((w) => !/\b(?:can't|cannot|can not|doesn't|won't)\b/i.test(w.replace(/’/g, "'")) && !known.includes(w.trim().toLowerCase()) && !vague.test(w) && !(featuresNamed(w).length > 0 && !leftOut(w).length) && !(/\bname|\bcalled\b/i.test(w)) && !(readName(message).name && w.includes(readName(message).name!)) && !readQuiet(w).quiet);
   const reminds = edits.some((e) => e.kind === "set_features" && e.add.includes("reminders"));
   const lacking = stillLacking(list, edits).filter((w) => !ABOUT_THEM.test(w) && !(reminds && /\b(?:remember|forget\w*|keep\s+track)\b/i.test(w)));
   // The two looks at a message name the same wish in other words: "shows the weather", "show the weather".
@@ -227,7 +230,9 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
     const request = readMessage(message).kind === "request" && !asks;
     if (isPraise(message)) return handleReply(designId, honestWords(reply, false) || YOURE_WELCOME, [], extra);
     // A request the model made nothing of is read by the rules: at first a robot to look at beats a question back.
-    if (request && (!doc.parts.length || (ADDS.test(message) && !/\?\s*$/.test(reply)))) {
+    // So is one it says no to, when Poiara can do it: "say it out loud" on a silent bot is a change of mind.
+    const saidNo = !wishes.length && planned.some((e) => e.kind === "cannot");
+    if (request && (!doc.parts.length || saidNo || (ADDS.test(message) && !/\?\s*$/.test(reply)))) {
       const local = chatRules(message, doc);
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
@@ -237,7 +242,7 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
   const first: FirstContext | undefined =
     doc.parts.length || !edits.length
       ? undefined
-      : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}), ...(notes.length ? { notes } : {}) };
+      : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}), ...(notes.length ? { notes } : {}), ...(IN_FIGURES.test(message) ? { sized: sizesIn(edits) } : {}) };
   const { patch } = extra;
   // Words of another language can't be checked against what was built: there only the model that built it is asked.
   const looked = patch?.unsupported && !(notEnglish(message) && source === "claude") ? patch.unsupported : [];

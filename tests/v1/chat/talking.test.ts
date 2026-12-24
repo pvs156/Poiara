@@ -195,6 +195,35 @@ describe("small things people say", () => {
     expect(r.rules).toHaveLength(3);
     expect(r.text).not.toMatch(/gave no time/);
   });
+  it("speaks when asked, though the model says it was ruled out for good", async () => {
+    const r = await talk(STRETCH, ["make it say the reminder out loud", [{ kind: "cannot", wishes: ["say the reminder out loud"] }], "I can't add that here, because you ruled out sound for this bot for good."]);
+    expect(r.on).toEqual(["clock", "speech"]); // "the reminder" is the message it has, not a new part
+    expect(r.out).toEqual(["buzzer"]); // speaking is fine again, beeping was not asked for
+    expect(r.text).not.toMatch(/can't add/);
+  });
+  it("asking whether it could speak still changes nothing", async () => {
+    const r = await talk(STRETCH, ["why can't it say it out loud?", [{ kind: "cannot", wishes: ["say it out loud"] }], "You asked for no sound."]);
+    expect(r.on).toEqual(["clock"]);
+    expect(r.out).toEqual(["sound"]);
+  });
+  it("a wish is something wanted, not a remark about what is missing", async () => {
+    const r = await talk(["a robot with a camera that says hi", [feats("speech"), { kind: "cannot", wishes: ["a camera", "it can't see me"] }]]);
+    expect(r.text).toMatch(/can't build "a camera" yet/);
+    expect(r.text).not.toMatch(/see me/);
+  });
+  it("a size asked for in the first message is answered", async () => {
+    const size = (v: number) => (["width", "depth", "height"] as const).map((param): Edit => ({ kind: "set_size", param, value: v }));
+    const small = await talk(["a tiny desk clock, no bigger than 7 cm in any direction", [feats("clock"), ...size(70)]]);
+    expect(small.text).toMatch(/It is 116 × 74 × 70 mm\. That is as small as the parts inside allow\./);
+    const wide = await talk(["a mint green clock, 12 cm wide", [feats("clock"), { kind: "set_size", param: "width", value: 120 }]]);
+    expect(wide.text).toMatch(/It is 120 × 104 × 58 mm\./);
+    expect(wide.text).not.toMatch(/as small as/);
+    expect((await talk(CLOCK)).text).not.toMatch(/ mm/);
+  });
+  it("the words they give for a message keep their exclamation mark", async () => {
+    const r = await talk(STRETCH, ["the text should say Up you get!", [at("15:00", "Up you get!", WORK)]]);
+    expect(r.rules[0].text).toBe("Up you get!");
+  });
   it("never says a silent design speaks", async () => {
     const r = await talk(CLOCK, ["can you connect it to Alexa?", [], "No, it can't work with Alexa. It can show the time and speak on its own."]);
     expect(r.text).toBe("No, it can't work with Alexa.");

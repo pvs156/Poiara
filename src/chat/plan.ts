@@ -183,6 +183,8 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
       add = add.filter((f) => f !== "reminders");
       remove = remove.filter((f) => f !== "reminders");
     }
+    // "Say the reminder out loud" is about the message there is, not the Reminders feature and what comes along with it.
+    if (THE_ONE.test(message) && rulesNow.some((r) => r.do.some((a) => a.kind === "message"))) add = add.filter((f) => f !== "reminders" && (named.includes(f) || (f !== "dismiss-button" && f !== "alarm-sound")));
     // "Keep it until I dismiss it": what holds a message on the screen is the button.
     if (b.untilDismissed && !b.schedules.length && doc.behavior?.rules.length) add = uniq([...add, "dismiss-button"]);
     const wanted = add.filter((f) => named.includes(f) && !stated.exclude.some((e) => ruledOutBy(f, [e.what])));
@@ -266,6 +268,7 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   };
 }
 
+const THE_ONE = /\b(?:the|that|this|my)\s+(?:reminder|message|alert)\b/i;
 const AND_ADD = /[,;]?\s*\b(?:and|also|plus)\s+(?:also\s+)?add\s+(?:(?:a|an|another|one)\s+)*(?:(?:reminder|message|alert)\s+(?:to|for|about)\s+)?([\w' ]+?)\s*(?:\b(?:one|reminder|message|alert)\b\s*)?(\b(?:at|every)\b.*)$/i;
 const ASKS_FOR = /\b(?:add|give|include|want|need|make\s+it|put|have|with)\b/i;
 /** "A bit taller" is 10 mm at most, whatever number a model picks. A size in figures is the person's own. */

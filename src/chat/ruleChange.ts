@@ -115,8 +115,9 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
     });
   }
   if (say && messageFrom(say[1])) {
+    const words = messageFrom(say[1]) + (/!["']?$/.test(text.trim()) ? "!" : "");
     const shown = rules.filter((r) => textOf(r));
-    if (shown.length) return one(shown, (r) => again(r, { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: messageFrom(say[1]) } : a)) }));
+    if (shown.length) return one(shown, (r) => again(r, { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: words } : a)) }));
   }
   // A message that names none of them may be about a part or a feature.
   if (!refers || (!hits.length && !(rules.length === 1 && IT.test(text)) && !/\b(?:reminders?|messages?|rules?|schedules?|alerts?)\b/i.test(text))) return null;
