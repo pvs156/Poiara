@@ -6,6 +6,7 @@ import { READINESS_COPY, type Readiness } from "@/model/readiness";
 import { wiringSvg } from "@/derive/assignPins";
 import { operationsFor, wiredPins } from "@/commission/operations";
 import { otherNeeds, toolsFor } from "@/commission/tools";
+import { INSTALL_HELP } from "@/flash/help";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -16,7 +17,7 @@ const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this 
  * A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. `withFirmware`: the pack
  * this copy goes into has the firmware folder's files.
  */
-export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false): string {
+export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false, site = ""): string {
   const body = steps
     .map((s, i) => {
       const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
@@ -36,7 +37,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
       const buy = s.buy?.length
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
-      const action = s.action === "flash" ? `<p class="note">Open Poiara in Chrome or Edge and press “Install to my bot”.${withFirmware ? BY_HAND : ""}</p>` : "";
+      const action = s.action === "flash" ? `<p class="note">Open Poiara${site ? ` (${esc(site)})` : ""} in Chrome or Edge on a computer. If your design isn't there, press “Open project file” and choose project.poiara.json from this build pack. Then press “Install to my bot”. If it doesn't connect: ${INSTALL_HELP}${withFirmware ? BY_HAND : ""}</p>` : "";
       return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
       }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;

@@ -74,7 +74,7 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
   let run = 0;
   let opening = true;
   /** The person went to the box, or wrote in it, during the opening: from then on the words are theirs. */
-  let typed = false;
+  let typed = area.value !== "" && plain(area.value) !== plain(OPENING);
   let hot = -1;
   type Thread = { part: Spot; from: () => HTMLElement | null; at: number; until?: number };
   let thread: Thread | null = null;
@@ -227,8 +227,15 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
     area.blur();
     void make();
   }, on);
-  // The opening's half sentence makes way, so it can't end up between their words.
+  // The example makes way, so it can't end up between their words: half typed it goes, whole it is replaced by the first key.
+  let entered = false;
+  area.addEventListener("pointerdown", () => (entered = document.activeElement !== area), on);
+  area.addEventListener("click", () => {
+    if (entered && !typed) area.select();
+    entered = false;
+  }, on);
   area.addEventListener("focus", () => {
+    if (!typed && !opening) area.select();
     if (!opening || typed) return;
     typed = true;
     area.value = "";

@@ -1,3 +1,4 @@
+import { BOOT_HINT, CABLE_HINT } from "./help";
 import type { FlashOptions } from "esptool-js";
 import { md5Hex } from "@/firmware/md5";
 import { checkRelease, UPDATED } from "@/release/check";
@@ -19,8 +20,8 @@ export function explainFlashError(err: unknown): FlashError {
   const name = err instanceof Error ? err.name : "";
   let hint = "Unplug the bot, plug it back in, and try again.";
   if (name === "NotFoundError" || /no port selected/i.test(msg)) hint = `Pick the port that appears when you plug the bot in. ${PICK_PORT}`;
-  else if (/timeout|failed to connect|wrong boot mode/i.test(msg)) hint = "Hold BOOT, tap RESET, release BOOT, then retry.";
-  else if (/couldn'?t find|no device|not found|unable to open|busy|in use/i.test(msg)) hint = "Try another USB cable — some only charge — and close any other app using the port.";
+  else if (/timeout|failed to connect|wrong boot mode/i.test(msg)) hint = BOOT_HINT;
+  else if (/couldn'?t find|no device|not found|unable to open|busy|in use/i.test(msg)) hint = CABLE_HINT;
   return new FlashError(msg, hint);
 }
 

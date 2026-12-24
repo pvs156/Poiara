@@ -3,17 +3,21 @@
  * characters, because that is what costs: a long reminder is worth many short ones.
  */
 import { speak, type AiLike } from "./ai";
-import { allow, DAY, spend } from "./rate";
+import { clientIp } from "./guard";
+import { allow, DAY, spend, visitorKey } from "./rate";
 import { isAllowance, logFailure, logLimit, record } from "./watch";
 
 /** A day, for the whole site: reminders and spoken answers together. The rest of the free day is for hearing recordings. */
 export const SPEECH_CHARS = 5500;
 /** And for one bot, so it can't use up everyone's. */
 export const BOT_SPEECH_CHARS = 1200;
+/** And for one address, however many bots sign from it: they are free to make, so the bot's share alone stops nobody. */
+export const VISITOR_SPEECH_CHARS = 2000;
 
 /** The speech, or why there is none: a limit for today, or something that is down. */
-export async function speakWithin(ai: AiLike, db: D1Database, botId: string, text: string, route: string, now?: number): Promise<Uint8Array | "limit" | "down"> {
+export async function speakWithin(ai: AiLike, db: D1Database, req: Request, botId: string, text: string, route: string, now?: number): Promise<Uint8Array | "limit" | "down"> {
   if (!(await spend(db, `speech:bot:${botId}`, text.length, BOT_SPEECH_CHARS, DAY, now))) return "limit";
+  if (!(await spend(db, `speech:visitor:${visitorKey(clientIp(req))}`, text.length, VISITOR_SPEECH_CHARS, DAY, now))) return "limit";
   if (!(await spend(db, "speech:all", text.length, SPEECH_CHARS, DAY, now))) {
     await logLimit(db, route, now);
     return "limit";

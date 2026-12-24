@@ -69,8 +69,8 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   };
   const next = () => {
     if (one !== null && one < operations.length - 1) return go(idx, one + 1);
-    const t = blocked ? {} : tick(project, step, true);
-    set(savePosition({ ...project, ...t }, idx + 1, 0, steps));
+    // Only Done says a step is done: whoever reads ahead before buying anything has built nothing.
+    go(idx + 1);
   };
   const atEnd = idx === steps.length - 1 && (one === null || one === operations.length - 1);
 
@@ -81,6 +81,10 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const needs = otherNeeds(step).filter((n) => !rows.has(n));
 
   useSettledGuide(project, steps);
+
+  // The button that opened the guide is gone with its page: whoever uses a keyboard or a screen reader starts at the step.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
   // A new step starts at its top.
   useEffect(() => {
@@ -148,12 +152,15 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
         <div className="gd-scroll" ref={panelRef}>
           {/* A phone has the step's number in the list above, and little room: the thing to do comes first there. */}
           {!narrow && (
-            <p className="eyebrow">
+            <p className="eyebrow" role="status">
               Step {idx + 1} of {steps.length}
+              <span className="gd-said">: {step.title}</span>
             </p>
           )}
           <Slot name="guide.top" step={step} />
-          <h1>{step.title}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+            {step.title}
+          </h1>
           {changed && <RevisionNote steps={changed.steps} onGo={(id) => go(steps.findIndex((s) => s.id === id))} onAccept={() => set(acceptRevision(project, steps))} />}
           {/* The note above lists it with the other steps; a change of the software alone gets no such note. */}
           {!changed && idx !== flashAt && stale.has(steps[flashAt].id) && (

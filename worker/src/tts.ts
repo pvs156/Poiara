@@ -22,7 +22,7 @@ export async function handleTts(req: Request, env: Env, deps: { now?: number } =
     const ok = (await allow(env.DB, `tts:bot:${bot.id}`, TTS_LIMIT, DAY, deps.now)) && (await allow(env.DB, "tts:all", TTS_SITE_LIMIT, DAY, deps.now));
     if (!ok) return json({ error: "limit" }, 429);
     if (!env.AI) return json({ error: "unavailable" }, 503);
-    const speech = await speakWithin(env.AI, env.DB, bot.id, text.trim(), "tts", deps.now);
+    const speech = await speakWithin(env.AI, env.DB, req, bot.id, text.trim(), "tts", deps.now);
     if (speech === "limit") return json({ error: "limit" }, 429);
     if (speech === "down") return json({ error: "unavailable" }, 503);
     return new Response(speech, { headers: { "content-type": "audio/wav" } });

@@ -6,7 +6,7 @@ import { expectEmpty, expectOpen, more, showPanel } from "./panel";
 
 const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message Poiara" });
-const OFFLINE_ANSWER = "I can't answer that one right now. Ask me again in a little while.";
+const OFFLINE_ANSWER = "I can't answer that one right now. Ask me about the cost, the parts, the size, printing, power, Wi-Fi or building it.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
 
 async function fresh(page: Page) {

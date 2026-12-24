@@ -99,7 +99,7 @@ describe("on a phone", () => {
     });
     expect(doc().commission!.currentId).toBe(steps[0].id);
   });
-  it("shows one operation at a time; Next walks them, then ticks the step and goes on; Back comes back to the last one", async () => {
+  it("shows one operation at a time; Next walks them and goes on, and leaves the tick to Done; Back comes back to the last one", async () => {
     await open(at(cube, WIRE));
     const step = buildGuide(cube).find((s) => s.id === WIRE)!;
     const n = step.instructions.length;
@@ -111,7 +111,7 @@ describe("on a phone", () => {
       expect(guideTicks(doc()).has(WIRE)).toBe(false);
       await click(button(k === n - 1 ? "Next step" : "Next"));
     }
-    expect(guideTicks(doc()).has(WIRE)).toBe(true);
+    expect(guideTicks(doc()).has(WIRE)).toBe(false);
     expect(doc().commission!.currentId).not.toBe(WIRE);
     await click(button("Back"));
     expect(doc().commission).toMatchObject({ currentId: WIRE, op: n - 1 });

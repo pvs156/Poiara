@@ -1,4 +1,5 @@
 "use client";
+import { csvCell } from "@/model/csv";
 import { useMemo, useState } from "react";
 import { designTimeZone } from "@/behavior/settings";
 import { getPart } from "@/catalog/parts";
@@ -14,9 +15,8 @@ export const FIRMWARE_SOURCE_URL = "https://github.com/pvs156/Poiara/tree/main/f
 
 const LABEL = { loading: "Checking the firmware", ready: "Firmware available", missing: "Firmware not available right now" } as const;
 
-const wiringCsv = (doc: ProjectDoc) => ["part,pin,goes to,wire", ...doc.pins.map((p) => [getPart(p.partId).name, p.partPin, p.boardPin, p.color].map(cell).join(","))].join("\n");
-const partsCsv = (doc: ProjectDoc) => ["part,how many,US price", ...bomRows(doc.parts, "US").map((r) => [getPart(r.partId).name, r.qty, r.total.toFixed(2)].map(cell).join(","))].join("\n");
-const cell = (v: string | number) => (/[",]/.test(String(v)) ? `"${String(v).replaceAll('"', '""')}"` : String(v));
+const wiringCsv = (doc: ProjectDoc) => ["part,pin,goes to,wire", ...doc.pins.map((p) => [getPart(p.partId).name, p.partPin, p.boardPin, p.color].map(csvCell).join(","))].join("\n");
+const partsCsv = (doc: ProjectDoc) => ["part,how many,US price", ...bomRows(doc.parts, "US").map((r) => [getPart(r.partId).name, r.qty, r.total.toFixed(2)].map(csvCell).join(","))].join("\n");
 
 /** One line of a file, with its name and its value told apart. The text itself is unchanged. */
 function Line({ n, text }: { n: number; text: string }) {

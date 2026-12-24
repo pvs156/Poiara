@@ -16,6 +16,13 @@ const DESIGNS: [string, StyleId, FeatureId[], number, number][] = [
   ["a bigger TV with a button", "retro-tv", ["clock", "face", "dismiss-button", "alarm-sound"], 1.15, 300],
   ["a bigger pod", "pod", ["clock", "face"], 1.15, 200],
 ];
+it("the screen's and the button's own 20 cm cables don't make the jumper wires longer", () => {
+  const cable = { partId: "ips-2.4-ili9341" as const, length: 195 };
+  expect(wireToBuy([cable, { partId: "amp-max98357a", length: 105 }])).toBe(200);
+  expect(wireToBuy([{ ...cable, length: 201 }])).toBeNull();
+  expect(wireToBuy([cable, { partId: "amp-max98357a", length: 190 }])).toBe(300);
+});
+
 describe.each(DESIGNS)("%s, cut open", (_name, styleId, features, size, wire) => {
   const doc = grown(bot(styleId, features), size);
   let made: ReturnType<typeof cutOpen>;

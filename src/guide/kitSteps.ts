@@ -114,7 +114,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     title: "Put in the button",
     instructions: [
       "Push the button's cable into the white socket on its small board until it clicks. It goes in only one way.",
-      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: red cap up, white socket to the back.`,
+      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: cap up, white socket to the back.`,
       "Fix it with two small screws through the holes in its board. Don't overtighten.",
       ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and lift it to the roof, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
     ],
@@ -206,7 +206,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
   };
   if (amp)
     wired([AMP], "Wire the amplifier to the board", {
-      before: ["Do this on the table, with the USB port towards you. Left and right below are as you see them then.", "Use five jumper wires. One end goes on the amplifier's pin with that name, the other on the board."],
+      before: ["Do this on the table, with the USB port towards you. Left and right below are as you see them then.", "Use five jumper wires. One end goes on the amplifier's pin with that name, the other on the board.", "Its other pins, such as SD and GAIN, stay empty."],
       after: ["Let the amplifier hang on its wires for now."],
       needs: [`${of(AMP).length} jumper wires`],
       warning: "VIN goes to 5V, and it is the only wire that does. 5V on any other pin can damage a part.",
@@ -280,8 +280,9 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     id: "wifi",
     section: 10,
     title: "Connect to Wi-Fi",
-    instructions: ["Plug the same USB-C cable into your phone charger and into the bot.", ...wifi.instructions],
+    instructions: ["Plug the bot into your phone charger, with the same USB-C cable or another one that fits your charger.", ...wifi.instructions],
     needs: ["USB-C data cable", getPart("charger-usbc-5v").name, ...wifi.needs],
+    warning: "The robot's setup network has no password. While you set it up, someone nearby who listens in could read what you type.",
     action: "wifi",
     scene: { pieces, parts: screen ? [KIT_SCREEN] : "none", highlight: screen ? [KIT_SCREEN] : [], anim: [], camera: "front" },
   });

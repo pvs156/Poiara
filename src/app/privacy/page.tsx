@@ -75,7 +75,7 @@ export default function PrivacyPage() {
               <b>Shop links.</b> They open Amazon or AliExpress with the name of the part. Nothing goes to a shop until you open its link.
             </li>
           </ul>
-          <p>Your Wi-Fi password is typed on the robot’s own page and stays on the robot.</p>
+          <p>Your Wi-Fi password is typed on the robot’s own page and stays on the robot. The network it opens for this has no password, so while you set it up, someone nearby who listens in could read what you type.</p>
         </div>
       </section>
 

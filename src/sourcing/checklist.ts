@@ -1,4 +1,5 @@
 /** The printable shopping checklist: one self-contained HTML page. Pure. Owner: stream D2. */
+import { extrasFor } from "@/catalog/extras";
 import { getPart } from "@/catalog/parts";
 import { buyLinks } from "@/catalog/regions";
 import { SUBSTITUTES, partWord } from "@/catalog/substitutes";
@@ -82,6 +83,10 @@ input{width:16px;height:16px;vertical-align:-2px}.checks{list-style:none;padding
 <p>This list belongs to that design version. If you change the design, download it again. The sizes are nominal and the links are searches: compare each listing with the points below before you buy.</p>
 ${changes.length ? `<div class="bad" data-changes><b>The design changed after you bought these:</b><ul>${changes.map((c) => `<li>${esc(getPart(c.partId).name)}. ${esc(changeText(c).title)}. ${esc(changeText(c).detail)}</li>`).join("")}</ul></div>` : ""}
 ${doc.parts.map((l) => partSection(l, input)).join("\n")}
+<section data-extras>
+<h2>Tools and supplies</h2>
+<ul class="checks">${extrasFor(doc).map((x) => `<li><label><input type="checkbox"${doc.costs?.haveExtras?.includes(x.id) ? " checked" : ""}> <b>${esc(x.name)}.</b> ${esc(x.why)}</label></li>`).join("")}</ul>
+</section>
 </body></html>`;
 }
 

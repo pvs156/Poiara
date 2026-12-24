@@ -161,10 +161,21 @@ describe("/api/auth", () => {
     expect((await handleAuth(call("/api/auth/login/options", { body: {} }), e, f.deps(NOW + 60_000))).status).toBe(200);
   });
 
+  it("signs out however many sign-ins were tried, and signing out uses none of them up", async () => {
+    const db = fakeD1();
+    const { cookie } = await signIn(db, { now: NOW });
+    const ask = (what: string) => handleAuth(call(`/api/auth/${what}`, { body: {}, cookie }), env(db), fakes().deps());
+    for (let i = 0; i < 20; i++) expect((await ask("logout")).status).toBe(200);
+    for (let i = 0; i < 10; i++) expect((await ask("login/options")).status).toBe(200);
+    expect((await ask("login/options")).status).toBe(429);
+    expect((await ask("logout")).status).toBe(200);
+    expect(count(db, "sessions")).toBe(0);
+  });
+
   it("answers 503 in JSON when the database fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const path of ["register/options", "login/verify", "logout"]) {
-      const r = await handleAuth(call(`/api/auth/${path}`, { body: {} }), env(fakeD1({ fail: true })));
+      const r = await handleAuth(call(`/api/auth/${path}`, { body: {}, cookie: "poiara_session=x" }), env(fakeD1({ fail: true })));
       expect(r.status).toBe(503);
       expect(await r.json()).toEqual({ error: "unavailable" });
     }

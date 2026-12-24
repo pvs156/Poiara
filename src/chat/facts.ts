@@ -9,6 +9,9 @@ import { bomRows } from "@/derive/selectParts";
 import { buildGuide } from "@/guide/steps";
 import type { FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
+import { TEMPLATES } from "@/catalog/templates";
+import { BODY_FIGURES, printText } from "@/landing/figures";
+import { CAN_BUILD } from "@/intake/clarify";
 import { NODDING_CAN_BE_BUILT, NODDING_NOTE } from "@/catalog/nodding";
 
 export const USUAL_COST = { from: 30, to: 75 };
@@ -22,6 +25,10 @@ const COST = `Parts for one robot usually come to about $${USUAL_COST.from} to $
 const LACKS = "It can't play music or videos, show the weather or news, control lights or work with Alexa or Google Home, see (no camera), drive around, or be worn. It stands on a desk.";
 const ONE_COLOUR = "The whole body is one colour of plastic.";
 const NOBODY_YET = "Nobody has put one of these designs together yet, so nothing about building it is tested.";
+
+const NO_PRINTER = "You don't need your own 3D printer. A print service can make the body from the STL files in the build pack; ask them for the price first. The files are under More, Export.";
+const SAFETY = "Poiara can't promise that: nobody has built one yet. It is designed to stay plugged in, on a 5 V USB-C charger. Unplug it if anything gets hot or smells, and don't leave it on alone until you have watched it for a while.";
+const CAN_DO = `${CAN_BUILD} I design the body, choose the parts, plan the wiring and prepare the software, and a guide shows how to put it together.`;
 
 const hears = (on: readonly FeatureId[]) => on.includes("voice");
 const speaks = (on: readonly FeatureId[]) => on.includes("speech") || on.includes("voice");
@@ -41,9 +48,24 @@ function buildingFact(doc: ProjectDoc): string {
   const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
   return `The guide has ${buildGuide(doc).length} steps and ${doc.pins.length} wires, and shows each one. ${loose.length ? "Some parts may come with loose pins that need soldering; buy them with pins fitted to avoid that. " : "Nothing on its parts list should need soldering. "}${NOBODY_YET}`;
 }
+/** How long it takes: the printer's hours are an estimate, the person's own time is a guess. */
+function timeFact(doc: ProjectDoc): string {
+  const own = TEMPLATES.map((t) => t.assemblyMinutes);
+  return `We guess ${Math.min(...own.map((t) => t.min))}–${Math.max(...own.map((t) => t.max))} minutes to put one together. Nobody has timed a build yet. Printing the body takes the printer about ${printText(BODY_FIGURES[doc.shell.styleId])}; that is an estimate too.`;
+}
+function sizeFact(doc: ProjectDoc): string {
+  const p = doc.shell.params;
+  const cm = (mm: number) => Math.round(mm / 10);
+  return `It is about ${cm(p.width)} cm wide, ${cm(p.depth)} cm deep and ${cm(p.height + p.neckGap + p.headHeight)} cm tall. Say "make it smaller" or "make it bigger" to change that.`;
+}
 const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for this one come to about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} (US prices, before shipping and plastic).` : COST);
 
 const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
+  [/\b(?:no|not|don'?t|dont|without|haven'?t|need|lack|borrow)\b[^.?!]*\bprinter\b|\bprint(?:ing)?\s+(?:service|shop)\b/i, () => NO_PRINTER],
+  [/\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i, () => SAFETY],
+  [/\bhow\s+(?:long|much\s+time|many\s+(?:hours|minutes))\b[^.?!]*\b(?:build|make|print\w*|assemble|put|take|need)\b/i, (doc) => timeFact(doc)],
+  [/\bhow\s+(?:big|large|small|tall|wide|deep|high)\b|\b(?:what\s+size|dimensions|measurements)\b/i, (doc) => sizeFact(doc)],
+  [/\bwhat\s+(?:can|do|could)\s+you\s+(?:do|make|build)\b|\bhow\s+does\s+(?:this|poiara)\s+work\b/i, () => CAN_DO],
   [/\b(?:batter(?:y|ies)|charg(?:e|ed|es|ing|er)|plug(?:ged)?|portable|cordless|unplugged|usb|travel)\b/i, () => POWER],
   [/\b(?:power\s*(?:cuts?|outages?|goes|fails?|loss)|outages?|unplug\w*|lose\s+power|black\s?outs?|forget\s+(?:everything|it\s+all|my))\b/i, () => POWER_CUT],
   [/\b(?:record\w*|privacy|private|spy\w*|microphone|mic|my\s+(?:voice|data)|hear\s+(?:me|what|us)|listen(?:s|ing)?\s+(?:to\s+(?:me|us)|all)|eavesdrop\w*)\b/i, (_, on) => privacyFact(on)],

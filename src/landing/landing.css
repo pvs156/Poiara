@@ -461,6 +461,23 @@
     .lp-side { position: absolute; top: 132px; left: 20px; right: 20px; margin: 0; justify-content: center; text-align: center; }
     .lp-side p { font-size: 15px; max-width: 23em; }
   }
+  /* a phone held sideways, or a laptop's page made twice as big: everything on one low screen */
+  @media(max-height:500px) {
+    .lp-big { padding-top: 52px; font-size: min(12vw,24svh); white-space: nowrap; }
+    .lp-big br { display: none; }
+    .lp-hold { inset: 30% 30% 34%; }
+    #make { min-height: 300px; padding-bottom: 10px; }
+    .lp-side { margin: 0 10px 12px; }
+    .lp-path { display: none; }
+    .lp-dock { flex-direction: row; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; }
+    .lp-line { flex: 1; }
+    .lp-dock .lp-btn { width: auto; margin-left: 0; }
+    .lp-under { display: none; }
+  }
+  @media(max-width:860px) and (max-height:500px) {
+    .lp-side { position: static; margin-bottom: 8px; }
+    .lp-side p { max-width: none; }
+  }
   @media(prefers-reduced-motion:reduce) {
     * { transition: none!important; }
   }

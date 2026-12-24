@@ -29,7 +29,7 @@ export class ApiError extends Error {
   }
 }
 
-/** fetch with the session cookie and JSON; 401 → SignedOutError, other failures → ApiError. */
+/** fetch with the session cookie and JSON; 401 → SignedOutError, other failures → ApiError. So is an answer that isn't JSON: something else gave it (a Wi-Fi's sign-in page). */
 export async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const res = await fetch(path, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
@@ -38,8 +38,9 @@ export async function request<T>(path: string, init: { method?: string; body?: u
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   });
   if (res.status === 401) throw new SignedOutError();
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`);
+  const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? `HTTP ${res.status}`);
+  if (data === null || typeof data !== "object") throw new ApiError(res.status, "not JSON");
   return data;
 }
 

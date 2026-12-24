@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, type PersistStorage } from "zustand/middleware";
-import { addDesign, duplicateDesign, initialState, openDesign, readSaved, removeDesign, renameDesign, sourceOf, updateOpen, type DesignsState, type LocalDesign } from "./designs";
+import { addDesign, duplicateDesign, fromLegacy, initialState, openDesign, readList, removeDesign, renameDesign, sourceOf, updateOpen, type DesignsState, type LocalDesign } from "./designs";
 import { ProjectDocSchema, newProject, type ProjectDoc } from "./project";
 import { upgradeSaved } from "./upgradeParts";
 import { layoutOf, withLayout } from "./built";
@@ -12,6 +12,7 @@ import type { Version } from "@/history/types";
 import { isEmptyDesign, restoreInto, sameDesign, versionsInUse, withDesign } from "@/history/version";
 import { DESIGN_KEYS, designSnapshot, type DesignSnapshot } from "./v1/revision";
 import { moveDevices } from "@/stores/devices";
+import { KEPT_LIST, keepRaw, keptText, useKept } from "@/stores/keep";
 import { currentId, forgetHistory, moveHistory, saveBefore, saveMakingRoom, versionsOf, within } from "@/stores/history";
 
 /** The legacy single-project key: read once, when DESIGNS_KEY is absent, and left in place. */
@@ -131,22 +132,38 @@ let fromOtherTab = false;
 /** The designs came from the legacy key: the id just given to them is not saved anywhere yet. */
 let unsavedId = false;
 
+/** The saved projects this release can't read: they go back beside the others on every save. */
+let unread: unknown[] = [];
+/** The saved text that isn't a list at all, until it has been copied. */
+let broken: string | null = null;
+/** Reads a saved list, keeping hold of what can't be read and saying so. Null when no project can be read. */
+function take(raw: string): DesignsState | null {
+  const list = readList(raw, newId);
+  if (list.broken) broken = raw;
+  else [unread, broken] = [list.unread, null];
+  useKept.setState({ text: list.broken ? KEPT_LIST : keptText(unread.length) });
+  return list.state;
+}
+
 /** localStorage under DESIGNS_KEY; when that is absent, the legacy single project is read once (and left in place). */
 const designsStorage: PersistStorage<DesignsState> = {
   getItem: () => {
     if (typeof localStorage === "undefined") return null;
     const current = localStorage.getItem(DESIGNS_KEY);
-    const state = readSaved(current, localStorage.getItem(STORAGE_KEY), newId(), nowIso());
-    unsavedId = state !== null && !current;
+    const saved = current ? take(current) : null;
+    const state = saved ?? fromLegacy(localStorage.getItem(STORAGE_KEY), newId(), nowIso());
+    unsavedId = state !== null && !saved;
     return state ? { state, version: 0 } : null;
   },
   setItem: (_name, value) => {
     if (fromOtherTab) return;
     if (!("localStorage" in globalThis)) return;
-    const text = JSON.stringify(value);
+    const text = JSON.stringify(unread.length ? { ...value, state: { ...value.state, unread } } : value);
     // Full: the design itself matters more than its automatic versions, so they make room.
     saveMakingRoom(() => {
       try {
+        if (broken !== null && !keepRaw(DESIGNS_KEY, broken)) return false;
+        broken = null;
         localStorage.setItem(DESIGNS_KEY, text);
         return true;
       } catch {
@@ -323,7 +340,8 @@ const win = (globalThis as { window?: { addEventListener(type: "storage", fn: (e
 if (win) {
   win.addEventListener("storage", (e) => {
     if (e.key !== DESIGNS_KEY || !e.newValue) return;
-    const theirs = readSaved(e.newValue, null, newId(), nowIso());
+    // Nothing this release can read any more: a blank project, so that this tab doesn't write over the newer ones.
+    const theirs = take(e.newValue) ?? (broken === null && unread.length ? initialState(newId(), nowIso()) : null);
     if (!theirs) return;
     const mine = useProject.getState().openId;
     fromOtherTab = true;

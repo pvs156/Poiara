@@ -10,7 +10,7 @@ export const words = (s: string): string[] => s.toLowerCase().match(/[a-z0-9'-]+
 const FILLER = set(
   "a an the i my me want need would like some something that which who with for to of on in it its is be and or desk robot bot little small tiny cute friendly gadget device thing build make which gives give show shows can could also few other things but so because please just only i'm im am i'd i'll we you your hi hello hey thanks",
 );
-const STYLE = set("style styled looks look retro tv vintage shaped pod");
+const STYLE = set("style styled looks look retro tv vintage shaped pod rounded classic");
 /** The noun a sentence starts from ("a small buddy that …") and loose praise or places ("looks nice on my shelf"). */
 const SOFT = set(
   "buddy companion friend pal helper assistant mate pet box cube toy character creature gift one really very nice good great cool pretty simple easy fun big small bright modern clean lovely beautiful sits sit stands lives fits goes at by next near home office work room bedroom kitchen table shelf desktop red orange yellow green blue purple pink white black grey gray colour color coloured colored case body shell helps help keeps keep lets let",

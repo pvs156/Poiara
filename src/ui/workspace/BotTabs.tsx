@@ -15,6 +15,7 @@ import { WireStep } from "../steps/Wire";
 import { CodeStep } from "../steps/Code";
 import { ExportStep } from "../steps/Export";
 import { AdjustDrawer } from "./AdjustDrawer";
+import { Drawer } from "./Drawer";
 import { exportBlockers } from "./blockers";
 import { EmptyState } from "./EmptyState";
 import { PromisePanel } from "./PromisePanel";
@@ -38,23 +39,15 @@ const Back = ({ onClick }: { onClick: () => void }) => (
 );
 
 /** What it will do, or the hand controls, beside the robot. */
-function Drawer() {
+function OpenDrawer() {
   const drawer = useView((s) => s.drawer);
   const close = () => setView({ drawer: null });
   if (drawer === "adjust") return <AdjustDrawer onClose={close} />;
   if (drawer !== "summary") return null;
   return (
-    <aside className="adjust" id="summary-drawer" aria-label="Summary">
-      <div className="adjust-head">
-        <h2>Summary</h2>
-        <button className="icon-btn" aria-label="Close Summary" onClick={close}>
-          <Icon of="close" />
-        </button>
-      </div>
-      <div className="adjust-body">
-        <PromisePanel />
-      </div>
-    </aside>
+    <Drawer id="summary-drawer" title="Summary" onClose={close}>
+      <PromisePanel />
+    </Drawer>
   );
 }
 
@@ -78,7 +71,7 @@ export function BotTabs({ onStartGuide }: { onStartGuide: () => void }) {
   return (
     <div className="bot-tabs">
       <RobotStage covered={tab !== "bot" || shelf} />
-      {tab === "bot" && !shelf && <Drawer />}
+      {tab === "bot" && !shelf && <OpenDrawer />}
       {tab === "code" && (
         <div role="region" id="panel-code" aria-label={TAB_LABEL.code} className="mk-code" tabIndex={0}>
           <CodeStep />

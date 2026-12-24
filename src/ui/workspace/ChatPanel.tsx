@@ -254,7 +254,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
           {messages.map((m, i) => (
             <Fragment key={m.id}>
               <Message m={m} version={m.undoId ? ++versions : 0} latest={i === lastReply} busy={busy} />
-              {m.role === "system" && m.text === OFFLINE_NOTE && lastSaid >= 0 && i > lastSaid && <Degraded message={messages[lastSaid].text} busy={busy} onRetry={() => void send(messages[lastSaid].text)} />}
+              {m.role === "system" && m.text === OFFLINE_NOTE && lastSaid >= 0 && i > lastSaid && <Degraded changed={messages.slice(lastSaid).some((x) => x.undoId)} message={messages[lastSaid].text} busy={busy} onRetry={() => void send(messages[lastSaid].text)} />}
               {m.role === "user" && <DoneSteps messageId={m.id} />}
               <CardOf m={m} designId={openId} onDescribe={() => box.current?.focus()} />
             </Fragment>

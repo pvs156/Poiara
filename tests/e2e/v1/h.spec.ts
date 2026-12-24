@@ -54,6 +54,19 @@ const differing = (page: Page, a: string, b: string) =>
   }, [a, b]);
 const state = (page: Page, id: string) => page.locator(`[data-check="${id}"] .gd-state`);
 
+for (const [width, height] of [[768, 1024], [683, 400], [640, 400], [844, 390]]) {
+  test(`at ${width}×${height} the robot has room beside or above its step, and its buttons are whole`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await seedDesign(page, at(cube, "kit"));
+    await openGuide(page);
+    const stage = (await page.locator(".guide-stage").boundingBox())!;
+    expect(stage.width).toBeGreaterThan(220);
+    expect(stage.height).toBeGreaterThan(220);
+    for (const name of ["Replay", "Closer", "Back", "Next"]) await expect(page.getByRole("button", { name, exact: true }).last()).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => [document.documentElement, document.querySelector(".guide-panel")!].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
+  });
+}
+
 for (const [name, doc] of [
   ["a cube with a button and a buzzer", cube],
   ["a Pod design", design(["clock", "face", "speech"], "pod")],

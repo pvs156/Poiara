@@ -50,7 +50,8 @@ They use the Worker's Workers AI binding `AI` inside Cloudflare's free day, and 
 ## When something breaks
 
 1. **Look at the failures:** Cloudflare dashboard, Workers, `poiara`, Logs. Each is one line with `"event":"failure"`, the area, the route and the reason, and never what somebody typed.
-2. **Go back to the release before:** `npx wrangler rollback -c worker/wrangler.jsonc`. It takes the site and the API back together. Then fix `main`, because the next push deploys it.
+2. **Fix forward. Don't roll back past the release that added `src/stores/keep.ts`.** The releases before it can't read designs made with today's parts: a visitor's browser would show an empty list, and the next edit would write over their robots for good. Repair `main` and push, which deploys it.
+   - Only between releases that both have that file is `npx wrangler rollback -c worker/wrangler.jsonc` safe. It takes the site and the API back together. A project the older one can't open is then kept in the browser until a newer one is back. Fix `main` straight after, because the next push deploys it.
 3. **Get lost data back:** `npx wrangler d1 time-travel restore poiara --timestamp=<time> -c worker/wrangler.jsonc`. The free plan goes back 7 days. This replaces the whole database, so everything saved since that time is lost.
 
 **Migrations only add.** They run before the new Worker, and a rollback doesn't undo them, so the release before has to keep working on the changed database. New tables and new columns are fine. Dropping, renaming or rewriting is not. A test checks this.

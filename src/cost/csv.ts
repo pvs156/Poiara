@@ -1,4 +1,5 @@
 /** parts/bom.csv: the parts list with what everything costs, from the same estimate as the screens. Pure. Owner: stream D1. */
+import { csvCell } from "@/model/csv";
 import { bomRows } from "@/derive/selectParts";
 import type { ProjectDoc } from "@/model/project";
 import { GROUP_LABEL, sourceText, unknownNames } from "./text";
@@ -6,10 +7,6 @@ import type { CostEstimate } from "./types";
 
 const HEAD = ["Part", "Group", "Qty", "Acquired", "Pack size", "Packs to buy", "Unit price (US)", "Full (US)", "Remaining (US)", "Price source", "Amazon", "AliExpress", "Notes"];
 
-const cell = (v: string | number) => {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 /** A plain number, so a spreadsheet can add the column up. */
 const money = (cents: number | null) => (cents === null ? "unknown" : (cents / 100).toFixed(2));
 
@@ -22,5 +19,5 @@ export function costCsv(doc: ProjectDoc, e: CostEstimate): string {
   });
   const missing = unknownNames(e, "full");
   const total = ["Total", "", "", "", "", "", "", money(e.fullCents), money(e.remainingCents), "", "", "", missing.length ? `Not included: ${missing.join(", ")}` : ""];
-  return [HEAD, ...lines, total].map((row) => row.map(cell).join(",")).join("\n");
+  return [HEAD, ...lines, total].map((row) => row.map(csvCell).join(",")).join("\n");
 }

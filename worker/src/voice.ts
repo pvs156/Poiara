@@ -89,7 +89,7 @@ export async function handleVoice(req: Request, env: Env, deps: { messages?: Mes
   await model?.report(env.DB, model.fine(), deps.now);
   const say = sayFor(intent, { now, next });
   const body = { intent: intent.intent, args: intent.args, say };
-  const speech = await speakWithin(env.AI, env.DB, bot.id, say, "voice", deps.now).catch(() => "down" as const);
+  const speech = await speakWithin(env.AI, env.DB, req, bot.id, say, "voice", deps.now).catch(() => "down" as const);
   if (speech === "down") return json(body);
   return json(speech === "limit" ? { ...body, audioUrl: CANNED.audioUrl } : { ...body, audio: toBase64(speech) });
 }

@@ -205,7 +205,7 @@ export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[], all
     .join("");
   const wires = pins
     .map((p) => {
-      const stroke = p.color === "black" ? "black" : p.color;
+      const stroke = esc(p.color);
       const attrs = `class="wire" fill="none" stroke="${stroke}" stroke-width="3" data-part="${p.partId}" data-pin="${esc(p.partPin)}"`;
       if (hubWire(p)) {
         // hub rail (left side) to the board pin

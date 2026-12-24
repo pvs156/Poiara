@@ -1,6 +1,6 @@
 "use client";
 /** What Poiara is doing for the message above it, as it happens; then one line that opens. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useProject } from "@/model/store";
 import { wiredKey, useModel } from "../state";
 import { useWorkStep } from "../workspace/Progress";
@@ -23,13 +23,19 @@ function List({ lines, id }: { lines: Line[]; id?: string }) {
   );
 }
 
-function Slow({ since }: { since: number }) {
+function Slow({ since, children }: { since: number; children: ReactNode }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), Math.max(0, since + SLOW_MS - Date.now()));
     return () => clearTimeout(t);
   }, [since]);
-  return slow ? <p className="small">Still working on it. A slow answer can take up to half a minute.</p> : null;
+  return slow ? <p className="small">{children}</p> : null;
+}
+
+/** What draws the body is a big download, once: on a slow connection the first body has to wait for it. */
+function First() {
+  const [since] = useState(() => Date.now());
+  return <Slow since={since}>The first body takes longer: what draws it has to download first, about 7 MB. On a slow connection that can take a minute.</Slow>;
 }
 
 /** `messageId`: the last thing the person said. Keeps what was done for it, for this visit. */
@@ -38,6 +44,7 @@ export function LiveSteps({ messageId }: { messageId: string }) {
   const openId = useProject((s) => s.openId);
   const project = useProject((s) => s.project);
   const work = useWork((s) => workOf(s, openId));
+  const first = useModel((s) => !s.pieces);
   const last = useRef<{ openId: string; messageId: string; step: WorkStep; hadParts: boolean } | null>(null);
   useEffect(() => {
     if (step) {
@@ -59,7 +66,8 @@ export function LiveSteps({ messageId }: { messageId: string }) {
   return (
     <li className={`msg assistant ${work?.phase === "asking" ? "thinking" : "pr-building"}`}>
       <List lines={linesOf(step, !!work?.hadParts, project)} />
-      {work?.phase === "asking" && <Slow key={work.since} since={work.since} />}
+      {work?.phase === "asking" && <Slow key={work.since} since={work.since}>Still working on it. A slow answer can take up to half a minute.</Slow>}
+      {step === "building" && first && <First />}
     </li>
   );
 }
