@@ -109,7 +109,7 @@ describe("sendChat", () => {
     expect(turns).toHaveLength(12);
     expect(turns[11]).toEqual({ role: "user", text: "latest" });
     expect(turns.some((x: { text: string }) => x.text === "note")).toBe(false);
-    expect(t.last().text).toBe("Nothing in your design changed.");
+    expect(t.last().text).toMatch(/^Nothing in your design changed\. I could /);
   });
 
   it("a later manual change makes undo unavailable", async () => {

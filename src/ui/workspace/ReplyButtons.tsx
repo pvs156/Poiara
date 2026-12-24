@@ -20,12 +20,13 @@ function carryOut(a: ChatAction): void {
 
 /** `latest`: the newest reply, whose preview is the next thing to do. `busy`: a message is being handled. */
 export function ReplyButtons({ actions, latest, busy }: { actions: ChatAction[]; latest: boolean; busy: boolean }) {
-  const live = liveActions(actions, useProject((s) => s.project));
+  // An idea is an answer to the last thing said: once the talk has moved on, it goes.
+  const live = liveActions(latest ? actions : actions.filter((a) => a.kind !== "idea"), useProject((s) => s.project));
   if (!live.length) return null;
   return (
     <div className="msg-actions" role="group" aria-label="What next">
       {live.map((a) => (
-        <button key={`${a.kind}:${"ruleId" in a ? a.ruleId : "what" in a ? a.what : ""}`} className={latest && a.kind === "preview" ? "msg-btn strong" : "msg-btn"} disabled={busy && ["allow", "keep-until-dismissed", "without-nodding", "move-rule"].includes(a.kind)} onClick={() => carryOut(a)}>
+        <button key={`${a.kind}:${"ruleId" in a ? a.ruleId : "what" in a ? a.what : "idea" in a ? a.idea : ""}`} className={latest && a.kind === "preview" ? "msg-btn strong" : "msg-btn"} disabled={busy && ["idea", "allow", "keep-until-dismissed", "without-nodding", "move-rule"].includes(a.kind)} onClick={() => carryOut(a)}>
           {a.label}
         </button>
       ))}
