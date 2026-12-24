@@ -238,3 +238,15 @@ button.readiness-button { font: inherit; font-size: 0.875rem; font-weight: 600; 
 
 /* The bot stands in a room of its own colour, as on the landing page. Everything that lies over it is on white. */
 input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+
+/* The wire table on a phone: each wire a short block, "VCC → 3V3, red" between its part and where the pin is. */
+@media (max-width: 639px) {
+  .pins thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pins tbody, .pins thead { display: block; }
+  .pins tbody tr { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .pins td { padding: 0; border: 0; }
+  .pins td:nth-child(1), .pins td:nth-child(5) { grid-column: 1 / -1; color: var(--muted); font-size: 0.875rem; }
+  .pins td:nth-child(2), .pins td:nth-child(3) { font-weight: 600; }
+  .pins td:nth-child(2)::after { content: " →"; }
+  .pins td:nth-child(4) { padding-left: 6px; }
+}
