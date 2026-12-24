@@ -336,7 +336,9 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
         const whole = (value > old ? Math.floor : Math.ceil)(ok / grid) * grid;
         value = Math.abs(whole - value) < Math.abs(old - value) && !fitIssuesFor(sized(whole)).length ? whole : old;
       }
-      if (value !== e.value) limits.add(limitText(e.param, e.value < value));
+      // Asked to be bigger and made bigger still by its parts: nothing stopped it.
+      const madeBigger = doc.parts.length > 0 && e.value >= doc.shell.params[e.param] && value > e.value;
+      if (value !== e.value && !madeBigger) limits.add(limitText(e.param, e.value < value));
       if (value === old) continue;
       const label = SIZE_LABEL[e.param];
       if (value !== e.value) notes.push(`${label} ${e.value} → ${value} (${value === max ? "the most" : "the least"} it can be)`);

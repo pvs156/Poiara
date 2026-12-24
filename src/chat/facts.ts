@@ -23,6 +23,7 @@ const POWER_CUT = "A power cut doesn't erase anything: reminders and rules are s
 const BUYING = `Every part in the parts list has a link to a shop, ${SHOPS}. Poiara doesn't sell parts, and you print the body on a 3D printer or have a print service do it.`;
 const COST = `Parts for one robot usually come to about $${USUAL_COST.from} to $${USUAL_COST.to} (US prices, before shipping and plastic).`;
 const LACKS = "It can't play music or videos, show the weather or news, control lights or work with Alexa or Google Home, see (no camera), drive around, or be worn. It stands on a desk.";
+const MOVES_NOT = "No, it can't move around, follow you or carry things. It stands on a desk and stays plugged in.";
 const ONE_COLOUR = "The whole body is one colour of plastic.";
 const NOBODY_YET = "Nobody has put one of these designs together yet, so nothing about building it is tested.";
 
@@ -60,9 +61,11 @@ function sizeFact(doc: ProjectDoc): string {
 }
 const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for this one come to about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} (US prices, before shipping and plastic).` : COST);
 
+const SAFE = /^(?!.*\b(?:data|passwords?|wi-?fi|privacy|private|recordings?|voice|account)\b).*\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i;
 const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
+  [/\b(?:it|he|she|(?:ro)?bot)\s+(?:also\s+)?(?:follow\s+(?:me|us|him|her|them)|fly|walk|drive|roll|climb|swim|move\s+around|(?:bring|fetch|carry)\s+(?:me|us|my|the|things))\b/i, () => MOVES_NOT],
   [/\b(?:no|not|don'?t|dont|without|haven'?t|need|lack|borrow)\b[^.?!]*\bprinter\b|\bprint(?:ing)?\s+(?:service|shop)\b/i, () => NO_PRINTER],
-  [/^(?!.*\b(?:data|passwords?|wi-?fi|privacy|private|recordings?|voice|account)\b).*\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i, () => SAFETY],
+  [SAFE, () => SAFETY],
   [/^(?!.*\b(?:arrive|ship\w*|deliver\w*|charg\w*|battery)\b).*\bhow\s+(?:long|much\s+time|many\s+(?:hours|minutes))\b[^.?!]*\b(?:build|make|print\w*|assemble|put|take|need)\b/i, (doc) => timeFact(doc)],
   [/^(?!.*\b(?:screen|display|screws?|cables?|wires?|printer|bed|button|speaker|board|files?|download)\b).*\b(?:how\s+(?:big|large|small|tall|wide|deep|high)|what\s+size|dimensions|measurements)\b/i, (doc) => sizeFact(doc)],
   [/\bwhat\s+(?:can|do|could)\s+you\s+(?:do|make|build)\b|\bhow\s+does\s+(?:this|poiara)\s+work\b/i, () => CAN_DO],
@@ -76,8 +79,15 @@ const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
   [/\b(?:alexa|siri|google|smart\s*home|lights?|music|spotify|weather|news|camera|see\s+me|drive|wheels|wrist|wear|videos?|tv\s+shows?)\b/i, () => LACKS],
 ];
 
-/** An answer from the facts when there is no model, or null. */
+/** The start of a question of its own: "and do I have to solder". */
+const ASKS = /^(?:and\s+|also\s+)*(?:what|why|how|when|where|which|who|do|does|is|are|can|could|will|would|should)\b/i;
+
+/** An answer from the facts when there is no model, or null. Two questions in one message get an answer each. */
 export function factAnswer(question: string, doc: ProjectDoc): string | null {
   const on = doc.features.filter((f) => f.enabled).map((f) => f.id);
-  return ANSWERS.find(([re]) => re.test(question))?.[1](doc, on) ?? null;
+  // "Is my data private and is it safe?" is about the data in both halves.
+  const answer = (q: string) => ANSWERS.find(([re]) => re.test(q) && (re !== SAFE || re.test(question)))?.[1](doc, on);
+  const asked = question.split(/[?.!,;]+|\band\b/i).map((q) => q.trim()).filter((q) => ASKS.test(q));
+  const each = asked.length > 1 ? [...new Set(asked.flatMap((q) => answer(q) ?? []))] : [];
+  return each.length ? each.join(" ") : (answer(question) ?? null);
 }

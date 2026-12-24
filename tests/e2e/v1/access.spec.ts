@@ -86,6 +86,7 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["pho
     const box = page.getByRole("textbox", { name: "Message Poiara" });
     for (const [i, q] of ["How much will it cost?", "How big is it?", "How long does it take to print?", "What power does it need?"].entries()) {
       await box.fill(q);
+      await expect(page.locator(".composer button[type=submit]")).toBeEnabled();
       await box.press("Enter");
       await expect(page.locator(".msg.assistant")).toHaveCount(i + 1);
     }

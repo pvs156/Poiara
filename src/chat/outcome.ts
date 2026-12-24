@@ -151,6 +151,7 @@ export function changeReply(before: ProjectDoc, after: ProjectDoc, more: { /** S
   const all = [...(more.already ? [more.already] : []), ...lines];
   // Preview only, and said when it comes in, not at every change after it.
   if (noddingBlocked(after) && !noddingBlocked(before)) all.push(NODDING_NOTE);
+  if (medical(after) && !medical(before)) all.push(MEDICINE_NOTE);
   return all.length ? all.join(" ") : NOTHING_CHANGED;
 }
 
@@ -211,6 +212,10 @@ const conflictText = (doc: ProjectDoc): string => {
   return dropped.length ? `${dropped.map(droppedText).join(" ")} Which matters more?` : "";
 };
 
+const MEDICINE = /\b(?:medicines?|medications?|meds|pills?|tablets?|insulin|inhaler|antibiotics?)\b/i;
+const medical = (d: ProjectDoc): boolean => (d.behavior?.rules ?? []).some((r) => MEDICINE.test(messageOf(r) ?? ""));
+const MEDICINE_NOTE = "Don't rely on it alone for medicine: it skips a reminder that comes due while the power is off. Keep a second one, such as on your phone.";
+
 /** The first reply: what the bot will do, how, what was understood about the builder, and what is not known. */
 export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
   if (!doc.parts.length) return conflictText(doc) || NOTHING_CHANGED;
@@ -239,6 +244,7 @@ export function firstReply(doc: ProjectDoc, ctx: FirstContext = {}): string {
   if (excluded.length && !byMessage) out.push(`It has ${list(excluded.map((x) => EXCLUSIONS[x].name))}.`);
   else if (other.length) out.push(`It also has ${list(other.map((x) => EXCLUSIONS[x].name))}.`);
   drafts.forEach((r, i) => out.push(`I saved ${sayRule(r)} as a draft that is off. ${ctx.unclear?.[i] ?? "Check the time, then turn it on."} I filled in ${sayWhen(r.when)}.`));
+  if (medical(doc)) out.push(MEDICINE_NOTE);
   if (ctx.untimed?.length) out.push(untimedText(ctx.untimed));
   const conflict = conflictText(doc);
   if (conflict) out.push(conflict);

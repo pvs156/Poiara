@@ -119,7 +119,7 @@ export function Landing() {
           <br />
           Not how to build it.
         </h2>
-        <p>Poiara is the part in between. It turns your description into a body to print, a wiring plan to follow and software to install.</p>
+        <p>Poiara is the part in between. It turns your description into a body for your 3D printer or a print service, a wiring plan to follow and software to install.</p>
       </section>
 
       <section id="life">

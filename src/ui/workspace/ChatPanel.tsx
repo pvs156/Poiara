@@ -189,10 +189,13 @@ function Next() {
       </li>
     );
   return (
-    <li className="mk-replies">
-      <button className="mk-yes" onClick={startBuilding}>
-        Build the real one
-      </button>
+    <li>
+      <div className="mk-replies">
+        <button className="mk-yes" onClick={startBuilding}>
+          Build the real one
+        </button>
+      </div>
+      <p className="small mk-needs">You’ll need a 3D printer, or a print service.</p>
     </li>
   );
 }

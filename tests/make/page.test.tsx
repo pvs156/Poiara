@@ -210,6 +210,7 @@ describe("building the real one", () => {
     await open();
     useChat.getState().push(openId(), { id: "a1", role: "assistant", text: "Here it is." });
     await change(() => useModel.setState({ status: "ready", pieces: [], builtKey: modelKey(useProject.getState().project) }));
+    expect(document.body.textContent).toContain("You’ll need a 3D printer, or a print service.");
     await click(button("Build the real one"));
     expect(document.activeElement!.textContent).toBe("Check your kit");
     await click(button("I have the parts"));
