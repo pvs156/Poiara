@@ -1,6 +1,8 @@
-import { getPart } from "@/catalog/parts";
+import { placeText, printed, socketsFor } from "@/catalog/boardPins";
+import { getPart, type Part } from "@/catalog/parts";
 import type { PartId } from "@/model/ids";
 import type { PinAssignment, ProjectDoc } from "@/model/project";
+import { boardSvg } from "./boardSvg";
 
 export class PinError extends Error {}
 
@@ -12,6 +14,14 @@ const I2C = { sda: "GPIO8", scl: "GPIO9" };
 const PREFERRED: Record<string, string> = {
   "buzzer-passive-12mm:+": "GPIO4",
   "button-tact-12mm:A": "GPIO5",
+  "buzzer-ps1240:leg 1": "GPIO2",
+  "button-adafruit-4431:white": "GPIO1",
+  "ips-2.4-ili9341:CLK": "GPIO12",
+  "ips-2.4-ili9341:DIN": "GPIO11",
+  "ips-2.4-ili9341:CS": "GPIO10",
+  "ips-2.4-ili9341:DC": "GPIO13",
+  "ips-2.4-ili9341:RST": "GPIO14",
+  "ips-2.4-ili9341:BL": "GPIO21",
   "servo-sg90:Signal": "GPIO6",
   "ips-1.69-st7789:SCL": "GPIO12",
   "ips-1.69-st7789:SDA": "GPIO11",
@@ -31,6 +41,7 @@ const PREFERRED: Record<string, string> = {
   "mic-inmp441:SCK": "GPIO39",
   "mic-inmp441:WS": "GPIO40",
   "mic-inmp441:SD": "GPIO41",
+  "mic-inmp441:L/R": "GPIO42",
 };
 /** Safe signal pins, in hand-out order. GPIO38 and GPIO48 are left out: the RGB LED on DevKitC-1 revisions. */
 export const SIGNAL_POOL = [
@@ -64,6 +75,15 @@ export function powerWire(partId: PartId, pinName: string, kind: "power" | "gnd"
 export const hasHub = (parts: ProjectDoc["parts"]): boolean => parts.some((l) => l.partId === "power-hub");
 const isSignal = (kind: string) => !["power", "gnd", "i2c-sda", "i2c-scl"].includes(kind);
 
+/** The board new designs use: every wire goes straight to its pins, and it has few of the power ones. */
+const direct = (parts: ProjectDoc["parts"]): boolean => parts.some((l) => l.partId === "esp32s3-waveshare");
+/**
+ * A part's pins as this design wires them. On the current board the microphone's L/R goes to a signal pin that the software
+ * holds low, which tells the microphone the same as a ground wire: the board has four grounds, and they run out.
+ */
+export const pinsFor = (parts: ProjectDoc["parts"], partId: PartId): Part["pins"] =>
+  partId === "mic-inmp441" && direct(parts) ? getPart(partId).pins.map((p) => (p.name === "L/R" ? { ...p, kind: "gpio" as const } : p)) : getPart(partId).pins;
+
 /** Board pins free for signals: the pool less forbidden and I²C pins. */
 export function freeSignalPins(available: string[] = SIGNAL_POOL): string[] {
   return available.filter((p) => !FORBIDDEN_GPIO.includes(Number(p.replace("GPIO", ""))) && p !== I2C.sda && p !== I2C.scl);
@@ -71,7 +91,7 @@ export function freeSignalPins(available: string[] = SIGNAL_POOL): string[] {
 
 /** Signal pins these parts need, one set per line as `assignPins` wires them. Power and ground go through the hub and don't count. */
 export function signalPinsNeeded(parts: ProjectDoc["parts"]): number {
-  return parts.reduce((n, line) => n + getPart(line.partId).pins.filter((pin) => isSignal(pin.kind)).length, 0);
+  return parts.reduce((n, line) => n + pinsFor(parts, line.partId).filter((pin) => isSignal(pin.kind)).length, 0);
 }
 
 /** The non-throwing check: how many more signal pins these parts need than the board has free (0 when they fit). */
@@ -90,8 +110,8 @@ export function assignPins(
   const used = new Set<string>();
   const signal = new Map<string, string>(); // "<partId>:<pin>" -> board pin
   const needs = parts.flatMap((line) =>
-    getPart(line.partId)
-      .pins.filter((pin) => isSignal(pin.kind))
+    pinsFor(parts, line.partId)
+      .filter((pin) => isSignal(pin.kind))
       .map((pin) => ({ partId: line.partId, key: `${line.partId}:${pin.name}` })),
   );
   // Reserve every preferred pin first so no other part can take it as a free pin.
@@ -113,7 +133,7 @@ export function assignPins(
   const out: PinAssignment[] = [];
   for (const line of parts) {
     const part = getPart(line.partId);
-    for (const pin of part.pins) {
+    for (const pin of pinsFor(parts, line.partId)) {
       let boardPin: string;
       switch (pin.kind) {
         case "power":
@@ -136,7 +156,12 @@ export function assignPins(
   return out;
 }
 
-export function pinTable(pins: PinAssignment[]): string[][] {
+/** `parts`: with the current board, the name printed next to each pin and where it is, as the guide says them. */
+export function pinTable(pins: PinAssignment[], parts: ProjectDoc["parts"] = []): string[][] {
+  if (direct(parts)) {
+    const sockets = socketsFor(pins.map((p) => p.boardPin));
+    return [["Part", "Part pin", "Board pin", "Wire color", "Where, pins up and USB port towards you"], ...pins.map((p, i) => [getPart(p.partId).name, p.partPin, printed(p.boardPin), p.color, sockets[i] ? placeText(sockets[i]) : ""])];
+  }
   return [["Part", "Part pin", "Board pin", "Wire color"], ...pins.map((p) => [getPart(p.partId).name, p.partPin, p.boardPin, p.color])];
 }
 
@@ -145,7 +170,9 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** The hub's screw-terminal inputs and header rails, top to bottom. The three rails also have a wire to the board on the hub's left. */
 const HUB_PORTS = ["5V", "3V3", "GND", "5V_IN", "GND_IN"] as const;
 
-export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): string {
+/** `all`: every wire of the design, when `pins` is only one step's. */
+export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[], all: PinAssignment[] = pins): string {
+  if (direct(parts)) return boardSvg(parts, pins, all);
   const isHubPin = (bp: string) => bp.startsWith("HUB-");
   const hub = parts.some((l) => l.partId === "power-hub") || pins.some((p) => isHubPin(p.boardPin));
   // The hub is drawn in the middle, not as a part block: its own wires run to the board.

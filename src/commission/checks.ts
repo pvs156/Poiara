@@ -10,6 +10,7 @@ import type { CommissionCheck } from "@/model/v1/commission";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import { hash, sameQuestion, setAnswer, shownDone, softwareFingerprint } from "@/guide/progress";
 import { testsFor, type BotTest } from "@/guide/troubleshoot";
+import { sayRule, sayWhen } from "@/behavior/say";
 import { clearTicks } from "./ticks";
 import type { DeviceCheckId, Findings } from "./device";
 
@@ -24,28 +25,35 @@ export type BuildCheck = {
   /** The parts it depends on: replacing one of them calls for a recheck. */
   parts: PartId[];
   fp: string;
+  /** What `fp` was with an earlier wording of the same question. */
+  wasFps: string[];
   test?: BotTest;
 };
 type Patch = Partial<Pick<ProjectDoc, "guide" | "commission">>;
 
-const SCREENS: PartId[] = ["ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
-const SOUND: PartId[] = ["amp-max98357a", "buzzer-passive-12mm"];
+const SCREENS: PartId[] = ["ips-2.4-ili9341", "ips-2.4-st7789", "ips-1.69-st7789", "oled-1.3-sh1106"];
+const SOUND: PartId[] = ["amp-max98357a", "buzzer-ps1240", "buzzer-passive-12mm"];
+const BUTTONS: PartId[] = ["button-adafruit-4431", "button-tact-12mm"];
 /** Everything runs on the board and its power. */
-const BASE: PartId[] = ["esp32s3-devkitc1", "power-hub", "usbc-power-in", "adapter-usbc-5v3a"];
-const PERSON_PARTS: Record<BotTest["id"], PartId[]> = {
+const BASE: PartId[] = ["esp32s3-waveshare", "charger-usbc-5v", "esp32s3-devkitc1", "power-hub", "usbc-power-in", "adapter-usbc-5v3a"];
+const PERSON_PARTS: Record<string, PartId[]> = {
   time: SCREENS,
   face: SCREENS,
   chime: ["amp-max98357a"],
-  beep: ["button-tact-12mm", ...SOUND],
+  beep: [...BUTTONS, ...SOUND],
+  press: BUTTONS,
+  sound: SOUND,
   nod: ["servo-sg90"],
   reminder: [...SCREENS, ...SOUND],
-  voice: ["mic-inmp441", "button-tact-12mm", "amp-max98357a"],
+  voice: ["mic-inmp441", ...BUTTONS, "amp-max98357a"],
 };
 const SHORT: Record<string, string> = {
   "person.time": "The screen shows the right time",
   "person.face": "The screen shows two blinking eyes",
   "person.chime": "The start-up chime plays",
   "person.beep": "The button makes it beep",
+  "person.press": "The button makes it smile",
+  "person.sound": "The start-up beeps",
   "person.nod": "The head nods",
   "person.reminder": "A reminder fires",
   "person.voice": "It answers a question",
@@ -58,27 +66,35 @@ const SHORT: Record<string, string> = {
 
 const personId = (test: BotTest) => `person.${test.id}`;
 
+/** The parts a question is about. */
+function partsOf(test: BotTest, nods: boolean): PartId[] {
+  if (!test.rule) return [...PERSON_PARTS[test.id], ...(test.id === "reminder" && nods ? (["servo-sg90"] as PartId[]) : [])];
+  const by: Record<string, PartId[]> = { message: SCREENS, happy: SCREENS, sound: SOUND, nod: ["servo-sg90"] };
+  return [...test.rule.do.flatMap((a) => by[a.kind]), ...(test.rule.when.kind === "button" ? BUTTONS : [])];
+}
+
 /** Every check this design has: the person's questions first, then the bot's own. */
 export function checksFor(doc: ProjectDoc, steps: GuideStep[] = buildGuide(doc)): BuildCheck[] {
   const has = (id: PartId) => doc.parts.some((l) => l.partId === id);
   const on = new Set(doc.features.filter((f) => f.enabled).map((f) => f.id));
+  // By title: it is easier to find than a number.
+  const byTitle = (line: string) => line.replace(/\bstep \d+, ([^.,]+)/g, "“$1”");
   const make = (id: string, source: BuildCheck["source"], label: string, fixes: string[], own: PartId[], test?: BotTest, also: string[] = []): BuildCheck => {
     const parts = [...new Set([...own, ...BASE])].filter(has);
     const lines = doc.parts.filter((l) => parts.includes(l.partId)).map((l) => `${l.partId}×${l.qty}`).sort();
     const pins = doc.pins.filter((x) => parts.includes(x.partId)).map((x) => `${x.partId}.${x.partPin}→${x.boardPin}`).sort();
-    return { id, source, label, fixes, parts, fp: hash(JSON.stringify([id, label, fixes, lines, pins, ...also])), ...(test ? { test } : {}) };
+    const fpOf = (label: string, fixes: string[]) => hash(JSON.stringify([id, label, fixes, lines, pins, ...also]));
+    return { id, source, label, fixes, parts, fp: fpOf(label, fixes), wasFps: (test?.was ?? []).map((w) => fpOf(w.question, w.onNo.map(byTitle))), ...(test ? { test } : {}) };
   };
-  // By title: a phone numbers the steps one by one, the desktop's rail by section.
   const title = (id: string) => `“${steps.find((s) => s.id === id)?.title ?? id}”`;
-  const byTitle = (line: string) => line.replace(/\bstep \d+, ([^.,]+)/g, "“$1”");
   const device = (id: DeviceCheckId, fixes: string[], own: PartId[] = [], also: string[] = []) => make(id, "device", SHORT[id], fixes, own, undefined, also);
   return [
-    ...testsFor(doc, steps).map((t) => make(personId(t), "person", t.question, t.onNo.map(byTitle), [...PERSON_PARTS[t.id], ...(t.id === "reminder" && on.has("nod") ? (["servo-sg90"] as PartId[]) : [])], t)),
+    ...testsFor(doc, steps).map((t) => make(personId(t), "person", t.question, t.onNo.map(byTitle), partsOf(t, on.has("nod")), t)),
     device("device.board", [`Plug in the bot you installed this design on, or redo ${title("flash")} with this one.`]),
     device("device.firmware", [`Redo ${title("flash")}: it puts this app's software and your design's settings on the bot.`], [], [softwareFingerprint(doc)]),
     device("device.wifi", [`Redo ${title("wifi")}.`, "Move the bot closer to your router. It only joins 2.4 GHz Wi-Fi."]),
     ...(on.has("clock") || on.has("voice") ? [device("device.clock", ["The clock sets itself over the internet: get Wi-Fi working first.", "Then wait a minute and run the checks again."])] : []),
-    ...(has("button-tact-12mm") ? [device("device.button", ["Check the button's two wires, then reseat the button in its hole."], ["button-tact-12mm"])] : []),
+    ...(BUTTONS.some(has) ? [device("device.button", [has("button-tact-12mm") ? "Check the button's two wires, then reseat the button in its hole." : "Check the button's white and black wires, and that its cable is all the way in the button's own socket."], BUTTONS)] : []),
   ];
 }
 
@@ -88,7 +104,7 @@ export type CheckResult = { state: CheckState; /** For a recheck: what it was. *
 export function stateOf(doc: ProjectDoc, check: BuildCheck): CheckResult {
   const entry = doc.commission?.checks?.[check.id];
   if (entry?.status === "recheck") return { state: "recheck", was: entry.was, at: entry.at, ...(entry.detail ? { detail: entry.detail } : {}) };
-  if (entry) return entry.fp === check.fp ? { state: entry.status, at: entry.at } : { state: "recheck", was: entry.status, at: entry.at };
+  if (entry) return entry.fp === check.fp || check.wasFps.includes(entry.fp) ? { state: entry.status, at: entry.at } : { state: "recheck", was: entry.status, at: entry.at };
   // An answer from before this list: the wording is all it recorded.
   const saved = check.test && doc.guide.tests?.[check.test.id];
   if (!check.test || !saved) return { state: "unchecked" };
@@ -99,6 +115,21 @@ export function stateOf(doc: ProjectDoc, check: BuildCheck): CheckResult {
 /** An open "No" or failed check closes the Test step. An unanswered check, or one that needs a recheck, does not. */
 export function testBlocked(doc: ProjectDoc, checks: BuildCheck[] = checksFor(doc)): boolean {
   return checks.some((c) => stateOf(doc, c).state === "fail");
+}
+
+/** All that can be seen, heard or felt right now works, and nothing failed. What happens at a set time may still be open. */
+export function testPassed(doc: ProjectDoc, checks: BuildCheck[] = checksFor(doc)): boolean {
+  return checks.every((c) => {
+    const { state } = stateOf(doc, c);
+    return state === "pass" || (state === "unchecked" && (c.source === "device" || !!c.test?.later));
+  });
+}
+
+/** What nobody has checked on this bot, in words that follow "Not checked yet:". */
+export function notChecked(doc: ProjectDoc, checks: BuildCheck[] = checksFor(doc)): string[] {
+  const open = checks.filter((c) => stateOf(doc, c).state !== "pass");
+  const word = (c: BuildCheck) => (c.test?.rule ? `${sayRule(c.test.rule)} ${sayWhen(c.test.rule.when)}` : SHORT[c.id][0].toLowerCase() + SHORT[c.id].slice(1));
+  return [...open.filter((c) => c.source === "person").map(word), ...(open.some((c) => c.source === "device") ? ["what the robot can check itself over USB"] : [])];
 }
 
 /** The ticks the guide shows: the steps done on the design as it is, without the Test step while a check fails. */

@@ -5,15 +5,15 @@ import { SUBSTITUTES, partWord, substituteFor, type SubstituteOption } from "@/c
 import { applyEdits } from "@/chat/edits";
 import { assignPins } from "@/derive/assignPins";
 import { deriveFor, restyle } from "@/derive/design";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../_kit/docs";
 import { fitIssuesFor, placementsFor } from "@/geometry/fit";
 import { allowedFeatures } from "@/geometry/styles";
 import { FEATURE_IDS, PART_IDS, STYLE_IDS, type FeatureId } from "@/model/ids";
-import { upgradeSaved } from "@/model/upgradePower";
+import { upgradeSaved } from "@/model/upgradeParts";
 import type { ProjectDoc } from "@/model/project";
 import { SubstitutesSchema } from "@/model/v1/substitutes";
 import { applySubstitutes } from "@/substitution/apply";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 
 const BIG = "ips-2.4-st7789" as const;
 const SMALL = "ips-1.69-st7789" as const;

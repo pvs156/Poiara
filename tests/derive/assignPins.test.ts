@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { getPart } from "@/catalog/parts";
 import { assignPins, wiringSvg, pinTable, PinError, FORBIDDEN_GPIO, SIGNAL_POOL } from "@/derive/assignPins";
-import { selectParts } from "@/derive/selectParts";
+import { selectParts as todaysParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { withDependencies } from "@/ai/mapPrompt";
 import { readSentence } from "@/landing/reader";
 import { FEATURE_IDS } from "@/model/ids";
@@ -128,6 +129,35 @@ describe("power through the hub", () => {
 it("the diagram's part names fit their boxes: the details in brackets are for the table", () => {
   const { doc } = readSentence("Build a desk robot with a friendly face, a clock and a head that nods");
   const svg = wiringSvg(doc.parts, doc.pins);
-  expect(svg).toContain(">2.4&quot; IPS colour screen</text>");
-  expect(svg).not.toMatch(/ST7789|screw terminals/);
+  expect(svg).toMatch(/>Screen[^<(]*<\/text>/);
+  expect(svg).not.toMatch(/ILI9341|screw terminals/);
+});
+
+describe("today's parts", () => {
+  const VOICE = todaysParts(withDependencies(["clock", "face", "reminders", "dismiss-button", "speech", "voice"]));
+  it("everything has a pin of its own on the board: one 5V, two 3V3, four GND, no hub", () => {
+    const pins = assignPins(VOICE);
+    expect(pins.some((p) => p.boardPin.startsWith("HUB"))).toBe(false);
+    const on = (bp: string) => pins.filter((p) => p.boardPin === bp).length;
+    expect([on("5V"), on("3V3"), on("GND")]).toEqual([1, 2, 4]);
+    const gpio = pins.filter((p) => p.boardPin.startsWith("GPIO")).map((p) => p.boardPin);
+    expect(new Set(gpio).size).toBe(gpio.length);
+    for (const g of gpio) expect(FORBIDDEN_GPIO).not.toContain(Number(g.slice(4)));
+  });
+  it("on the pins the bot's software is made for", () => {
+    const at = (part: string, ...names: string[]) => names.map((n) => assignPins(VOICE).find((x) => x.partId === part && x.partPin === n)?.boardPin);
+    expect(at("ips-2.4-ili9341", "CLK", "DIN", "CS", "DC", "RST", "BL")).toEqual(["GPIO12", "GPIO11", "GPIO10", "GPIO13", "GPIO14", "GPIO21"]);
+    expect(at("amp-max98357a", "BCLK", "LRC", "DIN")).toEqual(["GPIO15", "GPIO16", "GPIO17"]);
+    expect(at("mic-inmp441", "SCK", "WS", "SD", "L/R")).toEqual(["GPIO39", "GPIO40", "GPIO41", "GPIO42"]);
+  });
+  it("the table and the picture use the names printed on the board, and say where each pin is", () => {
+    const pins = assignPins(VOICE);
+    const table = pinTable(pins, VOICE);
+    expect(table).toHaveLength(pins.length + 1);
+    expect(table[0].at(-1)).toMatch(/Where, pins up and USB port towards you/);
+    for (const row of table.slice(1)) expect(row.join(" ")).toMatch(/(left|right) row, \d+/);
+    const svg = wiringSvg(VOICE, pins);
+    expect(svg.replace(/<[^>]*>/g, " ")).not.toMatch(/GPIO|HUB/);
+    expect((svg.match(/class="wire"/g) ?? []).length).toBe(pins.length);
+  });
 });

@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import worker from "../../worker/src/index";
-import { handleAuth, handleMe, type AuthDeps } from "../../worker/src/auth";
+import { handleAuth, handleMe, NEW_ACCOUNTS_DAY, type AuthDeps } from "../../worker/src/auth";
 import { fakeD1 } from "./d1fake";
 import { ORIGIN, call, env, setCookies, signIn, type DB } from "./http";
 
 const NOW = 1_800_000_000_000;
+const DAY0 = Date.UTC(2026, 0, 1);
 const count = (db: DB, table: string, where = "1") => Number((db.raw.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${where}`).get() as { n: number }).n);
 
 function fakes(over: Partial<{ reg: unknown; auth: unknown }> = {}) {
@@ -158,6 +159,31 @@ describe("/api/auth", () => {
     expect(r.status).toBe(429);
     expect(await r.json()).toEqual({ error: "slow down" });
     expect((await handleAuth(call("/api/auth/login/options", { body: {} }), e, f.deps(NOW + 60_000))).status).toBe(200);
+  });
+
+  it("answers 503 in JSON when the database fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const path of ["register/options", "login/verify", "logout"]) {
+      const r = await handleAuth(call(`/api/auth/${path}`, { body: {} }), env(fakeD1({ fail: true })));
+      expect(r.status).toBe(503);
+      expect(await r.json()).toEqual({ error: "unavailable" });
+    }
+    expect((await handleMe(call("/api/me", { cookie: "poiara_session=x" }), env(fakeD1({ fail: true })))).status).toBe(503);
+    expect(log).toHaveBeenCalledTimes(4);
+    log.mockRestore();
+  });
+
+  it("lets one address start only so many new accounts a day, and always sign in", async () => {
+    const db = fakeD1();
+    const start = (i: number, ip = "1.2.3.4") => handleAuth(call("/api/auth/register/options", { body: {}, ip }), env(db), { now: DAY0 + i * 60_000 });
+    for (let i = 0; i < NEW_ACCOUNTS_DAY; i++) expect((await start(i)).status).toBe(200);
+    const over = await start(NEW_ACCOUNTS_DAY);
+    expect(over.status).toBe(429);
+    expect(await over.json()).toEqual({ error: "too many accounts" });
+    expect((await start(NEW_ACCOUNTS_DAY, "9.9.9.9")).status).toBe(200);
+    expect((await handleAuth(call("/api/auth/login/options", { body: {} }), env(db), { now: DAY0 + 100 * 60_000 })).status).toBe(200);
+    const { cookie } = await signIn(db, { now: DAY0 });
+    expect((await handleAuth(call("/api/auth/register/options", { body: {}, cookie }), env(db), { now: DAY0 + 101 * 60_000 })).status).toBe(200);
   });
 
   it("answers 404 for an unknown auth route", async () => {

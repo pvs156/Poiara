@@ -3,6 +3,7 @@ import type { BuiltPiece } from "./build";
 import type { BuiltCoupon } from "./coupons";
 import type { OpenedDesign } from "./inside";
 import type { CadRequest } from "./serve";
+import { checkRelease, UPDATED } from "@/release/check";
 
 type Answer = { pieces?: BuiltPiece[]; coupons?: BuiltCoupon[]; opened?: OpenedDesign };
 type Job = { id: number; req: Omit<CadRequest, "id">; replaceable: boolean; startedAt: number; resolve: (a: Answer) => void; reject: (e: Error) => void };
@@ -35,7 +36,7 @@ function getWorker(): Worker {
       else job.reject(new Error(e.data.error));
       next();
     };
-    // The worker's script couldn't load (offline, say). Every waiting request fails, and the next one tries again.
+    // The worker's script couldn't load (offline, say, or it went with an older release). Every waiting request fails, and the next one tries again.
     w.onerror = () => {
       w.terminate();
       if (worker !== w) return; // already replaced: the waiting requests are the new one's
@@ -43,7 +44,10 @@ function getWorker(): Worker {
       const all = [...(active ? [active] : []), ...waiting];
       active = null;
       waiting = [];
-      for (const j of all) j.reject(new Error("The 3D model builder couldn't start. Check your connection and try again."));
+      if (all.length)
+        void checkRelease().then((newer) => {
+          for (const j of all) j.reject(new Error(newer ? UPDATED : "The 3D model builder couldn't start. Check your connection and try again."));
+        });
     };
   }
   return worker;

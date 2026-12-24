@@ -7,7 +7,14 @@ import { budgetCheck, GO_PARTS, solderingCheck } from "@/check/rows";
 import { rebuildWiring, wiringProblems } from "@/check/wiring";
 import { listOf } from "@/check/words";
 import { hasHub } from "@/derive/assignPins";
-import { hubPorts, pinBudget, powerBudget } from "@/derive/budgets";
+import { boardPorts, hubPorts, pinBudget, powerBudget } from "@/derive/budgets";
+import { deriveFor } from "@/derive/design";
+import { NODDING_CONTINUE, NODDING_TITLE, NODDING_WHY, noddingBlocked } from "@/catalog/nodding";
+import { isOlder } from "@/catalog/roles";
+import { isBuilt } from "@/model/built";
+import { moveToToday } from "@/model/upgradeParts";
+import { isKit } from "@/geometry/kit/layout";
+import { MEASURE } from "@/geometry/kit/measure";
 import { checkNodSweep, NOD_RANGE } from "@/geometry/checks";
 import { STYLES } from "@/geometry/styles";
 import { WIRE_LENGTH, wireToBuy } from "@/geometry/wiring";
@@ -46,6 +53,7 @@ function availability({ doc, inventory }: CheckContext): Check[] {
 function power({ doc }: CheckContext): Check[] {
   const b = powerBudget(doc.parts);
   const peak = Math.ceil(b.peakMa);
+  const [from, most] = isKit(doc.parts) ? ["from a USB port or a phone charger", "a USB port has to give"] : ["from a 5V 3A adapter", "a 3A adapter can give"];
   // The budget counts a part without a current figure as drawing nothing: the sum is then only a lower limit.
   const missing = doc.parts.map((l) => getPart(l.partId)).filter((p) => !p.power && p.pins.some((pin) => pin.kind === "power"));
   if (b.ok && missing.length)
@@ -56,7 +64,7 @@ function power({ doc }: CheckContext): Check[] {
         label: "Power supply",
         blocks: true,
         status: "unknown",
-        detail: `Draws at least ${peak} mA of the ${b.budgetMa} mA to plan for from a 5V 3A adapter, ${DATASHEET}. The total is not known: there is no current figure for ${listOf(missing.map((p) => `the ${p.name}`))}.`,
+        detail: `Draws at least ${peak} mA of the ${b.budgetMa} mA to plan for ${from}, ${DATASHEET}. The total is not known: there is no current figure for ${listOf(missing.map((p) => `the ${p.name}`))}.`,
       },
     ];
   return [
@@ -66,14 +74,20 @@ function power({ doc }: CheckContext): Check[] {
       label: "Power supply",
       blocks: true,
       ...(b.ok
-        ? { status: "pass", detail: `Draws up to ${peak} mA, within the ${b.budgetMa} mA to plan for from a 5V 3A adapter, ${DATASHEET}.` }
-        : { status: "fail", detail: `This draws more than a 3A adapter can give: up to ${peak} mA, over the limit of ${b.budgetMa} mA, ${DATASHEET}.`, fix: GO_BOT }),
+        ? { status: "pass", detail: `Draws up to ${peak} mA, within the ${b.budgetMa} mA to plan for ${from}, ${DATASHEET}.` }
+        : { status: "fail", detail: `This draws more than ${most}: up to ${peak} mA, over the limit of ${b.budgetMa} mA, ${DATASHEET}.`, fix: GO_BOT }),
     },
   ];
 }
 
 function hubConnections({ doc }: CheckContext): Check[] {
   const base = { id: "f.hub", group: "power", label: "Power hub connections", blocks: true } as const;
+  if (isKit(doc.parts)) {
+    const { needed, has, short } = boardPorts(doc.parts);
+    const row = { ...base, label: "Power pins on the board" };
+    if (!short.length) return [{ ...row, status: "pass", detail: `Every power and ground wire has a pin of its own on the board: it uses ${needed["5V"]} of ${has["5V"]} 5V, ${needed["3V3"]} of ${has["3V3"]} 3V3 and ${needed.GND} of ${has.GND} ground pins.` }];
+    return [{ ...row, status: "fail", detail: `This needs more power pins than the board has: ${listOf(short.map((r) => `${needed[r]} on ${r}, which has ${has[r]}`))}.`, fix: GO_BOT }];
+  }
   if (!hasHub(doc.parts)) return [{ ...base, status: "pass", detail: "This design has no power hub: its parts take power from the board's own pins." }];
   const { needed, has, short } = hubPorts(doc.parts);
   // Only an opened file can hold this. It is not a pass, and not a stop either: the bot may be fed another way.
@@ -182,12 +196,14 @@ function measurements({ doc }: CheckContext): Check[] {
     label: getPart(id).name,
     ...(isMeasured(doc, id)
       ? { status: "pass", detail: `You confirmed yours measures ${sizeText(id)}.` }
-      : { status: "unknown", detail: `Not measured yet: the print is made for ${sizeText(id)}, ${CATALOGUE_SIZES}.` }),
+      : isKit(doc.parts) && MEASURE[id]
+        ? { status: "unknown", detail: `Not measured yet: measure ${MEASURE[id].what} before you print; ${MEASURE[id].ok} fits.` }
+        : { status: "unknown", detail: `Not measured yet: the print is made for ${sizeText(id)}, ${isKit(doc.parts) && getPart(id).sizeFrom === "drawing" ? "from its maker's drawing" : CATALOGUE_SIZES}.` }),
   }));
 }
 
 /** The way of every wire through the body, once it has been worked out. */
-function routes({ wires }: CheckContext): Check[] {
+function routes({ doc, wires }: CheckContext): Check[] {
   if (!wires) return [];
   const base = { group: "wiring", fix: GO_BOT } as const;
   const stuck = wires.issues.filter((i) => i.code !== "too-long");
@@ -195,8 +211,27 @@ function routes({ wires }: CheckContext): Check[] {
   const room: Check = stuck.length
     ? { ...base, id: "f.wire-room", label: "Room for the wires", status: "fail", detail: stuck[0].message }
     : { ...base, id: "f.wire-room", label: "Room for the wires", status: "pass", detail: `Every one of the ${wires.routes.length} wires has a way through the body and room for its plugs.`, fix: undefined };
-  if (buy === WIRE_LENGTH) return [room];
+  // The current bodies are never bigger than their 20 cm cables reach: such a size is refused (src/geometry/checks.ts).
+  if (buy === WIRE_LENGTH || isKit(doc.parts)) return [room];
   return [room, { id: "f.wire-length", group: "wiring", label: "Wire length", status: "fail", ...(buy ? { detail: `This body is too big for ${WIRE_LENGTH / 10} cm jumper wires: buy ${buy / 10} cm ones.`, fix: GO_PARTS } : { detail: "This body is too big for ready-made jumper wires. Make it smaller.", fix: GO_BOT }) }];
+}
+
+/** Whether it can be put together at all: a neck that isn't there yet, an older body, or what trying it on the built pieces found. */
+function assembly({ doc, pieces }: CheckContext): Check[] {
+  const base = { id: "f.assembly", group: "fit", label: "Putting it together", blocks: true } as const;
+  if (noddingBlocked(doc)) {
+    const still = (d: ProjectDoc) => deriveFor(d, enabledOf(d).filter((id) => id !== "nod"), d.shell.styleId).patch;
+    return [{ ...base, label: NODDING_TITLE, status: "fail", detail: NODDING_WHY, fix: { label: NODDING_CONTINUE, patch: still } }];
+  }
+  if (isOlder(doc.parts)) {
+    // Whoever is past the wiring has put it together already: it can still be installed and exported.
+    if (isBuilt(doc) || doc.layout === "legacy" || doc.guide.completed.some((id) => id.startsWith("wire-"))) return [];
+    return [{ ...base, status: "fail", detail: "This design keeps older parts, because you have started on it, bought some, or chose one on purpose, and their body can't be put together. Its features, rules and colour stay when you move it to the parts bots are made from now.", fix: { label: "Move to today's parts", patch: moveToToday } }];
+  }
+  const found = pieces?.find((p) => p.assembly)?.assembly;
+  if (!found) return [{ ...base, status: "unknown", detail: "Poiara tries this out once the 3D pieces are made.", fix: GO_BOT }];
+  if (found.length) return [{ ...base, status: "fail", detail: `${trimStop(found[0])}${found.length > 1 ? ` (and ${found.length - 1} more)` : ""}.`, fix: GO_BOT }];
+  return [{ ...base, status: "pass", detail: "On the computer, every part goes in the way the guide says, every screw can be reached, and nothing is left loose. Nobody has built one yet." }];
 }
 
 /** With no parts there is nothing to work out: an empty design must not collect passes. */
@@ -206,5 +241,5 @@ const withParts = (provider: CheckProvider): CheckProvider => (ctx) => (ctx.doc.
 export const checks: CheckProvider[] = [
   withParts(requirements),
   requests,
-  ...[availability, power, hubConnections, boardPins, pinAssignment, wiring, routes, fit, motion, (ctx: CheckContext) => [budgetCheck(ctx)], (ctx: CheckContext) => [solderingCheck(ctx.doc)], online, measurements].map(withParts),
+  ...[availability, power, hubConnections, boardPins, pinAssignment, wiring, routes, fit, assembly, motion, (ctx: CheckContext) => [budgetCheck(ctx)], (ctx: CheckContext) => [solderingCheck(ctx.doc)], online, measurements].map(withParts),
 ];

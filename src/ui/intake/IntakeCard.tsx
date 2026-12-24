@@ -229,7 +229,7 @@ export function IntakeCard({ draft, onChange, onSaved, onClose, closeLabel, onDe
           </div>
           {left.length > 0 && (
             <div className="intake-out">
-              <h3 className="intake-h">Unsupported — will be left out</h3>
+              <h3 className="intake-h">Not possible yet, so left out</h3>
               <ul>
                 {left.map((u) => (
                   <li key={u}>{u}</li>

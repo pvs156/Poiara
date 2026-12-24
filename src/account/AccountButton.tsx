@@ -1,10 +1,11 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountPanel } from "./AccountPanel";
 import { createPasskey, PASSKEY_MESSAGES, PasskeyError, signInWithPasskey } from "./passkey";
 import { useAccount } from "./useAccount";
 
-function SignInDialog({ onClose }: { onClose: () => void }) {
+export function SignInDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +47,9 @@ function SignInDialog({ onClose }: { onClose: () => void }) {
           {error}
         </p>
       )}
+      <p className="small sheet-privacy">
+        <Link href="/privacy" prefetch={false}>Privacy and terms</Link>
+      </p>
     </dialog>
   );
 }
@@ -66,7 +70,7 @@ export function AccountButton() {
   );
 }
 
-const SYNC_TEXT = { saving: "Saving…", saved: "Saved to your account", offline: "Couldn't reach your account. Saved in this browser." } as const;
+const SYNC_TEXT = { saving: "Saving…", saved: "Saved to your account", offline: "Couldn't reach your account. Saved in this browser.", full: "Your account is full. Saved in this browser only. Delete a project to make room." } as const;
 
 /** Signed in only: whether the open work has reached the account. */
 export function SyncStatus() {

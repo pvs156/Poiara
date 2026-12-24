@@ -37,4 +37,16 @@ describe("saveDirty", () => {
     expect(useAccount.getState().sync).toBe("offline");
     expect(useAccount.getState().status).toBe("signedIn");
   });
+
+  it.each(["too many designs", "account full"])("says that the account is full, not that it can't be reached: %s", async (error) => {
+    const at = "2026-12-01T00:00:00.000Z";
+    useProject.getState().apply({ designs: [{ id: "new", name: null, doc: newProject("one more"), updatedAt: at, baseUpdatedAt: null, dirty: true }], openId: "new" });
+    useAccount.setState({ status: "signedIn", me: { id: "me", passkeys: 1 } });
+    const put = async () => {
+      throw new ApiError(403, error);
+    };
+    await saveDirty({ put } as unknown as DesignsApi);
+    expect(useAccount.getState().sync).toBe("full");
+    expect(useProject.getState().designs[0].dirty).toBe(true);
+  });
 });

@@ -78,7 +78,7 @@ describe("the buttons under a reply", () => {
     expect(exclusionsOf(doc())).not.toContain("voice");
     expect(button("Allow voice")).toBeUndefined();
     await click(button("Keep it until I dismiss it"));
-    expect(doc().parts.map((p) => p.partId)).toContain("button-tact-12mm");
+    expect(doc().parts.map((p) => p.partId)).toContain("button-adafruit-4431");
     expect(button("Keep it until I dismiss it")).toBeUndefined();
   });
 });

@@ -5,8 +5,10 @@
  * have no power hub, and still be wired correctly. It reads the table only. Whether a real wire makes contact is for
  * the person holding it.
  */
+import { pinsOf } from "@/catalog/boardPins";
 import { getPart, type PinKind } from "@/catalog/parts";
-import { assignPins, FORBIDDEN_GPIO, hasHub } from "@/derive/assignPins";
+import { isKit } from "@/geometry/kit/layout";
+import { assignPins, FORBIDDEN_GPIO, hasHub, pinsFor } from "@/derive/assignPins";
 import type { PartId } from "@/model/ids";
 import type { PinAssignment, ProjectDoc } from "@/model/project";
 
@@ -61,7 +63,7 @@ export function wiringProblems(doc: Pick<ProjectDoc, "parts" | "pins">): WiringP
   const taken = new Map<string, string>();
 
   for (const partId of ids)
-    for (const { name: pin, kind } of getPart(partId).pins) {
+    for (const { name: pin, kind } of pinsFor(doc.parts, partId)) {
       const rows = doc.pins.filter((p) => p.partId === partId && p.partPin === pin);
       const wire = wireName(partId, pin, kind);
       const add = (what: string) => out.push({ partId, pin, text: `The ${wire} ${what}.` });
@@ -80,6 +82,10 @@ export function wiringProblems(doc: Pick<ProjectDoc, "parts" | "pins">): WiringP
         continue;
       }
       if (kind === "power" || kind === "gnd") continue;
+      if (isKit(doc.parts) && !pinsOf(boardPin)) {
+        add(`goes to ${boardPin}, which this board has no pin for`);
+        continue;
+      }
       const user = kind === "i2c-sda" || kind === "i2c-scl" ? kind : `${partId}:${pin}`;
       const other = taken.get(boardPin);
       if (other === undefined) taken.set(boardPin, user);

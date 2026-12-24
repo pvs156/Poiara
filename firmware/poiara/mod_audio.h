@@ -20,7 +20,15 @@ void setup_audio() {
 void play_wav(const uint8_t* d, size_t n) {
   if (!audioOn) return;
   size_t len = 0, at = wav_data(d, n, &len, true);
-  if (at) i2sOut.write(d + at, len);
+  if (!at) return;
+  static uint8_t buf[1024];
+  for (size_t done = 0; done < len;) {
+    const size_t n = min(len - done, sizeof(buf));
+    memcpy(buf, d + at + done, n);
+    wav_quieter(buf, n);
+    i2sOut.write(buf, n);
+    done += n;
+  }
 }
 
 /** Plays a WAV stored in SPIFFS, a little at a time. */
@@ -37,6 +45,7 @@ void play_file(const char* path) {
     while (len > 0) {
       size_t n = f.read(buf, min(len, sizeof(buf)));
       if (!n) break;
+      wav_quieter(buf, n);
       i2sOut.write(buf, n);
       len -= n;
     }
@@ -44,6 +53,7 @@ void play_file(const char* path) {
   f.close();
 }
 
+/** Chimes and the alarm: under a fifth of full scale, so well below VOLUME_PERCENT as they are. */
 void tone_ms(int hz, int ms) {
   if (!audioOn) return;
   static int16_t buf[256];

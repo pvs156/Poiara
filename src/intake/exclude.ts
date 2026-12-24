@@ -2,7 +2,7 @@
 import { EXCLUSION_IDS, type ExclusionId } from "@/model/v1/brief";
 
 const THINGS: [ExclusionId, string][] = [
-  ["voice", String.raw`voice\s+(?:commands?|control)|voices?|speech|speakers?|speaking|talking|talk|speak|microphones?|mics?|listening`],
+  ["voice", String.raw`voice\s+(?:commands?|control)|voices?|speech|speakers?|speaking|talking|talks?|speaks?|microphones?|mics?|listening`],
   ["buzzer", String.raw`buzzers?|buzz|buzzing|beepers?|beeps?|beeping|alarm\s+sounds?|alarms?|chimes?|ringing`],
   ["sound", String.raw`sounds?|noises?|audio|sound\s+effects`],
   ["motion", String.raw`moving\s+(?:parts?|head)|nodding\s+head|motions?|movements?|moving|moves?|nodding|nod|servos?|motors?`],
@@ -29,6 +29,8 @@ const IS_OFF = new RegExp(String.raw`(?<!\b(?:turn|switch|shut)(?:s|ed|ing)?\s+(
 const FREE = new RegExp(String.raw`\b(${THING})[\s-]free\b|\b(button|voice|speaker|buzzer|motion|sound|noise)-?less(?:ly)?\b|\bnon[\s-](${THING})\b`, "gi");
 /** A "no" close to one of these that nothing above could read. Leaving a part out can be undone with a word; a noise at 3 AM can't. */
 const NEAR_NO = new RegExp(String.raw`\b(?:no|not|never|without|don't|doesn't|shouldn't|mustn't|do\s+not|does\s+not)\s+(?!(?:just|only|mind|miss|forget|remove|worry|sure|enough|let|be\s+afraid|too)\b)(?:(?!(?:just|only|mind|miss|forget|remove|silent|quiet|remind\w*|but|and|because|so|if|when|until|unless|without)\b)[\w'-]+\s+){1,3}?(${THING})\b`, "gi");
+/** "Doesn't move or make noise": the second has its own verb. */
+const NEITHER = new RegExp(String.raw`\b(?:${NOT}|never)\s+(${THING})\s+(?:or|and|nor)\s+(?:make|makes|play|have|use)\s+(?:(?:any|a|no|loud)\s+)*(${THING})\b`, "gi");
 /** "My silent office" is a place; "a silent office buddy" is a silent buddy. */
 const PLACE = String.raw`(?:room|office|place|library|space|house|home|hours?|time|night|corner|spot|desk|area|bedroom|study|classroom|workplace|street|neighbou?rhood)`;
 const LAST_NOUN = String.raw`(?=\s*(?:$|[,.;:!?)]|\b(?:and|that|with|so|but|where|for|to|in|is|at|on|i|when|because|or|by|which|during|while|a|an|it|please|environment)\b))`;
@@ -69,8 +71,9 @@ export function statedExclusions(sentence: string): SaidExclusions {
   take(SILENT, true, () => ["sound"]);
   take(QUIET, true, () => ["sound"]);
   take(ALLOW, false, (m) => [kindOf(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5])], (at) => !inReminder(at));
+  take(NEITHER, true, (m) => [kindOf(m[1]), kindOf(m[2])], (at) => !inReminder(at));
   take(NEAR_NO, true, listed, (at) => !inReminder(at) && !found.some((f) => at < f.end && at >= f.at));
-  found.sort((a, b) => a.at - b.at);
+  found.sort((a, b) => a.at - b.at || b.end - a.end);
 
   // The last word on each counts: "no sound. Actually, sound is fine."
   const last = new Map<ExclusionId, { on: boolean; said: string }>();

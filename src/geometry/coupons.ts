@@ -7,10 +7,11 @@ import type { ProjectDoc } from "@/model/project";
 import type { PieceName } from "@/model/ids";
 import { STYLES, POD, bossPositions, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, displayOf, screenWindow } from "./styles";
 import { WALL as W, CLEAR as C, NECK_OPENING_HALF_Y } from "./checks";
+import { BOARD, CLAMP, DRAWER, isKit, kitLayout, KIT_BUTTON, SCREEN } from "./kit/layout";
 import { buildSolids, type Solids } from "./build";
 import type { AABB } from "./types";
 
-export const COUPON_IDS = ["screen-mount", "board-corner", "servo-cradle", "hinge-pin"] as const;
+export const COUPON_IDS = ["screen-mount", "board-corner", "servo-cradle", "hinge-pin", "neck-piece", "board-end", "board-clamp", "screen-clamp", "button-holder"] as const;
 export type CouponId = (typeof COUPON_IDS)[number];
 /** `positions`: its triangles, where they are in the finished bot (src/print/coupons.ts lays them on the bed). */
 export type BuiltCoupon = { id: CouponId; from: PieceName; positions: Float32Array; volume: number };
@@ -19,6 +20,7 @@ type Cut = { id: CouponId; from: PieceName; box: AABB | null };
 
 /** Which slices this design has, each with the piece it is cut from and the box it is cut with (null: the whole piece). */
 export function couponCuts(project: ProjectDoc): Cut[] {
+  if (isKit(project.parts)) return kitCuts(project);
   const p = project.shell.params;
   const s = STYLES[project.shell.styleId];
   const hw = p.width / 2, hd = p.depth / 2;
@@ -58,6 +60,29 @@ export function couponCuts(project: ProjectDoc): Cut[] {
     });
     out.push({ id: "hinge-pin", from: "pin", box: null });
   }
+  return out;
+}
+
+/** The current bodies: each slice takes its part in the same way as the full print, and the small pieces are printed as they are. */
+function kitCuts(project: ProjectDoc): Cut[] {
+  const k = kitLayout(project.shell.styleId, project.parts, project.shell.params);
+  const out: Cut[] = [];
+  const wide = DRAWER.bossX + DRAWER.boss + 1, top = k.boardZ + BOARD.pcb + 4;
+  // The opening for the USB port and the lip the board goes under; then the far end, where the clamp is screwed on.
+  out.push({ id: "board-corner", from: "back", box: { min: [-wide, k.boardY[1] - 14, k.floor], max: [wide, k.hd + 1, top] } });
+  out.push({ id: "board-end", from: "back", box: { min: [-wide, k.boardY[0] - CLAMP.off - DRAWER.boss - 1, k.floor], max: [wide, k.boardY[0] + 12, top] } });
+  out.push({ id: "board-clamp", from: "board-clamp", box: null });
+  const button = project.parts.some((l) => l.partId === KIT_BUTTON);
+  // Under a head the neck piece holds both: it is small enough to print first, and to keep.
+  if (k.head) return k.screen || button ? [{ id: "neck-piece", from: "neck", box: null }, ...out] : out;
+  if (k.screen) {
+    const { x, z, front } = k.screen;
+    out.unshift(
+      { id: "screen-mount", from: "body", box: { min: [x - SCREEN.w / 2 - C - 6, -k.hd - 5, z - SCREEN.h / 2 - 6], max: [x + SCREEN.w / 2 + C + 6, front + SCREEN.thickMax + 5, z + SCREEN.h / 2 + CLAMP.off + DRAWER.boss + 2] } },
+      { id: "screen-clamp", from: "screen-clamp", box: null },
+    );
+  }
+  if (button) out.push({ id: "button-holder", from: "button-holder", box: null });
   return out;
 }
 

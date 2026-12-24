@@ -5,11 +5,14 @@ import { chatRules } from "../../src/chat/rules";
 import { newProject, ProjectDocSchema, type ProjectDoc } from "../../src/model/project";
 import type { Env } from "./env";
 import { clientIp, guardJson, json } from "./guard";
-import { allow, sweep, visitorKey } from "./rate";
+import { allow, DAY, sweep, visitorKey } from "./rate";
 import { plannerFor } from "./planner";
+import { logFailure, watched } from "./watch";
 
 export const CHAT_LIMIT = { count: 30, windowSec: 10 * 60 };
-/** Site-wide ceiling on Claude chat calls per day. Past it, everyone gets the rules. */
+/** One address, a day (UTC): nobody can use up the whole site's. */
+export const CHAT_VISITOR_DAY = 150;
+/** Site-wide ceiling on model calls for the chat per day: a message can take two. Past it, everyone gets the rules. */
 export const CHAT_DAILY_CAP = 3000;
 
 /** Same as SUMMARY_MAX_BYTES in src/chat/summary.ts, which the worker can't import (it pulls in UI code). A test keeps them equal. */
@@ -55,14 +58,18 @@ export async function handleChat(req: Request, env: Env, deps: { messages?: Mess
   let allowed = false;
   try {
     if (deps.sweep ?? Math.random() < 0.01) await sweep(env.DB, deps.now);
+    const who = visitorKey(clientIp(req));
     allowed =
-      (await allow(env.DB, `chat:${visitorKey(clientIp(req))}`, CHAT_LIMIT.count, CHAT_LIMIT.windowSec, deps.now)) &&
-      (await allow(env.DB, "chat:all", CHAT_DAILY_CAP, 24 * 3600, deps.now));
+      (await allow(env.DB, `chat:${who}`, CHAT_LIMIT.count, CHAT_LIMIT.windowSec, deps.now)) &&
+      (await allow(env.DB, `chat-day:${who}`, CHAT_VISITOR_DAY, DAY, deps.now));
   } catch {
-    allowed = false; // no counter, no Claude: the rules are free
+    logFailure("database", "chat", { reason: "write" }); // no counter, no Claude: the rules are free
   }
   if (!allowed) return rules();
   const messages = deps.messages ?? plannerFor(env);
   if (!messages) return rules();
-  return json(await chatWithClaude(turns, summary, built, messages, doc));
+  const model = watched(messages, "chat", () => allow(env.DB, "chat:all", CHAT_DAILY_CAP, DAY, deps.now));
+  const answer = await chatWithClaude(turns, summary, built, model.messages, doc);
+  await model.report(env.DB, answer.source === "claude", deps.now);
+  return json(answer);
 }

@@ -5,8 +5,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { STYLES } from "@/geometry/styles";
-import { loadMesh } from "@/landing/loadMesh";
-import { createStage, type Stage, type View } from "@/landing/stage/stage";
+import type { View } from "@/landing/stage/stage";
 import { sheetOf } from "@/landing/words";
 import { useProject } from "@/model/store";
 import { useDerived } from "../derive";
@@ -21,14 +20,15 @@ import { LABELS, pieceAt, place } from "./labels";
 import { roomOf } from "./room";
 import { dataOf, showOf } from "./show";
 import { useDesignName } from "./useDesignName";
+import { stillNow, useStage } from "./useStage";
 import { setView, useView, type Piece } from "./view";
 
 export const PIECE_NAME: Record<Piece, string> = { screen: "Screen", head: "Head", neck: "Neck", body: "Body" };
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const stillNow = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Where the camera stands. `room`: width by height of the picture. */
-function cameraFor(at: { apart: boolean; alive: boolean; printing: boolean; picked: Piece | null; tall: boolean }, room: number): Partial<View> {
+function cameraFor(at: { apart: boolean; hinge: number | null; alive: boolean; printing: boolean; picked: Piece | null; tall: boolean }, room: number): Partial<View> {
+  if (at.apart && at.hinge !== null) return { night: 0, x: 0, oy: 0, tilt: 0.16, yaw: -1.1, y: at.hinge + 2, dist: 400 * Math.max(1, 0.95 / room) };
   const v = at.apart
     ? { dist: 800, y: 74, tilt: 0.2, yaw: -1 }
     : at.alive
@@ -39,32 +39,6 @@ function cameraFor(at: { apart: boolean; alive: boolean; printing: boolean; pick
   const near = at.picked === "screen" && !at.apart;
   const dist = v.dist * (near ? 0.85 : 1) * (at.tall ? 1.12 : 1) * Math.max(1, (at.apart ? 0.95 : 0.9) / room);
   return { night: 0, x: 0, oy: at.alive && !at.apart ? 0.12 : 0.01, tilt: v.tilt, yaw: near ? -0.08 : v.yaw, dist, y: v.y + (at.tall ? 10 : 0) };
-}
-
-/** The stage on this page, or null while there is none; `none` once it is known that this browser can't draw it. */
-function useStage(host: React.RefObject<HTMLDivElement | null>, grab: React.RefObject<HTMLDivElement | null>, paused: React.RefObject<boolean>) {
-  const [state, setState] = useState<{ stage: Stage | null; none: boolean }>({ stage: null, none: false });
-  useEffect(() => {
-    // A canvas of its own for each start: one whose graphics were given back can't be drawn on again.
-    const canvas = document.createElement("canvas");
-    canvas.setAttribute("aria-hidden", "true");
-    host.current!.prepend(canvas);
-    let stage: Stage | null = null;
-    try {
-      stage = createStage(canvas, { load: loadMesh, grab: grab.current!, still: stillNow(), paused: () => paused.current });
-      stage.bed(true);
-      stage.clear();
-    } catch {
-      canvas.remove();
-    }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the stage only exists once its canvas is on the page
-    setState({ stage, none: !stage });
-    return () => {
-      stage?.end(true);
-      canvas.remove();
-    };
-  }, [host, grab, paused]);
-  return state;
 }
 
 export function RobotStage({ covered }: { covered: boolean }) {
@@ -94,6 +68,7 @@ export function RobotStage({ covered }: { covered: boolean }) {
   const scene = building === openId && hasParts && !alive ? sceneOf(project) : null;
   const apart = inside && hasParts;
   const printing = !apart && (demo === "print" || !!scene?.printing || !hasParts);
+  const hinge = scene?.hinge ? STYLES[project.shell.styleId].pivotZ(project.shell.params) : null;
   const tone = roomOf(project.shell.params.color);
   const ready = model.status === "ready" && !!model.pieces && model.builtKey === modelKey(project);
   const making = !!step && first;
@@ -119,10 +94,16 @@ export function RobotStage({ covered }: { covered: boolean }) {
       stage.hush();
       worn.current = { openId, key: "", style: "", filled: "" };
       debut.current = false;
-      if (!useProject.getState().project.parts.length) stage.clear();
-      else stage.stopPrint();
     }
-  }, [stage, openId]);
+    // A design that is here already shows at once, in a plain body until its own is made. No design: an empty printer.
+    if (making) return;
+    if (!hasParts) {
+      stage.shed();
+      stage.clear();
+      worn.current = { openId, key: "", style: "", filled: "" };
+      debut.current = false;
+    } else if (!worn.current.key) stage.stopPrint();
+  }, [stage, openId, hasParts, making]);
   useEffect(() => {
     if (!stage) return;
     stage.ink(roomOf(project.shell.params.color).line);
@@ -213,11 +194,17 @@ export function RobotStage({ covered }: { covered: boolean }) {
   }, [stage, stepId, stepInside, stepPrints]);
   useEffect(() => {
     if (!stage) return;
-    stage.view(cameraFor({ apart, alive, printing, picked, tall: project.shell.styleId === "retro-tv" }, size.w / size.h));
+    stage.view(cameraFor({ apart, hinge, alive, printing, picked, tall: project.shell.styleId === "retro-tv" }, size.w / size.h));
     stage.open(apart ? 1 : 0);
     stage.bed(printing);
-    void stage.set({ bare: printing && hasParts });
-  }, [stage, apart, alive, printing, picked, project.shell.styleId, size, hasParts]);
+    void stage.set({ bare: printing && hasParts, hinge: hinge !== null });
+  }, [stage, apart, hinge, alive, printing, picked, project.shell.styleId, size, hasParts]);
+  const hinged = hinge !== null;
+  useEffect(() => {
+    if (!stage || !hinged) return;
+    stage.slide([{ target: "head", from: [0, 0, 45], ms: 1800 }, { target: "pin", from: [40, 0, 0], ms: 2400 }]);
+    return () => stage.slide([]);
+  }, [stage, hinged]);
   useEffect(() => void stage?.set({ progress: pct === null ? null : pct / 100 }), [stage, pct]);
   const lived = useRef(alive);
   useEffect(() => {
@@ -302,10 +289,10 @@ export function RobotStage({ covered }: { covered: boolean }) {
       />
       <svg className="mk-over" ref={over} aria-hidden />
       <div className="mk-labels" ref={labels} data-on="false">
-        {shown.map(({ id, side, row }) => (
+        {shown.map(({ id, side, row, short }) => (
           <div key={id} className={`mk-label ${side}`}>
             {row.name}
-            <small>{row.exact.split(",")[0]}</small>
+            <small>{short ?? row.exact.split(",")[0]}</small>
           </div>
         ))}
       </div>
@@ -340,10 +327,13 @@ export function RobotStage({ covered }: { covered: boolean }) {
         <div className="fit-warn" role="alert">
           <strong>It doesn&apos;t fit yet.</strong> {fitIssues[0]}
           {fitIssues.length > 1 && ` (and ${fitIssues.length - 1} more)`}{" "}
-          <button className="linkish" onClick={() => setView({ drawer: "adjust" })}>
-            Adjust it
-          </button>
-          {issues.length > 0 && <GrowToFit />}
+          <span className="fit-ways">
+            {/* The steps in the chat have the same button while they are open. */}
+            {issues.length > 0 && building !== openId && <GrowToFit />}
+            <button className="linkish" onClick={() => setView({ drawer: "adjust" })}>
+              Adjust it
+            </button>
+          </span>
         </div>
       ) : (
         growth && (

@@ -29,8 +29,8 @@ describe("diffVersions", () => {
     expect(d.features.removed).toContain("nod");
   });
   it("a changed quantity", () => {
-    const more = { ...clock, parts: clock.parts.map((l) => (l.partId === "screws-m2x8" ? { ...l, qty: 14 } : l)) };
-    expect(diffVersions(v(clock), v(more)).parts).toEqual([expect.objectContaining({ partId: "screws-m2x8", change: "changed", fromQty: 10, toQty: 14 })]);
+    const more = { ...clock, parts: clock.parts.map((l) => (l.partId === "screws-m2x8" ? { ...l, qty: 18 } : l)) };
+    expect(diffVersions(v(clock), v(more)).parts).toEqual([expect.objectContaining({ partId: "screws-m2x8", change: "changed", fromQty: 14, toQty: 18 })]);
   });
   it("the body, the sizes and the colour", () => {
     const pod = { ...clock, ...restyle(clock, "pod").patch };

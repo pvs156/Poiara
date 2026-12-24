@@ -8,7 +8,7 @@ import { deriveFor } from "@/derive/design";
 import type { ProjectDoc } from "@/model/project";
 import type { FeatureId } from "@/model/ids";
 import { acceptRevision, resumeIndex, revisionNote, savePosition, settlePosition } from "@/commission/resume";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 const doc = designWith(["clock", "face"], "rounded-cube");
 const index = (d: ProjectDoc, id: string) => buildGuide(d).findIndex((s) => s.id === id);

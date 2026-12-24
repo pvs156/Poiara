@@ -2,12 +2,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { deriveFor } from "@/derive/design";
 import { assignPins } from "@/derive/assignPins";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../../_kit/docs";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
 import { useHistory } from "@/stores/history";
 import { stepHistory } from "@/ui/history/actions";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const at = "2026-12-20T10:00:00.000Z";
 const clock = (over: Partial<ProjectDoc> = {}): ProjectDoc => ({ ...designWith(["clock", "face"], "pod", "a clock"), region: "US", layout: "zones", ...over });

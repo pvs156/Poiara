@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { openProject } from "@/landing/start";
 import { useLastProject } from "@/landing/useLastProject";
 import { useProject } from "@/model/store";
@@ -12,22 +12,30 @@ import { Build } from "../make/BuildSteps";
 import { Icon } from "../make/icons";
 import { PIECE_NAME } from "../make/RobotStage";
 import { DoneSteps, LiveSteps } from "../make/Steps";
+import { keepVersions } from "../make/versions";
+import { sameDesign } from "@/history/version";
+import { useHistory, versionsOf } from "@/stores/history";
+import { restoreAsking } from "../history/actions";
 import { useDesignName } from "../make/useDesignName";
 import { look, setView, startBuilding, useView } from "../make/view";
 import { Degraded } from "./Degraded";
 import { useWorkStep } from "./Progress";
 import { ReplyButtons } from "./ReplyButtons";
+import { useDerived } from "../derive";
+import { useChecks } from "../ext/useChecks";
+import { TAB_LABEL } from "../state";
+import { exportBlockers } from "./blockers";
+import { openTab } from "./open";
 import { setDraft, useDrafts } from "./drafts";
 import { trackWork, useWork, workOf } from "./work";
 
 /** Ways to begin, for whoever has no sentence yet. */
 export const STARTERS = [
-  "A cute desk robot that shows the time, reminds me of things and nods when it's time",
+  "A cute desk robot that shows the time and reminds me of things",
   "A retro TV desk clock with a face that blinks",
   "A little reminder buddy that beeps and has a button to dismiss",
 ];
 
-export const UNDO_GONE = "Undo isn't available after later changes.";
 const NO_MESSAGES: ChatMessage[] = [];
 
 /** Our own fixed copy only (system notes): *words* become <em>. Everything else is plain text. */
@@ -56,11 +64,15 @@ const Lines = ({ of, label, refused = false }: { of?: string[]; label: string; r
     </ul>
   ) : null;
 
-/** A change that was made: its number, what it did, and the way back. */
+/** A change that was made: its number, what it did, and the way back to it. */
 function Version({ m, n }: { m: ChatMessage; n: number }) {
-  // re-render when the design changes, so Undo goes away
-  useProject((s) => s.rev);
-  useProject((s) => s.openId);
+  // Another design, or a change of this one, moves the buttons.
+  const project = useProject((s) => s.project);
+  const openId = useProject((s) => s.openId);
+  const saved = useHistory((s) => versionsOf(openId, s.data).find((v) => v.id === m.versionId));
+  const [said, setSaid] = useState<string | null>(null);
+  const now = !!saved && !m.undone && sameDesign(saved.snapshot, project);
+  const state = m.undone ? "Undone" : now ? "On show now" : null;
   return (
     <div className="mk-card mk-version">
       <span className="mk-swatch" aria-hidden>
@@ -69,12 +81,27 @@ function Version({ m, n }: { m: ChatMessage; n: number }) {
       <div>
         <b>Version {n}</b>
         <Lines of={m.notes} label="Changes" />
-        {!canUndo(m.undoId!) && <small className="undo-gone">{UNDO_GONE}</small>}
+        {state && <small>{state}</small>}
+        {!saved && !canUndo(m.undoId!) && <small>This version is no longer kept.</small>}
+        {said && <small role="status">{said}</small>}
       </div>
-      {canUndo(m.undoId!) && (
-        <button className="mk-quiet-btn" onClick={() => undo(m.undoId!)}>
+      {canUndo(m.undoId!) ? (
+        <button
+          className="mk-quiet-btn"
+          onClick={() => {
+            undo(m.undoId!);
+            useChat.getState().update(openId, m.id, { undone: true });
+          }}
+        >
           Undo
         </button>
+      ) : (
+        saved &&
+        !sameDesign(saved.snapshot, project) && (
+          <button className="mk-quiet-btn" onClick={() => setSaid(restoreAsking(saved))}>
+            Go back to this version
+          </button>
+        )
       )}
     </div>
   );
@@ -143,6 +170,31 @@ function Hello({ onSay }: { onSay: (text: string) => void }) {
   );
 }
 
+/** What comes after a reply: building it, or first what stops that. A shape that doesn't fit is fixed beside the picture. */
+function Next() {
+  const d = useDerived();
+  const blockers = exportBlockers(d, useChecks());
+  const [first] = blockers;
+  if (first)
+    return (
+      <li className="msg assistant mk-stops">
+        <p>{first.tab === "bot" ? "It can’t be built yet. The picture says what to fix first." : `It can’t be built yet. ${first.text}`}</p>
+        {first.tab !== "bot" && (
+          <button className="msg-btn strong" onClick={() => openTab(first.tab)}>
+            Fix on {TAB_LABEL[first.tab]}
+          </button>
+        )}
+      </li>
+    );
+  return (
+    <li className="mk-replies">
+      <button className="mk-yes" onClick={startBuilding}>
+        Build the real one
+      </button>
+    </li>
+  );
+}
+
 export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => void }) {
   const openId = useProject((s) => s.openId);
   const project = useProject((s) => s.project);
@@ -162,6 +214,8 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
     const el = log.current;
     if (el && messages.length) el.scrollTop = el.scrollHeight;
   }, [messages.length, step]);
+
+  useEffect(() => keepVersions(), [messages.length, project]);
 
   // grow the composer with its text, up to a few lines
   useEffect(() => {
@@ -207,13 +261,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
           ))}
           <LiveSteps messageId={messages[lastSaid]?.id ?? ""} />
           {isBuilding && !step && <Build name={name} onGuide={onGuide} />}
-          {hasParts && !isBuilding && !step && lastReply >= 0 && (
-            <li className="mk-replies">
-              <button className="mk-yes" onClick={startBuilding}>
-                Build the real one
-              </button>
-            </li>
-          )}
+          {hasParts && !isBuilding && !step && lastReply >= 0 && <Next />}
         </ul>
       </div>
       <form

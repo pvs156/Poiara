@@ -14,7 +14,7 @@ import { invalidateFor } from "@/commission/invalidate";
 import { judge, linkProblem, NOT_ANSWERING, parseRun, type Findings } from "@/commission/device";
 import { replaceableParts, wiredPins } from "@/commission/operations";
 import { revisionNote, savePosition } from "@/commission/resume";
-import { designWith, saved, LEGACY_DOC } from "../_kit/docs";
+import { olderWith as designWith, saved, LEGACY_DOC } from "../_kit/docs";
 
 const AT = "2026-12-21T10:00:00.000Z";
 const cube = designWith(["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");
@@ -40,7 +40,7 @@ describe("one list of checks", () => {
   it("holds the person's questions, then what the bot can answer, each with its source and a fingerprint", () => {
     const list = checksFor(cube);
     expect(list.map((c) => [c.id, c.source])).toEqual([
-      ["person.time", "person"], ["person.beep", "person"], ["person.nod", "person"], ["person.reminder", "person"],
+      ["person.time", "person"], ["person.face", "person"], ["person.beep", "person"], ["person.nod", "person"], ["person.reminder", "person"],
       ["device.board", "device"], ["device.firmware", "device"], ["device.wifi", "device"], ["device.clock", "device"], ["device.button", "device"],
     ]);
     for (const c of list) expect(c.fp).toMatch(/^[0-9a-f]{8}$/);
@@ -297,8 +297,9 @@ describe("what the bot answers", () => {
     expect(parseRun("x")).toBeNull();
     expect(judge({ hello, run: parseRun({ wifi: true }), installVersion: "v7", knownMac: null, settingsOld: false })["device.clock"]!.status).toBe("unchecked");
   });
-  it("a bot that does not answer is never a failed check: the words name the Wi-Fi setup", () => {
-    expect(NOT_ANSWERING).toBe("Your bot isn't answering yet. If its screen shows the Wi-Fi setup, finish that first, then run the checks again.");
+  it("a bot that does not answer is never a failed check: the words name the other USB port, not Wi-Fi", () => {
+    expect(NOT_ANSWERING).toMatch(/then run the checks again\..*other USB socket.*UART or COM/);
+    expect(NOT_ANSWERING).not.toMatch(/Wi-Fi/);
     expect(linkProblem("timeout")).toContain(NOT_ANSWERING);
     expect(linkProblem("no-write")).toMatch(/only/);
     expect(linkProblem("closed")).toMatch(/disconnected/);

@@ -61,7 +61,7 @@ export const BRIEFS: Brief[] = [
   ] },
   { id: "lifted", turns: [
     ["A silent clock", { exclude: ["sound"], on: ["clock"], off: SILENT }],
-    ["add a speaker", { exclude: ["buzzer"], on: ["clock", "speech"], off: ["alarm-sound"], says: [/no longer ask for no sound/] }],
+    ["add a speaker", { exclude: ["buzzer"], on: ["clock", "speech"], off: ["alarm-sound"], says: [/Sound is fine again/] }],
   ] },
   { id: "time-later", turns: [
     ["A silent TV clock", { exclude: ["sound"], on: ["clock"], off: SILENT }],

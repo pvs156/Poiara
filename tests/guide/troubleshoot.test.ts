@@ -3,7 +3,7 @@ import { buildGuide } from "@/guide/steps";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { testsFor, stepRef } from "@/guide/troubleshoot";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";
@@ -26,24 +26,24 @@ describe("troubleshooting names the step it means", () => {
     ["a voice Pod with a clock", project(["clock", "voice"], "pod")],
   ];
   for (const [name, p] of designs) {
-    it(`${name}: every "step N, title" matches a step with section N`, () => {
+    it(`${name}: every "step N, title" is step N of the guide`, () => {
       const steps = buildGuide(p);
       const refs = allText(p).flatMap((l) => [...l.matchAll(/step (\d+), ([^.—]+)/g)]);
       expect(refs.length).toBeGreaterThan(0);
       for (const m of refs) {
-        const s = steps.find((x) => x.section === Number(m[1]));
-        expect(s, `no step with section ${m[1]}`).toBeTruthy();
+        const s = steps[Number(m[1]) - 1];
+        expect(s, `no step ${m[1]}`).toBeTruthy();
         expect(m[2].trim()).toBe(s!.title);
       }
     });
     it(`${name}: no bare "redo step N"`, () => {
-      for (const l of allText(p)) expect(l).not.toMatch(/redo step \d+(?!,)/);
+      for (const l of allText(p)) expect(l).not.toMatch(/redo step \d+(?![\d,])/);
     });
   }
 
-  it("stepRef returns section and title, or null when the step is absent", () => {
+  it("stepRef returns its place in the guide and its title, or null when the step is absent", () => {
     const steps = buildGuide(project(["clock"]));
-    expect(stepRef(steps, "wifi")).toBe("step 9, Connect to Wi-Fi");
+    expect(stepRef(steps, "wifi")).toBe(`step ${steps.findIndex((x) => x.id === "wifi") + 1}, Connect to Wi-Fi`);
     expect(stepRef(steps, "nope")).toBeNull();
   });
 

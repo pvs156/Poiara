@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { placeParts, PLACED_BY_RULE } from "@/geometry/placer";
 import { STYLES, allowedFeatures, screenWindow } from "@/geometry/styles";
 import { aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { getPart } from "@/catalog/parts";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { AABB } from "@/geometry/types";
@@ -85,8 +85,8 @@ describe.each(STYLE_IDS)("placer on %s defaults", (styleId) => {
   });
 
   it("puts the screen board exactly where the window puts it", () => {
-    const screen = getPart(style.display);
-    const b = placeParts(styleId, all, d).placements.find((p) => p.partId === style.display)!.box;
+    const screen = getPart("ips-2.4-st7789"); // the older parts' screen: these are the bodies built bots have
+    const b = placeParts(styleId, all, d).placements.find((p) => p.partId === "ips-2.4-st7789")!.box;
     expect(centre(b)).toEqual(centre(screenWindow(styleId, d, screen).board));
   });
 

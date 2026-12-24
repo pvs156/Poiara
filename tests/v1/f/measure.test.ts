@@ -5,7 +5,7 @@ import { getPart } from "@/catalog/parts";
 import { allowedFeatures } from "@/geometry/styles";
 import { FEATURE_IDS, type PartId } from "@/model/ids";
 import { newProject, ProjectDocSchema } from "@/model/project";
-import { designWith, LEGACY_DOC, saved } from "../_kit/docs";
+import { olderWith as designWith, LEGACY_DOC, saved } from "../_kit/docs";
 
 const all = designWith(allowedFeatures("rounded-cube", [...FEATURE_IDS]), "rounded-cube");
 

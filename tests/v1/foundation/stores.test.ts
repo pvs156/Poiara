@@ -5,7 +5,7 @@ import { InventoryStateSchema, OwnedItemSchema, type OwnedItem } from "@/invento
 import { WorkshopStateSchema } from "@/print/profile";
 import { DeviceRecordSchema, DevicesStateSchema, type DeviceRecord } from "@/devices/types";
 import { settingsFor } from "@/firmware/settings";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { fakeBrowser, type FakeBrowser } from "../_kit/browser";
 

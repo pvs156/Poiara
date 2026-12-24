@@ -7,7 +7,7 @@ import { displayName } from "@/model/designs";
 import { isBuilt } from "@/model/built";
 import type { ProjectDoc } from "@/model/project";
 import { useProject, type UndoStep } from "@/model/store";
-import { upgradeSaved } from "@/model/upgradePower";
+import { upgradeSaved } from "@/model/upgradeParts";
 import { restoreVersion } from "@/stores/checkpoint";
 import { currentId, pin, useHistory, versionsOf } from "@/stores/history";
 import { useModel, useUi } from "../state";

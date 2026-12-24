@@ -25,6 +25,15 @@ export function mergeSettings(design: BotSettings, found: BotSettings | StoredSe
 }
 
 /**
+ * How the builder corrected this robot's picture (upside down, mirrored, colours). It belongs to the screen that is
+ * fitted, not to the design, so every install keeps it, as long as the screen is the same model.
+ */
+export function withLook(written: BotSettings, found: BotSettings | StoredSettings | null): BotSettings {
+  const look = found?.look;
+  return typeof look === "number" && Number.isInteger(look) && look > 0 && look <= 15 && found?.display === written.display ? { ...written, look } : written;
+}
+
+/**
  * What was found on the bot that is its own: a value that differs from the one last installed on it, or that was its
  * own already. With nothing to compare with (a bot this browser did not install) every value found counts.
  */

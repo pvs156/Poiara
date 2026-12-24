@@ -19,6 +19,7 @@ import { useChecks } from "../ext/useChecks";
 import { BotScreen } from "../sim/BotScreen";
 import { TAB_LABEL } from "../state";
 import { GrowToFit } from "../steps/GrowToFit";
+import { FixButton } from "../check/FixButton";
 import { exportBlockers, type Blocker } from "./blockers";
 import { editDesign } from "./editDesign";
 import { openChat, openRule, openTab } from "./open";
@@ -197,7 +198,9 @@ function BlockerRow({ b, fits }: { b: Blocker; fits: boolean }) {
   return (
     <li>
       <span>{b.text}</span>
-      {b.tab !== "bot" ? (
+      {b.fix ? (
+        <FixButton fix={b.fix} onGo={openTab} onApplied={() => {}} />
+      ) : b.tab !== "bot" ? (
         <button className="msg-btn" onClick={() => openTab(b.tab)}>
           Fix on {TAB_LABEL[b.tab]}
         </button>

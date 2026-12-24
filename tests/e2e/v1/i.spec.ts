@@ -94,7 +94,7 @@ test("an install puts the robot in Devices, and it is still there after a reload
   await seedDesign(page, clock(), { name: "Desk clock" });
   await openInstall(page);
   await page.getByRole("button", { name: "Install to my bot" }).click();
-  await expect(page.getByText("Done. The bot is restarting — go to the next step.")).toBeVisible();
+  await expect(page.getByText("Done. The bot is restarting. Go to the next step.")).toBeVisible();
   await expect(page.getByText("Saved in Devices as Desk clock (E4F5).")).toBeVisible();
   const saved = await store(page);
   expect(saved.devices).toHaveLength(1);
@@ -280,7 +280,7 @@ test("an interrupted install is still there after a reload, and Retry puts the r
   await dialog.getByRole("button", { name: "Close" }).click();
   await openGuide(page);
   await box.getByRole("button", { name: "Retry" }).click();
-  await expect(page.getByText("Done. The bot is restarting — go to the next step.")).toBeVisible();
+  await expect(page.getByText("Done. The bot is restarting. Go to the next step.")).toBeVisible();
   await expect(page.getByText("The bot reported version abc1234.")).toBeVisible();
   await expect(box).toHaveCount(0);
   expect(await onRobot(page)).toMatchObject({ name: "Rosie", tz: SETTINGS.tz, blink: 9, nod: { min: 80, max: 100, every: 60 }, features: ["clock", "face"] });

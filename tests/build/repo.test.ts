@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { SITE_URL } from "@/site";
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
 
@@ -43,6 +44,16 @@ describe("repo hygiene", () => {
     expect(cmds.length).toBeGreaterThan(0);
     for (const c of cmds) expect(c).toMatch(/ --local\b/);
     expect(pkg.scripts["worker:dev"]).toMatch(/ --local\b/);
+  });
+  it("the README has the live address, the right port, its pictures, and says that nobody has built one", () => {
+    const readme = readFileSync("README.md", "utf8");
+    expect(readme).toContain(SITE_URL);
+    expect(readme).toContain(`http://localhost:${pkg.scripts.dev.match(/-p (\d+)/)?.[1]}`);
+    const pictures = [...readme.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g)].map((m) => m[1]);
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const f of pictures) expect(existsSync(f), f).toBe(true);
+    expect(readme).toMatch(/nobody has physically built one yet/i);
+    for (const [, dir] of readme.matchAll(/^\| (`[^|]+`) \|/gm)) for (const d of dir.match(/[\w/]+/g)!) expect(existsSync(d), d).toBe(true);
   });
   it("DEPLOY.md says passkeys are tied to the site's host", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toMatch(/passkeys? .*tied to the (site's )?host/i);

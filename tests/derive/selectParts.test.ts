@@ -4,6 +4,7 @@ import { withDependencies } from "@/ai/mapPrompt";
 import { getPart } from "@/catalog/parts";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
 
+const TODAY = ["esp32s3-waveshare", "button-adafruit-4431", "ips-2.4-ili9341", "buzzer-ps1240", "servo-sg90", "cable-jst-ph3", "wires-dupont-ff-20", "screws-m2x8", "charger-usbc-5v"].sort();
 const DESK = ["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"] as const;
 
 describe("selectParts", () => {
@@ -13,24 +14,24 @@ describe("selectParts", () => {
   });
   it("the pod gets the colour screen and no servo", () => {
     const ids = selectParts(["clock", "face", "nod"], "pod").map((p) => p.partId);
-    expect(ids).toContain("ips-2.4-st7789");
+    expect(ids).toContain("ips-2.4-ili9341");
     expect(ids).not.toContain("oled-1.3-sh1106");
     expect(ids).not.toContain("servo-sg90");
   });
   it("the speaker replaces the buzzer", () => {
     const ids = selectParts(["reminders", "speech"]).map((p) => p.partId);
     expect(ids).toEqual(expect.arrayContaining(["amp-max98357a", "speaker-28mm"]));
-    expect(ids).not.toContain("buzzer-passive-12mm");
+    expect(ids).not.toContain("buzzer-ps1240");
   });
   it("voice adds the microphone and exactly one button", () => {
     const ids = selectParts(withDependencies(["voice"])).map((p) => p.partId);
-    expect(ids.filter((x) => x === "button-tact-12mm")).toHaveLength(1);
+    expect(ids.filter((x) => x === "button-adafruit-4431")).toHaveLength(1);
     expect(ids).toContain("mic-inmp441");
   });
   it("full desk bot gets every part once, wires as a pack", () => {
     const ids = selectParts([...DESK]).map((p) => p.partId).sort();
     expect(ids).toEqual(
-      ["adapter-usbc-5v3a", "button-tact-12mm", "buzzer-passive-12mm", "esp32s3-devkitc1", "ips-2.4-st7789", "power-hub", "screws-m2x8", "servo-sg90", "usbc-power-in", "wires-dupont-ff-20"].sort(),
+      TODAY,
     );
     const parts = selectParts([...DESK]);
     for (const p of parts) if (p.partId !== "wires-dupont-ff-20" && p.partId !== "screws-m2x8") expect(p.qty).toBe(1);
@@ -38,19 +39,15 @@ describe("selectParts", () => {
   it("face + clock without nod has no servo", () => {
     expect(selectParts(["clock", "face"]).map((p) => p.partId)).not.toContain("servo-sg90");
   });
-  it("always includes the USB-C power input, the power hub and the adapter", () => {
+  it("never needs a power hub, a separate USB-C input or the old adapter", () => {
     for (const style of STYLE_IDS)
       for (const f of FEATURE_IDS) {
         const ids = selectParts([f], style).map((p) => p.partId);
-        expect(ids, `${style} ${f}`).toEqual(expect.arrayContaining(["usbc-power-in", "power-hub", "adapter-usbc-5v3a"]));
+        for (const old of ["usbc-power-in", "power-hub", "adapter-usbc-5v3a"]) expect(ids, `${style} ${f}`).not.toContain(old);
       }
   });
-  it("the adapter line says you may already have one", () => {
-    const row = bomRows(selectParts(["clock"]), "US").find((r) => r.name.startsWith("USB-C power adapter"));
-    expect(row?.name).toBe("USB-C power adapter, 5V 3A — you may already have one");
-  });
   it("always includes the board", () => {
-    expect(selectParts(["clock"]).map((p) => p.partId)).toContain("esp32s3-devkitc1");
+    expect(selectParts(["clock"]).map((p) => p.partId)).toContain("esp32s3-waveshare");
   });
 });
 
@@ -88,7 +85,7 @@ describe("BOM", () => {
   });
   it.each(["rounded-cube", "retro-tv", "pod"] as const)("%s gets the 2.4-inch screen for a face", (style) => {
     const ids = selectParts(["face"], style).map((l) => l.partId);
-    expect(ids).toContain("ips-2.4-st7789");
+    expect(ids).toContain("ips-2.4-ili9341");
     expect(ids).not.toContain("oled-1.3-sh1106");
     expect(ids).not.toContain("ips-1.69-st7789");
   });

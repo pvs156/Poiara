@@ -6,7 +6,7 @@ import { fitName, storedSettings } from "@/devices/logic";
 import { StoredSettingsSchema, type DeviceOverrides, type StoredSettings } from "@/devices/types";
 import { checkCompatibility, chipFamily, settingsFormatOf, type BoardFacts, type Unidentified } from "./compat";
 import { FirmwareManifestSchema, imageFits, overlapsNvs, sha256Hex, type FirmwareManifest } from "./manifest";
-import { changedOnBot, mergeSettings, ownValues } from "./merge";
+import { changedOnBot, mergeSettings, ownValues, withLook } from "./merge";
 import { decodeSettings, encodeSettings, settingsFor, SETTINGS_SIZE } from "./settings";
 
 export const FIRMWARE_BASE = "/firmware/";
@@ -41,10 +41,11 @@ export function wantsDevice(p: ProjectDoc): boolean {
   return p.features.some((f) => f.enabled && (f.id === "speech" || f.id === "voice"));
 }
 
-/** A new device key from the site, or null if it can't give one (offline, over the limit). */
-export async function requestDeviceKey(fetchFn: typeof fetch, name: string): Promise<{ id: string; key: string } | null> {
+/** A new device key from the site. "limit": it has given out all of today's. Null: it couldn't be asked, or gave none. */
+export async function requestDeviceKey(fetchFn: typeof fetch, name: string): Promise<{ id: string; key: string } | "limit" | null> {
   try {
     const r = await fetchFn("/api/bots", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) });
+    if (r.status === 429) return "limit";
     if (!r.ok) return null;
     const b = (await r.json()) as { id?: unknown; key?: unknown };
     return typeof b.id === "string" && typeof b.key === "string" && /^[A-Za-z0-9_-]{43}$/.test(b.key) ? { id: b.id, key: b.key } : null;
@@ -60,6 +61,8 @@ export type Board = Pick<BoardFacts, "chip" | "flashBytes"> & { unidentified: Un
 export type InstallResult = {
   /** Whether the bot kept its key, got a new one, or has none (nothing needs it, or the site couldn't give one). */
   device: "kept" | "new" | "none";
+  /** No key, because the site had given out all of today's: tomorrow it can. */
+  keyLimit: boolean;
   /** 12 upper-case hex digits, or null when the loader couldn't tell. */
   mac: string | null;
   /** What was written, without the device key and the server. */
@@ -155,12 +158,15 @@ export async function installFirmware(
       // With a backup from an install that broke, what the bot holds now may be what that install wrote.
       const its = keep ? { ...remembered, ...changedOnBot(saved ?? found, opts.installedFor?.(mac), remembered) } : {};
       const design = settingsFor(project, { timeZone, name: fitName(opts.name ?? "") || undefined });
-      const settings = mergeSettings(design, its, keep);
+      const settings = withLook(mergeSettings(design, its, keep), found ?? saved);
 
       let device = typeof found?.device === "string" && found.device ? found.device : null;
       let key: InstallResult["device"] = device ? "kept" : "none";
+      let keyLimit = false;
       if (!device && wantsDevice(project)) {
-        device = (await requestDeviceKey(fetchFn, settings.name))?.key ?? null;
+        const given = await requestDeviceKey(fetchFn, settings.name);
+        keyLimit = given === "limit";
+        device = given === "limit" ? null : (given?.key ?? null);
         if (device) key = "new";
       }
       if (device) {
@@ -169,7 +175,7 @@ export async function installFirmware(
       }
       const images = [...firmware, { data: encodeSettings(settings), address: m.settingsOffset }];
       planned = {
-        device: key, mac, settings: storedSettings(settings), firmwareVersion: m.version, ownAddress: hasOwnAddress(m), board, backup,
+        device: key, keyLimit, mac, settings: storedSettings(settings), firmwareVersion: m.version, ownAddress: hasOwnAddress(m), board, backup,
         kept: Object.keys(its).length > 0,
         own: keep ? ownValues(design, settings, remembered) : {},
       };

@@ -3,7 +3,7 @@ import { startAuthentication, startRegistration } from "@simplewebauthn/browser"
 import { ApiError, request, type Me } from "./api";
 
 export class PasskeyError extends Error {
-  constructor(public kind: "cancelled" | "unknown" | "failed") {
+  constructor(public kind: "cancelled" | "unknown" | "limit" | "failed") {
     super(kind);
     this.name = "PasskeyError";
   }
@@ -20,7 +20,7 @@ async function ceremony(kind: "register" | "login"): Promise<Me> {
     const optionsJSON = await request<never>(`/api/auth/${kind}/options`, { body: {} });
     response = kind === "register" ? await startRegistration({ optionsJSON }) : await startAuthentication({ optionsJSON });
   } catch (e) {
-    throw new PasskeyError(isCancel(e) ? "cancelled" : "failed");
+    throw new PasskeyError(isCancel(e) ? "cancelled" : e instanceof ApiError && e.error === "too many accounts" ? "limit" : "failed");
   }
   try {
     return (await request<{ user: Me }>(`/api/auth/${kind}/verify`, { body: response })).user;
@@ -39,5 +39,6 @@ export const addPasskey = () => ceremony("register");
 export const PASSKEY_MESSAGES: Record<PasskeyError["kind"], string> = {
   cancelled: "The passkey prompt was closed. Nothing changed.",
   unknown: "That passkey isn't linked to a Poiara account. Create a passkey instead.",
+  limit: "Too many new accounts were started from your network today. Try again tomorrow. Signing in still works.",
   failed: "Something went wrong with the passkey. Nothing changed. Try again.",
 };

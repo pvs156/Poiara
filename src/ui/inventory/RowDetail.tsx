@@ -1,5 +1,6 @@
 "use client";
 import { getPart } from "@/catalog/parts";
+import { canBeOwned } from "@/catalog/roles";
 import type { BomRow } from "@/derive/selectParts";
 import { useInventory } from "@/stores/inventory";
 import { openWorkshop } from "../ext/Workshop";
@@ -10,7 +11,7 @@ import { checkedLabel } from "./words";
 export function RowDetail({ row }: { row: BomRow }) {
   const items = useInventory((s) => s.data.items);
   const part = getPart(row.partId);
-  if (!part.approved) return <p className="note">Only some designs use this part, so it can&apos;t be added to Parts I have.</p>;
+  if (!canBeOwned(row.partId)) return <p className="note">Only some designs use this part, so it can&apos;t be added to Parts I have.</p>;
   const mine = items.filter((i) => i.partId === row.partId);
   return (
     <div className="inv-detail">

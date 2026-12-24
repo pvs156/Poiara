@@ -3,7 +3,7 @@ import { buildGuide } from "@/guide/steps";
 import { testsFor } from "@/guide/troubleshoot";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins, wiringSvg } from "@/derive/assignPins";
 import { drawLine, ADAPTER_LINE, bomRows } from "@/derive/selectParts";
 import { powerBudget } from "@/derive/budgets";

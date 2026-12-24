@@ -6,7 +6,7 @@ import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { checkFit, headClipsBody, requiredNeckGap, NOD_RANGE, WALL as W } from "@/geometry/checks";
 import { STYLES, NODDING_STYLES, bossPositions, buttonAt, piecesOf, screenWindow } from "@/geometry/styles";
 import { getPart } from "@/catalog/parts";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { newProject, ProjectDocSchema, type ProjectDoc, type ShellParams } from "@/model/project";
 import { STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 

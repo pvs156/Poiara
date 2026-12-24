@@ -3,8 +3,11 @@ import type { Spot, Stage } from "@/landing/stage/stage";
 import type { PartId } from "@/model/ids";
 import type { Piece } from "./view";
 
-export type Label = { id: PartId; at: Spot; side: "l" | "r"; /** How far down the picture its name stands, 0..1. */ y: number };
+export type Label = { id: PartId; at: Spot; side: "l" | "r"; /** How far down the picture its name stands, 0..1. */ y: number; /** Said in place of a model name that is too long to stand there. */ short?: string };
 export const LABELS: Label[] = [
+  { id: "esp32s3-waveshare", at: "board", side: "r", y: 0.8, short: "Waveshare ESP32-S3" },
+  { id: "ips-2.4-ili9341", at: "screen", side: "l", y: 0.24 },
+  { id: "buzzer-ps1240", at: "sound", side: "l", y: 0.56 },
   { id: "esp32s3-devkitc1", at: "board", side: "r", y: 0.8 },
   { id: "ips-2.4-st7789", at: "screen", side: "l", y: 0.24 },
   { id: "servo-sg90", at: "servo", side: "l", y: 0.62 },

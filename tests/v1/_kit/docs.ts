@@ -1,12 +1,24 @@
 /** Design fixtures for the V1 tests: built the way the app builds them, plus one hand-written doc from before V1. */
-import { newProject, type ProjectDoc } from "@/model/project";
+import { newProject, type PartLine, type ProjectDoc } from "@/model/project";
+import { selectParts } from "@/derive/selectParts";
 import { deriveFor, restyle } from "@/derive/design";
+import { STYLES } from "@/geometry/styles";
 import type { FeatureId, StyleId } from "@/model/ids";
 
 /** A design as the chat's first message makes it: the body's defaults, then the features. */
 export function designWith(features: FeatureId[], styleId: StyleId = "rounded-cube", prompt = "a desk bot"): ProjectDoc {
   const start = newProject(prompt);
   const doc = { ...start, ...restyle(start, styleId).patch };
+  return { ...doc, ...deriveFor(doc, features, styleId).patch };
+}
+
+/** The parts bots were made from before the current ones: what built bots, and tests of their bodies, keep. */
+export const olderParts = (features: FeatureId[], styleId: StyleId = "rounded-cube", opts: { power?: boolean } = {}): PartLine[] => selectParts(features, styleId, { ...opts, older: true });
+
+/** The same, made from the parts bots had before (the older board): a bot that was built or bought for keeps them. */
+export function olderWith(features: FeatureId[], styleId: StyleId = "rounded-cube", prompt = "a desk bot"): ProjectDoc {
+  const start = newProject(prompt);
+  const doc = { ...start, parts: [{ partId: "esp32s3-devkitc1" as const, qty: 1, role: "" }], shell: { styleId, params: { ...STYLES[styleId].defaults } } };
   return { ...doc, ...deriveFor(doc, features, styleId).patch };
 }
 

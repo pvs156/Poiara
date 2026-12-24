@@ -84,10 +84,10 @@ describe("design regions", () => {
   });
 });
 
-describe("saved designs move to the 2.4-inch screen", () => {
+describe("saved designs move to today's parts", () => {
   async function oledDoc(extra: Record<string, unknown> = {}) {
     const { newProject } = await import("@/model/project");
-    const { selectParts } = await import("@/derive/selectParts");
+    const { olderParts: selectParts } = await import("../v1/_kit/docs");
     const { assignPins } = await import("@/derive/assignPins");
     const p = newProject("old bot");
     p.features = (["clock", "face"] as const).map((id) => ({ id, enabled: true }));
@@ -107,20 +107,20 @@ describe("saved designs move to the 2.4-inch screen", () => {
     const built = await oledDoc({ installedAt: "2026-12-01T00:00:00.000Z" });
     const { useProject } = await loadStore({ "poiara.designs.v1": saved([unbuilt, built]) }, "en-US");
     const [a, b] = useProject.getState().designs;
-    expect(screens(a.doc)).toEqual(["ips-2.4-st7789"]);
-    expect(a.doc.screenUpgradedAt).toBeTruthy();
-    expect(useProject.getState().project.screenUpgradedAt).toBeTruthy();
+    expect(screens(a.doc)).toEqual(["ips-2.4-ili9341"]);
+    expect(a.doc.partsUpgradedAt).toBeTruthy();
+    expect(useProject.getState().project.partsUpgradedAt).toBeTruthy();
     expect(b.doc).toEqual(built);
   });
 
   it("upgrades an unbuilt imported design, and designs taken from account sync", async () => {
     const { useProject, importProjectJson } = await loadStore({}, "en-US");
-    expect(screens(importProjectJson(JSON.stringify(await oledDoc())))).toEqual(["ips-2.4-st7789"]);
+    expect(screens(importProjectJson(JSON.stringify(await oledDoc())))).toEqual(["ips-2.4-ili9341"]);
     const built = await oledDoc({ guide: { completed: ["test"], current: 9 } });
     expect(importProjectJson(JSON.stringify(built))).toEqual(built);
     const s = useProject.getState();
     s.apply({ designs: [{ ...s.designs[0], doc: await oledDoc() }], openId: s.openId });
-    expect(screens(useProject.getState().project)).toEqual(["ips-2.4-st7789"]);
+    expect(screens(useProject.getState().project)).toEqual(["ips-2.4-ili9341"]);
   });
 
   it("doesn't upgrade a design while it's being edited: unticking the test step keeps its parts", async () => {
@@ -129,7 +129,7 @@ describe("saved designs move to the 2.4-inch screen", () => {
     expect(useProject.getState().project.parts).toEqual(built.parts);
     useProject.getState().set({ guide: { completed: [], current: 9 } });
     expect(useProject.getState().project.parts).toEqual(built.parts);
-    expect(useProject.getState().project.screenUpgradedAt).toBeUndefined();
+    expect(useProject.getState().project.partsUpgradedAt).toBeUndefined();
     useProject.getState().replace({ ...useProject.getState().project, prompt: "renamed" });
     useProject.getState().newDesign("another");
     expect(useProject.getState().designs[0].doc.parts).toEqual(built.parts);
@@ -154,7 +154,7 @@ describe("saved designs move to the 2.4-inch screen", () => {
 describe("designs saved before the power hub", () => {
   async function oldPowerDoc(extra: Record<string, unknown> = {}) {
     const { newProject } = await import("@/model/project");
-    const { selectParts } = await import("@/derive/selectParts");
+    const { olderParts: selectParts } = await import("../v1/_kit/docs");
     const { assignPins } = await import("@/derive/assignPins");
     const p = newProject("old bot");
     p.features = (["clock", "face", "nod"] as const).map((id) => ({ id, enabled: true }));
@@ -168,22 +168,23 @@ describe("designs saved before the power hub", () => {
       version: 0,
     });
 
-  it("upgrades an unbuilt one on load, keeps its size, and leaves a built one as it was", async () => {
+  it("upgrades an unbuilt one on load, in a body its parts fit, and leaves a built one as it was", async () => {
     const unbuilt = await oldPowerDoc();
     const built = await oldPowerDoc({ installedAt: "2026-12-01T00:00:00.000Z" });
     const { useProject } = await loadStore({ "poiara.designs.v1": saved([unbuilt, built]) }, "en-US");
     const [a, b] = useProject.getState().designs;
-    expect(a.doc.parts.map((l) => l.partId)).toEqual(expect.arrayContaining(["usbc-power-in", "power-hub", "adapter-usbc-5v3a"]));
-    expect(a.doc.pins.some((p) => p.boardPin.startsWith("HUB-"))).toBe(true);
-    expect(a.doc.shell).toEqual(unbuilt.shell);
-    expect(useProject.getState().project.powerUpgradedAt).toBeTruthy();
+    expect(a.doc.parts.map((l) => l.partId)).toEqual(expect.arrayContaining(["esp32s3-waveshare", "ips-2.4-ili9341", "charger-usbc-5v"]));
+    expect(a.doc.pins.some((p) => p.boardPin.startsWith("HUB-"))).toBe(false);
+    const { checkFit } = await import("@/geometry/checks");
+    expect(checkFit(a.doc.parts, a.doc.shell.styleId, a.doc.shell.params)).toEqual([]);
+    expect(useProject.getState().project.partsUpgradedAt).toBeTruthy();
     expect(b.doc).toEqual(built);
   });
 
   it("upgrades an unbuilt imported one", async () => {
     const { importProjectJson } = await loadStore({}, "en-US");
     const up = importProjectJson(JSON.stringify(await oldPowerDoc()));
-    expect(up.parts.map((l) => l.partId)).toContain("power-hub");
-    expect(up.powerUpgradedAt).toBeTruthy();
+    expect(up.parts.map((l) => l.partId)).toContain("esp32s3-waveshare");
+    expect(up.partsUpgradedAt).toBeTruthy();
   });
 });

@@ -3,8 +3,14 @@ import type { PartId, PieceName } from "@/model/ids";
 import type { AnimSpec, CameraView } from "@/ui/Viewer";
 import { getPart } from "@/catalog/parts";
 import { STYLES, piecesOf } from "@/geometry/styles";
+import { screenOf } from "@/catalog/roles";
+import { isKit } from "@/geometry/kit/layout";
+import { kitGuide } from "./kitSteps";
 import { buyLinks } from "@/catalog/regions";
 import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
+
+/** A wire as a step shows it. `say`: its line, where it takes the whole wiring to word it (./kitSteps.ts). */
+export type WirePin = PinAssignment & { say?: string };
 
 export type GuideStep = {
   id: string;
@@ -18,21 +24,23 @@ export type GuideStep = {
     pieces: PieceName[];
     parts: PartId[] | "all" | "none";
     highlight?: PartId[];
-    highlightPins?: PinAssignment[];
+    highlightPins?: WirePin[];
     /** Wires the text names that are not in `highlightPins`, which a tick's fingerprint covers: these it does not. */
-    moreWires?: PinAssignment[];
+    moreWires?: WirePin[];
     ghost?: boolean;
     exploded?: number;
     nodDeg?: number;
     anim: AnimSpec[];
     camera: CameraView;
   };
-  action?: "flash" | "wifi" | "test";
-  /** The step as it was worded before, when only the wording changed: a tick made then still counts. */
-  was?: { instructions: string[]; needs?: string[] };
+  action?: "print" | "flash" | "wifi" | "test";
+  /** The step as it was worded before, once or more often, when only the wording changed: a tick made then still counts. */
+  was?: Wording | Wording[];
   /** The kit step: where to buy each part, in the project's country. */
   buy?: { partId: PartId; name: string; links: { label: string; url: string }[] }[];
 };
+
+type Wording = { instructions: string[]; needs?: string[] };
 
 const has = (p: ProjectDoc, id: PartId) => p.parts.some((x) => x.partId === id);
 
@@ -57,8 +65,8 @@ function source(partId: PartId, partPin: string): string {
 }
 
 /** The instruction line for one wire. */
-export function wireLine(x: PinAssignment): string {
-  return `${WIRE_NAME[x.color] ?? x.color} wire: ${source(x.partId, x.partPin)} → ${destination(x.boardPin)}`;
+export function wireLine(x: WirePin): string {
+  return x.say ?? `${WIRE_NAME[x.color] ?? x.color} wire: ${source(x.partId, x.partPin)} → ${destination(x.boardPin)}`;
 }
 
 function wireLines(p: ProjectDoc, partId: PartId): string[] {
@@ -66,19 +74,62 @@ function wireLines(p: ProjectDoc, partId: PartId): string[] {
 }
 
 /** Every wire the step shows, in the order its text names them. */
-export const sceneWires = (step: GuideStep): PinAssignment[] => [...(step.scene.highlightPins ?? []), ...(step.scene.moreWires ?? [])];
+export const sceneWires = (step: GuideStep): WirePin[] => [...(step.scene.highlightPins ?? []), ...(step.scene.moreWires ?? [])];
 
 /** The step's wires drawn one after the other, from `after` ms. `wire` is the wire's place in `sceneWires`. */
 const drawWires = (partId: PartId, pins: PinAssignment[], after = 0): AnimSpec[] =>
   pins.map((_, wire) => ({ target: partId, kind: "wire", wire, from: after + wire * 400, ms: 700 }));
 
 /** A bot with a screen shows its address there; one without prints it in its log. */
-export const hasScreen = (p: ProjectDoc): boolean => (["oled-1.3-sh1106", "ips-2.4-st7789", "ips-1.69-st7789"] as const).some((id) => has(p, id));
+export const hasScreen = (p: ProjectDoc): boolean => screenOf(p.parts) !== null;
 export const botAddress = (p: ProjectDoc): string => (hasScreen(p) ? "the address on the bot's screen" : "the address in the bot's log");
 
+/** Getting the bot online, for every bot: its own page asks for the network. */
+/** What three parts were called before their names said that they come with pins or wires. */
+const NAME_BEFORE: Partial<Record<PartId, string>> = { "amp-max98357a": "MAX98357A I²S amplifier board", "speaker-28mm": "28 mm 8 Ω speaker", "mic-inmp441": "INMP441 I²S microphone board" };
+
 const CONFIGURE_WIFI = "Tap “Configure WiFi”, choose your home network and type its password there — on the bot's own page. Poiara never sees it.";
+/** How a bot got on Wi-Fi with the software before this one: a bot that did it that way is still on Wi-Fi. */
+const wifiBefore = (screen: boolean): Wording[] => [
+  {
+    instructions: [
+      screen ? "The screen says to join the Wi-Fi network whose name starts with Poiara-Setup." : "The bot is now waiting on the Wi-Fi network whose name starts with Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join it. A setup page opens (if not, tap your phone's “Sign in to network” message).",
+      CONFIGURE_WIFI,
+      screen
+        ? "The bot restarts and shows “Connected”, with its address. Write down the address on the bot's screen: it shows for a few seconds, each time the bot starts."
+        : "The bot restarts and prints “Connected” with its address in its log. Write down the address in the bot's log: it is printed each time the bot starts.",
+    ],
+  },
+  {
+    instructions: [
+      screen ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
+      CONFIGURE_WIFI,
+      "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
+    ],
+  },
+];
+
+function wifiStep(p: ProjectDoc): Pick<GuideStep, "instructions" | "needs"> {
+  const screen = hasScreen(p);
+  return {
+    instructions: [
+      screen ? "The screen shows the name of a Wi-Fi network that starts with Poiara-Setup." : "The bot is now waiting on the Wi-Fi network whose name starts with Poiara-Setup.",
+      "On your phone, open Wi-Fi settings and join it. If no page opens, go to 192.168.4.1 in your phone's browser.",
+      "Pick your home Wi-Fi, type its password and tap Connect. Use 2.4 GHz Wi-Fi. The password stays on the bot: Poiara never sees it.",
+      screen ? "The bot does not restart. Its screen says Connected and shows its address: write it down." : "The bot does not restart. It prints Connected and its address in its log: write it down.",
+      "Setup closes after 15 minutes. Unplug the bot and plug it in again to reopen it.",
+      "Open the address on your phone and pick your city, to set the bot's time zone.",
+      ...(screen ? ["Picture wrong? Show the test picture on the bot's page. TOP LEFT should be at the top left, and each colour should match its name. If not, use the corrections there."] : []),
+      "To change Wi-Fi later, plug the bot in three times, each for less than 10 seconds.",
+    ],
+    needs: ["Your phone", "Your Wi-Fi name and password"],
+  };
+}
 
 export function buildGuide(p: ProjectDoc): GuideStep[] {
+  if (isKit(p.parts)) return kitGuide(p, wifiStep(p));
   const steps: GuideStep[] = [];
   const oled = has(p, "oled-1.3-sh1106");
   const buzzer = has(p, "buzzer-passive-12mm");
@@ -86,7 +137,6 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const servo = has(p, "servo-sg90");
   // The colour screen: the 2.4" on every new design, the 1.69" on bots already built with it.
   const tftPart: PartId | undefined = (["ips-2.4-st7789", "ips-1.69-st7789"] as const).find((id) => has(p, id));
-  const screen = hasScreen(p);
   const amp = has(p, "amp-max98357a");
   const mic = has(p, "mic-inmp441");
   const style = STYLES[p.shell.styleId];
@@ -96,15 +146,18 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   // The pieces on screen while wiring: the body and, on a nodding body, the head and neck.
   const wirePieces: PieceName[] = allPieces.filter((x) => x !== "back" && x !== "pin");
 
+  const kitLines = [
+    "Lay out every part from the parts list and the printed pieces.",
+    "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
+  ];
+  const kitNeeds = (name: (id: PartId) => string) => [...p.parts.map((x) => `${x.qty}× ${name(x.partId)}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge", ...(style.nods ? ["2 small cable ties"] : [])];
   steps.push({
     id: "kit",
     section: 1,
     title: "Check your kit",
-    instructions: [
-      "Lay out every part from the parts list and the printed pieces.",
-      "Count them against the list: one of each part, a bundle of jumper wires and the small screws.",
-    ],
-    needs: [...p.parts.map((x) => `${x.qty}× ${getPart(x.partId).name}`), "Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge", ...(style.nods ? ["2 small cable ties"] : [])],
+    instructions: kitLines,
+    needs: kitNeeds((id) => getPart(id).name),
+    ...(p.parts.some((x) => NAME_BEFORE[x.partId]) ? { was: { instructions: kitLines, needs: kitNeeds((id) => NAME_BEFORE[id] ?? getPart(id).name) } } : {}),
     scene: { pieces: allPieces, parts: "all", exploded: 1, anim: [], camera: "iso" },
     buy: p.parts.map((x) => {
       const part = getPart(x.partId);
@@ -362,24 +415,8 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
     id: "wifi",
     section: 9,
     title: "Connect to Wi-Fi",
-    instructions: [
-      screen ? "The screen says to join the Wi-Fi network whose name starts with Poiara-Setup." : "The bot is now waiting on the Wi-Fi network whose name starts with Poiara-Setup.",
-      "On your phone, open Wi-Fi settings and join it. A setup page opens (if not, tap your phone's “Sign in to network” message).",
-      CONFIGURE_WIFI,
-      screen
-        ? "The bot restarts and shows “Connected”, with its address. Write down the address on the bot's screen: it shows for a few seconds, each time the bot starts."
-        : "The bot restarts and prints “Connected” with its address in its log. Write down the address in the bot's log: it is printed each time the bot starts.",
-    ],
-    // Reworded when bots got their own names: no fixed network name or address any more. Ticks made before still count.
-    was: {
-      instructions: [
-        screen ? "The screen says to join a Wi-Fi network called Poiara-Setup." : "The bot opens a Wi-Fi network called Poiara-Setup.",
-        "On your phone, open Wi-Fi settings and join Poiara-Setup. A setup page opens (if not, open http://192.168.4.1).",
-        CONFIGURE_WIFI,
-        "The bot restarts and shows “Connected”, with its address: http://poiara.local.",
-      ],
-    },
-    needs: ["Your phone", "Your Wi-Fi name and password"],
+    ...wifiStep(p),
+    was: wifiBefore(hasScreen(p)),
     action: "wifi",
     scene: { pieces: wirePieces, parts: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : "none", highlight: oled ? ["oled-1.3-sh1106"] : tftPart ? [tftPart] : [], anim: [], camera: "front" },
   });

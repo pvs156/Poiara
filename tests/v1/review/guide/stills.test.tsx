@@ -3,12 +3,12 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act } from "react";
 
-const PICTURE = "data:image/png;base64,Q1VCRQ==";
-vi.mock("@/ui/Viewer", async () => {
+const PICTURE = "data:image/jpeg;base64,Q1VCRQ==";
+vi.mock("@/ui/guide/GuideStage", async () => {
   const { useEffect } = await import("react");
   return {
-    Viewer: ({ onReady }: { onReady: (c: unknown) => void }) => {
-      useEffect(() => void onReady({ toDataURL: () => PICTURE }));
+    GuideStage: ({ onStage }: { onStage: (s: unknown) => void }) => {
+      useEffect(() => void onStage({ still: async () => PICTURE }));
       return null;
     },
   };
@@ -24,7 +24,7 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { savePosition } from "@/commission/resume";
 import { tick } from "@/guide/progress";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 import { mount, type Mounted } from "../../_kit/render";
 import { openDesign } from "../../_kit/screens";
 

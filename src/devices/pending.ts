@@ -36,6 +36,7 @@ function buildChanges(was: Built, now: Built): PendingChange[] {
   const count = (n: number) => (n ? `${n} fitted` : "not fitted");
   for (const id of PART_IDS) {
     const [a, b] = [qty(was, id), qty(now, id)];
+    if (!a && !b) continue;
     add("rebuild", `part.${id}`, getPart(id).name, count(a), count(b));
     if (!a || !b) continue; // a new or removed part brings or takes its wires: one line is enough
     const pins = (d: Built) => new Map(d.pins.filter((p) => p.partId === id).map((p) => [p.partPin, p.boardPin]));

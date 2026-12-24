@@ -6,7 +6,7 @@ import { partSpec } from "@/catalog/partSpecs";
 import { buildGuide } from "@/guide/steps";
 import { partDrawing } from "@/sourcing/drawing";
 import { SOLDER_TEXT } from "@/sourcing/solder";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 const NOMINAL = "nominal, measure it";
 

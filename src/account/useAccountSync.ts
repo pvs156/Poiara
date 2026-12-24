@@ -5,7 +5,7 @@ import { upsertDesigns } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { designsApi, SignedOutError, type DesignsApi } from "./api";
 import { saveOne } from "./sync";
-import { useAccount } from "./useAccount";
+import { notSaved, useAccount } from "./useAccount";
 
 export const SAVE_DELAY_MS = 1500;
 /** The wait before trying a failed save again; it doubles up to the longest while saving keeps failing. */
@@ -17,7 +17,7 @@ export async function saveDirty(api: DesignsApi = designsApi) {
   const dirty = useProject.getState().designs.filter((d) => d.dirty);
   if (!dirty.length) return;
   useAccount.getState().setSync("saving");
-  let failed = false;
+  let failed: "full" | "offline" | null = null;
   for (const d of dirty) {
     try {
       const r = await saveOne(d, api, () => crypto.randomUUID(), useAccount.getState().me?.id);
@@ -30,10 +30,10 @@ export async function saveDirty(api: DesignsApi = designsApi) {
       live.apply(upsertDesigns({ designs: live.designs, openId: live.openId }, [saved, ...(r.extra ? [r.extra] : [])], r.renamedFrom ? { [r.renamedFrom]: saved.id } : {}));
     } catch (e) {
       if (e instanceof SignedOutError) return useAccount.getState().ended();
-      failed = true; // this one stays dirty and is tried again; the others still save
+      if (failed !== "offline") failed = notSaved(e); // this one stays dirty and is tried again; the others still save
     }
   }
-  useAccount.getState().setSync(failed ? "offline" : "saved");
+  useAccount.getState().setSync(failed ?? "saved");
 }
 
 export function useAccountSync() {

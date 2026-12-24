@@ -69,6 +69,8 @@ export const ProjectDocSchema = z.object({
   screenUpgradedAt: z.string().optional(),
   /** Set when an unbuilt design saved before the power hub was moved to it on load (shown as a note on the Parts step). */
   powerUpgradedAt: z.string().optional(),
+  /** When a design nobody had built or bought for was moved to the parts new bots are made from (the Parts step says so). */
+  partsUpgradedAt: z.string().optional(),
   /**
    * How the parts are placed: "legacy" (the hand-written layout built bots have) or "zones" (the placer). Set once,
    * when the design is created or first loaded, and never changed. Older saved designs have none (see layoutOf).

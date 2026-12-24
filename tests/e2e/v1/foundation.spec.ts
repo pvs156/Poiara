@@ -52,7 +52,7 @@ test("seedDesign() can open on a tab", async ({ page }) => {
 
 test("a design carrying every V1 field loads, and one with garbage in them loads with those fields dropped", async ({ page }) => {
   const doc = clock();
-  const full = { ...doc, template: { id: "desk-clock", version: 1 }, intake: { wifi: "yes" }, measured: ["esp32s3-devkitc1"], behavior: { rules: [] }, printer: "garbage", costs: 7, sourcing: [], sim: "x", commission: null, substitutes: {} };
+  const full = { ...doc, template: { id: "desk-clock", version: 1 }, intake: { wifi: "yes" }, measured: ["esp32s3-waveshare"], behavior: { rules: [] }, printer: "garbage", costs: 7, sourcing: [], sim: "x", commission: null, substitutes: {} };
   await seedDesign(page, full as unknown as ProjectDoc, { name: "Full" });
   await expect(page.getByTestId("design-name")).toHaveText("Full");
   await expectOpen(page);
@@ -63,7 +63,7 @@ test("a design carrying every V1 field loads, and one with garbage in them loads
   expect(saved.region).toBe("GB");
   expect(saved.template).toEqual({ id: "desk-clock", version: 1 });
   expect(saved.intake).toEqual({ wifi: "yes" });
-  expect(saved.measured).toEqual(["esp32s3-devkitc1"]);
+  expect(saved.measured).toEqual(["esp32s3-waveshare"]);
   expect(saved.behavior).toEqual({ rules: [] });
   for (const dropped of ["printer", "costs", "sourcing", "sim", "commission", "substitutes"]) expect(saved[dropped], dropped).toBeUndefined();
   expect(saved.parts).toEqual(JSON.parse(JSON.stringify(doc.parts)));

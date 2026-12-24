@@ -91,7 +91,7 @@ describe("parts library", () => {
     it("the power parts: a USB-C input out the back and a hub the kit's jumpers push onto", () => {
       const usb = getPart("usbc-power-in");
       expect(usb.category).toBe("power");
-      expect(usb.approved).toBe(true);
+      expect(usb.approved).toBe(false); // only older bots have it
       expect(usb.placement).toMatchObject({ zones: ["back-wall"], opening: true, priority: 25 });
       expect(usb.power).toMatchObject({ typicalMa: 0, peakMa: 0 });
       expect(usb.pins.map((x) => x.name)).toEqual(["VBUS_OUT", "GND_OUT"]);

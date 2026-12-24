@@ -5,7 +5,8 @@ import { useAccount } from "@/account/useAccount";
 import { canFlash } from "@/flash/flasher";
 import { exportProjectJson, useProject } from "@/model/store";
 
-function saveProjectFile() {
+/** The open design as a file, to open again anywhere. */
+export function saveProjectFile() {
   const url = URL.createObjectURL(new Blob([exportProjectJson(useProject.getState().project)], { type: "application/json" }));
   const a = document.createElement("a");
   a.href = url;

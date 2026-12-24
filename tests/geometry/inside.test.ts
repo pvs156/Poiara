@@ -5,6 +5,7 @@ import { cutOpen, CUT_X } from "@/geometry/inside";
 import { wireToBuy } from "@/geometry/wiring";
 import { unpackPiece } from "@/landing/meshData";
 import type { FeatureId, StyleId } from "@/model/ids";
+import { designWith } from "../v1/_kit/docs";
 import { bot, grown, loadCad } from "../v1/e/mesh";
 
 beforeAll(loadCad, 60000);
@@ -35,3 +36,8 @@ describe.each(DESIGNS)("%s, cut open", (_name, styleId, features, size, wire) =>
   });
   it("leaves the screen's frame whole", () => expect(made.inside.pieces.frame).toBeUndefined());
 });
+
+it("shows what holds the parts in a new Pod: the two clamps and the button's holder", () => {
+  const doc = designWith(["clock", "face", "alarm-sound", "dismiss-button"], "pod");
+  expect(Object.keys(cutOpen(doc, buildSolids(doc)).inside.pieces).sort()).toEqual(["back", "board-clamp", "body", "button-holder", "screen-clamp"]);
+}, 120000);

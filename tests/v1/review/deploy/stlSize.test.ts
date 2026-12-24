@@ -2,6 +2,7 @@
 import { it, expect, beforeAll } from "vitest";
 import { createRequire } from "node:module";
 import { buildPieces, initCad } from "@/geometry/build";
+import { piecesOf } from "@/geometry/styles";
 import { TEMPLATES } from "@/catalog/templates";
 import { instantiateTemplate } from "@/templates/instantiate";
 
@@ -24,7 +25,7 @@ function stlVolume(stl: Uint8Array): number {
 it("a Pod's print files stay under 10 MB each and keep the solid's volume to 0.05%", async () => {
   const pod = TEMPLATES.map((t) => instantiateTemplate(t)).find((d) => d.shell.styleId === "pod")!;
   const { pieces } = await buildPieces(pod);
-  expect(pieces.map((p) => p.name)).toEqual(["body", "back"]);
+  expect(pieces.map((p) => p.name)).toEqual(piecesOf(pod));
   for (const p of pieces) {
     expect(p.stl.byteLength, p.name).toBeLessThan(10_000_000);
     expect(Math.abs(stlVolume(p.stl) - p.volume) / p.volume, p.name).toBeLessThan(0.0005);

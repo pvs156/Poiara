@@ -4,6 +4,7 @@ import { boardText } from "@/firmware/compat";
 import type { InstallResult } from "@/firmware/install";
 import type { FirmwareManifest } from "@/firmware/manifest";
 import { earlierReleases, NO_EARLIER } from "@/firmware/releases";
+import { silentBot } from "@/flash/ports";
 import { editableDiff, editableOf } from "@/devices/fields";
 import { suffixOf } from "@/devices/logic";
 import type { VersionReport } from "@/devices/usb";
@@ -81,8 +82,8 @@ function reportText(r: VersionReport | "waiting", wanted: string): string {
   if (r === "waiting") return "Waiting for the bot to say which version it runs…";
   if (r.kind === "same") return `The bot reported version ${r.version}.`;
   if (r.kind === "different") return `The bot reported version ${r.version}, not ${wanted}.`;
-  if (r.kind === "other") return `Another robot answered (${suffixOf(r.mac)}) — not confirmed.`;
-  return "The bot did not answer yet — not confirmed.";
+  if (r.kind === "other") return `Another robot answered (${suffixOf(r.mac)}), not confirmed.`;
+  return "The bot did not answer yet, not confirmed.";
 }
 
 /** The bot had a name, time zone, blink or nod that this install replaced. */
@@ -113,7 +114,7 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: { s
                   ? "It may still run the older firmware. Unplug it, plug it back in and ask again. If it says the same, install again."
                   : report.kind === "other"
                     ? "Plug in the bot you installed, then ask again."
-                    : "It may still be restarting. If its screen shows the Wi-Fi setup, finish that first, then ask again."}
+                    : silentBot("ask again")}
               </p>
               <button className="msg-btn" onClick={() => void ask()}>
                 Ask the bot again
@@ -128,7 +129,13 @@ export function InstallOutcome({ install: { state, ask }, done }: { install: { s
                 : `Saved in Devices as ${result.settings.name} (${suffixOf(result.mac)}).`}
           </p>
           {result.mac && !writeError && replacedOwn(result) && <p className="small">The settings it had before are saved in Devices, under Change settings.</p>}
-          {needsKey && <p className="issue">Voice needs one more step: install again while you&apos;re online.</p>}
+          {needsKey && (
+            <p className="issue">
+              {result.keyLimit
+                ? "Speech and voice aren't on yet: Poiara has reached today's limit for new voice keys. Everything else is installed. Install again tomorrow to turn them on."
+                : "Speech and voice need one more step: install again while you're online."}
+            </p>
+          )}
         </>
       )}
       {phase === "error" && error && (

@@ -1,5 +1,8 @@
 /** print/PRINT-SETTINGS.txt, written from the design's printer. Pure. */
+import { colourName } from "@/model/plastics";
 import type { CouponId } from "@/geometry/coupons";
+import { measureFirst, measureLine } from "@/geometry/kit/measure";
+import { isKit } from "@/geometry/kit/layout";
 import { BOARD_LIFT, PIN_DEPTH, STYLES, edgeOf } from "@/geometry/styles";
 import { PRESET_NOTE, isCustom } from "@/catalog/printers";
 import type { ProjectDoc } from "@/model/project";
@@ -9,8 +12,21 @@ import { EDGE_MARGIN } from "./plates";
 import { ASSUMED_BED, formatSize, namedBed, tooBigText, type Prep } from "./prep";
 import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3, unknownPrinter } from "./profile";
 
+/** The current bodies: every holder inside is drawn to print by itself; what is left is on the outside, or a wide flat roof. */
+function kitSupports({ shell }: Pick<ProjectDoc, "shell">): string {
+  if (!STYLES[shell.styleId].nods)
+    return `on for the body, from the bed only. It prints on its face. The supports go under the shallow recess round the
+screen, 2 mm above the bed, and under the two feet and the button's ring on the outside. Nothing inside needs any.
+The other pieces: off.`;
+  const e = edgeOf(shell.params);
+  return `on for the head and the body, under their flat roofs only: each is about ${(shell.params.width - Math.max(4, 2 * e)).toFixed(0)} mm across, more
+than most printers can bridge cleanly. Tree supports are the easiest to take out: through the open bottom of the head and the
+open back of the body. If your slicer lets you paint supports, paint just the inside of the two roofs. The other pieces: off.`;
+}
+
 /** What this body needs from supports, in terms of its own pieces only. */
-export function supportText(doc: Pick<ProjectDoc, "shell">): string {
+export function supportText(doc: Pick<ProjectDoc, "shell" | "parts">): string {
+  if (isKit(doc.parts)) return kitSupports(doc);
   if (!STYLES[doc.shell.styleId].nods)
     return `on, and allowed everywhere, not only from the bed. The body prints on its face. Inside it, the two board posts
 (blocks of about 22 × ${BOARD_LIFT + PIN_DEPTH} mm that carry the ends of the board) stick out of the floor wall and start in the air, with the
@@ -26,7 +42,7 @@ that with part cooling on.${e ? " They start from the rounded edge, so expect a 
  * `coupons`: the fit-test pieces in this pack; "failed" when they couldn't be cut; null when none were asked for.
  * The words name only pieces this bot has: a Pod's text says nothing about parts it doesn't have.
  */
-export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer" | "brief">, prep: Prep, coupons: CouponId[] | "failed" | null): string {
+export function settingsText(doc: Pick<ProjectDoc, "shell" | "parts" | "printer" | "brief">, prep: Prep, coupons: CouponId[] | "failed" | null): string {
   const { printer, pieces, plates, total } = prep;
   const s = sliceSettings(printer);
   const name = unknownPrinter(doc);
@@ -46,7 +62,7 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer" | "brief"
     coupons === "failed"
       ? "The fit-test pieces couldn't be made for this pack. In Poiara, use \"Download fit-test pieces\" on the Export tab.\n"
       : coupons?.length
-        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${couponLines(doc.shell.styleId, coupons, "coupons/")}\n`
+        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${couponLines(doc.shell.styleId, coupons, "coupons/", isKit(doc.parts))}\n`
         : "Before the full shell, print the small fit-test pieces: \"Download fit-test pieces\" on Poiara's Export tab.\n";
   return `Poiara print settings
 =====================
@@ -54,7 +70,7 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "printer" | "brief"
 Printer: ${namedBed(printer)}
 ${source}
 Slicer: ${printer.slicer === "other" ? "any (none picked)" : printer.slicer}
-Material: ${printer.material}, one colour per piece (${doc.shell.params.color})
+Material: ${printer.material}, one colour per piece (${colourName(doc.shell.params.color)})
 Nozzle: ${printer.nozzleMm} mm
 Layer height: ${s.layerMm} mm
 Walls: ${s.walls} perimeters
@@ -85,7 +101,7 @@ What these numbers assume
 - Time is that plastic laid down at ${SPEED_MM_S.slow} to ${SPEED_MM_S.fast} mm/s on average, in ${s.layerMm} mm layers. Heating up and changing plates come on top.
 - Slicers slow down for small layers so they can cool: the slow end counts at least ${MIN_LAYER_S} seconds a layer.
 - Supports, brims and waste are not counted.
-- The sizes of the parts inside are from Poiara's catalogue, not a datasheet. Measure yours with calipers and adjust the shape in Poiara if anything is off.
+${isKit(doc.parts) ? `- Sizes that differ between sellers, or that no drawing gives: measure these before you print.\n${measureFirst(doc.parts).map((m) => `  - ${measureLine(m)}`).join("\n") || "  - (none for this design)"}` : "- The sizes of the parts inside are from Poiara's catalogue, not a datasheet. Measure yours with calipers and adjust the shape in Poiara if anything is off."}
 - Nobody at Poiara has printed this design. Watch the first layers.
 `;
 }

@@ -6,9 +6,8 @@ import { expectEmpty, expectOpen, more, showPanel } from "./panel";
 
 const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message Poiara" });
-const OFFLINE_ANSWER = "I can't answer questions while I'm offline. The Wiring, Code and Build guide tabs explain each step.";
+const OFFLINE_ANSWER = "I can't answer that one right now. Ask me again in a little while.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
-const UNDO_GONE = "Undo isn't available after later changes.";
 
 async function fresh(page: Page) {
   await page.goto("/make");
@@ -43,42 +42,42 @@ const storedStyle = (page: Page) =>
 test("the first message starts the design: reply, change notes and the clock's parts", async ({ page }) => {
   await fresh(page);
   await say(page, "a retro tv clock that beeps");
-  await expect(chatLog(page).getByText(/^This Retro TV shows the time/)).toBeVisible();
+  await expect(chatLog(page).getByText(/^Here is a Retro TV that shows the time/)).toBeVisible();
   await expect(chatLog(page).getByRole("list", { name: "Changes" })).toContainText("Body → Retro TV");
   await showPanel(page, "Parts");
   const table = page.getByRole("tabpanel", { name: "Parts" }).getByRole("table");
-  await expect(table).toContainText("ESP32-S3 DevKitC-1 board");
-  await expect(table).toContainText("Passive buzzer 12 mm");
-  await expect(table).toContainText("IPS colour screen");
+  await expect(table).toContainText("ESP32-S3-DEV-KIT-N8R8-M board");
+  await expect(table).toContainText("TDK PS1240P02BT buzzer");
+  await expect(table).toContainText("Waveshare 2.4inch LCD Module");
 });
 
-test("wider shows 122 → 127 with Undo; Undo restores it, then says it is gone", async ({ page }) => {
+test("wider shows 122 → 127 with Undo; Undo restores it, then says so", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("122 → 127");
+  await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await more(page, "Adjust");
   await expect(page.getByLabel("Width", { exact: true })).toHaveValue("122");
-  await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
+  await expect(chatLog(page).getByText("Undone", { exact: true })).toBeVisible();
 });
 
-test("moving a size slider in Adjust makes that change's Undo unavailable", async ({ page }) => {
+test("moving a size slider in Adjust turns that change's Undo into a way back to it", async ({ page }) => {
   await startRetro(page);
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("122 → 127");
+  await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
   await expect(chatLog(page).getByRole("button", { name: "Undo" }).last()).toBeVisible();
   await more(page, "Adjust");
   const width = page.getByLabel("Width", { exact: true });
   await width.fill("70");
   await width.press("Tab");
-  await expect(chatLog(page).getByText(UNDO_GONE).last()).toBeVisible();
+  await expect(chatLog(page).getByRole("button", { name: "Go back to this version" }).last()).toBeVisible();
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
 });
 
 test("looking at the Code tab after a chat change keeps that change's Undo", async ({ page }) => {
   await startRetro(page);
   await say(page, "add a speaker");
-  await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
+  await expect(chatLog(page).getByText(/^Added a speaking voice\./).last()).toBeVisible();
   await showPanel(page, "Code");
   await expect(page.getByRole("region", { name: "Code", exact: true })).toBeVisible();
   await page.waitForTimeout(1000); // the Code panel records the firmware status once it has loaded
@@ -92,10 +91,10 @@ test("looking at the Code tab after a chat change keeps that change's Undo", asy
 test("with no Claude key the offline note shows once across several messages", async ({ page }) => {
   await startRetro(page);
   await say(page, "add a speaker");
-  await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
+  await expect(chatLog(page).getByText(/^Added a speaking voice\./).last()).toBeVisible();
   await say(page, "make it wider");
-  await expect(chatLog(page)).toContainText("122 → 127");
-  await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
+  await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
+  await expect(chatLog(page).getByText("The AI isn't answering", { exact: false })).toHaveCount(1);
 });
 
 test("a question gets the offline answer, word for word", async ({ page }) => {
@@ -148,7 +147,7 @@ test("a built design: asking for a feature it already has doesn't ask first or c
   await expect.poll(() => storedStyle(page)).toBe("retro-tv");
   const before = await storedDoc(page);
   await say(page, "add a clock");
-  await expect(chatLog(page).getByText("Nothing in your design changed.")).toBeVisible();
+  await expect(chatLog(page).getByText("It already shows the time.")).toBeVisible();
   await expect(chatLog(page).getByText(BUILT_CONFIRM)).toHaveCount(0);
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -164,10 +163,10 @@ for (const [label, fail] of [
     await page.route("**/api/chat", fail);
     await startRetro(page);
     await say(page, "add a speaker");
-    await expect(chatLog(page).getByText(/^Added Speaks out loud\./).last()).toBeVisible();
+    await expect(chatLog(page).getByText(/^Added a speaking voice\./).last()).toBeVisible();
     await say(page, "make it wider");
-    await expect(chatLog(page)).toContainText("122 → 127");
-    await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
+    await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
+    await expect(chatLog(page).getByText("The AI isn't answering", { exact: false })).toHaveCount(1);
   });
 }
 

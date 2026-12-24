@@ -26,7 +26,7 @@ describe("readinessOf with sizes and evidence", () => {
     expect(read(sized({ [k]: doc.shell.params[k] + 0.5 }), [ENTRY])).toBe("experimental");
   });
   it("one changed part reads experimental", () => {
-    expect(read({ ...doc, parts: doc.parts.map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "ips-1.69-st7789" as const } : l)) }, [ENTRY])).toBe("experimental");
+    expect(read({ ...doc, parts: doc.parts.map((l) => (l.partId === "ips-2.4-ili9341" ? { ...l, partId: "ips-1.69-st7789" as const } : l)) }, [ENTRY])).toBe("experimental");
     expect(read({ ...doc, parts: doc.parts.slice(1) }, [ENTRY])).toBe("experimental");
   });
   it("an entry without sizes still matches any size, as before", () => {

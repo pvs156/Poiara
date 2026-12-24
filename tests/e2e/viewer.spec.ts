@@ -45,18 +45,19 @@ test("the guide's 3D view rests once it is drawn, and wakes for the next wire an
   await expect(page.locator(".model-status")).toHaveCount(0, { timeout: 90_000 });
   await expect.poll(() => during(page, 1500), { timeout: 60_000 }).toBe(0);
 
-  const before = await canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const picture = async () => (await canvas.screenshot()).toString("base64");
+  const before = await picture();
   await page.locator(".panel-nav").getByRole("button", { name: "Next" }).click();
-  await expect.poll(() => canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL())).not.toBe(before);
+  await expect.poll(picture).not.toBe(before);
   await expect.poll(() => during(page, 1500), { timeout: 60_000 }).toBe(0);
 
-  const still = await canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+  const still = await picture();
   const b = (await canvas.boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2 + 90, b.y + b.height / 2, { steps: 5 });
   await page.mouse.up();
-  await expect.poll(() => canvas.evaluate((c) => (c as HTMLCanvasElement).toDataURL())).not.toBe(still);
+  await expect.poll(picture).not.toBe(still);
   await expect.poll(() => during(page, 1500), { timeout: 60_000 }).toBe(0);
 });
 

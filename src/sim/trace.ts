@@ -326,10 +326,7 @@ function itemsOf(t: Timeline, missed: number[]): Item[] {
     const press = event.name === "button" || event.name === "alert.stop" ? presses.find((e) => !reported.has(e) && pressEnd(e) === ms) : undefined;
     const follows = ms === last;
     last = ms;
-    if (event.name === "boot") {
-      const slow = !stateAt(t, ms).online;
-      return item(`Press the RST button on the bot's board.${slow ? " Without Wi-Fi it takes about three minutes to start." : ""}`, { person: true, start: starts.findIndex((e) => e.ms === ms) });
-    }
+    if (event.name === "boot") return item("Press the RST button on the bot's board.", { person: true, start: starts.findIndex((e) => e.ms === ms) });
     if (press) {
       reported.add(press);
       return item(instruction(press)!, { person: true });

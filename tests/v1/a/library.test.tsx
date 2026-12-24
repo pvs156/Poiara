@@ -81,7 +81,7 @@ describe("opening a template", () => {
     await click(button(m.host, "Customize Desk clock"));
     expect(store().designs).toHaveLength(1);
     expect(store().openId).toBe(id);
-    expect(store().project.template).toEqual({ id: "desk-clock", version: 1 });
+    expect(store().project.template).toEqual({ id: "desk-clock", version: 2 });
     expect(templateStatus(store().project)).toEqual({ kind: "matches", diffs: [] });
     expect(store().project.region).toBe("GB");
     expect([useUi.getState().tab, useUi.getState().mode]).toEqual(["bot", "design"]);
@@ -89,7 +89,7 @@ describe("opening a template", () => {
   it("Build opens it on the Export tab", async () => {
     m = await mount(<EmptyState />);
     await click(button(m.host, "Build Reminder bot"));
-    expect(store().project.template).toEqual({ id: "reminder-bot", version: 1 });
+    expect(store().project.template).toEqual({ id: "reminder-bot", version: 2 });
     expect(useUi.getState().tab).toBe("export");
   });
   it("never overwrites a design that has parts: it adds a second one and drops the old model", () => {

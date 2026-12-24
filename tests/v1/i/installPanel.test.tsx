@@ -46,7 +46,7 @@ const until = async (ok: () => boolean) => {
   expect(ok()).toBe(true);
 };
 const install = async () => {
-  await click([...m.host.querySelectorAll("button")].find((b) => /Install to my bot|install again/.test(b.textContent ?? "")));
+  await click([...m.host.querySelectorAll("button")].find((b) => /Install to my bot|Install again/.test(b.textContent ?? "")));
   await until(() => !text().includes("Installing…"));
 };
 
@@ -77,7 +77,7 @@ describe("an install that succeeds", () => {
   it("adds the robot with the installed design, names it after the design, and announces it once", async () => {
     const { project, openId } = useProject.getState();
     await install();
-    expect(text()).toContain("Done. The bot is restarting — go to the next step.");
+    expect(text()).toContain("Done. The bot is restarting. Go to the next step.");
     expect(text()).toContain("Saved in Devices as Clocky (E4F5).");
     const [r, ...rest] = useDevices.getState().data.devices;
     expect(rest).toEqual([]);

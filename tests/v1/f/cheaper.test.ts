@@ -9,7 +9,7 @@ import { deriveFor } from "@/derive/design";
 import { FEATURE_IDS, type FeatureId, type PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { allowedFeatures } from "@/geometry/styles";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 
 const on = (doc: ProjectDoc) => doc.features.filter((f) => f.enabled).map((f) => f.id);
 const input = (doc: ProjectDoc, budgetUsd?: number | "unknown"): CostInput => ({ doc: budgetUsd === undefined ? doc : { ...doc, intake: { budgetUsd } }, inventory: [], pieceVolumesMm3: null });

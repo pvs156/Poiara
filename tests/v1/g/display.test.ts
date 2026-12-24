@@ -5,7 +5,7 @@ import type { FeatureId } from "@/model/ids";
 import { drawView, SCREEN_SIZE, type Pen } from "@/sim/screen";
 import type { ScreenView } from "@/sim/types";
 import { describeHost, hostCpp } from "../_kit/hostCpp";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 const host = hostCpp("tests/v1/g/host/display_host.cpp", { flags: ["-I", "tests/v1/g/host/shim"] });
 const KINDS = Object.keys(SCREEN_SIZE) as DisplayKind[];

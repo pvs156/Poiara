@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
 import { deriveFor } from "@/derive/design";
-import { chatRules, OFFLINE_ANSWER } from "@/chat/rules";
+import { chatRules, OFFLINE_ANSWER, OFFLINE_QUESTION } from "@/chat/rules";
 import { EditSchema } from "@/chat/edits";
 
 const classic = (): ProjectDoc => {
@@ -14,7 +14,8 @@ const P = () => classic().shell.params;
 
 describe("chatRules on a design with parts", () => {
   it("says the offline answer verbatim", () => {
-    expect(OFFLINE_ANSWER).toBe("I can't answer questions while I'm offline. The Wiring, Code and Build guide tabs explain each step.");
+    expect(OFFLINE_ANSWER).toBe("I didn't get that one. Try it in other words, such as \"make it blue\", \"add a face\" or \"remind me to stretch at 3 pm\".");
+    expect(OFFLINE_QUESTION).toBe("I can't answer that one right now. Ask me again in a little while.");
   });
 
   it("adds and removes features", () => {
@@ -55,7 +56,7 @@ describe("chatRules on a design with parts", () => {
   it("answers questions with the offline answer and no edits", () => {
     const r = chatRules("what does the servo do?", classic());
     expect(r.edits).toEqual([]);
-    expect(r.reply).toBe(OFFLINE_ANSWER);
+    expect(r.reply).toBe(OFFLINE_QUESTION);
     expect(r.source).toBe("rules");
     expect(chatRules("what does the speaker do?", classic()).edits).toEqual([]);
     expect(chatRules("blah blah", classic()).reply).toBe(OFFLINE_ANSWER);

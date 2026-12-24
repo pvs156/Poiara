@@ -39,6 +39,8 @@ export type Part = {
   aliSearch: string;
   wireColors: Record<string, string>;
   extra?: Record<string, number>;
+  /** How sure the size is: read off its maker's drawing, or worked out from pictures and the seller's words. */
+  sizeFrom?: "drawing" | "estimate";
   /** Only approved parts are offered for new designs; unapproved ones stay so built designs still resolve. */
   approved: boolean;
   placement?: PlacementRule;
@@ -68,7 +70,7 @@ export const PARTS: Part[] = [
     search: "ESP32-S3-DevKitC-1 N8R8",
     aliSearch: "ESP32-S3-DevKitC-1",
     wireColors: {},
-    approved: true,
+    approved: false,
     placement: { zones: ["floor"], facing: "inside", clearance: 3, opening: true, priority: 0 },
     power: { rail: "5V", typicalMa: 100, peakMa: 340 },
   },
@@ -114,7 +116,7 @@ export const PARTS: Part[] = [
     search: "passive buzzer 12mm 3.3V",
     aliSearch: "passive buzzer 12mm",
     wireColors: { "+": "orange" },
-    approved: true,
+    approved: false,
     placement: { zones: ["left-wall", "back-wall"], facing: "out", clearance: 1, opening: true, priority: 70 },
     power: { rail: "3V3", typicalMa: 20, peakMa: 30 },
   },
@@ -135,7 +137,7 @@ export const PARTS: Part[] = [
     search: "12x12 tactile push button cap",
     aliSearch: "12x12x7.3 tactile switch",
     wireColors: { A: "green" },
-    approved: true,
+    approved: false,
     placement: { zones: ["head-inside", "back-wall"], facing: "up", clearance: 1, opening: true, priority: 60 },
     power: { rail: "3V3", typicalMa: 0.1, peakMa: 0.4 },
   },
@@ -156,7 +158,7 @@ export const PARTS: Part[] = [
       { name: "GND", kind: "gnd" },
     ],
     voltage: 5,
-    price: 3,
+    price: 4,
     search: "SG90 micro servo",
     aliSearch: "SG90 servo",
     wireColors: { Signal: "orange" },
@@ -224,14 +226,14 @@ export const PARTS: Part[] = [
     wireColors: { SCL: "yellow", SDA: "blue", CS: "green", DC: "green", RES: "green", BLK: "green" },
     /** Visible area and its centre relative to the board centre (landscape, mm); pinSide -1 = header on the left, +1 = right. */
     extra: { visW: 48.96, visH: 36.72, visOffX: 0, visOffY: 0, pinSide: -1 },
-    approved: true,
+    approved: false,
     placement: { zones: ["head-front", "front-window"], facing: "out", clearance: 2, opening: true, priority: 10 },
     power: { rail: "3V3", typicalMa: 60, peakMa: 80 },
   },
   {
     /** Power: typical 50 mA, peak 250 mA into the 1 W speaker. Source: Analog Devices (Maxim) MAX98357A datasheet (quiescent 2.4 mA at 3.7 V; 3.2 W into 4 Ohm at 5 V), peak scaled to 1 W into 8 Ohm at about 90 percent efficiency. */
     id: "amp-max98357a",
-    name: "MAX98357A I²S amplifier board",
+    name: "MAX98357A I²S amplifier board (pins and terminal soldered)",
     category: "audio",
     size: [17.8, 19.4, 3],
     mountHoles: [],
@@ -244,9 +246,9 @@ export const PARTS: Part[] = [
       { name: "DIN", kind: "gpio" },
     ],
     voltage: 5,
-    price: 6,
-    search: "MAX98357A I2S amplifier breakout",
-    aliSearch: "MAX98357A I2S",
+    price: 6.99,
+    search: "MAX98357A I2S amplifier pre-soldered headers screw terminal",
+    aliSearch: "MAX98357A I2S soldered header terminal",
     wireColors: { BCLK: "purple", LRC: "purple", DIN: "purple" },
     approved: true,
     // Beside its speaker first: the speaker leads screw into the amp's terminals.
@@ -256,7 +258,7 @@ export const PARTS: Part[] = [
   {
     /** Power: driven by the amp; its draw is counted on the amp. Source: 28 mm 8 Ohm 1 W speaker listings (rated 1 W). */
     id: "speaker-28mm",
-    name: "28 mm 8 Ω speaker",
+    name: "28 mm 8 Ω speaker with wires (PUI AS02808MR-LW152-R)",
     category: "audio",
     size: [28, 28, 5],
     mountHoles: [],
@@ -264,8 +266,8 @@ export const PARTS: Part[] = [
     // No board pins: its two wires screw into the amplifier's terminals.
     pins: [],
     voltage: 5,
-    price: 2,
-    search: "28mm 8 ohm 1W speaker",
+    price: 4,
+    search: "PUI Audio AS02808MR-LW152-R speaker 28mm 8 ohm",
     aliSearch: "28mm 8ohm speaker",
     wireColors: {},
     approved: true,
@@ -275,7 +277,7 @@ export const PARTS: Part[] = [
   {
     /** Power: typical 1.4 mA, peak 2 mA. Source: TDK InvenSense INMP441 datasheet (supply current 1.4 mA at 1.8-3.3 V). */
     id: "mic-inmp441",
-    name: "INMP441 I²S microphone board",
+    name: "INMP441 I²S microphone board (pins soldered)",
     category: "input",
     size: [14, 14, 3],
     mountHoles: [],
@@ -289,9 +291,9 @@ export const PARTS: Part[] = [
       { name: "SD", kind: "gpio" },
     ],
     voltage: 3.3,
-    price: 4,
-    search: "INMP441 I2S microphone module",
-    aliSearch: "INMP441",
+    price: 9.99,
+    search: "INMP441 I2S microphone module pre-soldered pins",
+    aliSearch: "INMP441 soldered pin header",
     wireColors: { SCK: "white", WS: "white", SD: "white" },
     approved: true,
     placement: { zones: ["right-wall", "left-wall"], facing: "out", clearance: 1, opening: true, priority: 50 },
@@ -323,7 +325,7 @@ export const PARTS: Part[] = [
     search: "USB-C female breakout screw terminal 5.1k",
     aliSearch: "type-c female screw terminal 5.1K",
     wireColors: {},
-    approved: true,
+    approved: false,
     placement: { zones: ["back-wall"], facing: "out", clearance: 2, opening: true, priority: 25 },
     power: { rail: "5V", typicalMa: 0, peakMa: 0 },
   },
@@ -358,7 +360,7 @@ export const PARTS: Part[] = [
     search: "power distribution board 2.54 pin header 5V 3.3V GND screw terminal",
     aliSearch: "power distribution board pin header 5V 3.3V GND terminal",
     wireColors: {},
-    approved: true,
+    approved: false,
     placement: { zones: ["floor"], facing: "up", clearance: 2, opening: false, priority: 30, headroom: 15 },
     power: { rail: "5V", typicalMa: 0, peakMa: 0 },
     ports: { "5V": 8, "3V3": 8, GND: 8 },
@@ -377,7 +379,7 @@ export const PARTS: Part[] = [
     search: "USB-C power adapter 5V 3A",
     aliSearch: "USB C charger 5V 3A",
     wireColors: {},
-    approved: true,
+    approved: false,
   },
   {
     id: "wires-dupont-ff-20",
@@ -388,7 +390,7 @@ export const PARTS: Part[] = [
     cutouts: [],
     pins: [],
     voltage: 3.3,
-    price: 0.1,
+    price: 9.95,
     search: "dupont jumper wires female female 20cm",
     aliSearch: "dupont jumper wire female female 20cm",
     wireColors: {},
@@ -406,6 +408,156 @@ export const PARTS: Part[] = [
     price: 0.05,
     search: "M2x8 self tapping screws",
     aliSearch: "M2x8 self tapping screw",
+    wireColors: {},
+    approved: true,
+  },
+  {
+    /**
+     * The board new designs are made for: its pins already soldered (the "-M" at the end of the name), four corner holes and
+     * one USB-C port in the middle of a short end. Outline, holes and pin rows are from its maker's drawing; the heights and how
+     * far the port sticks out are read off pictures (src/geometry/kit/layout.ts).
+     * Power: typical 100 mA, peak 340 mA with Wi-Fi on (Espressif ESP32-S3 datasheet). The whole bot is powered through this
+     * port: a 1 A diode on the board passes the 5 V on to the 5V pin, and USB_BUDGET_MA in src/derive/budgets.ts stays well
+     * under it. The port has the resistors a USB-C to USB-C cable needs.
+     */
+    id: "esp32s3-waveshare",
+    name: "ESP32-S3-DEV-KIT-N8R8-M board",
+    category: "board",
+    size: [63.3, 25.4, 13.6],
+    sizeFrom: "drawing",
+    mountHoles: [
+      { x: -29.85, y: -10.9, d: 1.6 },
+      { x: 29.85, y: -10.9, d: 1.6 },
+      { x: -29.85, y: 10.9, d: 1.6 },
+      { x: 29.85, y: 10.9, d: 1.6 },
+    ],
+    cutouts: [{ face: "back", shape: "rect", w: 13.5, h: 7.5, offset: [0, 0] }],
+    pins: [],
+    voltage: 3.3,
+    price: 10.99,
+    search: "Waveshare ESP32-S3-DEV-KIT-N8R8-M",
+    aliSearch: "Waveshare ESP32-S3-DEV-KIT-N8R8-M",
+    wireColors: {},
+    approved: true,
+    placement: { zones: ["floor"], facing: "up", clearance: 0, opening: true, priority: 0 },
+    power: { rail: "5V", typicalMa: 100, peakMa: 340 },
+  },
+  {
+    /**
+     * Waveshare 2.4inch LCD Module (SKU 18366). Outline, holes and picture area are from its maker's drawing. The picture's
+     * place on the board is measured off that drawing's image. Its thickness is from the 2.0 inch sister screen: the holder
+     * takes 3.5 to 5 mm. Its socket is on the back, on the right seen from the front; the cable in the box ends in eight
+     * separate female plugs, so it needs no jumper wires. Power: as the older 2.4 inch screen.
+     */
+    id: "ips-2.4-ili9341",
+    name: "Waveshare 2.4inch LCD Module (ILI9341, 240×320)",
+    category: "display",
+    size: [70.5, 43.3, 4],
+    sizeFrom: "drawing",
+    mountHoles: [
+      { x: -32.75, y: -19.15, d: 3 },
+      { x: 32.75, y: -19.15, d: 3 },
+      { x: -32.75, y: 19.15, d: 3 },
+      { x: 32.75, y: 19.15, d: 3 },
+    ],
+    cutouts: [{ face: "front", shape: "rect", w: 48.96, h: 36.72, offset: [2.3, 0.5] }],
+    pins: [
+      { name: "VCC", kind: "power" },
+      { name: "GND", kind: "gnd" },
+      { name: "DIN", kind: "gpio" },
+      { name: "CLK", kind: "gpio" },
+      { name: "CS", kind: "gpio" },
+      { name: "DC", kind: "gpio" },
+      { name: "RST", kind: "gpio" },
+      { name: "BL", kind: "gpio" },
+    ],
+    voltage: 3.3,
+    price: 10.99,
+    search: "Waveshare 2.4inch LCD Module ILI9341",
+    aliSearch: "Waveshare 2.4inch LCD Module",
+    wireColors: { DIN: "blue", CLK: "yellow", CS: "green", DC: "green", RST: "green", BL: "green" },
+    extra: { visW: 48.96, visH: 36.72, visOffX: 2.3, visOffY: 0.5, pinSide: 1, centred: 1 },
+    approved: true,
+    placement: { zones: ["head-front", "front-window"], facing: "out", clearance: 0, opening: true, priority: 10 },
+    power: { rail: "3V3", typicalMa: 60, peakMa: 80 },
+  },
+  {
+    /** Adafruit 4431: a button with its cap on a small board with two holes and a socket for a cable, five in a pack. Sizes from its maker's 3D model. Power: pull-up current only. */
+    id: "button-adafruit-4431",
+    name: "Adafruit STEMMA wired button (product 4431, 5-pack)",
+    category: "input",
+    size: [20.8, 27.8, 14.1],
+    sizeFrom: "drawing",
+    mountHoles: [
+      { x: -7.4, y: 11.5, d: 3.2 },
+      { x: 7.4, y: 11.5, d: 3.2 },
+    ],
+    cutouts: [{ face: "top", shape: "circle", w: 12.4, h: 12.4, offset: [0, 0] }],
+    pins: [
+      { name: "white", kind: "gpio" },
+      { name: "black", kind: "gnd" },
+    ],
+    voltage: 3.3,
+    price: 7.5,
+    search: "Adafruit 4431 STEMMA wired tactile push-button pack",
+    aliSearch: "Adafruit 4431",
+    wireColors: { white: "white" },
+    extra: { capFromEdge: 9 },
+    approved: true,
+    placement: { zones: ["head-inside"], facing: "up", clearance: 0, opening: true, priority: 60 },
+    power: { rail: "3V3", typicalMa: 0.1, peakMa: 0.4 },
+  },
+  {
+    /** The cables in the button's pack end in pins, which do not go on the board's pins. This one ends in female plugs. */
+    id: "cable-jst-ph3",
+    name: "Adafruit STEMMA cable with female plugs (3 wires, product 3894)",
+    category: "consumable",
+    size: [0, 0, 0],
+    mountHoles: [],
+    cutouts: [],
+    pins: [],
+    voltage: 3.3,
+    price: 1.25,
+    search: "Adafruit 3894 JST PH 2mm 3-pin to female socket cable 200mm",
+    aliSearch: "JST PH2.0 3 pin to dupont female cable 20cm",
+    wireColors: {},
+    approved: true,
+  },
+  {
+    /** TDK PS1240P02BT, a piezo buzzer (Adafruit product 160). No + or −. Size from its maker's datasheet. Power: a few mA, driven by a signal pin. */
+    id: "buzzer-ps1240",
+    name: "TDK PS1240P02BT buzzer (Adafruit product 160)",
+    category: "audio",
+    size: [12.2, 12.2, 6.5],
+    sizeFrom: "drawing",
+    mountHoles: [],
+    cutouts: [{ face: "left", shape: "circle", w: 3, h: 3, offset: [0, 0] }],
+    pins: [
+      { name: "leg 1", kind: "pwm" },
+      { name: "leg 2", kind: "gnd" },
+    ],
+    voltage: 3.3,
+    price: 1.5,
+    search: "TDK PS1240P02BT piezo buzzer Adafruit 160",
+    aliSearch: "PS1240P02BT piezo buzzer",
+    wireColors: { "leg 1": "orange" },
+    approved: true,
+    placement: { zones: ["left-wall"], facing: "out", clearance: 0, opening: true, priority: 70 },
+    power: { rail: "3V3", typicalMa: 3, peakMa: 10 },
+  },
+  {
+    /** Any charger of 1 A or more: the bot draws under 500 mA. It plugs into the board's own USB-C port with the cable the software is installed with. */
+    id: "charger-usbc-5v",
+    name: "USB-C phone charger (5V, 1A or more)",
+    category: "consumable",
+    size: [0, 0, 0],
+    mountHoles: [],
+    cutouts: [],
+    pins: [],
+    voltage: 5,
+    price: 8.74,
+    search: "USB-C charger 5V 3A 15W",
+    aliSearch: "USB C charger 5V 3A",
     wireColors: {},
     approved: true,
   },

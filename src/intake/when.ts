@@ -4,9 +4,9 @@
  */
 import { hour12 } from "@/behavior/say";
 import { toHhMm } from "@/behavior/schedule";
-import type { When } from "@/model/v1/behavior";
+import type { Action, When } from "@/model/v1/behavior";
 import { plainTimes } from "./clock";
-import { startsAnew } from "./words";
+import { featuresNamed, namesThing, startsAnew } from "./words";
 
 type Timed = Extract<When, { kind: "at" | "every" }>;
 export type SaidSchedule = {
@@ -18,6 +18,12 @@ export type SaidSchedule = {
   assumed: string[];
   /** Set when the time itself is not known: the rule is a draft that is off, and this says what to settle. */
   unclear?: string;
+  /** Why no better reading of the time can settle it: a rule can't run once, monthly or in another time zone. */
+  firm?: "date" | "rhythm" | "zone";
+  /** The time zone the person named, in their words. */
+  zone?: string;
+  /** What else it does when it runs, as a model proposed it. */
+  also?: Action[];
 };
 
 export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -44,7 +50,7 @@ const EXCEPT = new RegExp(
 const NOT_MISSING = new RegExp(String.raw`\b(?:without|never|don't)\s+(?:missing|miss|skipping|skip)\s+(?:a\s+|any\s+)?(?:${DAY_LIST}|day)\b`, "gi");
 
 const MER = String.raw`(?:a\.?m\b\.?|p\.?m\b\.?)`;
-const CLOCK = String.raw`(?:\d{1,2}(?::\d{2})?\s*${MER}|\d{1,2}:\d{2}|\d{1,2}(?:\s*o'?clock)?|noon|midday|midnight)`;
+export const CLOCK = String.raw`(?:\d{1,2}(?::\d{2})?\s*${MER}|\d{1,2}:\d{2}|\d{1,2}(?:\s*o'?clock)?|noon|midday|midnight)`;
 const PART = String.raw`(?:\s+(?:in\s+the\s+(?:morning|afternoon|evening)|at\s+night))?`;
 /** A time on its own needs "at" (or am/pm, or minutes), so "2 minutes" and "$45" are no times. */
 const AT = new RegExp(String.raw`\b(?:(?:at|for|by|around|to)\s+)?(\d{1,2}(?::\d{2})?\s*${MER}|(?<![:\d])\d{1,2}:\d{2}(?!\d)|\d{1,2}\s*o'?clock|noon|midday|midnight)${PART}|\b(?:at|around)\s+(\d{1,2})(?!\s*(?:%|minutes?|mins?|hours?|times|dollars|mm|cm))\b${PART}`, "i");
@@ -66,8 +72,14 @@ const ODD = new RegExp(String.raw`\b(?:every\s+(?:other|second|third|two|three|f
 const PER_DAY = /\b(?:once|twice|(?:two|three|four|five|six|\d+)\s+times)\s+(?:a|per|each|every)\s*day\b|\b(?:once|twice|(?:two|three|four|five|six|\d+)\s+times)\s+daily\b/i;
 const ONCE = /\b(?:tomorrow|tonight|today|next\s+(?:week|month|year|\w+day)|on\s+(?:january|february|march|april|may|june|july|august|september|october|november|december)\b(?:\s+\d+)?|on\s+the\s+\d+(?:st|nd|rd|th))\b/i;
 
+const MONTH = String.raw`(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)`;
+const DATE = new RegExp(String.raw`\b(?:on\s+)?(?:the\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?${MONTH}|${MONTH}\s+(?:the\s+)?\d{1,2}(?:st|nd|rd|th)?)\b(?!\s*(?::|[ap]\.?m))`, "i");
+const ZONE_WORD = String.raw`(?:[Pp]acific|[Ee]astern|[Cc]entral|[Mm]ountain|[Aa]tlantic)(?:\s+(?:standard\s+|daylight\s+)?time)?|(?:GMT|UTC|BST|CET|CEST|IST|JST|AEST|[ECMP][SD]?T)(?:\s+time)?|(?:London|Paris|Berlin|Tokyo|Sydney|India|Indian|California|New\s+York|UK|US|[A-Z][a-z]+)\s+time`;
+/** Straight after a time, so "ET" in a film title and "Lunch time" are none. */
+const ZONE = new RegExp(String.raw`(?<=\d\s*(?:[ap]\.?m\.?)?\s*(?:in\s+)?)\b(${ZONE_WORD})(?![\w])`);
+
 /** "3 pm" → 15:00. `hint`: the words around it, for "8 at night". `later`: a time it must come after, for "9 to 5". */
-function readClock(raw: string, hint = "", later?: string): { time: string; assumed?: string } | null {
+export function readClock(raw: string, hint = "", later?: string): { time: string; assumed?: string } | null {
   const t = raw.trim().toLowerCase();
   if (/noon|midday/.test(t)) return { time: "12:00" };
   if (/midnight/.test(t)) return { time: "00:00" };
@@ -90,7 +102,7 @@ function readClock(raw: string, hint = "", later?: string): { time: string; assu
 }
 
 /** "Between 2 and 3 pm": the first takes its half of the day from the second when it must. */
-function readWindow(a: string, b: string): [string, string] | null {
+export function readWindow(a: string, b: string): [string, string] | null {
   const mer = b.match(new RegExp(MER, "i"))?.[0];
   const near = mer && !new RegExp(`${MER}|noon|midday|midnight`, "i").test(a) ? readClock(`${a} ${mer}`) : null;
   const to = mer ? readClock(b) : null;
@@ -142,7 +154,7 @@ export function readDays(said: string): SaidDays {
   return { days: days && [...days].sort((a, b) => a - b), off: [...off], rest };
 }
 
-type Moment = { when: (days: number[]) => Timed; assumed: string[]; unclear?: string };
+type Moment = { when: (days: number[]) => Timed; assumed: string[] } & Pick<SaidSchedule, "unclear" | "firm" | "zone">;
 
 /** The time a piece of text names, or null, and the text without it. */
 export function readTime(text: string): { moment: Moment | null; rest: string } {
@@ -164,7 +176,7 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
       rest = cutOut(rest, w);
     } else assumed.push(`${hour12(from)} to ${hour12(to)}`);
     const everyMin = Math.min(240, Math.max(15, min));
-    return { moment: { when: (days) => ({ kind: "every", everyMin, from, to, days }), assumed, ...(everyMin === min ? {} : { unclear: `The bot can repeat a message every 15 minutes to 4 hours, not every ${min < 60 ? `${min} minutes` : `${min / 60} hours`}.` }) }, rest };
+    return { moment: { when: (days) => ({ kind: "every", everyMin, from, to, days }), assumed, ...(everyMin === min ? {} : { firm: "rhythm" as const, unclear: `The bot can repeat a message every 15 minutes to 4 hours, not every ${min < 60 ? `${min} minutes` : `${min / 60} hours`}.` }) }, rest };
   }
   const span = text.match(WINDOW);
   const both = span && readWindow(span[1] ?? span[3], span[2] ?? span[4]);
@@ -176,8 +188,11 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
     const read = readClock(at[1] ?? at[2], at[0] + (/\b(?:morning|evening|night|afternoon)s?\b/i.exec(text)?.[0].replace(/^night$/i, "at night") ?? ""));
     if (read) {
       const rest = cutOut(text, at).replace(/\b(?:every|each|in\s+the)\s+(?:morning|afternoon|evening|night)s?\b/gi, " ");
-      const once = text.match(ONCE);
-      return { moment: { when: (days) => ({ kind: "at", time: read.time, days }), assumed: read.assumed ? [read.assumed] : [], ...(once ? { unclear: `A rule repeats every week, so it can't be only for "${once[0]}".` } : {}) }, rest: once ? rest.replace(ONCE, " ") : rest };
+      const once = text.match(DATE) ?? text.match(ONCE);
+      const zone = text.match(ZONE)?.[1];
+      const fixed = { when: (days: number[]) => ({ kind: "at" as const, time: read.time, days }), assumed: read.assumed ? [read.assumed] : [] };
+      if (zone) return { moment: { ...fixed, unclear: `The bot goes by your local time. What is ${hour12(read.time)} ${zone} for you?`, firm: "zone", zone }, rest: rest.replace(zone, " ") };
+      return { moment: { ...fixed, ...(once ? { unclear: `The bot can't keep a single date: a message repeats every week, so it can't be only for "${once[0].trim()}".`, firm: "date" as const } : {}) }, rest: once ? rest.replace(once[0], " ") : rest };
     }
   }
   for (const [re, time] of VAGUE) {
@@ -187,7 +202,7 @@ export function readTime(text: string): { moment: Moment | null; rest: string } 
   return { moment: null, rest: text };
 }
 
-const CUE = /\breminders?(?:\s+\w+)?\s*:|\balarms?(?:\s+(?:that\s+|which\s+)?(?:goes\s+off|go\s+off|rings?|sounds?))?(?=\s+(?:at|for|set\s+(?:at|for))\s+(?:\d|noon|midday|midnight))|\bwak(?:e|es|ing)\s+(?:me|us)(?:\s+up)?\b|\breminders?(?=\s+(?:at|every|on)\b)|\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?|ping(?:s|ing)?|notif(?:y|ies|ying)|pok(?:e|es|ing))\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
+const CUE = /\b(?:greet(?:s|ing)?|yell(?:s|ing)?\s+at|shout(?:s|ing)?\s+at|nag(?:s|ging)?)\s+(?:me|us)(?:\s+(?:to|about))?\b|\breminders?(?:\s+\w+)?\s*:|\balarms?(?:\s+(?:that\s+|which\s+)?(?:goes\s+off|go\s+off|rings?|sounds?))?(?=\s+(?:at|for|set\s+(?:at|for))\s+(?:\d|noon|midday|midnight))|\bwak(?:e|es|ing)\s+(?:me|us)(?:\s+up)?\b|\breminders?(?=\s+(?:at|every|on)\b)|\b(?:remind(?:s|ing)?|nudg(?:e|es|ing)|tell(?:s|ing)?|prompt(?:s|ing)?|alert(?:s|ing)?|ping(?:s|ing)?|notif(?:y|ies|ying)|pok(?:e|es|ing))\s+(?:me|us|him|her|them|my\s+\w+)\s*(?:to|about|of|that|when\s+it'?s\s+time\s+to|it'?s\s+time\s+to)?\b|\breminders?\s+(?:to|about|for|of)\b/i;
 const SHOW = /\b(?:show(?:s|ing)?|say(?:s|ing)?|display(?:s|ing)?|flash(?:es|ing)?)\b(?:\s+(?:a\s+|the\s+)?(?:message|words?|text))?\s*(?:saying\s+|that\s+says\s+)?["“']([^"”]{1,80}?)["”']/i;
 /** "Says good morning at 8": words without quotes, when a time comes with them. */
 const SAYS = /\b(?:says?|shows?|displays?)\s+(?!(?:me|my|it|that|the\s+(?:time|date|weather|hour|temperature)|time|a\s+(?:clock|face)|reminders?|when|if)\b)/i;
@@ -203,7 +218,7 @@ export function messageFrom(words: string): string {
     .replace(/[^\x20-\x7e]/g, " ")
     .replace(/^[\s,;:."-]+|[\s,;:."-]+$/g, "")
     .replace(/\s+/g, " ")
-    .replace(/^(?:to|about|of|that|and|then|please|i\s+(?:should|need\s+to|have\s+to))\s+/i, "")
+    .replace(/^(?:to|about|of|that|with|and|then|please|i\s+(?:should|need\s+to|have\s+to))\s+/i, "")
     .replace(/\s+(?:at|on|from|every|each|and|or|by|for|in|too|as\s+well|please|silently|starting)$/i, "")
     .trim()
     .replace(/^not\s+to\s+/i, "don't ");
@@ -212,6 +227,8 @@ export function messageFrom(words: string): string {
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
 
+/** "Wake me at 6 with a loud alarm": how, not what. */
+const WITH_NOISE = /\bwith\s+(?:(?:a|an|the|some|its|loud|soft|gentle|nice)\s+)*(?:alarms?|sounds?|beeps?|chimes?|buzzers?|noises?|voices?|music|faces?)\b/i;
 /** "Stand up", "Stretch" → "Stand up and stretch". */
 const joined = (xs: string[]): string => messageFrom(xs.filter(Boolean).map((x, i) => (i && !/^[A-Z](?:[A-Z]|\b)/.test(x) ? x[0].toLowerCase() + x.slice(1) : x)).join(" and "));
 const sentencesOf = (text: string): string[] => text.replace(/\b([ap])\.m\b\.?/gi, "$1m").split(/[.!?;\n]+(?=\s|$)/).map((s) => s.trim()).filter(Boolean);
@@ -251,7 +268,7 @@ export function dropOldTimes(text: string): { text: string; old: string[] } {
 }
 
 /** "10 minutes before 9 am" → "at 8:50 am". */
-const AROUND = new RegExp(String.raw`\b(?:at\s+)?(\d{1,2}|an?|half\s+an|five|ten|fifteen|twenty|thirty|two|three)\s+(minutes?|mins?|hours?)\s+(before|after)\s+(${CLOCK})(?!\w)`, "gi");
+const AROUND = new RegExp(String.raw`\b(?:at\s+)?(\d{1,2}|an?|half\s+an|five|ten|fifteen|twenty|thirty|two|three)\s+(minutes?|mins?|hours?)\s+(before|after)\s+(?:my\s+|our\s+|the\s+)?(${CLOCK})(?!\w)`, "gi");
 const shiftTimes = (text: string): string =>
   text.replace(AROUND, (all, n: string, unit: string, dir: string, t: string) => {
     const base = readClock(t);
@@ -262,10 +279,14 @@ const shiftTimes = (text: string): string =>
     return `at ${hour12(toHhMm(m)).toLowerCase()}`;
   });
 
+/** Why, not what: "because at weekends I'm away". */
+const REASON = /^\W*(?:because|since|as|so\s+that|cause|cos|otherwise|if|when|while|before|after)\b/i;
+const WHAT_AT = /^(?:my\s+)?((?!(?:it|and|but|also|meet|be|is|are|goes|only|not|please|make|move|change|set|add)\b)[a-z]+(?:\s+(?!at\b)[a-z]+)?)\s+at\s+(?=\d{1,2}(?::\d\d)?(?:\s*[ap]m)?\s*(?:,|and\b|&|every\b|daily\b|on\b|$))/i;
 const NEVER_REMINDS = /\b(?:that|which|it)\s+(?:never|doesn't|does\s+not)\s+(?:remind|alert|nudge)s?\s+(?:me|us)(?:\s+(?:of|about)\s+\w+)?/i;
 /** A "no" said of the reminder itself: "don't remind me at 3 pm" asks for none. */
 const NONE = /\b(?:not|never|\w+n't|no|without|stop|cancel|remove|delete|no\s+longer)\s+(?:\w+\s+){0,1}$/i;
 const BARE_TIME = /^\d{1,2}(?::\d{2})?(?=$|\s*(?:o'?clock|[ap]m\b|at\b|in\b|to\b|on\b|every\b|each\b|\u0001|and\b))/i;
+const AND_CUE = /,?\s+and\s+((?:reminds?|tells?|wakes?|greets?|nudges?|alerts?|prompts?|shouts?\s+at|yells?\s+at)\s+(?:me|us|him|her|them)\b(?=[^.!?;\n]*\d))/gi;
 const TIMES_ONLY = /\d|\b(?:noon|midday|midnight|o'?clock)\b/i;
 
 export type SaidSchedules = {
@@ -275,6 +296,16 @@ export type SaidSchedules = {
   untimed: string[];
 };
 
+/** Each "and tells me …" that follows a time of its own starts a new sentence. What comes before it is looked up, not matched: that took too long. */
+export function splitCues(text: string): string {
+  let from = 0;
+  return text.replace(AND_CUE, (all: string, cue: string, at: number) => {
+    const lead = text.slice(from, at).split(/[.!?;\n]/).at(-1)!;
+    from = at + all.length;
+    return TIMES_ONLY.test(lead) ? `. ${cue}` : all;
+  });
+}
+
 /** Every scheduled message in the text, and the text without the ones that only show words. */
 export function statedSchedules(text: string): SaidSchedules {
   const out: SaidSchedule[] = [];
@@ -283,13 +314,18 @@ export function statedSchedules(text: string): SaidSchedules {
   const left: string[] = [];
   let cut = false;
   const whole = shiftTimes(dropOldTimes(plainTimes(text)).text).replace(NOT_MISSING, " ");
-  for (const full of sentencesOf(whole)) {
+  // "Greets me at 7:15 and tells me to go to bed at 11 pm": two of them, each with its own cue and time
+  const apart = splitCues(whole);
+  for (const full of sentencesOf(apart)) {
     const odd = full.match(ODD);
     const perDay = full.match(PER_DAY);
     const sentence = full.replace(ODD, (m) => ` ${new RegExp(String.raw`^every\s+other\s+(${DAY})$`, "i").exec(m)?.[1] ?? ""} `).replace(PER_DAY, " ");
     const show = sentence.match(SHOW);
     const cue = show ?? sentence.match(CUE) ?? (AT.test(sentence) ? sentence.match(SAYS) : null);
     // "Wake me up in the morning" could be a light, a sound or a face: that is asked, not scheduled
+    // "Pills at 8, 14 and 20": what and when, and nothing else
+    const plain = cue ? null : sentence.match(WHAT_AT);
+    if (plain && !featuresNamed(plain[1]).length && !namesThing(plain[1])) return statedSchedules(text.replace(plain[1], `remind me about ${plain[1]}`));
     if (!cue || (/^wak/i.test(cue[0]) && !AT.test(sentence))) {
       const { off, rest } = readDays(sentence);
       for (const d of off) never.add(d);
@@ -311,12 +347,13 @@ export function statedSchedules(text: string): SaidSchedules {
     const lead = { time: leadTime, days: daysFrom(leadDays, ALL_DAYS) };
 
     let buffer: string[] = [];
-    let named = show ? messageFrom(show[1]) : /^wak/i.test(cue[0]) ? "Wake up" : /^alarm/i.test(cue[0]) ? "Alarm" : "";
+    let named = show ? messageFrom(show[1]) : /^wak/i.test(cue[0]) ? "Wake up" : /^greet/i.test(cue[0]) ? "Hello" : /^alarm/i.test(cue[0]) ? "Alarm" : "";
     let pendingDays: number[] | null = null;
     const add = (moment: Moment, days: number[] | null, message: string) => {
       const assumed = [...moment.assumed, ...(days ? [] : ["every day"])];
-      const unclear = moment.unclear ?? (odd ? `A rule repeats every week, so it can't run "${odd[0].trim()}". Pick the days.` : undefined);
-      out.push({ when: moment.when(days ?? ALL_DAYS), message, said: sentence, assumed, ...(unclear ? { unclear } : {}) });
+      const unclear = moment.unclear ?? (odd ? `A message repeats every week, so it can't run "${odd[0].trim()}". Pick the days.` : undefined);
+      const firm = moment.firm ?? (odd ? "rhythm" : undefined);
+      out.push({ when: moment.when(days ?? ALL_DAYS), message, said: sentence, assumed, ...(unclear ? { unclear } : {}), ...(firm ? { firm } : {}), ...(moment.zone ? { zone: moment.zone } : {}) });
     };
     const mineSoFar = () => out.slice(first);
     const all = pieces(after);
@@ -328,8 +365,17 @@ export function statedSchedules(text: string): SaidSchedules {
       // Six is early when it wakes someone
       const piece = /^(?:wak|alarm)/i.test(cue[0]) ? listed.replace(/\bat\s+([4-6](?::[0-5]\d)?)(?![:\d]|\s*[ap]m\b)/i, "at $1 am") : listed;
       const d = readDays(piece);
+      const span = last?.when.kind === "every" && last.assumed.some((a) => / to /.test(a)) ? d.rest.match(WINDOW) : null;
+      const hours = span && readWindow(span[1] ?? span[3], span[2] ?? span[4]);
+      if (last?.when.kind === "every" && hours && !messageFrom(d.rest.replace(span[0], " "))) {
+        // "Every 20 minutes to look away, 9 to 5:30 on weekdays": the hours of the one before
+        last.when = { ...last.when, from: hours[0], to: hours[1], days: daysFrom(d, last.when.days) ?? last.when.days };
+        last.assumed = last.assumed.filter((a) => !/ to /.test(a) && !(d.days && a === "every day"));
+        read++;
+        continue;
+      }
       const t = readTime(d.rest);
-      const words = messageFrom(t.rest);
+      const words = messageFrom(t.rest.replace(WITH_NOISE, " "));
       if (last && d.off.length && !d.days && !t.moment) {
         // "no reminders on weekends" is about all of them
         for (const s of mineSoFar()) {
@@ -355,7 +401,7 @@ export function statedSchedules(text: string): SaidSchedules {
       } else {
         if (last) {
           // what follows a complete one without a time of its own is something else, or a thing with no time
-          if (startsAnew(piece, "to") || show) break;
+          if (startsAnew(piece, "to") || show || REASON.test(piece)) break;
           untimed.push(piece.trim());
           read++;
           break;

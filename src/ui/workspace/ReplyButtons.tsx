@@ -25,7 +25,7 @@ export function ReplyButtons({ actions, latest, busy }: { actions: ChatAction[];
   return (
     <div className="msg-actions" role="group" aria-label="What next">
       {live.map((a) => (
-        <button key={`${a.kind}:${"ruleId" in a ? a.ruleId : "what" in a ? a.what : ""}`} className={latest && a.kind === "preview" ? "msg-btn strong" : "msg-btn"} disabled={busy && (a.kind === "allow" || a.kind === "keep-until-dismissed")} onClick={() => carryOut(a)}>
+        <button key={`${a.kind}:${"ruleId" in a ? a.ruleId : "what" in a ? a.what : ""}`} className={latest && a.kind === "preview" ? "msg-btn strong" : "msg-btn"} disabled={busy && ["allow", "keep-until-dismissed", "without-nodding", "move-rule"].includes(a.kind)} onClick={() => carryOut(a)}>
           {a.label}
         </button>
       ))}

@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { placementsFor } from "@/geometry/fit";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { STYLES, NECK, BOARD_LIFT, SERVO, bossPositions, NODDING_STYLES, screenWindow } from "@/geometry/styles";
 import { checkNodSweep, WALL as W, CLEAR as C } from "@/geometry/checks";
 import { getPart } from "@/catalog/parts";

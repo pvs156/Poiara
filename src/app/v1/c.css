@@ -1,11 +1,11 @@
 /* Stream C's styles. Every selector starts with .intake-. Use the tokens in globals.css: no new colours, no new fonts. */
 .intake-item { list-style: none; align-self: stretch; scroll-margin-top: 8px; outline: none; }
-.intake-card { display: grid; gap: 10px; justify-items: start; padding: 14px; font-size: 0.88rem; line-height: 1.45; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); outline: none; }
+.intake-card { display: grid; gap: 10px; justify-items: start; padding: 14px; font-size: 0.9375rem; line-height: 1.45; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); outline: none; }
 .intake-sheet .intake-card { padding: 0; background: none; border: 0; }
 .intake-card > * { max-width: 100%; justify-self: stretch; }
 .intake-card > .msg-btn { justify-self: start; }
 .intake-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.intake-h { margin: 6px 0 0; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
+.intake-h { margin: 6px 0 0; font-size: 0.875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); }
 .intake-line { margin: 0; }
 .intake-choices { display: grid; gap: 8px; }
 .intake-choice { display: grid; gap: 2px; padding: 10px 14px; text-align: left; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -31,5 +31,5 @@
 .intake-actions { position: sticky; bottom: -18px; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; padding: 10px 0; background: var(--panel); border-top: 1px solid var(--line); }
 .intake-sheet .intake-actions { bottom: -20px; }
 .intake-card button { scroll-margin-block: 72px; }
-.intake-done { margin: 0; font-size: 0.84rem; color: var(--muted); }
+.intake-done { margin: 0; font-size: 0.875rem; color: var(--muted); }
 .intake-open { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; }

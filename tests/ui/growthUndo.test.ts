@@ -9,7 +9,7 @@ beforeEach(() => useProject.getState().reset("desk bot"));
 const small = () => {
   applyFeatures(["clock", "face"]);
   const { project, set } = useProject.getState();
-  set({ shell: { ...project.shell, params: { ...project.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } } });
+  set({ shell: { ...project.shell, params: { ...project.shell.params, width: 112, depth: 84, height: 58, headHeight: 76 } } });
 };
 
 /** As the Adjust panel does: the change, then the note with the shell from before it. */
@@ -56,7 +56,7 @@ describe("the growth note's Undo", () => {
     small();
     applyFeatures(["clock", "face", "voice"]);
     const { project, set } = useProject.getState();
-    const tight = { ...project.shell, params: { ...project.shell.params, width: 104, depth: 74, height: 54.5, headHeight: 48 } };
+    const tight = { ...project.shell, params: { ...project.shell.params, width: 112, depth: 84, height: 58, headHeight: 76 } };
     set({ shell: tight });
     const r = growToFit();
     expect(r.note).toMatch(/^Body grew/);

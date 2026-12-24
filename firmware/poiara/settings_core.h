@@ -17,12 +17,22 @@ static const size_t SETTINGS_HEADER = 11;
 enum Feature : uint8_t { F_CLOCK, F_REMINDERS, F_FACE, F_ALARM_SOUND, F_DISMISS_BUTTON, F_NOD, F_SPEECH, F_VOICE, F_COUNT };
 static const char* const FEATURE_NAMES[F_COUNT] = {"clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod", "speech", "voice"};
 
-enum Display : uint8_t { D_NONE, D_OLED, D_IPS, D_IPS24 };
+enum Display : uint8_t { D_NONE, D_OLED, D_IPS, D_IPS24, D_ILI24 };
+
+/** The colour screens: the same six pins, another driver chip, size or both. */
+static inline bool displayIsTft(Display d) { return d == D_IPS || d == D_IPS24 || d == D_ILI24; }
+
+/**
+ * How the picture was corrected on the bot's own page, one bit each. Modules sold under one name come with their panel
+ * glued on either way round, or with red and blue wired the other way.
+ */
+enum ScreenLook : uint8_t { LOOK_TURNED = 1, LOOK_MIRRORED = 2, LOOK_SWAPPED = 4, LOOK_NEGATIVE = 8, LOOK_ALL = 15 };
 
 struct Pins { int sda, scl, buzzer, button, servo; };
 struct TftPins { int sck, mosi, cs, dc, rst, bl; };
 struct AmpPins { int bclk, lrc, din; };
-struct MicPins { int sck, ws, sd; };
+/** lr: held low, for a microphone whose L/R select goes to a pin instead of GND. */
+struct MicPins { int sck, ws, sd, lr; };
 struct NodCfg { int min, max, every; };
 
 // The servo angles the nod geometry was checked for: 90 +/- 20. Keep in step with SERVO_SAFE in src/firmware/settings.ts.
@@ -46,6 +56,8 @@ struct Settings {
   int blink;
   char body[16];
   Display display;
+  /** ScreenLook bits. 0 is how the screen's maker says it should be driven. */
+  uint8_t look;
   TftPins tft;
   AmpPins amp;
   MicPins mic;
@@ -83,10 +95,12 @@ static bool parseSettingsHeader(const uint8_t* b, size_t n, uint16_t* len) {
   return true;
 }
 
+/** Copies as much as fits. A text that is too long is cut between two letters: half a letter is not valid UTF-8. */
 static void copyStr(char* dst, const char* src, size_t cap) {
   if (!cap) return;
   size_t n = src ? strlen(src) : 0;
-  if (n >= cap) n = cap - 1;
+  if (n >= cap)
+    for (n = cap - 1; n && ((uint8_t)src[n] & 0xC0) == 0x80;) n--;
   if (n) memcpy(dst, src, n);
   dst[n] = 0;
 }
@@ -102,7 +116,7 @@ static void setDefaults(Settings& s) {
   s.display = D_OLED;
   s.tft = {-1, -1, -1, -1, -1, -1};
   s.amp = {-1, -1, -1};
-  s.mic = {-1, -1, -1};
+  s.mic = {-1, -1, -1, -1};
   s.unset = false;
 }
 
@@ -205,7 +219,7 @@ static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   s.pins.servo = p["servo"] | -1;
   if (p["tft"].is<JsonObjectConst>()) s.tft = {p["tft"]["sck"] | -1, p["tft"]["mosi"] | -1, p["tft"]["cs"] | -1, p["tft"]["dc"] | -1, p["tft"]["rst"] | -1, p["tft"]["bl"] | -1};
   if (p["amp"].is<JsonObjectConst>()) s.amp = {p["amp"]["bclk"] | -1, p["amp"]["lrc"] | -1, p["amp"]["din"] | -1};
-  if (p["mic"].is<JsonObjectConst>()) s.mic = {p["mic"]["sck"] | -1, p["mic"]["ws"] | -1, p["mic"]["sd"] | -1};
+  if (p["mic"].is<JsonObjectConst>()) s.mic = {p["mic"]["sck"] | -1, p["mic"]["ws"] | -1, p["mic"]["sd"] | -1, p["mic"]["lr"] | -1};
   copyStr(s.tz, doc["tz"] | "UTC0", sizeof(s.tz));
   copyStr(s.name, doc["name"] | "Poiara", sizeof(s.name));
   s.nod.min = doc["nod"]["min"] | 70;
@@ -215,7 +229,9 @@ static bool settingsFromJson(const char* json, size_t len, Settings* out) {
   s.blink = doc["blink"] | 5;
   copyStr(s.body, doc["body"] | "", sizeof(s.body));
   const char* d = doc["display"] | "";
+  s.look = (uint8_t)((doc["look"] | 0) & LOOK_ALL);
   if (strcmp(d, "ips-2.4") == 0) s.display = D_IPS24;
+  else if (strcmp(d, "ips-2.4-ili9341") == 0) s.display = D_ILI24;
   else if (strcmp(d, "ips-1.69") == 0) s.display = D_IPS;
   else if (strcmp(d, "oled-1.3") == 0) s.display = D_OLED;
   else if (!*d && s.pins.sda >= 0) s.display = D_OLED;  // older images: I²C pins mean the OLED
@@ -250,6 +266,7 @@ static size_t settingsToJson(const Settings& s, char* out, size_t cap) {
   if (s.mic.sck >= 0) {
     JsonObject m = p["mic"].to<JsonObject>();
     m["sck"] = s.mic.sck, m["ws"] = s.mic.ws, m["sd"] = s.mic.sd;
+    if (s.mic.lr >= 0) m["lr"] = s.mic.lr;
   }
   doc["tz"] = s.tz;
   doc["name"] = s.name;
@@ -259,8 +276,10 @@ static size_t settingsToJson(const Settings& s, char* out, size_t cap) {
   doc["blink"] = s.blink;
   if (s.body[0]) doc["body"] = s.body;
   if (s.display == D_IPS24) doc["display"] = "ips-2.4";
+  else if (s.display == D_ILI24) doc["display"] = "ips-2.4-ili9341";
   else if (s.display == D_IPS) doc["display"] = "ips-1.69";
   else if (s.display == D_OLED && s.pins.sda >= 0) doc["display"] = "oled-1.3";
+  if (s.look) doc["look"] = s.look;
   if (s.beh) behToJson(*s.beh, doc["beh"].to<JsonObject>());
   if (s.server[0]) doc["server"] = s.server;
   if (s.device[0]) doc["device"] = s.device;
@@ -298,6 +317,8 @@ static void startupLine(const Settings* s, const char* version, char* out, size_
   char disp[64];
   if (s->display == D_IPS24 && s->tft.sck >= 0)
     snprintf(disp, sizeof(disp), "2.4in display on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
+  else if (s->display == D_ILI24 && s->tft.sck >= 0)
+    snprintf(disp, sizeof(disp), "2.4in display (ILI9341) on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
   else if (s->display == D_IPS && s->tft.sck >= 0)
     snprintf(disp, sizeof(disp), "display on GPIO%d/%d/%d/%d/%d/%d", s->tft.sck, s->tft.mosi, s->tft.cs, s->tft.dc, s->tft.rst, s->tft.bl);
   else if (s->display == D_OLED && s->pins.sda >= 0)

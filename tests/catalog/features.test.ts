@@ -18,9 +18,9 @@ describe("what leaves the bot", () => {
       "Says your reminders and answers out loud through a small speaker. Reminder text is sent to Poiara's server and the AI services it uses (Cloudflare) to be turned into speech. Poiara doesn't keep it.",
     );
   });
-  it("voice says the recording goes to Cloudflare and Anthropic, and isn't kept", () => {
+  it("voice says the recording goes to Cloudflare and OpenRouter, and isn't kept", () => {
     expect(FEATURES.voice.description).toBe(
-      "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare and Anthropic) to be understood. Poiara doesn't keep it.",
+      "Hold the button and ask for a reminder, the time or your next reminder. While you hold the button, your voice is recorded and sent to Poiara's server and the AI services it uses (Cloudflare, and an AI model through OpenRouter) to be understood. Poiara doesn't keep it.",
     );
   });
   it("the server line applies only to designs with speech or voice", () => {

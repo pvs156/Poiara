@@ -20,7 +20,7 @@ export function RowBadge({ row }: { row: BomRow }) {
       <span className="inv-counts">{`Need ${match.required} · Have ${match.reuse} · To buy ${leftToBuy(match, ordered)}${ordered ? ` (${ordered} ordered)` : ""}`}</span>
       {kind === "have" || kind === "maybe" || kind === "no-fit" ? " " : null}
       {kind === "have" && <strong className="inv-verdict inv-have">You have this</strong>}
-      {kind === "maybe" && <strong className="inv-verdict inv-maybe">Might be yours — check it</strong>}
+      {kind === "maybe" && <strong className="inv-verdict inv-maybe">Might be yours: check it</strong>}
       {kind === "no-fit" && <strong className="inv-verdict inv-no-fit">{match.reuse > 0 ? "Some of yours do not fit" : "Yours does not fit"}</strong>}
       {about && (
         <span className="inv-reason">

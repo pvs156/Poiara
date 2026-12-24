@@ -31,7 +31,7 @@ test("a first visit shows both cards as previews, with their figures as estimate
   await expect(cards.getByRole("heading")).toHaveText(["Desk clock", "Reminder bot"]);
   for (const card of await cards.all()) {
     await expect(card.getByText("Preview", { exact: true })).toBeVisible();
-    await expect(card).toContainText(/about \$\d+\.\d\d in parts — US catalogue estimate; excludes printer, filament, tools, shipping and tax/);
+    await expect(card).toContainText(/about \$\d+\.\d\d in parts. US catalogue estimate, without printer, filament, tools, shipping and tax/);
     await expect(card).toContainText("estimate, not measured");
     await expect(card).toContainText("No physical build recorded yet");
     await expect(card).not.toContainText(/tested|verified|qualified/i);
@@ -53,10 +53,10 @@ test("Customize on a first visit opens the clock in the same design, and it is s
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 90_000 });
   await page.reload();
   await openMore(page);
-  await expect(label(page, "Desk clock v1")).toBeVisible();
+  await expect(label(page, "Desk clock v2")).toBeVisible();
   const s = await saved(page);
   expect(s.designs).toHaveLength(1);
-  expect(s.designs[0].doc.template).toEqual({ id: "desk-clock", version: 1 });
+  expect(s.designs[0].doc.template).toEqual({ id: "desk-clock", version: 2 });
 });
 
 test("Customize from the Library leaves a design with parts as it was, and opens a second one", async ({ page }) => {
@@ -108,27 +108,27 @@ test("Build opens the reminder bot on Export; its pack names the template, the v
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));
   const manifest = JSON.parse(await zip.file("MANIFEST.json")!.async("string"));
-  expect(manifest.template).toEqual({ id: "reminder-bot", version: 1, status: "matches", label: "Reminder bot v1" });
+  expect(manifest.template).toEqual({ id: "reminder-bot", version: 2, status: "matches", label: "Reminder bot v2" });
   expect(zip.file("PACK-ERRORS.txt")).toBeNull();
 });
 
 test("a changed size reads as modified and is named; Reset asks first, then puts the template back", async ({ page }) => {
   await seedDesign(page, template("desk-clock"));
   await openMore(page);
-  await expect(label(page, "Desk clock v1")).toBeVisible();
+  await expect(label(page, "Desk clock v2")).toBeVisible();
   await more(page, "Adjust");
   const width = page.getByLabel("Width", { exact: true });
   await width.fill("130");
   await width.press("Tab");
   await openMore(page);
-  await label(page, "Modified from Desk clock v1").click();
+  await label(page, "Modified from Desk clock v2").click();
   const popover = page.getByRole("group", { name: "Template" });
   await expect(popover.getByRole("listitem")).toHaveText(["Width: 130 mm instead of 124 mm"]);
 
   page.once("dialog", (d) => d.dismiss());
   await popover.getByRole("button", { name: "Reset to template" }).click();
   await openMore(page);
-  await expect(label(page, "Modified from Desk clock v1")).toBeVisible();
+  await expect(label(page, "Modified from Desk clock v2")).toBeVisible();
 
   let asked = "";
   page.once("dialog", (d) => {
@@ -137,10 +137,10 @@ test("a changed size reads as modified and is named; Reset asks first, then puts
   });
   await popover.getByRole("button", { name: "Reset to template" }).click();
   await openMore(page);
-  await expect(label(page, "Desk clock v1")).toBeVisible();
+  await expect(label(page, "Desk clock v2")).toBeVisible();
   await expect(popover).toContainText("Matches the template");
   await expect(width).toHaveValue("124");
-  expect(asked).toContain("Reset this design to Desk clock v1?");
+  expect(asked).toContain("Reset this design to Desk clock v2?");
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
 });
@@ -170,7 +170,7 @@ for (const [width, height] of [[412, 915], [1024, 768]] as const) {
     await dialog.getByRole("button", { name: "Customize Desk clock" }).click();
 
     await openMore(page);
-    await label(page, "Desk clock v1").click();
+    await label(page, "Desk clock v2").click();
     const popover = page.getByRole("group", { name: "Template" });
     await expect(popover).toBeInViewport({ ratio: 1 });
     expect(await pageOverflow(page)).toBeLessThanOrEqual(0);
@@ -187,7 +187,7 @@ for (const [what, doc, name] of [
 ] as const) {
   test(`the template label is in More at every width, whole and with something to press: ${what}`, async ({ page }) => {
     await seedDesign(page, doc, { name });
-    const text = what === "a design that matches" ? "Desk clock v1" : "Modified from Desk clock v1";
+    const text = what === "a design that matches" ? "Desk clock v2" : "Modified from Desk clock v2";
     await openMore(page);
     for (const width of [390, 640, 768, 900, 1024, 1280, 1440]) {
       await page.setViewportSize({ width, height: 720 });
@@ -203,14 +203,14 @@ for (const [what, doc, name] of [
 test("on a phone the label of a modified design is a whole word, and its popover names the template", async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   await seedDesign(page, wide());
-  const button = label(page, "Modified from Desk clock v1");
+  const button = label(page, "Modified from Desk clock v2");
   await openMore(page);
   await expect(button).toBeVisible();
   const word = button.getByText("Modified", { exact: true });
   await expect(word).toBeVisible();
   expect(await word.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   await button.click();
-  await expect(page.getByRole("group", { name: "Template" })).toContainText("Changed from Desk clock v1");
+  await expect(page.getByRole("group", { name: "Template" })).toContainText("Changed from Desk clock v2");
 });
 
 test("the shelf leaves room for what else is in the empty state, and stays clear of the top bar", async ({ page }) => {

@@ -1,7 +1,9 @@
 "use client";
 import { useEffect } from "react";
+import { canFlash, loadInstaller } from "@/flash/flasher";
 import { Sheet } from "../ext/TopbarDialogButton";
 import { clearRun, isNews, setRobotsOpen, useInstalling } from "./installing";
+import { useView } from "../make/view";
 import { useUi } from "../state";
 import { MyRobots } from "./MyRobots";
 import { usePassingLink } from "./useInstall";
@@ -47,7 +49,12 @@ function InstallStatus() {
 export function InstallMount() {
   const writing = useInstalling((s) => s.writing);
   const dialog = useInstalling((s) => s.dialog);
+  const guide = useUi((s) => s.mode === "guide");
+  const building = useView((s) => s.building !== null) || guide;
   usePassingLink();
+  useEffect(() => {
+    if (building && canFlash().ok) void loadInstaller().catch(() => {}); // the install itself says it when it matters
+  }, [building]);
   useEffect(() => {
     if (!writing) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();

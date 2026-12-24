@@ -9,7 +9,7 @@ async function designDeskBot(page: Page) {
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   const box = page.getByRole("textbox", { name: "Message Poiara" });
-  await box.fill("a cute desk robot that shows the time, reminds me of things and nods");
+  await box.fill("a cute desk robot that shows the time, and reminds me of things");
   await box.press("Enter");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
 }
@@ -20,7 +20,7 @@ test("guide progress survives a reload", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Wire the screen/ }).click();
   await expect(page.getByRole("heading", { name: "Wire the screen" })).toBeVisible();
-  await expect(page.getByText("On this screen SCL and SDA are the SPI clock and data, not I²C. VCC goes to 3V3.")).toBeVisible();
+  await expect(page.getByText("The screen's VCC goes to 3V3, not to 5V.")).toBeVisible();
   await page.getByLabel("Done").check();
   await page.reload();
   await expect(page.getByRole("heading", { name: "Wire the screen" })).toBeVisible();
@@ -137,7 +137,7 @@ test("test step shows fixes for a No", async ({ page }) => {
   await openGuide(page);
   await page.getByRole("navigation", { name: "Guide steps" }).getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
-  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
+  await expect(page.getByText(/check the screen's eight wires/i)).toBeVisible();
 });
 
 test("install writes the three firmware images and the settings, never nvs", async ({ page }) => {
@@ -224,12 +224,12 @@ test("test answers persist, and Done is closed while any answer is No", async ({
   const rail = page.getByRole("navigation", { name: "Guide steps" });
   await rail.getByRole("button", { name: /Test it/ }).click();
   await page.getByRole("button", { name: "No" }).first().click();
-  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
+  await expect(page.getByText(/check the screen's eight wires/i)).toBeVisible();
   await expect(page.getByLabel("Done")).toBeDisabled();
   await rail.getByRole("button", { name: /Check your kit/ }).click();
   await expect(page.getByRole("heading", { name: "Check your kit" })).toBeVisible();
   await rail.getByRole("button", { name: /Test it/ }).click();
-  await expect(page.getByText(/check the screen's wires/i)).toBeVisible();
+  await expect(page.getByText(/check the screen's eight wires/i)).toBeVisible();
   await expect(page.getByLabel("Done")).toBeDisabled();
   await page.getByRole("button", { name: "Yes" }).first().click();
   await expect(page.getByLabel("Done")).toBeEnabled();

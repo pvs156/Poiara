@@ -3,7 +3,7 @@ import { STYLES, minimums, legacyMinimums, NODDING_STYLES, allowedFeatures, scre
 import { getPart } from "@/catalog/parts";
 import { checkFit, aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
 import { placementsIn, sliderMin, minimumsFor } from "@/geometry/fit";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { withDependencies } from "@/ai/mapPrompt";
 import type { FeatureId } from "@/model/ids";
 import { STYLE_IDS } from "@/model/ids";
@@ -195,7 +195,7 @@ describe("pod", () => {
   it("is 124 × 110.5 × 127 on 6 mm feet, with only body, back and screen frame", () => {
     expect(s.pieces).toEqual(["body", "back", "frame"]);
     expect(s.nods).toBe(false);
-    expect(s.display).toBe("ips-2.4-st7789");
+    expect(s.display).toBe("ips-2.4-ili9341");
     const b = s.pieceBoxes(s.defaults).body!;
     expect([b.max[0] - b.min[0], b.max[1] - b.min[1]]).toEqual([124, 110.5]);
     expect(b.min[2]).toBe(0);

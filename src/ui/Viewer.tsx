@@ -53,6 +53,10 @@ export type ViewerProps = {
 };
 
 const PART_COLOR: Partial<Record<PartId, string>> = {
+  "esp32s3-waveshare": "#2b6cb0",
+  "ips-2.4-ili9341": "#111827",
+  "buzzer-ps1240": "#2d3748",
+  "button-adafruit-4431": "#e53e3e",
   "esp32s3-devkitc1": "#2b6cb0",
   "oled-1.3-sh1106": "#1a202c",
   "ips-2.4-st7789": "#111827",
@@ -310,7 +314,7 @@ function Scene(props: ViewerProps) {
   const partVisible = (id: PartId) => showParts === "all" || (Array.isArray(showParts) && showParts.includes(id)) || highlight.includes(id);
   const byName = (n: PieceName) => pieces?.find((p) => p.name === n);
   const ex = exploded * 45;
-  const display = placements.find((p) => p.partId === "ips-2.4-st7789");
+  const display = placements.find((p) => p.partId === "ips-2.4-ili9341" || p.partId === "ips-2.4-st7789");
   /** The screen's frame sits in the front of whatever holds the screen, and moves with it. */
   const frame = byName("frame") && (
     <group position={[0, -ex, 0]}>

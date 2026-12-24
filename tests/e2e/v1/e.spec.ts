@@ -15,7 +15,7 @@ function design(styleId: StyleId, features: FeatureId[]): ProjectDoc {
   const styled = { ...start, ...restyle(start, styleId).patch };
   return { ...styled, ...deriveFor(styled, features, styleId).patch };
 }
-const cube = () => design("rounded-cube", ["clock", "face", "nod"]);
+const cube = () => design("rounded-cube", ["clock", "face", "alarm-sound"]);
 const card = (page: Page) => page.getByRole("region", { name: "Your printer" });
 const unzip = async (d: Download) => JSZip.loadAsync(await readFile((await d.path())!));
 const savedPrinter = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0].doc.printer, KEYS.designs);
@@ -81,17 +81,17 @@ test("the build pack's print folder: turned, closed STLs, plates, settings for t
   const zip = await unzip(download);
   const names = Object.keys(zip.files);
   expect(names).not.toContain("PACK-ERRORS.txt");
-  for (const n of ["body", "head", "neck", "back", "pin"]) {
+  for (const n of ["body", "head", "neck", "back", "frame", "board-clamp"]) {
     const p = readStl(await zip.file(`print/${n}.stl`)!.async("uint8array"));
     expect(boundsOf(p).min, n).toEqual([0, 0, 0]);
     expect(meshFaults(p), n).toEqual({ openEdges: 0, collapsed: 0 });
   }
-  for (const n of ["screen-mount", "board-corner", "servo-cradle", "hinge-pin"]) expect(readStl(await zip.file(`print/coupons/${n}.stl`)!.async("uint8array")).length, n).toBeGreaterThan(0);
+  for (const n of ["neck-piece", "board-corner", "board-end", "board-clamp"]) expect(readStl(await zip.file(`print/coupons/${n}.stl`)!.async("uint8array")).length, n).toBeGreaterThan(0);
   expect(names.filter((n) => /^print\/plate-\d+\.3mf$/.test(n))).toHaveLength(plates > 1 ? plates : 0);
   const text = await zip.file("print/PRINT-SETTINGS.txt")!.async("string");
   expect(text).toContain("Bambu Lab A1 (256 × 256 × 256 mm)");
   expect(text).toContain("estimate, not sliced; your slicer's numbers are the real ones");
-  expect(text).toContain("coupons/servo-cradle.stl");
+  expect(text).toContain("coupons/neck-piece.stl");
   expect(JSON.parse(await zip.file("project.poiara.json")!.async("string")).printer.presetId).toBe("bambu-a1");
 });
 
@@ -101,8 +101,8 @@ test("fit-test pieces download on their own, for a Pod too, without the pack", a
   const [download] = await Promise.all([page.waitForEvent("download", { timeout: 200_000 }), page.getByRole("button", { name: "Download fit-test pieces" }).click()]);
   expect(download.suggestedFilename()).toBe("poiara-pod-fit-test.zip");
   const zip = await unzip(download);
-  expect(Object.keys(zip.files).sort()).toEqual(["FIT-TEST.txt", "board-corner.stl", "screen-mount.stl"]);
-  for (const n of ["board-corner.stl", "screen-mount.stl"]) expect(meshFaults(readStl(await zip.file(n)!.async("uint8array"))), n).toEqual({ openEdges: 0, collapsed: 0 });
+  expect(Object.keys(zip.files).sort()).toEqual(["FIT-TEST.txt", "board-clamp.stl", "board-corner.stl", "board-end.stl", "screen-clamp.stl", "screen-mount.stl"]);
+  for (const n of ["board-clamp.stl", "board-corner.stl", "board-end.stl", "screen-clamp.stl", "screen-mount.stl"]) expect(meshFaults(readStl(await zip.file(n)!.async("uint8array"))), n).toEqual({ openEdges: 0, collapsed: 0 });
   await expect(page.getByText("Saved poiara-pod-fit-test.zip")).toBeVisible();
 });
 

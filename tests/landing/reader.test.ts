@@ -5,9 +5,12 @@ import { planEdits } from "@/chat/plan";
 import { chatRules } from "@/chat/rules";
 import { mapPromptRules } from "@/ai/mapPrompt";
 import { restyle } from "@/derive/design";
+import { noddingBlocked } from "@/catalog/nodding";
+import { STARTERS } from "@/ui/workspace/ChatPanel";
 import { GALLERY, nameFor, OPENING } from "@/landing/gallery";
 import { designOf, readSentence } from "@/landing/reader";
 import { TONES, toneOf } from "@/landing/tones";
+import { piecesOf } from "@/geometry/styles";
 import { does, piecesFor, sheetOf } from "@/landing/words";
 import { newProject } from "@/model/project";
 import { PLASTICS, plasticIn, plasticsIn } from "@/model/plastics";
@@ -28,7 +31,10 @@ describe("the colours a sentence names", () => {
 
 describe("the sentence", () => {
   it("opens with a bot that has everything the headline sentence asks for", () => {
-    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, nod: true });
+    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, moments: [{ text: "Good morning", min: 480 }] });
+  });
+  it("offers only what can be built today", () => {
+    for (const say of [OPENING, ...GALLERY.map((g) => g.say), ...STARTERS]) expect(noddingBlocked(designOf(say)), say).toBe(false);
   });
   it.each(GALLERY.map((g) => [g.say]))("“%s” has nothing Poiara can't build, and shows its face only when it has one", (say) => {
     const r = readSentence(say);
@@ -66,13 +72,15 @@ describe("the sentence", () => {
 describe("the parts sheet", () => {
   it("is the design's own list: every wire once, its real total, no wiring problem", () => {
     for (const { say } of GALLERY) {
-      const { doc, bot } = readSentence(say);
+      const { doc } = readSentence(say);
       const s = sheetOf(doc);
       expect(s.rows.flatMap((r) => r.wires)).toHaveLength(doc.pins.length);
       expect(s.problems).toBe(0);
       expect(s.power.ok).toBe(true);
       expect(s.total).toBeCloseTo(s.rows.reduce((a, r) => a + r.price, 0));
-      expect(piecesFor(doc).length).toBe(bot.style === "pod" ? 3 : bot.nod ? 6 : 5) ; // the hinge pin only when it nods
+      // Every piece the printer makes, the small ones that hold the parts included.
+      expect(piecesFor(doc)).toHaveLength(piecesOf(doc).length);
+      expect(piecesFor(doc).map((p) => p.name).join()).not.toContain("undefined");
     }
   });
 });

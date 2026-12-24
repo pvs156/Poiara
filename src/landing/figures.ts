@@ -26,12 +26,12 @@ export function figuresOf({ pieces, total }: Pick<Prep, "pieces" | "total">): Fi
 
 /** The landing page's own bots (heroProject). */
 export const BODY_FIGURES: Record<StyleId, Figures> = {
-  "rounded-cube": { side: 130, height: 84, minutes: [410, 1144] },
-  "retro-tv": { side: 132, height: 107, minutes: [427, 1190] },
-  pod: { side: 151, height: 109, minutes: [317, 872] },
+  "rounded-cube": { side: 130, height: 84, minutes: [414, 1138] },
+  "retro-tv": { side: 132, height: 107, minutes: [429, 1180] },
+  pod: { side: 149, height: 109, minutes: [333, 916] },
 };
 /** The silent stretch TV (src/templates/example.ts). */
-export const EXAMPLE_FIGURES: Figures = { side: 132, height: 107, minutes: [363, 999] };
+export const EXAMPLE_FIGURES: Figures = { side: 132, height: 107, minutes: [414, 1140] };
 
 export const bedText = ({ side, height }: Figures): string => `${side} × ${side} mm and ${height} mm of height`;
 export const printText = ({ minutes }: Pick<Figures, "minutes">): string => formatTime(minutes);

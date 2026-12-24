@@ -27,7 +27,8 @@ export function cutOpen(project: ProjectDoc, solids: Solids): OpenedDesign {
   // The floor stays, so what stands on it still does.
   const floor = (STYLES[styleId].nods ? 0 : POD.foot) + W;
   for (const name of names) {
-    if (name === "frame" || name === "pin") continue; // the screen stays whole, and the pin is too small to show
+    // The screen stays whole, and the pin is inside the neck.
+    if (name === "frame" || name === "pin") continue;
     const away = makeBox([CUT_X, -400, name === "body" ? floor : -10], [400, 400, 600]);
     pieces[name] = lightMesh(solids[name]!.cut(away) as Shape3D);
   }

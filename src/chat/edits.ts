@@ -4,15 +4,16 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import { FEATURES } from "@/catalog/features";
 import { PRINTERS, printerFrom } from "@/catalog/printers";
 import { ruleErrors } from "@/behavior/rules";
-import { sayRule } from "@/behavior/say";
+import { hour12, sayRule, sayWhen } from "@/behavior/say";
+import { DAY_MINUTES, toHhMm, toMinutes } from "@/behavior/schedule";
 import { withPrinting } from "@/cost/edit";
 import { droppedText, EXCLUSIONS, resolveFeatures } from "@/derive/resolve";
-import { ActionSchema, MAX_RULES, WhenSchema, type Action, type Rule } from "@/model/v1/behavior";
+import { ActionSchema, HhMmSchema, MAX_RULES, WhenSchema, type Action, type Rule } from "@/model/v1/behavior";
 import { EMPTY_BRIEF, EXCLUSION_IDS, exclusionsOf, ORIGINS, type Brief, type ExclusionId } from "@/model/v1/brief";
 import { STYLES } from "@/geometry/styles";
-import { minimumsFor, roundMm } from "@/geometry/fit";
+import { fitIssuesFor, minimumsFor, roundMm } from "@/geometry/fit";
 import { isBuilt, layoutOf } from "@/model/built";
-import { plasticOf } from "@/model/plastics";
+import { colourName } from "@/model/plastics";
 import { deriveFor, restyle } from "@/derive/design";
 
 /** The numeric shell sizes, and the most each can be (the Shape sliders' maxima). */
@@ -49,6 +50,10 @@ export const EditSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("name_printer"), name: z.string().trim().min(1).max(80) }),
   z.object({ kind: z.literal("set_printer"), presetId: z.string().refine((id) => PRINTERS.some((p) => p.id === id), "a printer from the list") }),
   z.object({ kind: z.literal("set_budget"), usd: z.number().positive().max(100000) }),
+  /** Hours in which nothing makes a sound. The same time twice: none. */
+  z.object({ kind: z.literal("set_quiet_hours"), from: HhMmSchema, to: HhMmSchema }),
+  /** What the message asked for that no Poiara bot can do, in the person's words. */
+  z.object({ kind: z.literal("cannot"), wishes: z.array(z.string().trim().min(1).max(200)).max(8) }),
   z.object({ kind: z.literal("rename"), name: z.string().trim().min(1, "a name needs 1 to 60 characters").max(60, "a name needs 1 to 60 characters") }),
 ]);
 export type Edit = z.infer<typeof EditSchema>;
@@ -68,6 +73,9 @@ export function parseEdits(raw: unknown[]): { edits: Edit[]; dropped: string[] }
   }
   return { edits, dropped };
 }
+
+/** What a feature adds, as a person would say it. */
+export const THING: Record<FeatureId, string> = { clock: "a clock", reminders: "reminders", face: "an animated face", "alarm-sound": "an alarm sound", "dismiss-button": "a button", nod: "a nodding head", speech: "a speaking voice", voice: "voice commands" };
 
 const enabledIds = (d: ProjectDoc): FeatureId[] => d.features.filter((f) => f.enabled).map((f) => f.id);
 
@@ -100,6 +108,30 @@ function ruleIdFor(when: Rule["when"], actions: Action[], taken: Set<string>): s
 const messageOf = (r: Pick<Rule, "do">): string => r.do.flatMap((a) => (a.kind === "message" ? [a.text.trim().toLowerCase()] : [])).join("|");
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** The nearest later time no other fixed rule has on these days, in steps of 5 minutes, or null. */
+export function freeTimeFor(doc: ProjectDoc, rule: Rule): string | null {
+  if (rule.when.kind !== "at") return null;
+  for (let min = 5; min <= 60; min += 5) {
+    const time = toHhMm((toMinutes(rule.when.time) + min) % DAY_MINUTES);
+    const moved: Rule = { ...rule, on: true, when: { ...rule.when, time } };
+    const rules = (doc.behavior?.rules ?? []).map((r) => (r.id === rule.id ? moved : r));
+    if (!ruleErrors({ ...doc, behavior: { ...doc.behavior, rules } }).some((e) => e.ruleId === rule.id)) return time;
+  }
+  return null;
+}
+/** The rule that already has this one's minute, or null. */
+export function rivalOf(doc: ProjectDoc, rule: Rule): Rule | null {
+  const { when } = rule;
+  if (when.kind !== "at") return null;
+  return doc.behavior?.rules.find((r) => r.id !== rule.id && r.on && r.when.kind === "at" && r.when.time === when.time && r.when.days.some((d) => when.days.includes(d))) ?? null;
+}
+
+const LIMIT: Partial<Record<SizeParam, [least: string, most: string]>> = {
+  cornerRadius: ["That is as square as it gets.", "That is as round as it can go with these parts inside."],
+};
+/** Why a size stopped before what was asked for. */
+const limitText = (param: SizeParam, least: boolean): string => LIMIT[param]?.[least ? 0 : 1] ?? (least ? "That is as small as the parts inside allow." : "That is as big as it can go.");
+
 /** The features a rule needs that the design doesn't have yet. */
 function featuresFor(rule: Pick<Rule, "when" | "do">, on: FeatureId[]): FeatureId[] {
   const need = new Set<FeatureId>();
@@ -126,6 +158,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
   const notes: string[] = [];
   const refused: string[] = [];
   const because: string[] = [];
+  const limits = new Set<string>();
   let grown: string | null = null;
   let name: string | undefined;
   /** Re-derives for these features and says what came and went. False when it was refused. */
@@ -138,8 +171,8 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
     }
     d = { ...d, ...change.patch };
     const after = enabledIds(d);
-    for (const id of after) if (!before.includes(id)) notes.push(`added ${FEATURES[id].name}`);
-    for (const id of before) if (!after.includes(id)) notes.push(`removed ${FEATURES[id].name}`);
+    for (const id of after) if (!before.includes(id)) notes.push(`added ${THING[id]}`);
+    for (const id of before) if (!after.includes(id)) notes.push(`removed ${THING[id]}`);
     if (change.note) notes.push((grown = change.note));
     return true;
   };
@@ -214,11 +247,14 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
         // A new one that clashes with another is kept, switched off, so what was asked for isn't lost.
         if (at >= 0 || rules.some((r) => same({ ...r, id: "", on: false }, { ...draft, id: "" }))) {
           d = had;
-          refused.push(wrong.message);
+          const rival = rivalOf({ ...had, behavior: { ...had.behavior, rules: rules.map((r) => (r.id === rule.id ? rule : r)) } }, rule);
+          refused.push(rival && rule.when.kind === "at" ? `${sayRule(rival)} already has ${hour12(rule.when.time)}, and the bot can show one message at a time, so ${sayRule(rule)} stays ${at >= 0 ? sayWhen(rules[at].when) : "off"}. Which other time would do?` : wrong.message);
           continue;
         }
         d = { ...d, behavior: { ...d.behavior, rules: [...rules, draft] } };
-        refused.push(`I saved ${sayRule(draft)} switched off. ${wrong.message}`);
+        const rival = rivalOf(d, draft);
+        const free = rival && freeTimeFor(d, draft);
+        refused.push(`I saved ${sayRule(draft)} switched off. ${rival && draft.when.kind === "at" ? `${sayRule(rival)} already has ${hour12(draft.when.time)}, and the bot can show one message at a time.${free ? ` Would ${hour12(free)} do?` : " Which other time would do?"}` : wrong.message}`);
       }
       if (e.said || e.origin) {
         const asked = d.brief?.rules ?? [];
@@ -229,6 +265,17 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       if (!rules.some((r) => r.id === e.id)) continue;
       d = { ...d, behavior: { ...d.behavior, rules: rules.filter((r) => r.id !== e.id) } };
       if (d.brief) setBrief({ rules: d.brief.rules.filter((r) => r.ruleId !== e.id) });
+    } else if (e.kind === "set_quiet_hours") {
+      const { quietHours: had, ...rest } = d.behavior ?? { rules: [] };
+      const next = e.from === e.to ? undefined : { from: e.from, to: e.to };
+      if (same(had, next)) continue;
+      // It has to know what time it is.
+      if (next && enabledIds(d).length && !enabledIds(d).includes("clock") && !derive([...enabledIds(d), "clock"])) continue;
+      d = { ...d, behavior: { ...rest, ...(next ? { quietHours: next } : {}) } };
+      notes.push(next ? `quiet from ${hour12(e.from)} to ${hour12(e.to)}` : "no quiet hours");
+    } else if (e.kind === "cannot") {
+      const all = [...new Set([...d.unsupported, ...e.wishes])].slice(0, 20);
+      if (!same(all, d.unsupported)) d = { ...d, unsupported: all };
     } else if (e.kind === "name_printer") {
       if (d.brief?.printerName !== e.name) d = { ...d, printer: undefined, intake: { ...d.intake, printerAccess: "own" }, brief: { ...EMPTY_BRIEF, ...d.brief, printerName: e.name } };
     } else if (e.kind === "set_printer") {
@@ -274,8 +321,22 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
     } else if (e.kind === "set_size") {
       const max = SIZE_MAX[e.param];
       const min = sizeMin(d, e.param);
-      const value = Math.min(max, Math.max(min, e.value));
+      const sized = (v: number): ProjectDoc => ({ ...d, shell: { ...d.shell, params: { ...d.shell.params, [e.param]: v } as ShellParams } });
       const old = d.shell.params[e.param];
+      let value = Math.min(max, Math.max(min, e.value));
+      // A size that would leave a part without room goes only as far as everything still fits.
+      if (d.parts.length && value !== old && fitIssuesFor(sized(value)).length && !fitIssuesFor(d).length) {
+        const grid = e.param === "faceScale" ? 0.05 : 1;
+        let [ok, bad] = [old, value];
+        while (Math.abs(bad - ok) > grid) {
+          const mid = (ok + bad) / 2;
+          if (fitIssuesFor(sized(mid)).length) bad = mid;
+          else ok = mid;
+        }
+        const whole = (value > old ? Math.floor : Math.ceil)(ok / grid) * grid;
+        value = Math.abs(whole - value) < Math.abs(old - value) && !fitIssuesFor(sized(whole)).length ? whole : old;
+      }
+      if (value !== e.value) limits.add(limitText(e.param, e.value < value));
       if (value === old) continue;
       const label = SIZE_LABEL[e.param];
       if (value !== e.value) notes.push(`${label} ${e.value} → ${value} (${value === max ? "the most" : "the least"} it can be)`);
@@ -283,16 +344,17 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, [e.param]: value } as ShellParams } };
     } else if (e.kind === "set_color") {
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, color: e.hex } } };
-      notes.push(`color ${plasticOf(e.hex) ?? e.hex}`);
+      notes.push(`colour ${colourName(e.hex)}`);
     } else {
       name = e.name;
       notes.push(`name → ${name}`);
     }
   }
+  because.push(...limits);
   return { doc: d, notes, refused, because, grown, ...(name !== undefined ? { name } : {}) };
 }
 
-const STRUCTURAL: Edit["kind"][] = ["set_features", "set_body", "set_size", "set_exclusions", "set_rule", "remove_rule"];
+const STRUCTURAL: Edit["kind"][] = ["set_features", "set_body", "set_size", "set_exclusions", "set_rule", "remove_rule", "set_quiet_hours"];
 const structureOf = (d: ProjectDoc) => JSON.stringify([d.features, d.parts, d.pins, d.shell]);
 
 /** A built design needs the user's yes before its features, parts, pins or shell actually change (colour aside). */

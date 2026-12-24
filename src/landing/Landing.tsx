@@ -1,18 +1,20 @@
 "use client";
 /** The landing page: describe a bot, watch it get drawn and printed, then follow it from idea to alive. */
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import "@/release/noEval";
 import "./landing.css";
 import { needBed, needTime, solderFaq } from "./claims";
 import { mountLanding } from "./controller";
-import { GALLERY } from "./gallery";
+import { GALLERY, OPENING } from "./gallery";
 import { Logo } from "./Logo";
 import { readSentence } from "./reader";
 import { ResumeLink } from "./ResumeLink";
 import { TONES } from "./tones";
 import { WaitlistForm } from "./WaitlistForm";
+import { REPO_URL } from "@/site";
 
-const REPO = "https://github.com/pvs156/Poiara";
 const SECTIONS: [string, string][] = [["#life", "How it works"], ["#day", "Try it"], ["#build", "Build guide"], ["#ask", "Questions"]];
 const PATH = ["Idea", "Sketch", "Body", "Alive"];
 
@@ -98,7 +100,7 @@ export function Landing() {
           </ol>
         </div>
         <div className="lp-dock">
-          <div className="lp-line">
+          <div className="lp-line" data-opening={OPENING}>
             <span className="lp-mirror" aria-hidden="true" />
             <textarea aria-label="Describe what you want to build" spellCheck={false} maxLength={200} rows={1} placeholder="Describe what you want to build" />
           </div>
@@ -178,7 +180,9 @@ export function Landing() {
               {name}
             </a>
           ))}
-          <a href={REPO}>GitHub</a>
+          <Link href="/privacy">Privacy and terms</Link>
+          <a href="/licences">Licences</a>
+          <a href={REPO_URL}>GitHub</a>
         </footer>
         <div className="lp-logo">
           <Logo hidden />

@@ -24,7 +24,7 @@ let mac: string;
 const alertText = () => m.host.querySelector('[role="alert"]')?.textContent ?? "";
 const settings = () => decodeSettings(written.find((w) => w.address === 0x310000)!.data)!;
 async function install() {
-  await click([...m.host.querySelectorAll("button")].find((b) => /Install to my bot|install again/.test(b.textContent ?? "")));
+  await click([...m.host.querySelectorAll("button")].find((b) => /Install to my bot|Install again/.test(b.textContent ?? "")));
   for (let i = 0; i < 200 && useInstalling.getState().on; i++) await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
   expect(useInstalling.getState().on).toBe(false);
 }

@@ -44,19 +44,26 @@ export function describeAction(a: Action): string {
   }
 }
 
-export const describeRule = (r: Rule): string => `${describeWhen(r.when)}: ${r.do.length ? list(r.do.map(describeAction)) : "do nothing"}.`;
+/** The same on a bot that says its messages out loud. A start-up message is only shown: the bot can't know yet if it is night. */
+export const describeSpokenRule = (r: Rule): string => ruleWords(r, r.when.kind !== "startup");
+export const describeRule = (r: Rule): string => ruleWords(r, false);
+function ruleWords(r: Rule, loud: boolean): string {
+  const doing = (a: Action) => (loud && a.kind === "message" ? `show and say "${a.text}"` : describeAction(a));
+  return `${describeWhen(r.when)}: ${r.do.length ? list(r.do.map(doing)) : "do nothing"}.`;
+}
 
 /** What quiet hours do, in one place so the tab and the pack say the same. */
-export const QUIET_COPY = "During quiet hours, rules that run at a time are skipped. Reminders you add on the bot still show their text, with no sound or motion. Button and startup rules still run.";
+export const QUIET_COPY = "During quiet hours, rules that run at a time are skipped. Reminders you add on the bot still show their text, with no sound or motion. Button and startup rules still run, and nothing is spoken.";
 export const INSTALL_COPY = "Rules reach the bot when you install. A built bot keeps its old rules until then.";
 
 /** behavior/rules.txt in the build pack. `browserZone` is used when the design names no zone. */
 export function rulesText(doc: ProjectDoc, designName: string, browserZone: string): string {
   const { rules = [], quietHours } = doc.behavior ?? {};
   const errors = ruleErrors(doc);
+  const speaks = doc.features.some((f) => f.enabled && f.id === "speech");
   const lines = rules.map((r, i) => {
     const why = !r.on ? "Off: not sent to the bot." : errors.filter((e) => e.ruleId === r.id).map((e) => `Not sent to the bot: ${e.message}`).join("\n   ");
-    return `${i + 1}. ${describeRule(r)}${why ? `\n   ${why}` : ""}`;
+    return `${i + 1}. ${(speaks ? describeSpokenRule : describeRule)(r)}${why ? `\n   ${why}` : ""}`;
   });
   return `${designName}: behavior rules
 ${"=".repeat(designName.length + 16)}

@@ -16,7 +16,7 @@ import { newProject, ProjectDocSchema, type ProjectDoc } from "@/model/project";
 import { exportBlockers } from "@/ui/workspace/blockers";
 import { deriveProject } from "@/ui/derive";
 import { readinessOf } from "@/model/readiness";
-import { designWith, LEGACY_DOC } from "../_kit/docs";
+import { designWith as todaysDesign, olderWith as designWith, LEGACY_DOC } from "../_kit/docs";
 import { ctxOf } from "./_ctx";
 
 const run = (doc: ProjectDoc, over = {}): Check[] => runChecksWith([{ stream: "f", checks }], ctxOf(doc, over));
@@ -25,6 +25,8 @@ const row = (doc: ProjectDoc, id: string, over = {}): Check => {
   if (!hit) throw new Error(`no row ${id}`);
   return hit;
 };
+/** The older parts stop at "Putting it together" whatever else is right: its own tests are at the end. */
+const rest = (rows: Check[]) => rows.filter((c) => c.id !== "f.assembly");
 const ids = (doc: ProjectDoc) => run(doc).map((c) => c.id);
 const all = designWith(allowedFeatures("rounded-cube", [...FEATURE_IDS]), "rounded-cube");
 const clock = designWith(["clock", "face"]);
@@ -69,7 +71,7 @@ describe("f.power, f.pins and f.hub", () => {
     expect(row(unfed, "f.wiring").status).toBe("pass");
     expect(row(unfed, "f.hub")).toMatchObject({ status: "unknown", fix: { tab: "bot" } });
     expect(row(unfed, "f.hub").detail).toMatch(/no USB-C power input/);
-    expect(exportBlockers(deriveProject(unfed), run(unfed))).toEqual([]);
+    expect(exportBlockers(deriveProject(unfed), rest(run(unfed)))).toEqual([]);
     // The way out the row names does add it.
     expect(designWith(["clock"]).parts.map((l) => l.partId)).toContain("usbc-power-in");
     expect(deriveFor(unfed, unfed.features.map((f) => f.id), unfed.shell.styleId).patch.parts!.map((l) => l.partId)).toContain("usbc-power-in");
@@ -143,7 +145,7 @@ describe("f.fit and f.pin-assignment", () => {
     const pins = row(clock, "f.pin-assignment", { pinError: "No free signal pin left for the mic." });
     expect(pins).toMatchObject({ status: "fail", detail: "No free signal pin left for the mic." });
     expect(pins.blocks).toBeFalsy();
-    expect(exportBlockers(deriveProject(tight), run(tight))).toHaveLength(1);
+    expect(exportBlockers(deriveProject(tight), rest(run(tight)))).toHaveLength(1);
   });
   it("pass otherwise", () => {
     expect(row(clock, "f.fit")).toMatchObject({ status: "pass" });
@@ -315,8 +317,8 @@ describe("the rows together", () => {
     expect(run(newProject(""))).toEqual([]);
     expect(ids({ ...newProject(""), unsupported: ["flies"] })).toEqual(["f.unsupported.0"]);
   });
-  it("only power, pins, hub and wiring can block", () => {
-    for (const doc of [all, clock, hungry]) expect(run(doc).filter((c) => c.blocks).map((c) => c.id).sort()).toEqual(["f.hub", "f.pins", "f.power", "f.wiring"]);
+  it("only power, pins, hub, wiring and putting it together can block", () => {
+    for (const doc of [all, clock, hungry]) expect(run(doc).filter((c) => c.blocks).map((c) => c.id).sort()).toEqual(["f.assembly", "f.hub", "f.pins", "f.power", "f.wiring"]);
   });
   it("every row is one sentence with a status, and none reads tested", () => {
     for (const doc of [all, clock, hungry, { ...all, pins: [], measured: ["servo-sg90" as const], unsupported: ["flies"], intake: { budgetUsd: 1, wifi: "no" as const, canSolder: "no" as const } }])
@@ -330,24 +332,75 @@ describe("the rows together", () => {
     const broken = { ...all, pins: all.pins.filter((p) => p.partPin !== "GND_OUT" || p.partId !== "power-hub") };
     const read = (doc: ProjectDoc) => {
       const d = deriveProject(doc);
-      const blockers = exportBlockers(d, run(doc));
+      const blockers = exportBlockers(d, rest(run(doc)));
       return { blockers, readiness: readinessOf(doc, d.issues, blockers) };
     };
     expect(read(broken).readiness).toBe("invalid");
-    expect(read(broken).blockers).toEqual([{ text: expect.stringContaining("ground wire from the power hub"), tab: "check" }]);
+    expect(read(broken).blockers).toMatchObject([{ text: expect.stringContaining("ground wire from the power hub"), tab: "check" }]);
     expect(read({ ...broken, ...row(broken, "f.wiring").fix!.patch!(broken) })).toEqual({ blockers: [], readiness: "experimental" });
   });
   it("an imported design over the power budget is blocked, which the app missed before", () => {
     const d = deriveProject(hungry);
     expect(exportBlockers(d)).toEqual([]);
-    const blockers = exportBlockers(d, run(hungry));
-    expect(blockers).toEqual([{ text: expect.stringContaining("3A adapter"), tab: "bot" }]);
+    const blockers = exportBlockers(d, rest(run(hungry)));
+    expect(blockers).toMatchObject([{ text: expect.stringContaining("3A adapter"), tab: "bot" }]);
     expect(readinessOf(hungry, d.issues, blockers)).toBe("invalid");
   });
   it("failing rows that do not block leave readiness alone", () => {
     const doc = { ...all, unsupported: ["flies"], intake: { budgetUsd: 1, wifi: "no" as const } };
     const d = deriveProject(doc);
-    expect(run(doc).filter((c) => c.status === "fail").map((c) => c.id)).toEqual(["f.unsupported.0", "f.budget", "f.online"]);
-    expect(readinessOf(doc, d.issues, exportBlockers(d, run(doc)))).toBe("experimental");
+    expect(rest(run(doc)).filter((c) => c.status === "fail").map((c) => c.id)).toEqual(["f.unsupported.0", "f.budget", "f.online"]);
+    expect(readinessOf(doc, d.issues, exportBlockers(d, rest(run(doc))))).toBe("experimental");
+  });
+});
+
+describe("today's parts", () => {
+  const full = todaysDesign(["clock", "face", "reminders", "dismiss-button", "speech", "voice"]);
+  const tried = (found: string[]) => ({ pieces: [{ name: "body" as const, positions: new Float32Array(), volume: 1, assembly: found }] });
+  it("pass power, pins, the board's power pins and wiring, on every body", () => {
+    for (const s of STYLE_IDS) {
+      const doc = todaysDesign(["clock", "face", "reminders", "dismiss-button", "speech", "voice"], s);
+      for (const id of ["f.power", "f.pins", "f.hub", "f.wiring", "f.fit"]) expect(row(doc, id), `${s} ${id}`).toMatchObject({ status: "pass" });
+      expect(row(doc, "f.power").detail).toMatch(/500 mA/);
+      expect(row(doc, "f.hub")).toMatchObject({ label: "Power pins on the board" });
+      expect(run(doc).map((c) => c.detail).join(" ")).not.toMatch(/power hub|3A adapter/);
+    }
+  });
+  it("a second amplifier has no 5V pin, and stops the build", () => {
+    const doc = { ...full, parts: [...full.parts, { partId: "amp-max98357a" as const, qty: 1, role: "" }] };
+    expect(row(doc, "f.hub")).toMatchObject({ status: "fail", blocks: true });
+  });
+  it("putting it together: unknown until the pieces are made, then what trying it found", () => {
+    expect(row(full, "f.assembly")).toMatchObject({ status: "unknown", blocks: true });
+    expect(row(full, "f.assembly", tried([])).status).toBe("pass");
+    expect(row(full, "f.assembly", tried([])).detail).toMatch(/Nobody has built one yet\.$/);
+    const bad = row(full, "f.assembly", tried(["The screen hits the body on its way in.", "x", "y"]));
+    expect(bad).toMatchObject({ status: "fail", blocks: true, fix: { tab: "bot" } });
+    expect(bad.detail).toBe("The screen hits the body on its way in (and 2 more).");
+    expect(exportBlockers(deriveProject(full), run(full, tried(["The screen hits the body on its way in."])))).toHaveLength(1);
+    expect(exportBlockers(deriveProject(full), run(full, tried([])))).toEqual([]);
+  });
+  it("a nodding design stops there, and one press goes on without nodding and keeps the rest", () => {
+    const nods = todaysDesign(["clock", "face", "nod", "alarm-sound"], "retro-tv");
+    const hit = row(nods, "f.assembly");
+    expect(hit).toMatchObject({ status: "fail", blocks: true, fix: { label: "Continue without nodding" } });
+    const still = { ...nods, ...hit.fix!.patch!(nods) };
+    expect(still.features.filter((x) => x.enabled).map((x) => x.id)).toEqual(["clock", "face", "alarm-sound"]);
+    expect(still.shell).toEqual(nods.shell);
+    expect(still.parts.some((l) => l.partId === "servo-sg90")).toBe(false);
+    expect(row(still, "f.assembly").status).toBe("unknown");
+  });
+  it("an unbuilt design that keeps older parts offers today's; a built one is not judged", () => {
+    const old = designWith(["clock", "face"]);
+    const hit = row(old, "f.assembly");
+    expect(hit).toMatchObject({ status: "fail", fix: { label: "Move to today's parts" } });
+    expect(row({ ...old, ...hit.fix!.patch!(old) }, "f.assembly").status).toBe("unknown");
+    expect(ids({ ...old, installedAt: "2026-12-01T00:00:00.000Z" })).not.toContain("f.assembly");
+  });
+  it("an older bot that is wired already can still be installed", () => {
+    const old = designWith(["clock", "face"]);
+    const at = (step: string) => ({ ...old, guide: { ...old.guide, completed: [step] } });
+    expect(ids(at("kit"))).toContain("f.assembly");
+    expect(ids(at("wire-ips-2.4-st7789"))).not.toContain("f.assembly");
   });
 });

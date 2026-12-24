@@ -6,7 +6,7 @@ import type { PartId, PieceName } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 
 /** What a piece is called in a sentence, as the guide calls it. */
-const PIECE_WORD: Record<PieceName, string> = { body: "body", head: "head", neck: "neck", back: "back plate", pin: "hinge pin", frame: "screen frame" };
+const PIECE_WORD: Record<PieceName, string> = { body: "body", head: "head", neck: "neck", back: "back plate", pin: "hinge pin", frame: "screen frame", "board-clamp": "board clamp", "screen-clamp": "screen clamp", "button-holder": "button holder" };
 export const piecesText = (pieces: PieceName[]): string => pieces.map((n) => PIECE_WORD[n]).join(", ");
 
 /** What the screen's frame is cut from: the recess and the window, and the corners they share. */

@@ -6,7 +6,7 @@ import { SPEECH_SERVER_LINE } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
 import type { OwnedItem } from "@/inventory/types";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
 import { csvCells } from "./csv";
 import { owned } from "./items";
@@ -44,7 +44,7 @@ describe("parts/bom.csv", () => {
   });
   it("writes unknown for a price nobody gave, never 0", async () => {
     const { table } = await pack(doc);
-    for (const part of [getPart("wires-dupont-ff-20").name, "Tax", "Small Phillips screwdriver", "Wi-Fi"]) expect(table.find((r) => r.Part === part), part).toMatchObject({ "Unit price (US)": "unknown", "Full (US)": "unknown", "Remaining (US)": "unknown" });
+    for (const part of ["Tax", "Small Phillips screwdriver", "Wi-Fi"]) expect(table.find((r) => r.Part === part), part).toMatchObject({ "Unit price (US)": "unknown", "Full (US)": "unknown", "Remaining (US)": "unknown" });
     expect(table.find((r) => r.Part === "Shipping")).toMatchObject({ "Full (US)": "4.99", "Price source": "Your figure" });
   });
   it("your price for a bag of screws is one bag, and does not pretend to know what it holds", async () => {
@@ -97,10 +97,10 @@ describe("parts/COSTS.txt", () => {
     expect(costs).not.toContain("Amazon.in");
     expect(table.map((r) => r["Price source"]).join()).not.toContain("Amazon.in");
   });
-  it("wires you have or ordered, at no known price, read that way", async () => {
-    const { costs } = await pack(doc, [owned("wires-dupont-ff-20")]);
+  it("a tool you have, at no known price, reads that way", async () => {
+    const { costs } = await pack({ ...doc, costs: { haveExtras: ["screwdriver"] } });
     expect(costs).toContain("price unknown, and you have or ordered it.");
-    expect(costs).toMatch(/Not in these totals: .*jumper wires/);
+    expect(costs).toMatch(/Not in these totals: .*screwdriver/);
   });
   it("claims nothing about a physical build, and a design name cannot add lines", async () => {
     const { costs } = await pack(doc, [], "My\nRemaining: $0.00");

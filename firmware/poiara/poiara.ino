@@ -2,6 +2,7 @@
 // What a bot does (features, pins, time zone, nod, blink) comes from its settings partition,
 // written by the browser at install time. See settings.h and src/firmware/settings.ts.
 #include <Arduino.h>
+#include "mod_serial.h"
 #include "settings.h"
 #include "hooks.h"
 #include "link_core.h"
@@ -12,6 +13,7 @@
 
 struct State { bool alerting = false; char alertText[80] = {0}; uint32_t alertSince = 0; bool listening = false; } g;
 void ui_status(const char* s);
+void ui_address(const char* s);
 void alert_start(const char* text);
 void alert_stop();
 
@@ -60,6 +62,14 @@ void boot_beeps() {
   beep(60, 2600);
 }
 
+// The bot came onto a network: at the start, or back on it after the router was away. The clock is set again at once,
+// and speech that could not be fetched meanwhile is fetched. The bot's page follows by itself (loop_web).
+void wifi_went_online() {
+  if (S.has(F_CLOCK) || S.has(F_VOICE)) apply_time_zone();
+  reminders_speech();
+  behavior_speech();
+}
+
 void setup() {
   // The device link's lines are longer than the core's serial buffers (256 bytes in, none out). With these, a full
   // request survives a slow loop pass, and a full reply is queued instead of holding the loop until it has left.
@@ -76,7 +86,7 @@ void setup() {
   // A startup rule replaces the default greeting, whichever output makes it: the speaker's chime or the buzzer's
   // two beeps. Asked once, here, before any output is set up; the rule itself runs from setup_behavior().
   const bool greet = !behavior_on_boot();
-  // Offline things first, then Wi-Fi (which may wait for setup), then what needs the network.
+  // Nothing here waits for Wi-Fi: the clock, the rules, the face and the button run whether there is any or not.
   if (S.display != D_NONE) setup_display();
   if (S.amp.bclk >= 0) {
     setup_audio();
@@ -97,7 +107,7 @@ void setup() {
   // Voice reads the clock and adds reminders, so it switches both on.
   if (S.has(F_CLOCK) || S.has(F_VOICE)) setup_clock();
   if (S.has(F_REMINDERS) || S.has(F_VOICE)) setup_reminders();
-  if (wifiUp) setup_web();
+  setup_web();
   setup_behavior();
   setup_check();
   setup_link();
@@ -105,6 +115,7 @@ void setup() {
 
 void loop() {
   loop_link();
+  loop_wifi();
   loop_display();
   loop_alert_sound(g.alerting && behavior_quiet_now());
   loop_nod();

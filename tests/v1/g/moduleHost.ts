@@ -2,7 +2,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { settingsFor } from "@/firmware/settings";
+import { behaviorImage } from "@/behavior/image";
+import { settingsFor, type BotSettings } from "@/firmware/settings";
 import type { Behavior } from "@/model/v1/behavior";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { hostCpp, FIRMWARE_DIR } from "../_kit/hostCpp";
@@ -28,7 +29,14 @@ export const mod = hostCpp("tests/v1/g/host/module_host.cpp", { flags: ["-I", "t
 export type Bot = { run: (...steps: string[]) => string[]; all: (...steps: string[]) => string };
 /** A bot with this design installed. Each run() is a power-up: only its stored bytes carry over. */
 export function bot(behavior: Behavior | undefined, features: FeatureId[] = REMINDER_POD, styleId: StyleId = "pod"): Bot {
-  const file = mod.file(JSON.stringify(settingsFor({ ...designWith(features, styleId), behavior })), "settings.json");
+  return botWith(settingsFor({ ...designWith(features, styleId), behavior }));
+}
+/** The same with these very rules in its settings, also when the design check would leave one of them out. */
+export function botAsIs(behavior: Behavior, features: FeatureId[] = REMINDER_POD): Bot {
+  return botWith({ ...settingsFor(designWith(features, "pod")), beh: behaviorImage(behavior)! });
+}
+function botWith(settings: BotSettings): Bot {
+  const file = mod.file(JSON.stringify(settings), "settings.json");
   const nvs = mod.file("", "nvs");
   const run = (...steps: string[]) => {
     const r = mod.run(file, nvs, ...steps);

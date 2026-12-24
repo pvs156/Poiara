@@ -13,8 +13,8 @@ function design(features: FeatureId[], over: Partial<ProjectDoc> = {}): ProjectD
   const styled = { ...start, ...restyle(start, "rounded-cube").patch };
   return { ...styled, ...deriveFor(styled, features, "rounded-cube").patch, ...over };
 }
-const full = () => design(["clock", "face", "nod", "alarm-sound"]);
-const noServoGround = (d: ProjectDoc): ProjectDoc => ({ ...d, pins: d.pins.filter((p) => !(p.partId === "servo-sg90" && p.partPin === "GND")) });
+const full = () => design(["clock", "face", "dismiss-button", "alarm-sound"]);
+const noScreenGround = (d: ProjectDoc): ProjectDoc => ({ ...d, pins: d.pins.filter((p) => !(p.partId === "ips-2.4-ili9341" && p.partPin === "GND")) });
 
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 const row = (page: Page, id: string) => page.locator(`[data-check="${id}"]`);
@@ -43,7 +43,7 @@ test("a bot described in the chat gets a report: every row has a status word, an
   await expect(page.getByRole("heading", { name: "Check", exact: true })).toBeVisible();
   const words = await page.locator("[data-check] .check-status").allTextContents();
   expect(words.length).toBeGreaterThan(12);
-  expect(words.filter((w) => !["Pass", "Fail", "Unknown"].includes(w))).toEqual([]);
+  expect(words.filter((w) => !["Pass", "Fail", "Unknown", "Left out"].includes(w))).toEqual([]);
   await expect(count(page)).toContainText(`${words.filter((w) => w === "Unknown").length} unknown`);
   await expect(page.getByRole("tabpanel")).not.toContainText(/\b(tested|verified|qualified)\b/i);
 });
@@ -66,12 +66,12 @@ test("an answer recounts the report at once and survives a reload", async ({ pag
 
 test("an imported design with a ground wire missing can't be exported until Rebuild wiring", async ({ page }) => {
   await seedDesign(page, design(["clock"]));
-  await openFile(page, noServoGround(full()));
+  await openFile(page, noScreenGround(full()));
   await expect(badge(page)).toHaveText("Not ready");
   const blockers = page.getByRole("list", { name: "Before you export" });
-  await expect(blockers).toContainText("The ground wire (GND) of the SG90 micro servo is missing.");
+  await expect(blockers).toContainText("The ground wire (GND) of the Waveshare 2.4inch LCD Module (ILI9341, 240×320) is missing.");
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeDisabled();
-  await blockers.getByRole("button", { name: "Fix on Check" }).click();
+  await showPanel(page, "Check");
   await expect(status(page, "f.wiring")).toHaveText("Fail");
   await expect(row(page, "f.wiring")).toContainText("Stops export and install");
   await page.getByRole("button", { name: "Go to the first fail" }).click();
@@ -87,14 +87,14 @@ test("an imported design with a ground wire missing can't be exported until Rebu
 test("an imported design over the power budget is blocked, and still saves and reloads", async ({ page }) => {
   await seedDesign(page, design(["clock"]));
   const d = full();
-  await openFile(page, { ...d, parts: d.parts.map((l) => (l.partId === "servo-sg90" ? { ...l, qty: 25 } : l)) });
-  await expect(page.getByRole("list", { name: "Before you export" })).toContainText("This draws more than a 3A adapter can give");
+  await openFile(page, { ...d, parts: d.parts.map((l) => (l.partId === "ips-2.4-ili9341" ? { ...l, qty: 25 } : l)) });
+  await expect(page.getByRole("list", { name: "Before you export" })).toContainText("This draws more than a USB port has to give");
   await expect(badge(page)).toHaveText("Not ready");
   await page.reload();
   await expect(badge(page)).toHaveText("Not ready");
   await showPanel(page, "Check");
   await expect(status(page, "f.power")).toHaveText("Fail");
-  expect((await savedDoc(page)).parts.find((l: { partId: string }) => l.partId === "servo-sg90").qty).toBe(25);
+  expect((await savedDoc(page)).parts.find((l: { partId: string }) => l.partId === "ips-2.4-ili9341").qty).toBe(25);
 });
 
 test("over budget: a cheaper version says what you lose, and using it brings the design under", async ({ page }) => {
@@ -118,31 +118,31 @@ test("over budget: a cheaper version says what you lose, and using it brings the
 
 test("a part stays unmeasured across a reload until it is ticked, and the tick is kept", async ({ page }) => {
   await seedDesign(page, full(), { tab: "check" });
-  const servo = row(page, "f.measure.servo-sg90");
-  await expect(status(page, "f.measure.servo-sg90")).toHaveText("Unknown");
+  const button = row(page, "f.measure.button-adafruit-4431");
+  await expect(status(page, "f.measure.button-adafruit-4431")).toHaveText("Unknown");
   await page.reload();
-  await expect(status(page, "f.measure.servo-sg90")).toHaveText("Unknown");
-  await servo.getByRole("checkbox", { name: "I measured mine and it matches 22.8 × 12.2 × 22.7 mm" }).check();
-  await expect(status(page, "f.measure.servo-sg90")).toHaveText("Pass");
-  await expect(servo).toContainText("You confirmed");
+  await expect(status(page, "f.measure.button-adafruit-4431")).toHaveText("Unknown");
+  await button.getByRole("checkbox", { name: "I measured mine and it matches 20.8 × 27.8 × 14.1 mm" }).check();
+  await expect(status(page, "f.measure.button-adafruit-4431")).toHaveText("Pass");
+  await expect(button).toContainText("You confirmed");
   await page.reload();
-  await expect(status(page, "f.measure.servo-sg90")).toHaveText("Pass");
-  // The servo leaves the design: its tick goes with it.
+  await expect(status(page, "f.measure.button-adafruit-4431")).toHaveText("Pass");
+  // The button leaves the design: its tick goes with it.
   await showPanel(page, "Bot");
   await more(page, "Adjust");
-  await page.getByRole("checkbox", { name: "Nodding head" }).uncheck();
+  await page.getByRole("checkbox", { name: "Dismiss button" }).uncheck();
   await expect.poll(async () => (await savedDoc(page)).measured).toBeUndefined();
 });
 
 test("a built bot is asked about before its wiring is rebuilt, and told which wires move", async ({ page }) => {
-  const d = noServoGround(full());
+  const d = noScreenGround(full());
   // Wired on another free pin, as an older bot can be: healthy, and moved by a rebuild all the same.
-  const pins = d.pins.map((p) => (p.partId === "buzzer-passive-12mm" && p.partPin === "+" ? { ...p, boardPin: "GPIO42" } : p));
+  const pins = d.pins.map((p) => (p.partId === "buzzer-ps1240" && p.partPin === "leg 1" ? { ...p, boardPin: "GPIO42" } : p));
   await seedDesign(page, { ...d, pins, installedAt: "2026-12-01T00:00:00.000Z" }, { tab: "check" });
   await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
   await expect(row(page, "f.wiring")).toContainText("This bot is already built.");
-  await expect(row(page, "f.wiring")).toContainText(/Move the \+ wire of the .* from GPIO42 to GPIO4\./);
-  await expect(row(page, "f.wiring")).toContainText("Connect the ground wire (GND) of the SG90 micro servo to HUB-GND.");
+  await expect(row(page, "f.wiring")).toContainText(/Move the leg 1 wire of the .* from GPIO42 to GPIO2\./);
+  await expect(row(page, "f.wiring")).toContainText("Connect the ground wire (GND) of the Waveshare 2.4inch LCD Module (ILI9341, 240×320) to GND.");
   await expect(row(page, "f.wiring")).toContainText("install again");
   await row(page, "f.wiring").getByRole("button", { name: "No, leave it" }).click();
   await expect(status(page, "f.wiring")).toHaveText("Fail");
@@ -171,7 +171,7 @@ test("the build pack carries FEASIBILITY.txt with the tab's rows", async ({ page
 for (const width of [412, 1024])
   test(`the report fits a ${width} px window without scrolling sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await seedDesign(page, { ...noServoGround(full()), installedAt: "2026-12-01T00:00:00.000Z", unsupported: ["plays music from my phone in every room"], intake: { budgetUsd: 30 } }, { tab: "check" });
+    await seedDesign(page, { ...noScreenGround(full()), installedAt: "2026-12-01T00:00:00.000Z", unsupported: ["plays music from my phone in every room"], intake: { budgetUsd: 30 } }, { tab: "check" });
     if (width < 640) await showPanel(page, "Check");
     await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
     await expect(row(page, "f.wiring")).toContainText("This bot is already built.");

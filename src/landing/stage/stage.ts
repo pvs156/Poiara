@@ -1,11 +1,12 @@
 /** The bot in its 3D printer, and everything it can do on the landing page. Browser only. Millimetres, Y up, front +Z. */
 import * as THREE from "three";
+import { signatureOf } from "./settled";
 import type { PartId, StyleId } from "@/model/ids";
 import type { InsideMesh, LandingMesh } from "../meshData";
 import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
 import { buildPrinter, usbCable } from "./printer";
 import { buildRobot, dropRobot, fromFile, openRobot, type Look, type Robot, type RobotData } from "./robot";
-import { clamp, clockText, smooth, TAU } from "./util";
+import { clamp, clockText, smooth, spun, TAU } from "./util";
 
 export type Show = {
   style: StyleId;
@@ -28,7 +29,15 @@ export type Show = {
   strands: string[] | null;
   /** Cut open: the part the talk is about. The other wires fade. */
   about: PartId | null;
+  /** Cut open: the wires in hand (`part-pin`). All the others fade. Null: go by `about`. */
+  hot: string[] | null;
+  /** The parts that are lit up: those in hand. */
+  lit: PartId[];
+  /** The hinge's pin shows, with the half that was cut away as a pale ghost round it. */
+  hinge: boolean;
 };
+/** Something that comes into its place: a part, the head, the back or the hinge's pin. `from`: where it starts, in mm, in the CAD's axes. */
+export type Slide = { target: PartId | "head" | "back" | "pin"; from: [number, number, number]; ms: number };
 export type View = { dist: number; y: number; x: number; oy: number; tilt: number; yaw: number; night: number };
 /** What a line on the page can point at. */
 export type Spot = "screen" | "face" | "head" | "neck" | "button" | "body" | "board" | "servo" | "sound" | "power";
@@ -54,7 +63,8 @@ const LAMPS: [number, number][] = [[0, 0], [62, 26], [-62, -22], [24, -60], [-26
 const ALL = 1e5;
 const NEVER = -9e9;
 const WHITE = new THREE.Color("#fff");
-const SOUND: PartId[] = ["buzzer-passive-12mm", "speaker-28mm"];
+const LIT = new THREE.Color("#ffe9c9");
+const SOUND: PartId[] = ["buzzer-ps1240", "buzzer-passive-12mm", "speaker-28mm"];
 
 export type Stage = ReturnType<typeof createStage>;
 
@@ -116,10 +126,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   const door = new THREE.Plane(new THREE.Vector3(-1, 0, 0), ALL);
   const section = plastic("#e5472b", cutAt);
   const slice = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const ghost = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.13, depthWrite: false, roughness: 0.6 });
   const screen = screenPicture();
   const look: Look = { shell, section, slice, sketch: sketchLines(), face: new THREE.MeshBasicMaterial({ map: screen.texture, transparent: true, toneMapped: false, depthWrite: false }) };
 
-  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false, strands: null, about: null };
+  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false, strands: null, about: null, hot: null, lit: [], hinge: false };
   const now0 = performance.now();
   const act = {
     nodAt: NEVER, happyTo: 0, msg: "", msgTo: 0, wake: 0, apart: 0, apartTo: 0, open: 0, openTo: 0, look: 0, lookY: 0, eye: [0, 0] as [number, number], eyeTo: 0,
@@ -128,6 +139,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     printAt: NEVER, printMs: 1, wasPrinting: false,
     /** Drawn and printed by the scroll instead of by time. */
     manual: null as { draw: number; cut: number } | null,
+    slides: [] as Slide[], slideAt: NEVER, litAt: NEVER,
     sketching: false, sketchAt: 0, sketchMs: 1, empty: true, bed: 1, bedTo: 1, gantry: 0, gantryTo: 0,
   };
   type Act = typeof act;
@@ -140,6 +152,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   let before = now0;
   let bot: Robot | null = null;
   let frames = 0;
+  /** What the canvas holds (`signatureOf`), or null when it has to be drawn again. */
+  let drawnAs: number | null = null;
   let ended = false;
 
   // ---------- the printed pieces, fetched once for each body ----------
@@ -235,29 +249,46 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   function pose(r: Robot, now: number) {
     const e = smooth(clamp(act.apart));
     const nod = (now - act.nodAt) / 1000;
-    const breath = still || e > 0.02 ? 0 : Math.sin(now / 900) * 0.35;
+    const breath = still || e > 0.02 || act.open > 0.005 ? 0 : Math.sin(now / 900) * 0.35;
     r.body.position.y = r.rise.body * e;
     r.pivot.position.y = r.pivotY + r.rise.head * e + (r.nods ? breath : 0);
     r.neck.position.y = -r.pivotY + (r.rise.neck - r.rise.head) * e;
     r.front.position.z = r.forward * e;
+    slideIn(r, now);
     // Cut open: a knife goes through the shell from the side, and what it leaves is the real half with its real walls.
     const k = r.opened ? smooth(clamp(act.open)) : 0;
     const cutOpen = k > 0.985;
     door.normal.set(-1, 0, 0);
     door.constant = k > 0.005 ? r.box.max.x + 2 + (r.opened!.cutX - r.box.max.x - 2) * k : ALL;
     door.applyMatrix4(rig.matrixWorld);
-    for (const m of r.shells) if (m.material === shell) m.visible = !cutOpen;
+    const ghosts = show.hinge && cutOpen;
+    for (const m of r.shells) {
+      if (m.material !== shell && m.material !== ghost) continue;
+      m.material = ghosts ? ghost : shell;
+      m.castShadow = !ghosts;
+      m.visible = ghosts || !cutOpen;
+    }
     for (const m of r.opened?.pieces ?? []) m.visible = cutOpen;
+    // With the back still off, there is something to see behind it.
+    const backOff = act.slides.some((s) => s.target === "back" && now < act.slideAt + s.ms);
     for (const s of r.opened?.strands ?? []) {
-      s.mesh.visible = k > 0.005 && show.parts.includes(s.partId) && (!show.strands || show.strands.includes(s.key));
-      const faint = !!show.about && show.about !== s.partId;
+      s.mesh.visible = (k > 0.005 || backOff) && show.parts.includes(s.partId) && (!show.strands || show.strands.includes(s.key));
+      const faint = show.hot ? !show.hot.includes(s.key) : !!show.about && show.about !== s.partId;
       for (const m of s.plastic) {
+        if (m.transparent !== faint) m.needsUpdate = true; // see-through or not is compiled in
         m.transparent = faint;
         m.opacity = faint ? 0.16 : 1;
       }
     }
-    const open = (e > 0.02 || k > 0.005) && !show.bare;
-    r.inside.visible = r.panel.visible = open;
+    const open = (e > 0.02 || k > 0.005 || backOff) && !show.bare;
+    r.inside.visible = r.inHead.visible = r.panel.visible = open;
+    r.pin.visible = show.hinge;
+    // Only the printed pieces: the screen is still in its bag.
+    r.display.visible = !show.bare && (!r.screenId || !k || show.parts.includes(r.screenId));
+    // It pulses until it has been seen, and then stays lit.
+    const lit = (now - act.litAt) / 420;
+    const glow = still || lit > TAU * 2 ? 0.16 : 0.16 + 0.09 * Math.sin(lit);
+    for (const [id, all] of r.lit) for (const m of all) m.emissive.copy(LIT).multiplyScalar(show.lit.includes(id) ? glow : 0);
     for (const [id, o] of r.parts) o.visible = SOUND.includes(id) ? show.parts.some((x) => SOUND.includes(x)) : show.parts.includes(id);
     const nodding = r.nods && show.nod && nod >= 0 && nod < 1.5 && !still ? Math.sin(nod * 8.6) * 0.2 * Math.pow(1 - nod / 1.5, 1.2) : 0;
     r.pivot.rotation.x = r.nods ? nodding - act.lookY * 0.05 : 0;
@@ -267,7 +298,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     if (r.cap) r.cap.position.y = (1 - act.button) * -9 - down;
     // Its wall is cut away: so is a button in it.
     const held = k < 0.005 || r.capAt[0] < r.opened!.cutX + 8;
-    if (r.cap) r.cap.visible = act.button > 0.02 && held;
+    if (r.cap) r.cap.visible = act.button > 0.02 && held && !show.bare;
     if (r.plug) r.plug.visible = !show.button && held;
 
     const q = (now - act.squash) / 620;
@@ -278,6 +309,21 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     r.wires.visible = e > 0.12 && !show.bare && show.wired > 0;
     if (r.wires.visible) r.drawWires(show.wired, (r.nods ? r.rise.head : r.rise.body) * e, r.forward * e);
     rig.updateMatrixWorld(true);
+  }
+
+  /** Whatever is on its way to its place. */
+  function slideIn(r: Robot, now: number) {
+    const left = (target: Slide["target"], axis: 0 | 1 | 2) =>
+      act.slides.reduce((sum, s) => (s.target === target ? sum + s.from[axis] * (1 - smooth(clamp((now - act.slideAt) / s.ms))) : sum), 0);
+    const put = (o: THREE.Object3D, target: Slide["target"], home?: THREE.Vector3) =>
+      o.position.set((home?.x ?? 0) + left(target, 0), (home?.y ?? 0) + left(target, 2), (home?.z ?? 0) - left(target, 1));
+    put(r.back, "back");
+    put(r.pin, "pin");
+    if (r.screenId) put(r.display, r.screenId);
+    for (const [id, o] of r.parts) put(o, id, o.userData.home as THREE.Vector3);
+    r.pivot.position.x = left("head", 0);
+    r.pivot.position.y += left("head", 2);
+    r.pivot.position.z = -left("head", 1);
   }
 
   function mood(now: number, dt: number): Mood {
@@ -368,13 +414,12 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     if (Math.abs(act.openTo - act.open) < 0.004) act.open = act.openTo;
     shell.color.lerp(tint, ease(7));
     section.color.copy(shell.color);
+    ghost.color.copy(shell.color);
     slice.color.copy(shell.color).lerp(WHITE, 0.5);
     slice.emissive.copy(slice.color);
     slice.emissiveIntensity = 0.45;
     if (!drag) {
-      act.turn += act.speed;
-      act.speed *= 0.92;
-      act.turn *= 1 - dt * 0.9;
+      Object.assign(act, spun(act.turn, act.speed, dt));
     }
     rig.rotation.y = V.yaw + act.turn;
     const w = canvas.clientWidth;
@@ -388,12 +433,18 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
         W = w;
         H = h;
         gl.setSize(w, h, false);
+        drawnAs = null;
       }
       shoot(V, w, h);
-      gl.render(scene, cam);
-      frames++;
+      // Nothing moved: the picture on the canvas stays. It saves a phone's battery while a guide is open for hours.
+      const next = signatureOf(scene, cam, [cut.constant, door.constant]);
+      if (next !== drawnAs) {
+        gl.render(scene, cam);
+        drawnAs = next;
+        frames++;
+      }
     }
-    for (const f of hooks) f(now);
+    for (const f of [...hooks]) f(now);
   }
 
   // ---------- turning it by hand ----------
@@ -414,7 +465,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   window.addEventListener("pointercancel", () => (drag = null), on);
 
   /** A point on the bot, in the axes of the group that carries it. */
-  function anchor(r: Robot, what: Spot): [THREE.Object3D, number, number, number] {
+  function anchor(r: Robot, what: Spot | PartId): [THREE.Object3D, number, number, number] {
     const { min, max } = r.box;
     const [sx, sy, sz] = r.screenAt;
     const upper = r.nods ? r.head : r.body;
@@ -426,10 +477,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       case "neck": return r.nods ? [r.neck, 12, r.pivotY + 16, 9] : [r.body, max.x * 0.7, 30, max.z * 0.7];
       case "button": return [r.cap?.parent ?? upper, ...r.capAt];
       case "body": return [r.body, min.x * 0.7, 26, max.z * 0.86];
-      case "board": return part("esp32s3-devkitc1", 2);
+      case "board": return part(r.parts.has("esp32s3-waveshare") ? "esp32s3-waveshare" : "esp32s3-devkitc1", 2);
       case "servo": return part("servo-sg90", 5);
       case "power": return part("power-hub", 7);
-      case "sound": return part("buzzer-passive-12mm", 5);
+      case "sound": return part(SOUND.find((id) => r.parts.has(id)) ?? "buzzer-ps1240", 5);
+      default: return what === r.screenId ? anchor(r, "screen") : part(what, 2);
     }
   }
 
@@ -454,6 +506,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     onFrame: (f: (t: number) => void) => void hooks.push(f),
     /** Changes what is shown. The promise is done when the right body is on screen; it fails when that can't be fetched. */
     set(p: Partial<Show>): Promise<void> {
+      if (p.lit && String(p.lit) !== String(show.lit)) act.litAt = performance.now();
       Object.assign(show, p);
       tint.set(show.color);
       const done = dress();
@@ -479,6 +532,30 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     },
     /** The bot on show cut open, once its wires have been planned. */
     fill: (data: InsideMesh) => void (bot && openRobot(bot, data, look)),
+    /** Sends these from where they start to their places; none: everything is in its place. */
+    slide(slides: Slide[]) {
+      act.slides = still ? [] : slides;
+      act.slideAt = performance.now();
+    },
+    /** The picture as it is now, on `ground`, as an image no wider than `w`. Null once the stage has ended. */
+    still: (ground: string, w = 960): Promise<string | null> =>
+      new Promise((done) => {
+        // Right after a frame: that is when the canvas still holds it.
+        const once = () => {
+          hooks.splice(hooks.indexOf(once), 1);
+          const c = document.createElement("canvas");
+          c.width = Math.min(w, canvas.width);
+          c.height = Math.round((canvas.height * c.width) / Math.max(1, canvas.width));
+          const g = c.getContext("2d");
+          if (!g || !c.height) return done(null);
+          g.fillStyle = ground;
+          g.fillRect(0, 0, c.width, c.height);
+          g.drawImage(canvas, 0, 0, c.width, c.height);
+          done(c.toDataURL("image/jpeg", 0.86));
+        };
+        hooks.push(once);
+        drawnAs = null;
+      }),
     pop: () => void (act.squash = performance.now()),
     nod: () => void (act.nodAt = performance.now()),
     joy: (ms = 1400) => void (act.happyTo = performance.now() + ms),
@@ -539,7 +616,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       }
     },
     /** Where a point on the bot is in the window. */
-    at(what: Spot): { x: number; y: number } | null {
+    at(what: Spot | PartId): { x: number; y: number } | null {
       if (!bot) return null;
       const [o, x, y, z] = anchor(bot, what);
       const v = o.localToWorld(new THREE.Vector3(x, y, z)).project(cam);
@@ -595,6 +672,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       if (release) gl.forceContextLoss();
     },
   };
+  canvas.addEventListener("webglcontextrestored", () => void (drawnAs = null), { signal: gone.signal });
   raf = requestAnimationFrame(frame);
   return api;
 }

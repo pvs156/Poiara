@@ -3,11 +3,11 @@ import { describe, it, expect } from "vitest";
 import { rebuildWiring, rewiringSteps, wiringProblems } from "@/check/wiring";
 import { getPart } from "@/catalog/parts";
 import { assignPins } from "@/derive/assignPins";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../_kit/docs";
 import { allowedFeatures } from "@/geometry/styles";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type PartId } from "@/model/ids";
 import { newProject, ProjectDocSchema, type ProjectDoc } from "@/model/project";
-import { designWith, LEGACY_DOC } from "../_kit/docs";
+import { olderWith as designWith, LEGACY_DOC } from "../_kit/docs";
 
 const POWER_PARTS: PartId[] = ["usbc-power-in", "power-hub", "adapter-usbc-5v3a"];
 const everything = () => designWith(allowedFeatures("rounded-cube", [...FEATURE_IDS]), "rounded-cube");

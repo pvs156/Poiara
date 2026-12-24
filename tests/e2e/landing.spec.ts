@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 
-const OPENING = "Build a desk robot with a friendly face, a clock and a head that nods";
+const OPENING = "Build a desk robot with a friendly face and a clock that says good morning at 8\u00a0am";
 const landing = (page: Page) => page.locator("main.landing");
 const box = (page: Page) => page.getByRole("textbox", { name: "Describe what you want to build" });
 const go = (page: Page) => page.locator("#go");
@@ -75,6 +75,26 @@ test("someone who goes to the box while the opening types gets an empty one, and
   await expect(box(page)).toHaveValue("Blue pod with a clock");
 });
 
+test("nothing on a phone's first screen moves while the opening types its sentence", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const w = Object.assign(window, { shifted: 0 });
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) w.shifted += (e as PerformanceEntry & { value: number }).value;
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.goto("/");
+  await expect(landing(page)).not.toHaveClass(/typing/, { timeout: 60_000 });
+  await expect(box(page)).toHaveValue(OPENING);
+  expect(await page.evaluate(() => (window as unknown as { shifted: number }).shifted)).toBeLessThan(0.02);
+});
+
+test("Tab never lands on a button with no name", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator("#day .lp-pill")).toBeHidden();
+  expect(await page.getByRole("button", { name: /^$/ }).count()).toBe(0);
+});
+
 test("typing during the opening keeps the person's own words", async ({ page }) => {
   await page.goto("/");
   await expect(landing(page)).toHaveClass(/typing/);
@@ -139,6 +159,10 @@ test("scrolling goes from idea to alive, and a step can be pressed", async ({ pa
 
 test("a reminder can be added, and dismissed when its time comes", async ({ page }) => {
   await ready(page);
+  // The offer is for a robot with nothing to say yet.
+  await box(page).fill("Desk robot with a friendly face and a clock");
+  await box(page).press("Enter");
+  await expect(go(page)).toHaveText("Build it for real");
   await scrollIn(page, "#day", 0.95);
   await page.getByRole("button", { name: "Remind me to stretch at 3 pm" }).click();
   await expect(box(page)).toHaveValue(/stretch at 3.pm$/);
@@ -171,7 +195,11 @@ test("every part and wire can be opened and closed", async ({ page }) => {
   await ready(page);
   await page.locator("#build").getByRole("button", { name: "See every part and wire" }).click();
   const sheet = page.getByRole("dialog", { name: "Every part and wire" });
-  await expect(sheet).toContainText("ESP32-S3 DevKitC-1 board");
+  await expect(sheet).toContainText("ESP32-S3-DEV-KIT-N8R8-M");
+  // there is no power board any more: every wire is drawn to a pin of the brain
+  await expect(sheet).not.toContainText("Power board");
+  const wires = Number(/(\d+) wires, and/.exec((await sheet.textContent())!)![1]);
+  await expect(sheet.locator(".lp-wires path")).toHaveCount(wires);
   await expect(sheet.locator("svg path").first()).toBeAttached();
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
@@ -214,7 +242,8 @@ test("the 3D stops drawing while it is covered, and starts again", async ({ page
       return orig.apply(this, a);
     };
   });
-  await ready(page);
+  // With motion: a robot that stands still is not drawn again.
+  await ready(page, false);
   const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
   const a = await draws();
   await expect.poll(draws).toBeGreaterThan(a);

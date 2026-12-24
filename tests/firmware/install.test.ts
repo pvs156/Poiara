@@ -159,9 +159,12 @@ describe("the bot's device key", () => {
     const unreadable = recorder({ readFails: true });
     expect((await installFirmware(project(["clock"]), () => {}, { fetchFn: site(m, []), deps: unreadable.deps, origin: ORIGIN })).device).toBe("none");
     expect(unreadable.written.map((w) => w.address)).toEqual([0x0, 0x8000, 0x10000, 0x310000]);
+    const offline = recorder();
+    expect((await installFirmware(project(["voice"]), () => {}, { fetchFn: site(m, [], () => Response.json({}, { status: 500 })), deps: offline.deps, origin: ORIGIN })).keyLimit).toBe(false);
     const limited = recorder();
     const res = await installFirmware(project(["voice"]), () => {}, { fetchFn: site(m, [], () => Response.json({ error: "slow down" }, { status: 429 })), deps: limited.deps, origin: ORIGIN });
     expect(res.device).toBe("none");
+    expect(res.keyLimit).toBe(true);
     expect(limited.written.map((w) => w.address)).toEqual([0x0, 0x8000, 0x10000, 0x310000]);
     expect("device" in settingsAt(limited)).toBe(false);
     const corrupt = encodeSettings({ ...settingsFor(project(["clock"])), device: "K".repeat(43) });
@@ -187,7 +190,8 @@ describe("the bot's device key", () => {
       g.localStorage = had;
     }
   });
-  it("requestDeviceKey returns null on any failure", async () => {
+  it("requestDeviceKey returns null on any failure, and says when a limit is the reason", async () => {
+    expect(await requestDeviceKey((async () => Response.json({ error: "slow down" }, { status: 429 })) as never, "x")).toBe("limit");
     expect(await requestDeviceKey((async () => { throw new Error("offline"); }) as never, "x")).toBeNull();
     expect(await requestDeviceKey((async () => Response.json({ id: "a", key: "short" })) as never, "x")).toBeNull();
     expect(await requestDeviceKey((async () => Response.json({ id: "a", key: "Q".repeat(43) })) as never, "x")).toEqual({ id: "a", key: "Q".repeat(43) });

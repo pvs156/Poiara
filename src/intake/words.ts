@@ -64,11 +64,25 @@ const NOISE_COLOR = set("white pink brown");
 /** "motion-activated", "noise-cancelling": how something works, not what it does. */
 const HOW = /-(?:\w+ed|\w+ing|like|proof|free|style)$/;
 
+/**
+ * Keywords with everyday meanings. A head is on every robot: it asks for nodding only with a word that moves it. Loud is
+ * how an alarm is, unless something is said out loud. My neighbours hear things; the bot listens when it hears me.
+ */
+const NODS = /\b(?:nod|tilt|mov|wave|motion|turn|shak|wobbl)\w*/i;
+const HEARS = /\b(?:hears?|hearing)\s+(?:me|us|my|what\s+i|voices?|commands?)\b/i;
+function meant(x: string, text: string): boolean {
+  if (/^heads?$/.test(x)) return NODS.test(text);
+  if (/^loud(?:ly|er)?$/.test(x)) return !/\b(?:alarm|beep|ring|buzz|chime|please|wake)\w*/i.test(text);
+  if (/^hear(?:s|ing)?$/.test(x)) return HEARS.test(text);
+  return true;
+}
+
 function named(text: string): FeatureId[] {
   const all = words(text);
   const timer = all.some((x) => TIMER.has(x));
   const w = all.flatMap((x, i) => {
     if (timer && (TIMER.has(x) || DURATION.has(x))) return [];
+    if (!meant(x, text)) return [];
     if (KIND_OF.has(x) && OTHER_THING.has(all[i + 1])) return [];
     if (x === "noise" && NOISE_COLOR.has(all[i - 1])) return [];
     if (!x.includes("-")) return [x];
@@ -135,6 +149,8 @@ export function dropDenied(text: string): string {
 /** Things people ask a desk gadget to be or have, and things they ask it to do, that Poiara has no part for. */
 const THINGS = set("lamp light lights camera radio fan heater thermometer sensor charger projector player printer fountain stand holder vacuum drone weather");
 const ACTS = /^(?:track|measur|detect|monitor|block|count|log|sens|pour|brew|dispens|refill|fill|boil|heat|play|follow|control|send|film|record|scan|correct|analy[sz]|check|stream|sing|danc|clean|bring|fetch|carr|deliver|serv)(?:s|es|e|ed|ing|y|ies)?$/;
+/** Does the text name one of those things? */
+export const namesThing = (text: string): boolean => words(text).some((x) => THINGS.has(x));
 /** Does the text start by asking for something to be done that Poiara has no part for? */
 export const asksToDo = (text: string): boolean => ACTS.test(words(text)[0] ?? "");
 /** What Poiara can't do, said in the same words as a feature it has: "a bluetooth speaker", "a clock radio". */
@@ -225,6 +241,12 @@ function strayParts(clause: string): string[] {
   return out;
 }
 
+/** Wishes for someone, not something: they get a face to look at. */
+const SOMEONE = /\b(?:company|companion(?:ship)?|lonely|loneliness|a\s+(?:pet|friend|buddy)|present\s+for|surprise\s+me|cute\s+(?:robot|bot|thing|one|little\s+\w+)|something\s+cute|cheer\s+me\s+up)\b/i;
+export const wantsSomeone = (text: string): boolean => SOMEONE.test(text);
+/** "My desk is so boring", "my partner bought me one": about the person's life, not a wish. Something Poiara lacks still counts. */
+const aboutMe = (clause: string): boolean => (ABOUT_ME.test(clause) || /^\s*(?:because|since|so\s+(?:go|be|i)|as\s+i|(?:he|she|they)(?:'s|\s+(?:is|are|loves?|likes?|hates?|forgets?|keeps?|always|never|needs?)))\b/i.test(clause)) && !WANT.test(clause) && !words(clause).some((x) => THINGS.has(x)) && !new RegExp(EXTRA.source, "i").test(clause);
+
 const REMIND = /\bremind(?:s|ing)?\b/i;
 
 /** What one clause asks for that Poiara can't do, in the person's words. */
@@ -236,7 +258,7 @@ export function leftOut(clause: string): string[] {
     return [...strayParts(clause.slice(0, remind.index)), ...after.split(/\bwith\b/i).slice(1).map((p) => p.trim()).filter((p) => namesTimer(p) || words(p).some((x) => THINGS.has(x)))];
   }
   const topic = topicIn(clause);
-  if (!topic && !featuresNamed(clause).length) return asksSomething(clause) ? [clause] : [];
+  if (!topic && !featuresNamed(clause).length) return asksSomething(clause) && !aboutMe(clause) ? [clause] : [];
   const out = strayParts(clause);
   // beside another topic ("help me focus with a timer") the timer goes by its full name
   return topic && topic !== "timer" && namesTimer(clause) ? [...out.filter((p) => !namesTimer(p)), TIMER_NAME] : out;

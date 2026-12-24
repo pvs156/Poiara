@@ -10,6 +10,8 @@ import { getPart } from "@/catalog/parts";
 import type { PinAssignment } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import { DUPONT, NECK, PIN_DEPTH } from "./styles";
+import { isKitPlaced, kitSockets, type End } from "./kit/sockets";
+import { KIT_BUTTON, KIT_SCREEN } from "./kit/layout";
 import type { AABB, Placement, Vec3 } from "./types";
 
 /** The jumper wires in the kit (mm), and what must stay spare so nothing is pulled tight. */
@@ -26,8 +28,11 @@ export type Route = { key: string; partId: PartId; partPin: string; boardPin: st
 export type WiringIssue = { code: "blocked-plug" | "no-path" | "too-long"; key: string; partId: PartId; message: string };
 /** The next length jumper wires are sold in, for a body too big for the usual ones (mm). */
 export const LONG_WIRE = 300;
-/** The jumper wires this plan needs (mm), or null when even the long ones are too short. */
-export function wireToBuy(routes: Pick<Route, "length">[]): number | null {
+/** The parts with a cable of their own, 20 cm long: no longer one can be bought. */
+export const OWN_CABLE: PartId[] = [KIT_SCREEN, KIT_BUTTON];
+/** The jumper wires this plan needs (mm), or null when even the long ones, or a part's own cable, are too short. */
+export function wireToBuy(routes: Pick<Route, "length" | "partId">[]): number | null {
+  if (routes.some((r) => OWN_CABLE.includes(r.partId) && r.length > WIRE_LENGTH)) return null;
   const longest = Math.max(0, ...routes.map((r) => r.length)) + WIRE_SLACK;
   return longest <= WIRE_LENGTH ? WIRE_LENGTH : longest <= LONG_WIRE ? LONG_WIRE : null;
 }
@@ -35,7 +40,6 @@ export type WiringPlan = { routes: Route[]; issues: WiringIssue[] };
 /** Three corners after each other, no index. */
 export type SolidPiece = { name: PieceName; positions: ArrayLike<number> };
 
-type End = { /** Where the wire meets the pin. */ pin: Vec3; /** The way a plug or a leg leaves the part. */ out: Vec3; /** How far the plug reaches; 0 for a soldered leg or a screw terminal. */ plug: number; partId: PartId };
 
 const mid = (b: AABB): Vec3 => [0, 1, 2].map((k) => (b.min[k] + b.max[k]) / 2) as Vec3;
 const along = (a: Vec3, d: Vec3, k: number): Vec3 => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k];
@@ -43,6 +47,7 @@ const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b
 
 /** Both ends of every wire: which physical pin it uses and which way its plug points. */
 export function wireSockets(pins: PinAssignment[], placements: Placement[]): { from: End; to: End }[] {
+  if (isKitPlaced(placements)) return kitSockets(pins, placements);
   const at = new Map(placements.map((p) => [p.partId, p.box]));
   const board = at.get("esp32s3-devkitc1");
   const hub = at.get("power-hub");
@@ -387,7 +392,8 @@ export function planWiring(input: { pieces: SolidPiece[]; placements: Placement[
     }
     const path = [from.pin, ...(from.plug ? [along(from.pin, from.out, from.plug)] : []), ...inner, ...(to.plug ? [along(to.pin, to.out, to.plug)] : []), to.pin];
     const length = lengthOf(path);
-    if (length > WIRE_LENGTH - WIRE_SLACK) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire has ${Math.ceil(length)} mm to go, too far for a ${WIRE_LENGTH / 10} cm jumper wire.` });
+    // How big a body for the current parts may get is settled by how far its wires have to reach (./kit/wires.ts): here the corners a route turns are slack enough.
+    if (length > WIRE_LENGTH - (isKitPlaced(placements) ? 0 : WIRE_SLACK)) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire has ${Math.ceil(length)} mm to go, too far for a ${WIRE_LENGTH / 10} cm jumper wire.` });
     found[i] = { key, partId, partPin, boardPin, color, path, length };
   }
   routes.push(...found.filter((r): r is Route => r !== null));

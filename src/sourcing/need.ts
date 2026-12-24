@@ -3,11 +3,13 @@ import { partSpec, type PartSpec } from "@/catalog/partSpecs";
 import type { PartId } from "@/model/ids";
 import type { PartLine, ProjectDoc } from "@/model/project";
 
+/** These have a cable of their own. */
+const CABLED: PartId[] = ["ips-2.4-ili9341", "button-adafruit-4431"];
 /** The parts list counts these as one pack, whatever the design: the number of wires comes from its wiring. */
 const WIRES: PartId = "wires-dupont-ff-20";
 
-/** One wire for each line of the wiring table. 0 for a part that is not counted this way, or a design without wiring. */
-export const wiresNeeded = (doc: Pick<ProjectDoc, "pins">, partId: PartId): number => (partId === WIRES ? doc.pins.length : 0);
+/** Loose wires: one for each line of the wiring table, but for the parts that have a cable of their own. 0 for a part that is not counted this way, or a design without wiring. */
+export const wiresNeeded = (doc: Pick<ProjectDoc, "pins">, partId: PartId): number => (partId === WIRES ? doc.pins.filter((p) => !CABLED.includes(p.partId)).length : 0);
 
 /** The part's spec for this design: the wires' says how many. */
 export function specFor(doc: Pick<ProjectDoc, "pins">, partId: PartId): PartSpec | null {

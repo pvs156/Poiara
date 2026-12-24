@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Geologica, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { SITE_URL } from "@/site";
 import "./globals.css";
 import "./v1/styles";
 
@@ -17,9 +18,12 @@ const geologica = Geologica({ variable: "--font-geologica", subsets: ["latin"] }
 const display = Instrument_Serif({ variable: "--font-display", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
 const labelMono = JetBrains_Mono({ variable: "--font-label", subsets: ["latin"], weight: ["400", "500"] });
 
+/** What every page shares. Each page gives its own title and description. */
 export const metadata: Metadata = {
-  title: "Poiara: from an idea to a robot that’s alive",
-  description: "Describe a robot. Poiara designs its body, plans its wiring and prepares its software. You print it and bring it to life.",
+  metadataBase: new URL(SITE_URL),
+  title: { template: "%s · Poiara", default: "Poiara" },
+  openGraph: { type: "website", siteName: "Poiara" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

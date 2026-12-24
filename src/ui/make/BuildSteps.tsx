@@ -1,7 +1,7 @@
 "use client";
 /** Building the real robot, in the conversation: one thing at a time, on the build guide's own record. */
 import { useEffect, useMemo, useState } from "react";
-import { checksFor, guideTicks } from "@/commission/checks";
+import { checksFor, guideTicks, notChecked } from "@/commission/checks";
 import { acceptRevision, revisionNote, savePosition } from "@/commission/resume";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import { sceneWires, type GuideStep } from "@/guide/steps";
@@ -19,12 +19,16 @@ import { RevisionNote } from "../guide/RevisionNote";
 import { useSettledGuide } from "../guide/useSettledGuide";
 import { WifiPanel } from "../guide/WifiPanel";
 import { TAB_LABEL, useModel } from "../state";
+import { isPrint } from "../guide/look";
+import { PrintStep } from "../print/PrintStep";
 import { usePack } from "../steps/usePack";
 import { GrowToFit } from "../steps/GrowToFit";
+import { FixButton } from "../check/FixButton";
 import { exportBlockers, type Blocker } from "../workspace/blockers";
 import { openTab } from "../workspace/open";
 import { advance, buildAt, goBack, isAlive, works } from "./build";
 import { Icon } from "./icons";
+import { KeepDesign } from "./KeepDesign";
 import { setView } from "./view";
 
 const nice = (pin: string) => pin.replace(/^GND.*/, "Ground").replace(/^V(CC|DD|BUS)$/, "Power").replace(/^\+$/, "Signal").replace(/_(IN|OUT)$/, "");
@@ -91,6 +95,7 @@ function Kit({ step }: { step: GuideStep }) {
           </li>
         ))}
       </ul>
+      <KeepDesign />
     </>
   );
 }
@@ -100,7 +105,7 @@ function Fixes({ blockers }: { blockers: Blocker[] }) {
   const issues = useDerived().issues.length;
   return (
     <>
-      <h2>
+      <h2 tabIndex={-1}>
         {blockers.length === 1 ? "One thing" : `${blockers.length} things`} to fix before you build
       </h2>
       <ul className="mk-fixes">
@@ -108,9 +113,9 @@ function Fixes({ blockers }: { blockers: Blocker[] }) {
           <li key={b.text}>
             <p>{b.text}</p>
             {b.tab === "bot" && issues > 0 && <GrowToFit />}
-            <button className="msg-btn" onClick={() => (b.tab === "bot" ? setView({ drawer: "adjust" }) : openTab(b.tab))}>
+            {b.fix ? <FixButton fix={b.fix} onGo={openTab} onApplied={() => {}} /> : <button className="msg-btn" onClick={() => (b.tab === "bot" ? setView({ drawer: "adjust" }) : openTab(b.tab))}>
               {b.tab === "bot" ? "Open Adjust" : `Fix on ${TAB_LABEL[b.tab]}`}
-            </button>
+            </button>}
           </li>
         ))}
       </ul>
@@ -129,23 +134,43 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
   const ticks = useMemo(() => guideTicks(project, steps, checksFor(project, steps)), [project, steps]);
   const changed = useMemo(() => revisionNote(project, steps), [project, steps]);
   const [open, setOpen] = useState(false);
+  /** The checks are open again on a finished robot. */
+  const [checking, setChecking] = useState(false);
   const pins = useMemo(() => sceneWires(step), [step]);
   useSettledGuide(project, steps);
-  // A new step is read out and stands where the reader is looking.
+  // A new step stands where the reader is looking, and the keyboard goes on from its title.
   useEffect(() => {
-    document.getElementById("mk-build")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    const el = document.getElementById("mk-build");
+    el?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    el?.querySelector("h2")?.focus({ preventScroll: true });
   }, [step.id]);
 
-  if (isAlive(project))
+  if (isAlive(project)) {
+    const left = notChecked(project);
     return (
       <li className="msg assistant mk-build" id="mk-build">
-        <h2>{name} is alive.</h2>
-        <p>Every check passed. Keep telling me what to change: a new message or time goes onto it over USB, and a new shape is a new print.</p>
+        <h2 tabIndex={-1}>{name} is alive.</h2>
+        {left.length ? (
+          <>
+            <p>Everything you checked works. Not checked yet:</p>
+            <ul className="mk-left">
+              {left.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p>Every check passed.</p>
+        )}
+        <p>Keep telling me what to change: a new message or time goes onto it over USB, and a new shape is a new print.</p>
+        {checking && <Checks steps={steps} />}
         <div className="mk-replies">
+          {left.length > 0 && !checking && <button onClick={() => setChecking(true)}>Check the rest</button>}
           <button onClick={onGuide}>Open the build guide</button>
         </div>
       </li>
     );
+  }
   if (blockers.length)
     return (
       <li className="msg assistant mk-build" id="mk-build">
@@ -183,7 +208,7 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
           )}
         </>
       )}
-      <h2>{step.title}</h2>
+      <h2 tabIndex={-1}>{step.title}</h2>
       {changed && <RevisionNote steps={changed.steps} onGo={go} onAccept={() => set(acceptRevision(project, steps))} />}
       <Slot name="guide.top" step={step} />
       {step.id === "kit" ? (
@@ -200,7 +225,9 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
           ))}
         </ol>
       )}
-      {step.id === "prep" && <Pack />}
+      {isPrint(step) && <PrintStep />}
+      {/* Where printing has no step of its own, its files come with the pieces. */}
+      {step.id === "prep" && !steps.some(isPrint) && <Pack />}
       {step.warning && (
         <p className="warn" role="note">
           {step.warning}
@@ -217,7 +244,7 @@ export function Build({ name, onGuide }: { name: string; onGuide: () => void }) 
       {step.action === "test" && <Checks steps={steps} />}
       <div className="mk-replies">
         <button className="mk-yes" disabled={cant} onClick={() => advance()}>
-          {wire !== undefined ? "It’s in" : (YES[step.id] ?? "Done")}
+          {wire !== undefined ? "It’s in" : isPrint(step) ? "It’s printed" : step.id === "prep" && steps.some(isPrint) ? "They’re ready" : (YES[step.id] ?? "Done")}
         </button>
         {!last && wire !== undefined && <button onClick={() => advance(true)}>All of these are in</button>}
         {(index > 0 || op > 0) && <button onClick={goBack}>Back</button>}

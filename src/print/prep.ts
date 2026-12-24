@@ -2,6 +2,7 @@
 import type { PieceName } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { PrinterProfile } from "@/model/v1/printer";
+import { isKit } from "@/geometry/kit/layout";
 import { addEstimates, estimate, type Estimate } from "./estimate";
 import { layText, sizeOnBed, turnFor, type Size, type Turn } from "./orient";
 import { EDGE_MARGIN, fitsPlate, packPlates, type Plate } from "./plates";
@@ -22,12 +23,13 @@ function measured(positions: Float32Array, turn: Turn): Size {
   return size;
 }
 
-export function printPrep(doc: Pick<ProjectDoc, "printer" | "shell">, pieces: PrepPiece[]): Prep {
+export function printPrep(doc: Pick<ProjectDoc, "printer" | "shell" | "parts">, pieces: PrepPiece[]): Prep {
   const printer = printerOf(doc);
   const { styleId } = doc.shell;
+  const kit = isKit(doc.parts);
   const reports = pieces.map((p): PieceReport => {
-    const size = measured(p.positions, turnFor(styleId, p.name));
-    return { name: p.name, size, lay: layText(styleId, p.name), fits: fitsPlate(size, printer.bed), estimate: estimate(p.volume, size[2], printer) };
+    const size = measured(p.positions, turnFor(styleId, p.name, kit));
+    return { name: p.name, size, lay: layText(styleId, p.name, kit), fits: fitsPlate(size, printer.bed), estimate: estimate(p.volume, size[2], printer) };
   });
   return {
     printer,

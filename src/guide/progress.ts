@@ -52,7 +52,7 @@ const stampOf = (p: ProjectDoc, step: GuideStep): string => (aboutSoftware(step)
 function sameStep(p: ProjectDoc, step: GuideStep, stamp: string): boolean {
   const [text, software] = stamp.split(".");
   if (software !== undefined && software !== softwareFingerprint(p)) return false;
-  return text === stepFingerprint(step) || (!!step.was && text === stepFingerprint({ ...step, ...step.was }));
+  return text === stepFingerprint(step) || [step.was ?? []].flat().some((was) => text === stepFingerprint({ ...step, ...was }));
 }
 
 /** Steps ticked on the design as it is now: ticked, and the step is unchanged since (no stamp = a legacy tick, still done). */
@@ -92,7 +92,7 @@ export function settleStamps(p: ProjectDoc, steps: GuideStep[]): Partial<Project
 
 const testFp = (t: Pick<BotTest, "id" | "question" | "onNo">) => hash(JSON.stringify([t.id, t.question, t.onNo]));
 /** Whether a saved answer is to this question, as it reads now or as it read before a change of wording alone. */
-export const sameQuestion = (t: BotTest, fp: string): boolean => fp === testFp(t) || (!!t.was && fp === testFp({ id: t.id, ...t.was }));
+export const sameQuestion = (t: BotTest, fp: string): boolean => fp === testFp(t) || !!t.was?.some((w) => fp === testFp({ id: t.id, ...w }));
 
 /** The saved answers whose test wording (question and fixes) is unchanged. */
 export function testAnswers(p: ProjectDoc, tests: BotTest[]): Record<string, "yes" | "no"> {
