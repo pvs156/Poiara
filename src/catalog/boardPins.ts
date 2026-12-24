@@ -34,5 +34,14 @@ export function socketsFor(boardPins: string[]): (Socket | null)[] {
   });
 }
 
+/**
+ * Where a pin is for someone wiring the board: it lies with its pins up and the USB port towards them, so the numbers are on
+ * its other side and the row that starts G, 5V is on the right.
+ */
+export function placeText({ row, n }: Socket): string {
+  const k = n + 1, th = k % 10 === 1 && k !== 11 ? "st" : k % 10 === 2 && k !== 12 ? "nd" : k % 10 === 3 && k !== 13 ? "rd" : "th";
+  return `${row === "5V" ? "right" : "left"} row, ${k}${th} from the USB end`;
+}
+
 /** What is printed next to a pin. */
 export const printed = (boardPin: string): string => (boardPin === "GND" ? "G" : boardPin.replace("GPIO", ""));

@@ -9,7 +9,7 @@ import { deriveFor, restyle } from "@/derive/design";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import { allowedFeatures } from "@/geometry/styles";
-import { upgradeSaved } from "@/model/upgradePower";
+import { upgradeSaved } from "@/model/upgradeParts";
 import { upgradeScreen } from "@/model/upgradeScreen";
 import { withDependencies } from "@/ai/mapPrompt";
 import { newProject, type ProjectDoc } from "@/model/project";

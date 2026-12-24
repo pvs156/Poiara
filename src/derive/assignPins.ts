@@ -14,12 +14,12 @@ const PREFERRED: Record<string, string> = {
   "button-tact-12mm:A": "GPIO5",
   "buzzer-ps1240:leg 1": "GPIO2",
   "button-adafruit-4431:white": "GPIO1",
-  "ips-2.4-ili9341:CLK": "GPIO5",
-  "ips-2.4-ili9341:DIN": "GPIO4",
-  "ips-2.4-ili9341:CS": "GPIO6",
-  "ips-2.4-ili9341:DC": "GPIO7",
-  "ips-2.4-ili9341:RST": "GPIO15",
-  "ips-2.4-ili9341:BL": "GPIO16",
+  "ips-2.4-ili9341:CLK": "GPIO12",
+  "ips-2.4-ili9341:DIN": "GPIO11",
+  "ips-2.4-ili9341:CS": "GPIO10",
+  "ips-2.4-ili9341:DC": "GPIO13",
+  "ips-2.4-ili9341:RST": "GPIO14",
+  "ips-2.4-ili9341:BL": "GPIO21",
   "servo-sg90:Signal": "GPIO6",
   "ips-1.69-st7789:SCL": "GPIO12",
   "ips-1.69-st7789:SDA": "GPIO11",
@@ -40,15 +40,6 @@ const PREFERRED: Record<string, string> = {
   "mic-inmp441:WS": "GPIO40",
   "mic-inmp441:SD": "GPIO41",
   "mic-inmp441:L/R": "GPIO42",
-};
-/**
- * The current board's own: next to the 5V pin the amplifier needs anyway. The screen's six, further up, follow each other on
- * the board's inner end, in the order they are printed on the screen: its cable is only 20 cm.
- */
-const PREFERRED_DIRECT: Record<string, string> = {
-  "amp-max98357a:BCLK": "GPIO14",
-  "amp-max98357a:LRC": "GPIO13",
-  "amp-max98357a:DIN": "GPIO12",
 };
 /** Safe signal pins, in hand-out order. GPIO38 and GPIO48 are left out: the RGB LED on DevKitC-1 revisions. */
 export const SIGNAL_POOL = [
@@ -123,7 +114,7 @@ export function assignPins(
   );
   // Reserve every preferred pin first so no other part can take it as a free pin.
   for (const n of needs) {
-    const pref = (direct(parts) && PREFERRED_DIRECT[n.key]) || PREFERRED[n.key];
+    const pref = PREFERRED[n.key];
     if (pref && free.includes(pref) && !used.has(pref)) {
       used.add(pref);
       signal.set(n.key, pref);

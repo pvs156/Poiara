@@ -12,7 +12,7 @@ import { roundMm } from "@/geometry/fit";
 import type { FitIssue } from "@/geometry/types";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
-import { isBuilt } from "@/model/upgradeScreen";
+import { isBuilt } from "@/model/built";
 
 export const SUMMARY_MAX_BYTES = 8192;
 const NAME_MAX_CHARS = 200;

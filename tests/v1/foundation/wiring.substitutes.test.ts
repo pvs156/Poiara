@@ -8,7 +8,7 @@ vi.mock("@/substitution/apply", () => ({ applySubstitutes: fake.apply }));
 import { deriveFor, restyle } from "@/derive/design";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
-import { upgradeSaved, upgradePower } from "@/model/upgradePower";
+import { upgradeSaved, upgradePower } from "@/model/upgradeParts";
 import { upgradeScreen } from "@/model/upgradeScreen";
 import { allowedFeatures } from "@/geometry/styles";
 import { withDependencies } from "@/ai/mapPrompt";

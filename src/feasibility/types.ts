@@ -36,7 +36,7 @@ export type CheckContext = {
   pinError: string | null;
   inventory: OwnedItem[];
   /** The built pieces, or null while the model is not current. */
-  pieces: { name: PieceName; positions: Float32Array; volume: number }[] | null;
+  pieces: { name: PieceName; positions: Float32Array; volume: number; /** On one of them: what went wrong when the bot was put together from these pieces on the computer. */ assembly?: string[] }[] | null;
   /** The planned way of every wire inside this design's body. Absent while it is not worked out. */
   wires?: WiringPlan;
 };

@@ -1,6 +1,6 @@
 /** The chat orchestrator (browser only): sends a message, applies the reply's edits to the open design, confirm and undo. */
 import { useProject } from "@/model/store";
-import { isBuilt } from "@/model/upgradeScreen";
+import { isBuilt } from "@/model/built";
 import { fitIssuesFor } from "@/geometry/fit";
 import type { ChatTurn } from "@/ai/chatPrompt";
 import { mapPrompt, mapPromptRules } from "@/ai/mapPrompt";

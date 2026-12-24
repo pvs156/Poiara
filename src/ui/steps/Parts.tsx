@@ -38,6 +38,11 @@ export function PartsStep() {
           Updated to the bigger 2.4-inch screen.
         </p>
       )}
+      {project.partsUpgradedAt && (
+        <p className="note" role="status">
+          Updated to parts you can buy today, in a body they can be put together in.
+        </p>
+      )}
       {project.powerUpgradedAt && (
         <p className="note" role="status">
           Updated to power through the hub from a 5V 3A adapter.

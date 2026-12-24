@@ -5,7 +5,7 @@ import type { ProjectDoc } from "@/model/project";
 import type { Sourcing, SourcingLine } from "@/model/v1/sourcing";
 import type { PartId } from "@/model/ids";
 import { partSpec } from "@/catalog/partSpecs";
-import { upgradeSaved } from "@/model/upgradePower";
+import { upgradeSaved } from "@/model/upgradeParts";
 import { restore, snapshotOf } from "@/chat/edits";
 import { checks } from "@/feasibility/checks/d2";
 import type { Check } from "@/feasibility/types";

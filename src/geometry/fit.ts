@@ -76,8 +76,14 @@ function kitScale(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellPar
   const s = r2(Math.ceil(need * 100 - 1e-6) / 100);
   const q: ShellParams = { ...params, neckGap: STYLES[styleId].nods ? Math.max(params.neckGap, min.neckGap ?? 0) : params.neckGap };
   if (s > 1) for (const k of SCALED) q[k] = r2(params[k] * s);
-  const issues = s > GROW_CAP ? [] : checkFit(parts, styleId, q);
-  if (s > GROW_CAP || issues.length) return { scale: 1, params, grownFor: null, issues: [{ code: "too-big", message: issues[0]?.message ?? "This body doesn't fit its parts, even at the largest size." }] };
+  let issues = s > GROW_CAP ? [] : checkFit(parts, styleId, q);
+  if (s > GROW_CAP || issues.length) {
+    // Even growth makes an odd-shaped body too big for its cables: grow only the sizes that are too small.
+    for (const k of SCALED) q[k] = Math.max(params[k], Math.ceil((min[k] ?? 0) * 10 - 1e-6) / 10);
+    issues = SCALED.some((k) => params[k] && q[k] > r2(params[k] * GROW_CAP)) ? [{ code: "too-big", message: "" }] : checkFit(parts, styleId, q);
+    if (!issues.length) return { scale: r2(need), params: q, grownFor: null, issues: [] };
+  }
+  if (s > GROW_CAP || issues.length) return { scale: 1, params, grownFor: null, issues: [{ code: "too-big", message: issues[0]?.message || "This body doesn't fit its parts, even at the largest size." }] };
   return { scale: s, params: s === 1 && q.neckGap === params.neckGap ? params : q, grownFor: null, issues: [] };
 }
 

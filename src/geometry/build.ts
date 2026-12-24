@@ -2,6 +2,8 @@ import { setOC, draw, drawRoundedRectangle, makeBox, makeCylinder, measureVolume
 import { block, cylX, cylY, cylZ, softBlock, FOOT_BEVEL } from "./solids";
 import { isKit } from "./kit/layout";
 import { kitMakers } from "./kit/build";
+import { tryAssembly } from "./kit/try";
+import { noddingBlocked } from "@/catalog/nodding";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import type { PieceName } from "@/model/ids";
 import { STYLES, neckFor, HINGE, SERVO, BOARD_LIFT, PIN_DEPTH, bossPositions, buttonAt, displayOf, edgeOf, piecesOf, screenWindow, type StyleDef } from "./styles";
@@ -23,7 +25,7 @@ export function initCad(factory: (opts: { locateFile: () => string }) => Promise
 }
 
 export type PieceMesh = { positions: Float32Array; normals: Float32Array };
-export type BuiltPiece = { name: PieceName; mesh: PieceMesh; stl: Uint8Array; volume: number };
+export type BuiltPiece = { name: PieceName; mesh: PieceMesh; stl: Uint8Array; volume: number; /** On the body, for the current parts: what goes wrong when the bot is put together from these pieces, in words ([]: nothing). */ assembly?: string[] };
 
 function buildBody(s: StyleDef, project: ProjectDoc): Shape3D {
   const p = project.shell.params;
@@ -246,6 +248,8 @@ export async function buildPieces(project: ProjectDoc): Promise<{ pieces: BuiltP
     const blob = shape.blobSTL({ binary: true, ...STL_PRECISION });
     pieces.push({ name, mesh: toMesh(shape), stl: new Uint8Array(await blob.arrayBuffer()), volume: measureVolume(shape) });
   }
+  const body = pieces.find((p) => p.name === "body");
+  if (body && isKit(project.parts) && !noddingBlocked(project)) body.assembly = tryAssembly(project, pieces);
   return { pieces, solids };
 }
 

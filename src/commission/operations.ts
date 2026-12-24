@@ -23,7 +23,8 @@ export function operationsFor(step: GuideStep): Operation[] {
 /** Every wire the step's text tells the builder to connect (the power step also names the USB-C input's two wires). */
 export function wiredPins(doc: ProjectDoc, step: GuideStep): PinAssignment[] {
   const lines = new Set(step.instructions);
-  return doc.pins.filter((pin) => lines.has(wireLine(pin)));
+  const told = sceneWires(step).filter((w) => w.say !== undefined && lines.has(w.say));
+  return doc.pins.filter((pin) => lines.has(wireLine(pin)) || told.some((w) => w.partId === pin.partId && w.partPin === pin.partPin));
 }
 
 /** The parts a step mounts or wires, which its "I replaced this part" offers. The install, Wi-Fi and Test steps only point at parts. */

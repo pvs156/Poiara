@@ -1,7 +1,7 @@
 /** The wires of a bot made from the current parts, while they are pushed on: how far each has to reach, and the pins a hand has to get to. Pure. */
 import type { PartId } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
-import { socketsFor } from "@/catalog/boardPins";
+import { socketsFor, type Socket } from "@/catalog/boardPins";
 import { HAND, SPARE, type Plug, type Wire } from "../assembly/check";
 import type { Vec3 } from "../types";
 import { AMP, at, BUTTON, KIT_BOARD, KIT_BUTTON, KIT_BUZZER, KIT_SCREEN, SCREEN, SPEAKER, type KitLayout } from "./layout";
@@ -28,25 +28,39 @@ function wiredAt(k: KitLayout, id: PartId): { at: Vec3; via: Vec3[] } | null {
   }
 }
 
-export function kitWires(k: KitLayout, pins: PinAssignment[], loose = CABLE): { plugs: Plug[]; wires: Wire[] } {
-  // The wires, while the back plate is held behind the body.
+/**
+ * The parts in the order their wires are pushed on. The amplifier first, on the table. Then the ones with slack in their
+ * jumper wires, and last the screen and the button together: their cables just reach, so the back plate may only move
+ * closer while they are on. Within a turn: from the board's inner end to its USB end.
+ */
+const TURNS: PartId[][] = [["amp-max98357a"], ["mic-inmp441"], [KIT_BUZZER], [KIT_SCREEN, KIT_BUTTON]];
+export type WireTurn = { parts: PartId[]; pins: { pin: PinAssignment; socket: Socket | null }[] };
+export function wireTurns(pins: PinAssignment[]): WireTurn[] {
+  // A nodding bot is a preview (src/catalog/nodding.ts): it is built without its motor.
   const wired = pins.filter((x) => x.partId !== "servo-sg90");
   const sockets = socketsFor(wired.map((x) => x.boardPin));
+  const all = wired.map((pin, i) => ({ pin, socket: sockets[i] }));
+  return TURNS.map((parts) => ({ parts: parts.filter((id) => wired.some((x) => x.partId === id)), pins: all.filter((x) => parts.includes(x.pin.partId)).sort((a, b) => (b.socket?.n ?? -1) - (a.socket?.n ?? -1)) })).filter((t) => t.pins.length);
+}
+
+export function kitWires(k: KitLayout, pins: PinAssignment[], loose = CABLE): { plugs: Plug[]; wires: Wire[] } {
   const plugs: Plug[] = [], wires: Wire[] = [];
-  wired.forEach((x, i) => {
-    const s = sockets[i], from = wiredAt(k, x.partId);
-    if (!s || !from) return;
+  for (const { pin: x, socket: s } of wireTurns(pins).flatMap((t) => t.pins)) {
+    const from = wiredAt(k, x.partId);
+    if (!s || !from) continue;
     const pin = socketAt(k, s);
     const pose: Vec3 = [0, Math.max(0, k.hd + WIRING_GAP - pin[1]), 0];
     plugs.push({ step: "wires", name: `${x.partPin} (${x.boardPin})`, on: KIT_BOARD, at: pin, out: [0, 0, 1], pose, from: "body" });
+    // The wires that are on already come along when the plate is held further away for this one.
+    for (const w of wires) if (w.pose[1] < pose[1] && w.from.on !== "amp-max98357a") w.pose = pose;
     // The amplifier rides on the back plate, next to the board.
     if (x.partId === "amp-max98357a") {
       wires.push({ step: "wires", name: `${x.partId} ${x.partPin}`, from: { on: x.partId, at: from.at }, to: { on: KIT_BOARD, at: pin }, via: [], pose: [0, 0, 0], length: loose });
-      return;
+      continue;
     }
     const cable = x.partId === KIT_SCREEN || x.partId === KIT_BUTTON;
-    wires.push({ step: "wires", name: `${x.partId} ${x.partPin}`, from: { on: x.partId, at: from.at }, to: { on: KIT_BOARD, at: pin }, via: from.via, pose, length: cable ? CABLE : (loose) });
-  });
+    wires.push({ step: "wires", name: `${x.partId} ${x.partPin}`, from: { on: x.partId, at: from.at }, to: { on: KIT_BOARD, at: pin }, via: from.via, pose, length: cable ? CABLE : loose });
+  }
   // The speaker's own wires go to the amplifier before either is put in: the plate has to stand clear of the body with both on.
   if (k.speaker && k.amp) wires.push({ step: "wires", name: "speaker", from: { on: "speaker-28mm", at: at(k.speaker, 0, SPEAKER.h, SPEAKER.r) }, to: { on: "amp-max98357a", at: at(k.amp, 0, 5, 0) }, via: [], pose: [0, AMP.base + AMP.h + 24, 0], length: SPEAKER.wires });
   return { plugs, wires };

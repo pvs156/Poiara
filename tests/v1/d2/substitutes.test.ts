@@ -9,7 +9,7 @@ import { selectParts } from "@/derive/selectParts";
 import { fitIssuesFor, placementsFor } from "@/geometry/fit";
 import { allowedFeatures } from "@/geometry/styles";
 import { FEATURE_IDS, PART_IDS, STYLE_IDS, type FeatureId } from "@/model/ids";
-import { upgradeSaved } from "@/model/upgradePower";
+import { upgradeSaved } from "@/model/upgradeParts";
 import type { ProjectDoc } from "@/model/project";
 import { SubstitutesSchema } from "@/model/v1/substitutes";
 import { applySubstitutes } from "@/substitution/apply";

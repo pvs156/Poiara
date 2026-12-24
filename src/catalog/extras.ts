@@ -4,7 +4,8 @@
  * The guide's optional sandpaper is left out.
  */
 import type { ProjectDoc } from "@/model/project";
-import { STYLES } from "@/geometry/styles";
+import { isKit } from "@/geometry/kit/layout";
+import { hasFrame, STYLES } from "@/geometry/styles";
 
 type Design = Pick<ProjectDoc, "parts" | "shell">;
 export type Extra = {
@@ -20,15 +21,16 @@ export type Extra = {
 const hasAny = (doc: Design, ids: string[]) => doc.parts.some((p) => ids.includes(p.partId));
 
 /** A head without a servo: the guide's "Glue the head to the body" step. */
-const headIsGlued = (doc: Design) => STYLES[doc.shell.styleId].nods && !hasAny(doc, ["servo-sg90"]);
+const headIsGlued = (doc: Design) => !isKit(doc.parts) && STYLES[doc.shell.styleId].nods && !hasAny(doc, ["servo-sg90"]);
 
 export const EXTRAS: Extra[] = [
-  { id: "screwdriver", name: "Small Phillips screwdriver", why: "For the small screws that close the shell." },
+  { id: "screwdriver", name: "Small Phillips screwdriver", why: "For the small screws that hold the printed pieces together." },
   { id: "flush-cutters", name: "Flush cutters or pliers", why: "To clean up the printed pieces." },
-  { id: "wire-stripper", name: "Wire stripper", why: "Bares the ends of the USB-C power input's two wires.", needed: (doc) => hasAny(doc, ["usbc-power-in"]) },
-  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a", "buzzer-passive-12mm"]) || headIsGlued(doc) },
+  { id: "wire-stripper", name: "Wire stripper", why: "Bares the ends of two thin wires, which go into screw terminals.", needed: (doc) => hasAny(doc, ["usbc-power-in"]) || (isKit(doc.parts) && hasAny(doc, ["speaker-28mm"])) },
+  { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => hasAny(doc, ["power-hub", "amp-max98357a", "buzzer-passive-12mm", "buzzer-ps1240", "mic-inmp441"]) || headIsGlued(doc) || (isKit(doc.parts) && hasFrame(doc.shell.params, doc.parts)) },
   { id: "usb-data-cable", name: "USB-C data cable", why: "Installs the software from your computer. A charge-only cable does not work." },
-  { id: "cable-ties", name: "Small cable ties", why: "Two of them hold the wires at the neck.", needed: (doc) => STYLES[doc.shell.styleId].nods },
+  { id: "ruler", name: "Calipers, or a ruler with millimetres", why: "To measure your parts before you print.", needed: (doc) => isKit(doc.parts) },
+  { id: "cable-ties", name: "Small cable ties", why: "Two of them hold the wires at the neck.", needed: (doc) => !isKit(doc.parts) && STYLES[doc.shell.styleId].nods },
 ];
 
 export const extrasFor = (doc: Design): Extra[] => EXTRAS.filter((x) => !x.needed || x.needed(doc));

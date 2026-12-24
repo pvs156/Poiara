@@ -18,7 +18,7 @@ function checksFor(inputs: Inputs): Check[] {
   const same = last && last.inputs.doc === inputs.doc && last.inputs.designName === inputs.designName && last.inputs.inventory === inputs.inventory && last.inputs.pieces === inputs.pieces && last.inputs.opened === inputs.opened;
   if (same && last) return last.checks;
   const { pieces, opened, ...rest } = inputs;
-  const ctx: CheckContext = { ...rest, pieces: pieces ? pieces.map((p) => ({ name: p.name, positions: p.mesh.positions, volume: p.volume })) : null, ...(opened ? { wires: { routes: opened.inside.routes, issues: opened.issues } } : {}) };
+  const ctx: CheckContext = { ...rest, pieces: pieces ? pieces.map((p) => ({ name: p.name, positions: p.mesh.positions, volume: p.volume, assembly: p.assembly })) : null, ...(opened ? { wires: { routes: opened.inside.routes, issues: opened.issues } } : {}) };
   const checks = runChecks(ctx);
   last = { inputs, checks };
   return checks;
