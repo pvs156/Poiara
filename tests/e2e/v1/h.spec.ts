@@ -19,12 +19,14 @@ const NOD: FeatureId[] = ["clock", "face", "nod", "reminders", "alarm-sound", "d
 const nodding = design(NOD, "rounded-cube");
 const at = (doc: ProjectDoc, id: string): ProjectDoc => ({ ...doc, ...savePosition(doc, buildGuide(doc).findIndex((s) => s.id === id), 0) });
 const savedDoc = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).state.designs[0].doc as ProjectDoc, KEYS.designs);
-/** The 3D view as pixels, once the model is there and a wire has had time to be drawn. */
+/** The 3D view as pixels, once the model is there and nothing in it moves any more (the page is asked for less motion). */
 async function picture(page: Page): Promise<string> {
   await expect(page.locator(".model-status")).toHaveCount(0, { timeout: 90_000 });
+  // The name of the part in hand stands beside the robot once it is cut open, with its wires.
+  await expect(page.locator(".gs-names span").first()).toBeVisible({ timeout: 90_000 });
   let last = "";
   await expect(async () => {
-    const now = await page.locator(".guide-stage canvas").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+    const now = `data:image/png;base64,${(await page.locator(".guide-stage").screenshot()).toString("base64")}`;
     const still = now === last;
     last = now;
     expect(still).toBe(true);
@@ -74,7 +76,7 @@ for (const [name, doc] of [
       expect(wide, step.id).toEqual([]);
       // Back and Next are on the screen before any scrolling; Done is a scroll of the panel away, and not under them.
       for (const b of ["Back", "Next"]) await expect(page.locator(".panel-nav").getByRole("button", { name: b }), `${b} on ${step.id}`).toBeInViewport({ ratio: 1 });
-      await page.locator(".guide-panel").evaluate((e) => e.scrollTo(0, e.scrollHeight));
+      await page.locator(".gd-scroll").evaluate((e) => e.scrollTo(0, e.scrollHeight));
       const done = page.getByLabel("Done", { exact: true });
       await expect(done).toBeInViewport({ ratio: 1 });
       if (await done.isEnabled()) await done.click({ trial: true });
@@ -99,6 +101,7 @@ test("on a phone, Next walks the operations of a step and the place survives a r
 
 test("on a phone, the wire of the operation is the one that stands out, also when you get there with Next", async ({ page }) => {
   test.setTimeout(300_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 412, height: 915 });
   await seedDesign(page, at(nodding, "wire-ips-2.4-st7789"));
   await openGuide(page);

@@ -28,7 +28,10 @@
 .mk-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 .mk-more-grid .ghost { min-height: 44px; padding: 0 10px; border-radius: 11px; font-weight: 500; text-align: left; }
 .mk-more-grid .ghost:hover:enabled { background: var(--fill); }
-.mk-more-small { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 11px; color: var(--muted); font-size: 14px; }
+.mk-more-small { grid-template-columns: repeat(3, 1fr); }
+.mk-more-small .ghost { color: var(--muted); }
+.mk-more-small .ghost:hover:enabled { color: var(--ink); }
+.mk-more-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 11px; color: var(--muted); font-size: 14px; }
 .mk-more-grid .hist-steps { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
 
 /* What was not saved has to be seen, so it shows under the bar while the menu is closed. */
@@ -53,6 +56,8 @@
 .msg .msg-btn.strong, .mk-replies .mk-yes, .mk-replies .mk-yes:hover:enabled { border-color: var(--ink); background: var(--ink); color: #fff; }
 /* one filled button at a time: under a reply it is the one that builds */
 .msg .msg-actions[aria-label="What next"] .msg-btn { border-color: var(--line); background: #fff; color: var(--ink); }
+.mk-build h2:focus { outline: none; }
+.mk-left { margin: 0 0 12px; padding-left: 20px; }
 .mk-build .mk-replies { position: sticky; bottom: -26px; margin: 8px 0; padding: 8px 0; background: #fff; }
 .mk-replies { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; list-style: none; }
 .msg-actions { gap: 8px; }
@@ -167,8 +172,9 @@
 .mk-stage .model-status { position: absolute; top: auto; right: auto; left: 16px; bottom: 16px; margin: 0; padding: 8px 14px; border: 0; border-radius: 12px; background: #fff; }
 .ws .mk-unseen { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fit-warn, .fit-note { position: absolute; top: 16px; left: 16px; max-width: min(440px, calc(100% - 32px)); padding: 14px 16px; border-radius: 16px; background: #fff; line-height: 1.45; }
-.fit-warn .linkish { min-height: 0; }
-.fit-warn .grow-fit { display: block; margin-top: 10px; }
+.fit-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 10px; }
+.fit-warn .grow-fit { min-height: 44px; margin: 0; padding: 0 18px; border-radius: 13px; font-size: 1rem; font-weight: 600; }
+.fit-warn .issue { flex-basis: 100%; margin: 0; }
 
 /* beside the robot: what it does, or the hand controls */
 .adjust { position: absolute; top: 12px; right: 12px; bottom: 12px; z-index: 3; display: flex; flex-direction: column; width: 360px; max-width: calc(100% - 24px); border-radius: 18px; background: #fff; box-shadow: 0 18px 50px #1f1c1b2e; animation: ws-slide 0.2s ease-out; }

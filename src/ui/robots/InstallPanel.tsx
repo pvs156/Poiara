@@ -94,12 +94,12 @@ export function InstallPanel() {
           <StatusLines status={status} />
           <InstallBlockers checks={blocking} />
           <button className="primary big" onClick={() => start(target())} disabled={busy || fwState === "missing" || blocking.length > 0}>
-            {busy ? `Installing… ${pct}%` : phase === "done" ? "Installed ✓ — install again" : "Install to my bot"}
+            {busy ? `Installing… ${pct}%` : phase === "done" ? "Installed. Install again" : "Install to my bot"}
           </button>
           {!busy && phase !== "done" && <p className="small">{PICK_PORT}</p>}
           {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
           <InstallProgress />
-          <InstallOutcome install={install} done="Done. The bot is restarting — go to the next step." />
+          <InstallOutcome install={install} done="Done. The bot is restarting. Go to the next step." />
           {otherMac && (
             <button className="secondary" onClick={() => start({ ...target(), mac: otherMac })} disabled={busy || fwState === "missing" || blocking.length > 0}>
               Install on this robot anyway
@@ -128,8 +128,8 @@ export function InstallPanel() {
         {/* It writes the same settings as the button above, so the same checks stop it. */}
         <a className={blocking.length ? "fw-off" : undefined} href={blocking.length ? undefined : "#"} role="link" aria-disabled={blocking.length ? true : undefined} onClick={download}>
           Download firmware
-        </a>{" "}
-        — the three firmware files, your settings and FLASH.txt with the esptool command, if you&apos;d rather install by hand.
+        </a>
+        : the three firmware files, your settings and FLASH.txt with the esptool command, if you&apos;d rather install by hand.
         {blocking.length > 0 && " Off until the problems listed above are fixed."}
       </p>
     </div>

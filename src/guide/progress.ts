@@ -92,7 +92,7 @@ export function settleStamps(p: ProjectDoc, steps: GuideStep[]): Partial<Project
 
 const testFp = (t: Pick<BotTest, "id" | "question" | "onNo">) => hash(JSON.stringify([t.id, t.question, t.onNo]));
 /** Whether a saved answer is to this question, as it reads now or as it read before a change of wording alone. */
-export const sameQuestion = (t: BotTest, fp: string): boolean => fp === testFp(t) || (!!t.was && fp === testFp({ id: t.id, ...t.was }));
+export const sameQuestion = (t: BotTest, fp: string): boolean => fp === testFp(t) || !!t.was?.some((w) => fp === testFp({ id: t.id, ...w }));
 
 /** The saved answers whose test wording (question and fixes) is unchanged. */
 export function testAnswers(p: ProjectDoc, tests: BotTest[]): Record<string, "yes" | "no"> {

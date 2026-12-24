@@ -87,7 +87,7 @@ test("a saved design opens on its tabs with a note naming it", async ({ page }) 
   await expect(page.getByRole("button", { name: /^A cute desk robot/ })).toHaveCount(0);
 });
 
-test("Undo puts the design back, and goes away after a later change", async ({ page }) => {
+test("Undo puts the design back, and an earlier change can be gone back to", async ({ page }) => {
   await fresh(page);
   await page.getByRole("button", { name: /^A cute desk robot/ }).click();
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
@@ -98,7 +98,7 @@ test("Undo puts the design back, and goes away after a later change", async ({ p
   await box.fill("make it blue");
   await box.press("Enter");
   await expect(chatLog(page)).toContainText("Changed the colour.");
-  await expect(chatLog(page).getByText("Undo isn't available after later changes.").first()).toBeVisible();
+  await expect(chatLog(page).getByRole("button", { name: "Go back to this version" }).first()).toBeVisible();
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await more(page, "Adjust");
   await expect(page.locator("#p-color")).toHaveValue(/^#(?!3b82f6)/);

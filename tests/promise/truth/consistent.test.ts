@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { budgetState } from "@/check/budget";
 import { askedText } from "@/check/reportText";
 import { requirementsOf } from "@/check/requirements";
-import { lineOf, statusOf } from "@/check/status";
+import { isLeftOut, lineOf, statusOf } from "@/check/status";
 import { allowanceOf, allowanceText } from "@/cost/allowance";
 import { estimateCost } from "@/cost/estimate";
 import { bothTotals } from "@/cost/text";
@@ -38,7 +38,7 @@ function agree(doc: ProjectDoc) {
   // A line is a problem exactly when one of its rows failed, and good only when none is open.
   for (const l of status.lines) {
     const own = checks.filter((c) => lineOf(c, doc) === l.id);
-    expect(l.state === "problem", `${l.id}: ${l.text}`).toBe(own.some((c) => c.status === "fail"));
+    expect(l.state === "problem", `${l.id}: ${l.text}`).toBe(own.some((c) => c.status === "fail" && !isLeftOut(c)));
     if (l.state === "ok") expect(own.filter((c) => c.status !== "pass").map((c) => c.id)).toEqual([]);
   }
   expect(status.lines.find((l) => l.id === "build")!.state).not.toBe("ok");

@@ -21,10 +21,10 @@ export type TestedConfig = {
 export const TESTED_CONFIGS: TestedConfig[] = [];
 
 export const READINESS_COPY: Record<Readiness, string> = {
-  experimental: "Experimental — this combination hasn't been built and tested yet. The part sizes, print and wiring come from Poiara's catalogue, not from a finished build; check fit as you go.",
-  invalid: "Not ready — fix the issues listed on the Export tab first.",
-  draft: "Draft — describe your bot to start.",
-  tested: "Tested — this combination has been built and checked.",
+  experimental: "Experimental: this combination hasn't been built and tested yet. The part sizes, print and wiring come from Poiara's catalogue, not from a finished build; check fit as you go.",
+  invalid: "Not ready: fix the issues listed on the Export tab first.",
+  draft: "Draft: describe your bot to start.",
+  tested: "Tested: this combination has been built and checked.",
 };
 
 export const READINESS_LABEL: Record<Readiness, string> = { draft: "Draft", invalid: "Not ready", experimental: "Experimental", tested: "Tested" };

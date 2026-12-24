@@ -133,7 +133,7 @@ describe("print pieces match the bot", () => {
     const { zip } = await paths(await buildPack(project("ok"), pieces, FIRMWARE, {}, undefined, "experimental"));
     expect(await zip.file("READINESS.txt")!.async("string")).toContain(READINESS_COPY.experimental);
     const html = await zip.file("guide.html")!.async("string");
-    expect(html).toContain("Experimental — this combination hasn&#39;t been built".replace("&#39;", "'"));
+    expect(html).toContain("Experimental: this combination hasn&#39;t been built".replace("&#39;", "'"));
     expect(html.indexOf("Experimental")).toBeLessThan(html.indexOf("<section>"));
   });
 });

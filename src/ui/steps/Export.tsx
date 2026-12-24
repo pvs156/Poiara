@@ -28,21 +28,21 @@ export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () 
   return (
     <section>
       <h1>Export</h1>
-      <p className="lede">Everything to print, buy, wire and flash — in one zip — plus a step-by-step guide.</p>
+      <p className="lede">Everything to print, buy, wire and install, in one zip with a step-by-step guide.</p>
       <ReadinessNote />
       <ExportBlockers blockers={blockers} onGo={onGo} />
       <Slot name="export.top" />
       <ul className="pack-list">
-        <li>🖨 {pieceCountPrefix(model, modelKey(project), issues.length)}printable pieces (STL + 3MF) and print settings</li>
+        <li>{pieceCountPrefix(model, modelKey(project), issues.length)}printable pieces (STL + 3MF) and print settings</li>
         <li>
-          🧾 Parts list with buy links — <Slot name="export.costLine" fallback={<>about ${total.toFixed(0)}</>} />
+          Parts list with buy links: <Slot name="export.costLine" fallback={<>about ${total.toFixed(0)}</>} />
         </li>
-        <li>🔌 Wiring diagram and pin table</li>
+        <li>Wiring diagram and pin table</li>
         <li>
-          💾 Firmware —{" "}
+          Firmware:{" "}
           {fwState === "ready" ? <span className="ok">ready, with your bot&apos;s settings</span> : fwState === "missing" ? <span className="bad-text">not available right now</span> : "checking…"}
         </li>
-        <li>📖 A printable copy of the build guide</li>
+        <li>A printable copy of the build guide</li>
         <Slot name="export.packList" />
       </ul>
       {/* Beside the button: what is still a risk is read before the pack is made. */}

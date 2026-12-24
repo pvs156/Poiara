@@ -9,11 +9,11 @@ import { listOf, upper } from "./words";
 
 export type StatusId = "request" | "firmware" | "electrical" | "print" | "build";
 /** "unknown" is also the answer when something could not be looked at. */
-export type StatusState = "ok" | "problem" | "unknown";
+export type StatusState = "ok" | "problem" | "unknown" | "left-out";
 export type StatusLine = { id: StatusId; /** "Power and wiring" */ label: string; state: StatusState; /** One sentence. */ text: string };
 export type DesignStatus = { /** Always these five, in this order: request, firmware, electrical, print, build. */ lines: StatusLine[]; /** How many things stop the export: the Export page lists the same ones. */ blockers: number };
 
-export const STATE_WORD: Record<StatusState, string> = { ok: "OK", problem: "Problem", unknown: "Unknown" };
+export const STATE_WORD: Record<StatusState, string> = { ok: "OK", problem: "Problem", unknown: "Unknown", "left-out": "Left out" };
 const LABEL: Record<StatusId, string> = { request: "What you asked for", firmware: "Firmware features", electrical: "Power and wiring", print: "Print fit", build: "Real build" };
 const ORDER = Object.keys(LABEL) as StatusId[];
 
@@ -41,6 +41,8 @@ export function lineOf(c: Check, doc: ProjectDoc): StatusId | null {
   return LINE[c.group] ?? "build";
 }
 
+/** Asked for, and declined when it was asked: the person knows, and nothing is wrong with the design. */
+export const isLeftOut = (c: Check): boolean => c.status === "fail" && c.id.startsWith("f.unsupported.");
 const failed = (c: Check) => c.status === "fail";
 const open = (c: Check) => c.status === "unknown";
 const short = (s: string) => (s.length > 60 ? `${s.slice(0, 57).trimEnd()}…` : s);
@@ -89,7 +91,7 @@ function line(id: StatusId, checks: Check[], doc: ProjectDoc): StatusLine {
   const unsure = own.filter(open);
   const is = (state: StatusState, text: string): StatusLine => ({ id, label: LABEL[id], state, text });
   if (!doc.parts.length && !wrong.length && !unsure.length) return is("unknown", "This bot has no parts yet.");
-  const state: StatusState = wrong.length ? "problem" : unsure.length || id === "build" ? "unknown" : "ok";
+  const state: StatusState = wrong.some((c) => !isLeftOut(c)) ? "problem" : wrong.length && !unsure.length ? "left-out" : unsure.length || id === "build" ? "unknown" : "ok";
   const missing = !checks.length || (NEEDS[id] ?? []).some((x) => !checks.some((c) => c.id === x)) || (id === "firmware" && checks.some((c) => c.id === "g.error"));
   if (state === "ok" && missing) return is("unknown", "Some of this couldn't be checked.");
   if (id === "request") return is(state, requestText(own));

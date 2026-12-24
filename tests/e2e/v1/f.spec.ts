@@ -43,7 +43,7 @@ test("a bot described in the chat gets a report: every row has a status word, an
   await expect(page.getByRole("heading", { name: "Check", exact: true })).toBeVisible();
   const words = await page.locator("[data-check] .check-status").allTextContents();
   expect(words.length).toBeGreaterThan(12);
-  expect(words.filter((w) => !["Pass", "Fail", "Unknown"].includes(w))).toEqual([]);
+  expect(words.filter((w) => !["Pass", "Fail", "Unknown", "Left out"].includes(w))).toEqual([]);
   await expect(count(page)).toContainText(`${words.filter((w) => w === "Unknown").length} unknown`);
   await expect(page.getByRole("tabpanel")).not.toContainText(/\b(tested|verified|qualified)\b/i);
 });

@@ -4,11 +4,11 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act } from "react";
 import { readFileSync } from "node:fs";
 
-const view = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
+const view = vi.hoisted(() => ({}) as { look: GuideLook; play: string });
 const device = vi.hoisted(() => ({ record: null as { mac: string } | null }));
 const firmware = vi.hoisted(() => ({ load: (async () => null) as () => Promise<unknown> }));
 const link = vi.hoisted(() => ({ current: null as unknown, picked: [] as boolean[], supported: true }));
-vi.mock("@/ui/Viewer", () => ({ Viewer: (p: Record<string, unknown>) => ((view.props = p), null) }));
+vi.mock("@/ui/guide/GuideStage", () => ({ GuideStage: (p: { look: GuideLook; play: string }) => (Object.assign(view, p), null) }));
 vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: () => firmware.load() }));
 vi.mock("@/devices/query", () => ({ deviceForDesign: () => device.record }));
@@ -26,6 +26,7 @@ vi.mock("@/ui/ext/useDeviceLink", () => ({
 }));
 
 import { GuidePlayer } from "@/ui/guide/GuidePlayer";
+import type { GuideLook } from "@/ui/guide/look";
 import { onInstalled } from "@/ui/guide/designPatch";
 import { ext } from "@/ui/ext/streams/h";
 import { emit } from "@/ui/ext/events";
@@ -33,7 +34,7 @@ import { useAccount } from "@/account/useAccount";
 import { newProject } from "@/model/project";
 import { exportProjectJson, useProject } from "@/model/store";
 import { designSnapshot } from "@/model/v1/revision";
-import { buildGuide, wireLine } from "@/guide/steps";
+import { buildGuide, sceneWires, wireLine } from "@/guide/steps";
 import { tick } from "@/guide/progress";
 import { deriveFor } from "@/derive/design";
 import { answerCheck, checksFor, guideTicks, recordFindings, stateOf } from "@/commission/checks";
@@ -41,7 +42,7 @@ import { NOT_ANSWERING } from "@/commission/device";
 import { invalidateFor } from "@/commission/invalidate";
 import { savePosition } from "@/commission/resume";
 import { fakeLink, type FakeHandlers } from "@/flash/fakeDevice";
-import type { PinAssignment, ProjectDoc } from "@/model/project";
+import type { ProjectDoc } from "@/model/project";
 import { designWith } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign, prepareBrowser, texts } from "../_kit/screens";
@@ -124,25 +125,23 @@ describe("on a phone", () => {
   });
   it("picks out the wire of the operation, and Replay draws that wire", async () => {
     await open(at(cube, WIRE, 0));
-    while (view.props.focusWire === undefined) await click(button("Next"));
-    const wire = view.props.focusWire;
-    expect(view.props.anim).toEqual([expect.objectContaining({ kind: "wire", wire, from: 0 })]);
-    const key = view.props.animKey;
-    await click(button("▶ Replay"));
-    expect(view.props.animKey).not.toBe(key);
+    while (view.look.draw.length !== 1) await click(button("Next"));
+    expect(view.look.hot).toEqual(view.look.draw);
+    const { play } = view;
+    await click(button("Replay"));
+    expect(view.play).not.toBe(play);
   });
   it("every operation that names a wire picks out that very wire, the USB-C input's two included", async () => {
     const power = buildGuide(cube).find((s) => s.id === "power")!;
     await open(at(cube, "power"));
     const named: string[] = [];
     for (const line of power.instructions) {
-      const wires = view.props.wires as PinAssignment[];
-      const focus = view.props.focusWire as number | undefined;
       if (/ wire: /.test(line)) {
-        expect(wireLine(wires[focus!])).toBe(line);
-        expect(view.props.anim).toEqual([expect.objectContaining({ kind: "wire", wire: focus, from: 0 })]);
-        named.push(wires[focus!].partId);
-      } else expect(focus, line).toBeUndefined();
+        expect(view.look.draw).toHaveLength(1);
+        const pin = sceneWires(power).find((w) => `${w.partId}-${w.partPin}` === view.look.draw[0])!;
+        expect(wireLine(pin)).toBe(line);
+        named.push(pin.partId);
+      } else expect(view.look.draw, line).toHaveLength(sceneWires(power).length);
       await click(button(line === power.instructions.at(-1) ? "Next step" : "Next"));
     }
     expect(named.filter((id) => id === "usbc-power-in")).toHaveLength(2);
@@ -165,9 +164,8 @@ describe("from 640 px up", () => {
     expect(text()).not.toContain("Show all");
     expect(m.host.querySelector(".gd-tools")!.textContent).toBe("Tools: Small screwdriver · Hot glue or double-sided tape · Wire stripper");
     expect(text()).toContain("You'll need: 3 jumper wires");
-    expect(view.props.focusWire).toBeUndefined();
-    expect((view.props.anim as { kind: string }[]).filter((a) => a.kind === "wire").length).toBe((view.props.wires as unknown[]).length);
-    expect(button("▶ Replay").disabled).toBe(false);
+    expect(view.look.draw).toHaveLength(sceneWires(buildGuide(cube).find((s) => s.id === "power")!).length);
+    expect(button("Replay").disabled).toBe(false);
   });
   it("opening a guide nobody has started writes nothing to the design", async () => {
     openDesign(cube);

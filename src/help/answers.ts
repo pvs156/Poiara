@@ -22,20 +22,24 @@ const INSTALL: Answer[] = [
 ];
 
 const WIFI: Answer[] = [
-  { question: "I don’t see its Wi-Fi network", fixes: ["Unplug the robot, plug it back in and wait a minute. Its network’s name starts with Poiara-Setup."] },
+  { question: "I don’t see its Wi-Fi network", fixes: ["Unplug the robot and plug it in again. Its network’s name starts with Poiara-Setup, and it stays open for 15 minutes."] },
   { question: "It doesn’t join my Wi-Fi", fixes: ["Use a 2.4 GHz network: the board can’t use 5 GHz.", "Type the password again. Capital letters count."] },
+  { question: "I want to change its Wi-Fi", fixes: ["Plug it in three times, each for less than 10 seconds. Its setup network opens again."] },
 ];
 
 /** How a check that failed looks to the person. */
-const SYMPTOM: Record<BotTest["id"], string> = {
+const SYMPTOM: Record<Exclude<BotTest["id"], `rule-${string}`>, string> = {
   chime: "There is no chime when it starts",
   time: "The screen is blank, or the time is wrong",
   face: "The eyes don’t show",
+  sound: "It doesn’t beep when it starts",
   beep: "The button doesn’t beep",
+  press: "The button does nothing",
   nod: "The head doesn’t nod",
   reminder: "A reminder didn’t work",
   voice: "It doesn’t answer when I speak",
 };
+const symptom = (id: BotTest["id"]): string => (id in SYMPTOM ? SYMPTOM[id as keyof typeof SYMPTOM] : "Something it should do at a set time didn’t happen");
 const MOST = 4;
 /** Shared texts can have long dashes; here they read as commas. */
 const plain = (list: Answer[]): Answer[] => list.slice(0, MOST).map((a) => ({ ...a, fixes: a.fixes.map((f) => f.replace(/\s*—\s*/g, ", ")) }));
@@ -44,6 +48,6 @@ export function answersFor(doc: ProjectDoc, doing?: Doing): Answer[] {
   if (doing === "flash") return plain(INSTALL);
   if (doing === "wifi") return plain(WIFI);
   if (doing !== "test") return plain(DESIGN);
-  const tests = testsFor(doc, buildGuide(doc)).map((t) => ({ question: SYMPTOM[t.id], fixes: t.onNo }));
+  const tests = testsFor(doc, buildGuide(doc)).map((t) => ({ question: symptom(t.id), fixes: t.onNo })).filter((a, i, all) => all.findIndex((b) => b.question === a.question) === i);
   return plain(tests.length ? tests : INSTALL);
 }

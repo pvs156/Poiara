@@ -241,7 +241,7 @@ describe("the board", () => {
     await install();
     expect(text()).toContain("Board: ESP32-S3, 8 MB flash.");
     board({ flashBytes: undefined, main: async () => "" });
-    await install(/install again/);
+    await install(/Install again/);
     expect(text()).toContain("Board: Chip not identified, flash size not identified.");
     expect(text()).toContain("Done.");
   });
@@ -285,11 +285,11 @@ describe("after the write", () => {
     bot({ mac: MAC_B });
     await show(<InstallPanel />);
     await install();
-    await until(() => text().includes("Another robot answered (0A1B) — not confirmed."));
+    await until(() => text().includes("Another robot answered (0A1B), not confirmed."));
     await releaseLink();
     bot({}, true);
     await click(button("Ask the bot again"));
-    await until(() => text().includes("The bot did not answer yet — not confirmed."));
+    await until(() => text().includes("The bot did not answer yet, not confirmed."));
     await releaseLink();
     bot();
     await click(button("Ask the bot again"));
@@ -483,9 +483,9 @@ describe("an install outlives the screen it was started from", () => {
     await closeDialog();
     // back in the guide
     await m.rerender(page(true));
-    expect(text()).toContain("Done. The bot is restarting — go to the next step.");
+    expect(text()).toContain("Done. The bot is restarting. Go to the next step.");
     expect(text()).toContain("The bot reported version abc1234.");
-    expect(button("Installed ✓ — install again")).toBeDefined();
+    expect(button("Installed. Install again")).toBeDefined();
   });
   it("a result the guide's step showed is not announced again elsewhere", async () => {
     await show(page(true));

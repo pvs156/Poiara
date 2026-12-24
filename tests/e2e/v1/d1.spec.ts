@@ -58,7 +58,7 @@ test("I have this, from the row: the part starts not checked, so it might be you
   await expect(workshop(page).getByLabel("I checked this against the part in my hand")).not.toBeChecked();
   await workshop(page).getByRole("button", { name: "Save" }).click();
   await workshop(page).getByRole("button", { name: "Close" }).click();
-  await expect(row(page, BOARD)).toContainText("Might be yours — check it");
+  await expect(row(page, BOARD)).toContainText("Might be yours: check it");
   await expect(row(page, BOARD)).toContainText("To buy 1");
 
   // the wrong memory, checked: it says so
@@ -91,7 +91,7 @@ test("on a phone the rows and the form fit the screen", async ({ page }) => {
   await seedStore(page, KEYS.inventory, { items: [boardItem({ checked: false, variant: { memory: "N8R2", usb: "micro-usb" }, note: "x".repeat(200) })] });
   await seedDesign(page, clock(), { tab: "parts" });
   await showPanel(page, "Parts");
-  await expect(row(page, BOARD)).toContainText("Might be yours — check it");
+  await expect(row(page, BOARD)).toContainText("Might be yours: check it");
   expect(await noPageScroll(page)).toBe(true);
   const panel = page.getByRole("tabpanel", { name: "Parts" });
   expect(await panel.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);

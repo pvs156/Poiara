@@ -41,7 +41,7 @@ export function PackLine() {
   const sim = useProject((s) => !!s.project.sim?.script.length);
   return (
     <>
-      {rules && <li>⏰ Your behavior rules in plain words</li>}
+      {rules && <li>Your behavior rules in plain words</li>}
       {sim && <li>🧪 Your simulation script and the log it should give</li>}
     </>
   );

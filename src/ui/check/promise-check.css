@@ -1,16 +1,16 @@
 /* Where a design stands (StatusLines), a request's origin, and the budget line. Tokens from globals.css only. */
-.stand { container-type: inline-size; margin: 12px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); font-size: 0.9rem; }
+.stand { container-type: inline-size; margin: 12px 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); font-size: 0.9375rem; }
 .stand-title { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; }
 .stand-blockers { color: var(--muted); }
 .stand-lines { list-style: none; margin: 6px 0 0; padding: 0; }
-.stand-lines li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); }
-.stand-state { justify-self: start; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.stand-lines li { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 7px 0; border-top: 1px solid var(--line); }
+.stand-state { justify-self: start; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font-size: 0.875rem; font-weight: 600; white-space: nowrap; }
 .stand-lines li[data-state="ok"] .stand-state { border-color: var(--ok); color: var(--ok); }
 .stand-lines li[data-state="problem"] .stand-state { border-color: var(--bad); background: var(--bad); color: var(--accent-ink); }
 .stand-text { min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
 @container (max-width: 339px) {
   .stand-lines li { grid-template-columns: minmax(0, 1fr); }
 }
-.check-asked { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; font-style: italic; }
+.check-asked { margin: 2px 0 0; color: var(--muted); font-size: 0.875rem; font-style: italic; }
 .budget-line { margin: 8px 0; line-height: 1.45; }
 .budget-line small { display: block; margin-top: 2px; color: var(--muted); }

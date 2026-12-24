@@ -62,6 +62,12 @@ describe("what the robot shows meanwhile", () => {
     goTo("flash");
     expect(sceneOf(doc())).toMatchObject({ inside: false, printing: false });
   });
+  it("cut open again for the hinge, which can't be seen from outside", () => {
+    goTo("head");
+    expect(sceneOf(doc())).toMatchObject({ inside: true, hinge: true });
+    advance();
+    expect(sceneOf(doc())).toMatchObject({ inside: false });
+  });
 });
 
 describe("saying yes in the chat", () => {

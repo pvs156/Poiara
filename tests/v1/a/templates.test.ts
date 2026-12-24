@@ -140,15 +140,15 @@ describe("the cost on a card", () => {
     const cents = instantiateTemplate(t).parts.reduce((a, l) => a + Math.round(getPart(l.partId).price * 100) * l.qty, 0);
     expect(cents).toBeGreaterThan(0);
     // the sentence is whole whatever the estimate knows; a part it has no price for is named after it
-    expect(partsCost(t)).toMatch(/^about \$\d+\.\d\d in parts — US catalogue estimate; excludes printer, filament, tools, shipping and tax(\. Not counted, no price yet: .+)?$/);
+    expect(partsCost(t)).toMatch(/^about \$\d+\.\d\d in parts. US catalogue estimate, without printer, filament, tools, shipping and tax(\. Not counted, no price yet: .+)?$/);
   });
   it("counts only electronics and connectors, and names a part with no price instead of adding 0", () => {
     const line = (group: CostEstimate["lines"][number]["group"], name: string, fullCents: number | null) =>
       ({ key: name, group, name, qtyNeeded: 1, qtyAcquired: 0, packSize: 1, packsToBuy: 1, unitCents: fullCents, fullCents, remainingCents: fullCents, source: "catalog" }) as const;
     const estimate = (lines: CostEstimate["lines"]): CostEstimate => ({ currency: "USD", basis: "US catalogue estimate", checkedOn: null, lines, fullCents: 99999, remainingCents: 0, unknown: [] });
     const some = estimate([line("electronics", "Board", 1500), line("connectors", "Screws", 250), line("tools", "Iron", 3000), line("print", "Filament", 500), line("shipping", "Shipping", 700)]);
-    expect(partsCost(TEMPLATES[0], () => some)).toMatch(/^about \$17\.50 in parts — /);
-    expect(partsCost(TEMPLATES[0], () => estimate([...some.lines, line("electronics", "Screen", null)]))).toBe("about $17.50 in parts — US catalogue estimate; excludes printer, filament, tools, shipping and tax. Not counted, no price yet: Screen");
-    expect(partsCost(TEMPLATES[0], () => estimate([line("electronics", "Screen", null)]))).toMatch(/^parts price not known yet — /);
+    expect(partsCost(TEMPLATES[0], () => some)).toMatch(/^about \$17\.50 in parts\. /);
+    expect(partsCost(TEMPLATES[0], () => estimate([...some.lines, line("electronics", "Screen", null)]))).toBe("about $17.50 in parts. US catalogue estimate, without printer, filament, tools, shipping and tax. Not counted, no price yet: Screen");
+    expect(partsCost(TEMPLATES[0], () => estimate([line("electronics", "Screen", null)]))).toMatch(/^parts price not known yet, /);
   });
 });

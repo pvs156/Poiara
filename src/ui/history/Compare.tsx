@@ -1,6 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { FEATURES } from "@/catalog/features";
+import { colourName } from "@/landing/tones";
 import { diffVersions } from "@/history/diff";
 import type { Version } from "@/history/types";
 import { notCounted, partsCents } from "@/history/version";
@@ -138,7 +139,7 @@ function Swatch({ hex }: { hex: string }) {
   return (
     <span className="hist-colour">
       <span aria-hidden className="hist-swatch" style={{ background: hex }} />
-      {hex}
+      {colourName(hex)}
     </span>
   );
 }
