@@ -2,6 +2,7 @@
  * What the chat says about a change, written from the design before and after it. A planner's own words are never the
  * source, so a reply can't claim something that did not happen. Pure.
  */
+import { buttonOf, buzzerOf } from "@/catalog/roles";
 import { ruleErrors } from "@/behavior/rules";
 import { firstMoment, messageOf, sayRule, sayWhen } from "@/behavior/say";
 import { FEATURES } from "@/catalog/features";
@@ -32,9 +33,8 @@ const list = (xs: string[]): string => (xs.length < 2 ? xs.join("") : `${xs.slic
 const on = (d: ProjectDoc): FeatureId[] => d.features.filter((f) => f.enabled).map((f) => f.id);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const name = (id: FeatureId) => FEATURES[id].name;
-const SOUND_PARTS = ["buzzer-passive-12mm", "amp-max98357a"];
-export const makesSound = (d: ProjectDoc): boolean => d.parts.some((l) => SOUND_PARTS.includes(l.partId));
-const hasButton = (d: ProjectDoc): boolean => d.parts.some((l) => l.partId === "button-tact-12mm");
+export const makesSound = (d: ProjectDoc): boolean => !!buzzerOf(d.parts) || d.parts.some((l) => l.partId === "amp-max98357a");
+const hasButton = (d: ProjectDoc): boolean => !!buttonOf(d.parts);
 
 const SIZES: [keyof ProjectDoc["shell"]["params"], string][] = [
   ["width", "Width"],

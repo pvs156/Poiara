@@ -37,15 +37,20 @@ describe("the fixed print turns", () => {
   });
   it("body and head of a nodding bot stand up; neck lies on a flat face, back on its outside, pin on its cap; the Pod's body is face down", () => {
     for (const id of STYLE_IDS.filter((s) => STYLES[s].nods)) {
-      expect(turnFor(id, "body")).toBe(TURNS.upright);
-      expect(turnFor(id, "head")).toBe(TURNS.upright);
-      expect(turnFor(id, "neck")).toBe(TURNS.frontDown);
-      expect(turnFor(id, "back")).toBe(TURNS.backDown);
-      expect(turnFor(id, "pin")).toBe(TURNS.capDown);
+      expect(turnFor(id, "body", false)).toBe(TURNS.upright);
+      expect(turnFor(id, "head", false)).toBe(TURNS.upright);
+      expect(turnFor(id, "neck", false)).toBe(TURNS.frontDown);
+      expect(turnFor(id, "back", false)).toBe(TURNS.backDown);
+      expect(turnFor(id, "pin", false)).toBe(TURNS.capDown);
     }
-    expect(turnFor("pod", "body")).toBe(TURNS.frontDown);
-    expect(turnFor("pod", "back")).toBe(TURNS.backDown);
-    expect(layText("pod", "body")).toMatch(/front face on the bed/);
+    expect(turnFor("pod", "body", false)).toBe(TURNS.frontDown);
+    expect(turnFor("pod", "back", false)).toBe(TURNS.backDown);
+    expect(layText("pod", "body", false)).toMatch(/front face on the bed/);
+  });
+  it("a bot of the current parts: its neck lies on its back, its clamps and the button's holder on a flat side", () => {
+    for (const id of STYLE_IDS.filter((s) => STYLES[s].nods)) expect(turnFor(id, "neck", true)).toBe(TURNS.backDown);
+    for (const id of STYLE_IDS) expect(turnFor(id, "body", true)).toBe(turnFor(id, "body", false));
+    expect(turnFor("pod", "button-holder", true)).toBe(TURNS.topDown);
   });
   it("takes an empty mesh", () => {
     expect(orient(new Float32Array(0), TURNS.upright)).toEqual({ positions: new Float32Array(0), size: [0, 0, 0] });

@@ -23,8 +23,8 @@ export type Step = {
   /** How far from its place it is at each corner of its way in; the last is [0, 0, 0]. Every leg runs along one axis. */
   path: Vec3[];
   screws?: Screw[];
-  /** What keeps it from coming back out: its screws, the shape round it, or the shape and a dab of glue where it came in. */
-  held: "screws" | "shape" | "glue" | "later";
+  /** What keeps it from coming back out: its screws, the shape round it, the shape and a dab of glue where it came in, what a later step adds, or a plug's own grip. */
+  held: "screws" | "shape" | "glue" | "later" | "plug";
 };
 
 /** A wire pushed onto its pins during `step`. */
@@ -147,8 +147,8 @@ export function checkAssembly({ things, steps, plugs = [], wires = [] }: Plan): 
             if (at) say("hits", step.id, `${step.what}: the ${get(m).name} hits the ${get(s).name} on its way in, near ${r1(at)}.`, at);
           }
       }
-      // At rest, seen along all three axes: a thin overlap can hide from one of them.
-      for (const m of M)
+      // At rest, seen along all three axes: a thin overlap can hide from one of them. A plug is meant to take its pins in.
+      if (step.held !== "plug") for (const m of M)
         for (const s of S)
           for (const k of [0, 1, 2] as Axis[]) {
             const at = lat.hit(get(m), get(s), [0, 0, 0], [0, 0, 0], k);
@@ -160,6 +160,8 @@ export function checkAssembly({ things, steps, plugs = [], wires = [] }: Plan): 
     if (!same) {
       if (step.held === "screws") {
         if ((step.screws ?? []).length < 2) say("loose", step.id, `${step.what}: one screw lets it turn.`);
+      } else if (step.held === "plug") {
+        // A plug grips its pins.
       } else if (step.held === "later") later.push({ step, moved: M });
       else {
         const out = free(M, S);

@@ -1,5 +1,6 @@
 import type { Placement, Vec3 } from "@/geometry/types";
 import type { PinAssignment } from "@/model/project";
+import { isKitPlaced, kitSockets } from "@/geometry/kit/sockets";
 import type { PartId } from "@/model/ids";
 
 export type WireEnd = { from: Vec3; to: Vec3; color: string; key: string; partId: PartId };
@@ -13,6 +14,7 @@ const ROW_INSET = 1.3;
  * under the board). Power and ground use the left row, signals the right row, one pin per wire.
  */
 export function wireEnds(pins: PinAssignment[], placements: Placement[]): WireEnd[] {
+  if (isKitPlaced(placements)) return kitSockets(pins, placements).map((w, i) => ({ from: w.from.pin, to: w.to.pin, color: pins[i].color, key: `${pins[i].partId}-${pins[i].partPin}-${i}`, partId: pins[i].partId }));
   const board = placements.find((p) => p.partId === "esp32s3-devkitc1");
   if (!board) return [];
   const b = board.box;

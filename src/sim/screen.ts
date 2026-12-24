@@ -7,6 +7,7 @@ import type { ScreenView } from "./types";
 
 export const SCREEN_SIZE: Record<DisplayKind, { w: number; h: number; color: boolean }> = {
   "ips-2.4": { w: 320, h: 240, color: true },
+  "ips-2.4-ili9341": { w: 320, h: 240, color: true },
   "ips-1.69": { w: 240, h: 280, color: true },
   "oled-1.3": { w: 128, h: 64, color: false },
 };

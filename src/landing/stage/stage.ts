@@ -54,7 +54,7 @@ const LAMPS: [number, number][] = [[0, 0], [62, 26], [-62, -22], [24, -60], [-26
 const ALL = 1e5;
 const NEVER = -9e9;
 const WHITE = new THREE.Color("#fff");
-const SOUND: PartId[] = ["buzzer-passive-12mm", "speaker-28mm"];
+const SOUND: PartId[] = ["buzzer-ps1240", "buzzer-passive-12mm", "speaker-28mm"];
 
 export type Stage = ReturnType<typeof createStage>;
 
@@ -422,10 +422,10 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       case "neck": return r.nods ? [r.neck, 12, r.pivotY + 16, 9] : [r.body, max.x * 0.7, 30, max.z * 0.7];
       case "button": return [r.cap?.parent ?? upper, ...r.capAt];
       case "body": return [r.body, min.x * 0.7, 26, max.z * 0.86];
-      case "board": return part("esp32s3-devkitc1", 2);
+      case "board": return part(r.parts.has("esp32s3-waveshare") ? "esp32s3-waveshare" : "esp32s3-devkitc1", 2);
       case "servo": return part("servo-sg90", 5);
       case "power": return part("power-hub", 7);
-      case "sound": return part("buzzer-passive-12mm", 5);
+      case "sound": return part(SOUND.find((id) => r.parts.has(id)) ?? "buzzer-ps1240", 5);
     }
   }
 

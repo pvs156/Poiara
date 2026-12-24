@@ -4,6 +4,7 @@ import { FEATURE_IDS } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { layoutOf } from "@/model/built";
 import { getPart } from "@/catalog/parts";
+import { isOlder } from "@/catalog/roles";
 import { selectParts } from "@/derive/selectParts";
 import { assignPins, hasHub } from "@/derive/assignPins";
 import { budgetIssues } from "@/derive/budgets";
@@ -34,9 +35,11 @@ export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0
  */
 function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
   const on = allowedFeatures(styleId, withDependencies(enabled, exclusionsOf(doc)));
+  // A bot that was built or bought with the older board keeps it, whatever is added to it.
+  const older = isOlder(doc.parts);
   const power = !(layoutOf(doc) === "legacy" && !hasHub(doc.parts));
   // A design's approved part swaps survive every re-derive.
-  const parts = applySubstitutes(selectParts(on, styleId, { power }), doc.substitutes);
+  const parts = applySubstitutes(selectParts(on, styleId, { older, power }), doc.substitutes);
   let pins = doc.pins;
   try {
     pins = assignPins(parts);

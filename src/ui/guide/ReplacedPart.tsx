@@ -1,4 +1,5 @@
 "use client";
+import { isBoard } from "@/catalog/roles";
 import { useState } from "react";
 import { getPart } from "@/catalog/parts";
 import { invalidateFor } from "@/commission/invalidate";
@@ -32,7 +33,7 @@ export function ReplacedPart({ step }: { step: GuideStep }) {
             <div key={id} className="gd-ask" role="group" aria-label={`Replace the ${nameOf(id)}`}>
               <p>
                 Put a new {nameOf(id)} in? Its wiring step, its checks and the Test step will need doing again.
-                {id === "esp32s3-devkitc1" && " A new board also needs the software and Wi-Fi again."} Everything else stays ticked.
+                {isBoard(id) && " A new board also needs the software and Wi-Fi again."} Everything else stays ticked.
               </p>
               <div className="row">
                 <button className="msg-btn strong" onClick={() => replace(id)}>

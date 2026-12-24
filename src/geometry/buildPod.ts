@@ -2,12 +2,13 @@
  * The Pod's two print pieces: a front shell (`body`) printed face-down, whose board posts then need supports
  * (src/print/settingsText.ts says so), and a flat back plate screwed into it.
  */
-import { draw, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
+import { draw, drawRoundedRectangle, type Shape3D, type Sketch } from "replicad";
+import { block, cylX, cylY, cylZ } from "./solids";
 import type { ProjectDoc, ShellParams } from "@/model/project";
 import { getPart, type Part } from "@/catalog/parts";
 import { POD, BOARD_LIFT, PIN_DEPTH, STYLES, bossPositions, displayOf, edgeOf, screenWindow, type ScreenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
-import type { AABB, Placement, Vec3 } from "./types";
+import type { AABB, Placement } from "./types";
 import { placementsFor } from "./fit";
 
 /** The Pod's front wall: the 2 mm bezel recess plus a 1 mm lip that holds the screen. */
@@ -16,12 +17,7 @@ export const POD_FRONT = POD.lip + 1;
 export const POD_BULGE = 1.5;
 /** How high the gates in the board's rails are: under the board there is 26 mm, so the rail still holds it. */
 const GATE_H = 14;
-const SEAM = { w: 0.8, depth: 0.5, fromFront: 5 };
-
-const block = (min: Vec3, max: Vec3) => makeBox(min, max);
-const cylX = (r: number, x0: number, x1: number, y: number, z: number) => makeCylinder(r, x1 - x0, [x0, y, z], [1, 0, 0]);
-const cylY = (r: number, y0: number, y1: number, x: number, z: number) => makeCylinder(r, y1 - y0, [x, y0, z], [0, 1, 0]);
-const cylZ = (r: number, z0: number, z1: number, x: number, y: number) => makeCylinder(r, z1 - z0, [x, y, z0], [0, 0, 1]);
+export const SEAM = { w: 0.8, depth: 0.5, fromFront: 5 };
 
 /** 19 holes of 2.5 mm in a hex pattern inside a 24 mm circle, drilled along X from x0 to x1, centred on (y, z). */
 export function speakerGrille(x0: number, x1: number, y: number, z: number): Shape3D {
@@ -115,7 +111,7 @@ export function railGates(x0: number, x1: number, y0: number, floor: number): Sh
 }
 
 /** The soft block, `inset` mm in from the outer skin: flat front and back, panels bulging between them. */
-function skin(p: ShellParams, inset: number): Shape3D {
+export function skin(p: ShellParams, inset: number): Shape3D {
   const hd = p.depth / 2;
   const zc = POD.foot + p.height / 2;
   const sec = (grow: number, y: number) => {
@@ -127,7 +123,7 @@ function skin(p: ShellParams, inset: number): Shape3D {
 }
 
 /** A groove `SEAM.depth` deep and `SEAM.w` wide running round the outside between y0 and y0 + w. */
-function seam(p: ShellParams, outer: Shape3D, y0: number): Shape3D {
+export function seam(p: ShellParams, outer: Shape3D, y0: number): Shape3D {
   const band = outer.intersect(block([-p.width, y0, -10], [p.width, y0 + SEAM.w, 300])) as Shape3D;
   return band.cut(skin(p, SEAM.depth)) as Shape3D;
 }

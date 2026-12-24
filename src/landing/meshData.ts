@@ -24,6 +24,7 @@ export function heroProject(styleId: StyleId): ProjectDoc {
 export type HeroPieceName = "body" | "head" | "neck" | "back" | "frame";
 /** Every piece a hero mesh can have. */
 export const HERO_PIECES: HeroPieceName[] = ["body", "head", "neck", "back", "frame"];
+export const isHeroPiece = (name: string): name is HeroPieceName => (HERO_PIECES as string[]).includes(name);
 /** The pieces this body's hero mesh has (the hinge pin is too small to show). */
 export function heroPieces(styleId: StyleId): HeroPieceName[] {
   return HERO_PIECES.filter((n) => STYLES[styleId].pieces.includes(n));

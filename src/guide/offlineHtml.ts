@@ -1,3 +1,4 @@
+import { isBoard } from "@/catalog/roles";
 import type { ProjectDoc } from "@/model/project";
 import type { GuideStep } from "./steps";
 import { testsFor } from "./troubleshoot";
@@ -22,7 +23,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
       // Drawn from the design, so it is there whether or not the step was ever opened in the browser.
       const pins = wiredPins(p, s);
       const drawing = pins.length
-        ? `<div class="svg" role="img" aria-label="Wiring: ${esc(s.title)}">${wiringSvg(p.parts.filter((x) => x.partId === "esp32s3-devkitc1" || pins.some((w) => w.partId === x.partId)), pins)}</div>`
+        ? `<div class="svg" role="img" aria-label="Wiring: ${esc(s.title)}">${wiringSvg(p.parts.filter((x) => isBoard(x.partId) || pins.some((w) => w.partId === x.partId)), pins)}</div>`
         : "";
       const tools = toolsFor(s);
       const needs = otherNeeds(s);

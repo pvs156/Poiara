@@ -2,6 +2,7 @@
  * What moves on the landing page: the sentence, the stage, the scroll and the build guide. React draws the page once
  * (Landing.tsx); everything here changes with every frame or key, so it works on the elements directly. Browser only.
  */
+import { isScreen } from "@/catalog/roles";
 import type { StyleId } from "@/model/ids";
 import { PLASTICS } from "@/model/plastics";
 import { BODY_FIGURES, printText } from "./figures";
@@ -19,7 +20,6 @@ import { count, does, piecesFor, pinName, POINTS_AT, sheetOf, timeOf, type Sheet
 type SceneName = "make" | "life" | "day" | "build";
 type Phase = "idea" | "sketch" | "body" | "alive";
 const PHASES: Phase[] = ["idea", "sketch", "body", "alive"];
-const SCREEN = "ips-2.4-st7789";
 const BUILD_LABEL = "Build it for real";
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -374,7 +374,7 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
   const STEPS = ["Buy", "Print", "Wire", "Install", "Meet"];
   const G = { step: 0, done: new Set<number>(), have: new Set<string>(), printed: new Set<string>(), wired: 0, install: 0, look: false };
   const buys = (): SheetRow[] => sheet.rows.filter((r) => POINTS_AT[r.id]);
-  const screenWires = () => sheet.rows.find((r) => r.id === SCREEN)?.wires ?? [];
+  const screenWires = () => sheet.rows.find((r) => isScreen(r.id))?.wires ?? [];
   const row = (key: string | number, a: string, b: string, pressed: boolean, style = "") => html`<button class="lp-row" data-row="${key}" aria-pressed="${String(pressed)}" style="${style}"><i></i>${a}<span>${b}</span></button>`;
   const next = (text: string, ok = true) => html`<button class="lp-btn" data-next ${ok ? "" : html`disabled`}>${text}</button>`;
 

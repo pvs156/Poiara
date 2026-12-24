@@ -2,6 +2,7 @@
  * The bot on the landing page: the very pieces Poiara prints (public/landing/*.json), with the parts it is built around
  * drawn where the design puts them. The files are in CAD axes (Z up, front −Y); here Y is up and the front is +Z.
  */
+import { isButton, isScreen } from "@/catalog/roles";
 import * as THREE from "three";
 import { getPart } from "@/catalog/parts";
 import { DUPONT, visibleArea } from "@/geometry/styles";
@@ -10,12 +11,10 @@ import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName, StyleId } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
 import { wireEnds } from "@/ui/wireEnds";
-import { unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
+import { isHeroPiece, unpackPiece, type HeroPieceName, type InsideMesh, type LandingMesh, type PackedPiece } from "../meshData";
 import { WIRE_HEX } from "../tones";
 import { boxOf, groupOf, meshOf, metal, rod } from "./shapes";
 
-const SCREEN: PartId = "ips-2.4-st7789";
-const BUTTON: PartId = "button-tact-12mm";
 
 /** How far each group rises when the bot comes apart (mm). */
 const RISE = { nodding: { body: 52, neck: 72, head: 94 }, still: { body: 56, neck: 0, head: 0 } };
@@ -88,6 +87,7 @@ function partModel(p: Placement): THREE.Object3D | null {
       horn.rotation.z = shaft.rotation.z = Math.PI / 2;
       return groupOf(meshOf(boxOf(w - 4, h, d - 9.4), blue, -2, 0, 0), meshOf(boxOf(2.4, h, d), blue, w / 2 - 7, 0, 0), meshOf(boxOf(8, h + 0.2, d - 9.2), metal("#f1efe9", 0.6), -5, 0, 0), horn, shaft);
     }
+    case "buzzer-ps1240":
     case "buzzer-passive-12mm": {
       const can = meshOf(rod(h / 2, w), black);
       const hole = meshOf(rod(1.3, 0.3), metal("#000000"), w / 2 + 0.1);
@@ -113,8 +113,8 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const nods = !!data.pieces.head;
   const rise = nods ? RISE.nodding : RISE.still;
   const at = new Map(data.placements.map((p) => [p.partId, p]));
-  const screen = at.get(SCREEN);
-  const button = at.get(BUTTON);
+  const screen = data.placements.find((p) => isScreen(p.partId));
+  const button = data.placements.find((p) => isButton(p.partId));
 
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -135,7 +135,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const shells: THREE.Mesh[] = [];
   const box = new THREE.Box3();
   for (const [name, piece] of Object.entries(data.pieces) as [PieceName, PackedPiece][]) {
-    if (name === "pin") continue; // inside the neck: never seen
+    if (!isHeroPiece(name)) continue; // inside: never seen
     const m = meshOf(geometryOf(piece), name === "frame" ? black : look.shell);
     holder[name].add(m);
     shells.push(m);
@@ -154,7 +154,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
     // The glass sits right behind the frame, so no plastic shows between the two.
     const frame = new THREE.Box3().setFromObject(data.pieces.frame ? front : root);
     const glassZ = data.pieces.frame ? frame.min.z - 0.1 : sz + 3;
-    const seen = visibleArea(getPart(SCREEN));
+    const seen = visibleArea(getPart(screen.partId));
     const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
     const picture = meshOf(new THREE.PlaneGeometry(seen.w, seen.h), look.face, sx + seen.offX, sy + seen.offY, glassZ + 0.05, false);
     picture.renderOrder = 3;
@@ -196,7 +196,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const wires = new THREE.Group();
   root.add(wires);
   // The screen's own wires, from its pins to the board and the power board.
-  const ends = wireEnds(data.pins, data.placements).filter((e) => e.partId === SCREEN);
+  const ends = wireEnds(data.pins, data.placements).filter((e) => e.partId === screen?.partId);
   let drawn = "";
   const drawWires = (count: number, headUp: number, out: number) => {
     const key = `${count} ${headUp.toFixed(1)} ${out.toFixed(1)}`;

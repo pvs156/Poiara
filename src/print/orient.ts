@@ -31,16 +31,22 @@ const NODDING: Record<PieceName, { turn: TurnName; lay: string }> = {
   back: { turn: "backDown", lay: "as exported, outside face on the bed" },
   pin: { turn: "capDown", lay: "as exported, standing on its cap" },
   frame: { turn: "frontDown", lay: "as exported, lying on its front face; print it in black or another dark plastic" },
+  "board-clamp": { turn: "topDown", lay: "as exported, flat side on the bed" },
+  "screen-clamp": { turn: "backDown", lay: "as exported, flat side on the bed" },
+  "button-holder": { turn: "topDown", lay: "as exported, flat side on the bed" },
 };
+/** The neck of the current bodies lies on its back: everything on it reaches up from there. */
+const KIT_NECK = { turn: "backDown", lay: "as exported, lying on its flat back" } as const;
 const ONE_BLOCK: Partial<typeof NODDING> = {
   body: { turn: "frontDown", lay: "as exported, front face on the bed (the screen window points down)" },
   back: { turn: "backDown", lay: "as exported, outside face on the bed" },
 };
 
-const how = (styleId: StyleId, piece: PieceName) => (STYLES[styleId].nods ? NODDING : ONE_BLOCK)[piece] ?? NODDING[piece];
-export const turnFor = (styleId: StyleId, piece: PieceName): Turn => TURNS[how(styleId, piece).turn];
+const how = (styleId: StyleId, piece: PieceName, kit: boolean) => (kit && piece === "neck" ? KIT_NECK : null) ?? (STYLES[styleId].nods ? NODDING : ONE_BLOCK)[piece] ?? NODDING[piece];
+/** `kit`: made from the current parts (src/geometry/kit), where the neck lies the other way round. */
+export const turnFor = (styleId: StyleId, piece: PieceName, kit: boolean): Turn => TURNS[how(styleId, piece, kit).turn];
 /** How the exported file already lies, in words. */
-export const layText = (styleId: StyleId, piece: PieceName): string => how(styleId, piece).lay;
+export const layText = (styleId: StyleId, piece: PieceName, kit: boolean): string => how(styleId, piece, kit).lay;
 
 /** Width, depth and height as it lies on the bed (mm). */
 export type Size = [number, number, number];

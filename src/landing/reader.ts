@@ -2,6 +2,7 @@
  * What the landing page shows for a sentence: the design the app itself would make of it, worked out in the browser by
  * the word rules, and the words that asked for each thing. Pure.
  */
+import { buttonOf, buzzerOf } from "@/catalog/roles";
 import { messageOf } from "@/behavior/say";
 import { describeDays } from "@/behavior/describe";
 import { applyEdits } from "@/chat/edits";
@@ -106,8 +107,8 @@ export function readSentence(sentence: string): Reading {
     face: on.has("face") || !on.size,
     clock: on.has("clock"),
     nod: on.has("nod"),
-    button: parts.has("button-tact-12mm"),
-    silent: on.size > 0 && !parts.has("buzzer-passive-12mm") && !parts.has("amp-max98357a"),
+    button: !!buttonOf(doc.parts),
+    silent: on.size > 0 && !buzzerOf(doc.parts) && !parts.has("amp-max98357a"),
     moments: moments.sort((a, b) => a.min - b.min),
   };
   const intent = readIntent(clean(sentence), mapPromptRules(clean(sentence)));
