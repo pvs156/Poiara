@@ -1,5 +1,6 @@
 /** What is on show beside the chat, for this visit only. */
 import { create } from "zustand";
+import { allowed } from "@/account/access";
 import { useProject } from "@/model/store";
 import { useUi } from "../state";
 import type { Line } from "./lines";
@@ -31,6 +32,7 @@ export function look(inside: boolean): void {
 }
 /** Starts, or goes back to, the building steps in the chat. */
 export function startBuilding(): void {
+  if (!allowed()) return;
   useUi.getState().setTab("bot");
   setView({ building: useProject.getState().openId, drawer: null, picking: false, picked: null });
 }

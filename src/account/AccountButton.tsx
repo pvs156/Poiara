@@ -1,7 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useAccess } from "./access";
 import { AccountPanel } from "./AccountPanel";
+import { GoogleButton } from "./GoogleButton";
 import { createPasskey, PASSKEY_MESSAGES, PasskeyError, signInWithPasskey } from "./passkey";
 import { useOpener } from "@/ui/shell/useOpener";
 import { useAccount } from "./useAccount";
@@ -9,6 +11,7 @@ import { useAccount } from "./useAccount";
 export function SignInDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useOpener();
+  const google = useAccess((s) => s.plan?.google === true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -35,9 +38,14 @@ export function SignInDialog({ onClose }: { onClose: () => void }) {
           ✕
         </button>
       </div>
-      <p className="lede">Your designs follow you to your other computers. No email, no password.</p>
+      <p className="lede">Your designs follow you to your other computers.{google ? " No password." : " No email, no password."}</p>
+      {google && (
+        <div className="sheet-actions">
+          <GoogleButton />
+        </div>
+      )}
       <div className="sheet-actions">
-        <button className="primary" disabled={busy} onClick={() => go(signInWithPasskey)}>
+        <button className={google ? "secondary" : "primary"} disabled={busy} onClick={() => go(signInWithPasskey)}>
           Sign in with a passkey
         </button>
         <button className="secondary" disabled={busy} onClick={() => go(createPasskey)}>

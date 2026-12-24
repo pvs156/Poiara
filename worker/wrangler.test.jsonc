@@ -1,0 +1,19 @@
+{
+  // The test address: the same site with accounts and the test payment switched on. Deployed by hand (DEPLOY.md), never by GitHub.
+  // It has its own database, and only Stripe test keys work: no real money can be taken.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "poiara-test",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "BILLING": "test" },
+  "assets": {
+    "directory": "../out",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
+  "d1_databases": [{ "binding": "DB", "database_name": "poiara-test", "database_id": "1eb08c03-26de-40e0-ac85-468952eb9832", "migrations_dir": "migrations" }]
+}

@@ -19,6 +19,10 @@ import type { Edit, SizeParam } from "@/chat/edits";
 export const OFFLINE_ANSWER = "I didn't get that one. Try it in other words, such as \"make it blue\", \"add a face\" or \"remind me to stretch at 3 pm\".";
 export const OFFLINE_QUESTION = "I can't answer that one right now. Ask me about the cost, the parts, the size, printing, power, Wi-Fi or building it.";
 
+/** Something to be told, and no time for it. */
+const NO_TIME = "What time? Say it with one, such as \"remind me to stretch at 3 pm\" or \"at 9 pm on weekdays\".";
+const TO_TELL = /\bremind\s+(?:me|us|him|her|them|my)\b|\b(?:tell|alert)\s+(?:me|us|him|her|them)\s+(?:when|to)\b/i;
+
 /** Named alone. With "dark" or "navy" before them, `hexIn` knows them. */
 const COLORS: Record<string, string> = { red: "#ef4444", orange: "#f97316", yellow: "#eab308", green: "#22c55e", blue: "#3b82f6", purple: "#a855f7", pink: "#ec4899", white: "#ffffff", black: "#111111", grey: "#9ca3af", gray: "#9ca3af" };
 
@@ -167,7 +171,7 @@ export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edit
   }
 
   // "I don't have a 3D printer", "add a camera": nothing to change, but there is something true to say.
-  if (!edits.length) return { ...offline, reply: (/\bremind/i.test(text) ? null : factAnswer(message, doc)) ?? OFFLINE_ANSWER };
+  if (!edits.length) return { ...offline, reply: TO_TELL.test(text) && !brief.schedules.length ? NO_TIME : ((/\bremind/i.test(text) ? null : factAnswer(message, doc)) ?? OFFLINE_ANSWER) };
   const sentence = list(said);
   return { reply: `Okay, ${sentence}.`, edits, source: "rules" };
 }

@@ -8,6 +8,7 @@ import { handleWaitlist } from "./waitlist";
 import { handleBots } from "./bots";
 import { handleVoice } from "./voice";
 import { handleTts } from "./tts";
+import { handleBilling, handlePlan } from "./billing";
 import { handleHealth } from "./health";
 import { logFailure } from "./watch";
 
@@ -16,6 +17,8 @@ async function route(req: Request, env: Env, pathname: string): Promise<Response
   if (pathname === "/api/chat") return handleChat(req, env);
   if (pathname === "/api/waitlist") return handleWaitlist(req, env);
   if (pathname.startsWith("/api/auth/")) return handleAuth(req, env);
+  if (pathname === "/api/plan") return handlePlan(req, env);
+  if (pathname.startsWith("/api/billing/")) return handleBilling(req, env);
   if (pathname === "/api/me") return handleMe(req, env);
   if (pathname === "/api/designs" || pathname.startsWith("/api/designs/")) return handleDesigns(req, env);
   if (pathname === "/api/bots") return handleBots(req, env);

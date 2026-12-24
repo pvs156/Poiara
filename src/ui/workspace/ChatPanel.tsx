@@ -1,5 +1,7 @@
 "use client";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { needsAccess, stopAsking, useAccess } from "@/account/access";
+import { AccessCard } from "@/account/AccessCard";
 import { openProject } from "@/landing/start";
 import { useLastProject } from "@/landing/useLastProject";
 import { useProject } from "@/model/store";
@@ -187,10 +189,13 @@ function Next() {
       </li>
     );
   return (
-    <li className="mk-replies">
-      <button className="mk-yes" onClick={startBuilding}>
-        Build the real one
-      </button>
+    <li>
+      <div className="mk-replies">
+        <button className="mk-yes" onClick={startBuilding}>
+          Build the real one
+        </button>
+      </div>
+      <p className="small mk-needs">You’ll need a 3D printer, or a print service.</p>
     </li>
   );
 }
@@ -209,6 +214,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
   const box = useRef<HTMLTextAreaElement>(null);
   const hasParts = project.parts.length > 0;
   const isBuilding = building === openId && hasParts;
+  const asking = useAccess((s) => s.asking && needsAccess(s.plan));
 
   useEffect(() => {
     const el = log.current;
@@ -233,6 +239,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
       if (buildAt(project).step.action !== "test" || works(project)) advance();
       return;
     }
+    stopAsking();
     setView({ picked: null, picking: false, chosen: false, shelf: false });
     try {
       await send(picked && hasParts ? `About the ${picked}: ${text.trim()}` : text);
@@ -261,7 +268,8 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
           ))}
           <LiveSteps messageId={messages[lastSaid]?.id ?? ""} />
           {isBuilding && !step && <Build name={name} onGuide={onGuide} />}
-          {hasParts && !isBuilding && !step && lastReply >= 0 && <Next />}
+          {!step && !isBuilding && <AccessCard />}
+          {hasParts && !isBuilding && !asking && !step && lastReply >= 0 && <Next />}
         </ul>
       </div>
       <form
