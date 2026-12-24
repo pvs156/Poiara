@@ -169,6 +169,7 @@
 .mk-pieces button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; background: #fff; font-weight: 500; pointer-events: auto; }
 .mk-pieces button:hover { background: var(--ink); color: #fff; }
 .mk-doing, .mk-quiet { position: absolute; left: 0; right: 0; bottom: 24px; margin: 0; text-align: center; font-weight: 500; color: var(--muted); pointer-events: none; }
+.mk-none { position: absolute; left: 0; right: 0; top: 50%; margin: 0; padding: 0 24px; transform: translateY(-50%); text-align: center; text-wrap: balance; font-weight: 500; color: var(--muted); }
 .mk-stage .model-status { position: absolute; top: auto; right: auto; left: 16px; bottom: 16px; margin: 0; padding: 8px 14px; border: 0; border-radius: 12px; background: #fff; }
 .ws .mk-unseen { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .fit-warn, .fit-note { position: absolute; top: 16px; left: 16px; max-width: min(440px, calc(100% - 32px)); padding: 14px 16px; border-radius: 16px; background: #fff; line-height: 1.45; }

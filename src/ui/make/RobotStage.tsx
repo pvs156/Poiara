@@ -312,7 +312,11 @@ export function RobotStage({ covered }: { covered: boolean }) {
             ))}
         </div>
       )}
-      {!hasParts && !step && <p className="mk-quiet">{none ? "Your robot’s picture needs a browser with 3D graphics." : "Your robot is made here."}</p>}
+      {none ? (
+        <p className="mk-none">The picture needs a browser with 3D graphics. Everything else works without it.</p>
+      ) : (
+        !hasParts && !step && <p className="mk-quiet">Your robot is made here.</p>
+      )}
       {doing && (
         <p className="mk-doing" aria-hidden>
           {doing}
