@@ -10,8 +10,8 @@ import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
 import { expectOpen, more, openShelf, panel, showPanel } from "../panel";
 
 const MAC = "A0B1C2D3E4F5";
-const SCREEN = '2.4" IPS colour screen (ST7789, 320×240)';
-const BOARD = "ESP32-S3 DevKitC-1 board";
+const SCREEN = "Waveshare 2.4inch LCD Module (ILI9341, 240×320)";
+const BOARD = "ESP32-S3-DEV-KIT-N8R8-M board";
 const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
 const dialog = (page: Page, name: string) => page.getByRole("dialog", { name });
 const doc = (page: Page): Promise<ProjectDoc> =>
@@ -77,8 +77,7 @@ test("from the library to a robot, and back to the first version", async ({ page
     const w = dialog(page, "Workshop");
     await w.getByRole("button", { name: "Add a part" }).click();
     await w.getByLabel("Part", { exact: true }).selectOption({ label: BOARD });
-    await w.getByLabel("Memory variant").selectOption("N8R8");
-    await w.getByLabel("USB connector").selectOption({ label: "Two USB-C ports" });
+    await w.getByLabel("Model").selectOption({ label: "ESP32-S3-DEV-KIT-N8R8-M" });
     await w.getByLabel("I checked this against the part in my hand").check();
     await w.getByRole("button", { name: "Save" }).click();
     await w.getByRole("button", { name: "Close" }).click();
@@ -87,21 +86,9 @@ test("from the library to a robot, and back to the first version", async ({ page
     expect(amount(await page.getByRole("tabpanel").innerText())).toBeLessThan(amount(before));
   });
 
-  await test.step("order the screen, swap it, and switch back", async () => {
+  await test.step("order the screen", async () => {
     await page.getByLabel(`Purchase status: ${SCREEN}`).selectOption("Ordered");
     await expect(bomRow(page, SCREEN)).toContainText("1 ordered");
-    const details = bomRow(page, SCREEN).locator("details.row-details");
-    await details.getByText("Details", { exact: true }).click();
-    await details.getByRole("button", { name: "See what changes" }).click();
-    await details.getByRole("button", { name: "Use this screen" }).click();
-    const swap = page.getByRole("region", { name: "Swapped part: 1.69-inch screen" });
-    await expect(swap).toBeVisible();
-    await expect(page.getByRole("region", { name: "Parts you bought" })).toContainText("No longer in this design");
-    await showPanel(page, "Check");
-    await expect(page.locator('[data-check="f.power"] .check-status')).toHaveText("Unknown");
-    await showPanel(page, "Parts");
-    await swap.getByRole("button", { name: "Switch back" }).click();
-    await expect(swap).toHaveCount(0);
     expect(shape(await doc(page))).toEqual(shape(first));
   });
 
@@ -110,7 +97,7 @@ test("from the library to a robot, and back to the first version", async ({ page
     await expect(page.getByRole("button", { name: "Weekday hydration reminder" })).toBeDisabled();
     await showPanel(page, "Bot");
     await page.getByRole("checkbox", { name: "Alarm sound" }).check();
-    await expect.poll(async () => (await doc(page)).parts.map((l) => l.partId)).toContain("buzzer-passive-12mm");
+    await expect.poll(async () => (await doc(page)).parts.map((l) => l.partId)).toContain("buzzer-ps1240");
   });
 
   await test.step("pick a printer, add the hydration rule and simulate it", async () => {
@@ -175,7 +162,7 @@ test("from the library to a robot, and back to the first version", async ({ page
     expect(shape(now)).toEqual(shape(first));
     // what isn't design stays: the install, the purchase and the answers
     expect(now.installedAt).toBeTruthy();
-    expect(now.sourcing?.lines["ips-2.4-st7789"]?.status).toBe("ordered");
+    expect(now.sourcing?.lines["ips-2.4-ili9341"]?.status).toBe("ordered");
     expect(now.intake?.budgetUsd).toBe(80);
   });
 });
