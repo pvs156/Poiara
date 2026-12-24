@@ -35,6 +35,9 @@ import { useChat, type ChatMessage } from "./store";
 
 export const OFFLINE_NOTE = "The AI isn't answering right now. I still understand simple requests like *add a speaker* or *make it wider*.";
 export const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
+/** The question before a change that a built robot would not match. A guide that was only read to its end is not proof of one. */
+export const confirmText = (doc: ProjectDoc): string =>
+  isBuilt(doc) ? BUILT_CONFIRM : "You've been to the last steps of the build guide. If your robot is built, it won't match the design after this change. Go ahead?";
 export const LEFT_AS_IS = "OK, I left it as it is.";
 /** For a planner's answer with neither words nor changes. */
 export const DEFAULT_REPLY = "Done.";
@@ -183,7 +186,7 @@ function handleReply(designId: string, reply: string, edits: Edit[], extra?: Ext
     return;
   }
   if (edits.length && needsConfirm(project().project, edits)) {
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text: BUILT_CONFIRM, pending: { edits } });
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text: confirmText(project().project), pending: { edits } });
     return;
   }
   applyAndReply(designId, text, edits, extra);
@@ -504,7 +507,7 @@ export function saveRequirements(draft: IntakeDraft): RequirementsResult {
   if (needsConfirm(s.project, edits)) {
     // The answers are the person's own and are kept either way; the behaviours wait for the yes.
     s.set(answered(wantsOf(s.project, openDraft())));
-    useChat.getState().push(designId, { id: newId(), role: "assistant", text: BUILT_CONFIRM, pending: { edits, wants } });
+    useChat.getState().push(designId, { id: newId(), role: "assistant", text: confirmText(s.project), pending: { edits, wants } });
     return { status: "asked" };
   }
 

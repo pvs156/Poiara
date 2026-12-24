@@ -62,9 +62,9 @@ const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for
 
 const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
   [/\b(?:no|not|don'?t|dont|without|haven'?t|need|lack|borrow)\b[^.?!]*\bprinter\b|\bprint(?:ing)?\s+(?:service|shop)\b/i, () => NO_PRINTER],
-  [/\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i, () => SAFETY],
-  [/\bhow\s+(?:long|much\s+time|many\s+(?:hours|minutes))\b[^.?!]*\b(?:build|make|print\w*|assemble|put|take|need)\b/i, (doc) => timeFact(doc)],
-  [/\bhow\s+(?:big|large|small|tall|wide|deep|high)\b|\b(?:what\s+size|dimensions|measurements)\b/i, (doc) => sizeFact(doc)],
+  [/^(?!.*\b(?:data|passwords?|wi-?fi|privacy|private|recordings?|voice|account)\b).*\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i, () => SAFETY],
+  [/^(?!.*\b(?:arrive|ship\w*|deliver\w*|charg\w*|battery)\b).*\bhow\s+(?:long|much\s+time|many\s+(?:hours|minutes))\b[^.?!]*\b(?:build|make|print\w*|assemble|put|take|need)\b/i, (doc) => timeFact(doc)],
+  [/^(?!.*\b(?:screen|display|screws?|cables?|wires?|printer|bed|button|speaker|board|files?|download)\b).*\b(?:how\s+(?:big|large|small|tall|wide|deep|high)|what\s+size|dimensions|measurements)\b/i, (doc) => sizeFact(doc)],
   [/\bwhat\s+(?:can|do|could)\s+you\s+(?:do|make|build)\b|\bhow\s+does\s+(?:this|poiara)\s+work\b/i, () => CAN_DO],
   [/\b(?:batter(?:y|ies)|charg(?:e|ed|es|ing|er)|plug(?:ged)?|portable|cordless|unplugged|usb|travel)\b/i, () => POWER],
   [/\b(?:power\s*(?:cuts?|outages?|goes|fails?|loss)|outages?|unplug\w*|lose\s+power|black\s?outs?|forget\s+(?:everything|it\s+all|my))\b/i, () => POWER_CUT],

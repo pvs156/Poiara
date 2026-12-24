@@ -78,8 +78,14 @@ describe("the facts", () => {
     ["how big is it?", /about \d+ cm wide, \d+ cm deep and \d+ cm tall/],
     ["what can you do?", /design.*parts.*wiring.*guide/i],
     ["is it safe to leave plugged in overnight?", /can't promise.*Unplug/],
+    ["is it safe?", /can't promise/],
+    ["How long does it take to charge?", /no battery/],
+    ["Is my data safe?", /no microphone/],
+    ["Is my wifi password safe?", /Wi-Fi/],
     ["add a camera so it can see who is at the door", /no camera/],
   ])("%s", (q, answer) => expect(factAnswer(q, designWith(["clock"]))).toMatch(answer));
+  it.each(["How big is the screen?", "What size screws do I need?", "how wide is the cable?"])("doesn't give the body's size for: %s", (q) => expect(factAnswer(q, designWith(["clock"])) ?? "").not.toMatch(/cm wide/));
+  it("doesn't give the building time for a delivery", () => expect(factAnswer("How long do the parts take to arrive?", designWith(["clock"])) ?? "").not.toMatch(/60–150/));
   it("says nothing about what it doesn't know", () => expect(factAnswer("who won the match?", designWith(["clock"]))).toBeNull());
 });
 

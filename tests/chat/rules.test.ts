@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { newProject, type ProjectDoc } from "@/model/project";
 import { STYLES } from "@/geometry/styles";
 import { deriveFor } from "@/derive/design";
+import { designWith } from "../v1/_kit/docs";
 import { chatRules, OFFLINE_ANSWER, OFFLINE_QUESTION } from "@/chat/rules";
 import { EditSchema } from "@/chat/edits";
 
@@ -113,4 +114,12 @@ describe("chatRules on an empty design", () => {
     expect(r.reply).toMatch(/Retro TV/);
     expect(r.reply).toMatch(/show the time/i);
   });
+});
+
+describe("a reminder whose own words say off, drop or don't", () => {
+  const removed = (m: string) => chatRules(m, designWith(["clock", "face", "reminders", "alarm-sound"])).edits.flatMap((e) => (e.kind === "set_features" ? e.remove : []));
+  it.each(["remind me to turn off the lights at 11 pm", "remind me to drop the kids at 8 am", "remind me to turn off the alarm at 9 am", "say don't forget your keys at 8 am"])("takes no feature away: %s", (m) => expect(removed(m)).toEqual([]));
+  it("still takes away what is named beside it", () => expect(removed("remove the face and remind me to stretch at 3 pm")).toEqual(["face"]));
+  it("still turns reminders off when that is what is asked", () => expect(removed("turn off the reminders")).toEqual(["reminders"]));
+  it("doesn't talk about batteries when somebody wants to be reminded to charge a phone", () => expect(chatRules("remind me to charge my phone", designWith(["clock", "reminders"])).reply).not.toMatch(/battery/));
 });

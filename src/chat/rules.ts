@@ -3,6 +3,7 @@ import { FEATURES } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
 import { askWhich, clarify, explainUnsupported } from "@/intake/clarify";
+import { readBrief } from "@/intake/brief";
 import { answerFor, readMessage } from "@/intake/message";
 import { featuresNamed } from "@/intake/words";
 import { FEATURE_IDS, type FeatureId, type StyleId } from "@/model/ids";
@@ -72,6 +73,8 @@ function colorIn(clause: string[]): string | undefined {
 
 const list = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
+const clausesOf = (text: string): string[][] => text.split(/,|;|\band\b|\.|\balso\b|\bbut\b/i).map(words).filter((c) => c.length);
+
 /** Simple commands for when no AI is available: same word-matching style as mapPromptRules. */
 export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edits: Edit[]; source: "rules" } {
   const message = fewBlanks(typed);
@@ -114,9 +117,12 @@ export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edit
 
   const add = new Set<FeatureId>();
   const remove = new Set<FeatureId>();
-  const clauses = text.split(/,|;|\band\b|\.|\balso\b|\bbut\b/i).map(words).filter((c) => c.length);
+  const clauses = clausesOf(text);
   let mode: "add" | "remove" | undefined;
-  for (const clause of clauses) {
+  // What a reminder says is not asked of the robot: "remind me to turn off the lights at 11 pm" turns nothing off.
+  const brief = readBrief(text);
+  const about = brief.schedules.length ? brief.rest.replace(/\b(?:that\s+)?(?:remind|tell|alert)\s+me(?:\s+(?:to|about|of|that))?|\bsays?\s*$/gi, " ") : text;
+  for (const clause of clausesOf(about)) {
     if (clause.some((x) => NEGATIVE.has(x))) mode = "remove";
     else if (clause.some((x) => POSITIVE.has(x)) || LETS.test(clause.join(" "))) mode = "add";
     const ids = featuresNamed(clause.join(" "));
@@ -161,7 +167,7 @@ export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edit
   }
 
   // "I don't have a 3D printer", "add a camera": nothing to change, but there is something true to say.
-  if (!edits.length) return { ...offline, reply: factAnswer(message, doc) ?? OFFLINE_ANSWER };
+  if (!edits.length) return { ...offline, reply: (/\bremind/i.test(text) ? null : factAnswer(message, doc)) ?? OFFLINE_ANSWER };
   const sentence = list(said);
   return { reply: `Okay, ${sentence}.`, edits, source: "rules" };
 }

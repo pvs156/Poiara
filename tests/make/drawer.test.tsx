@@ -14,7 +14,9 @@ function Page() {
       <button id="more" onClick={() => setOpen(true)}>More</button>
       {open && (
         <Drawer id="d" title="Summary" onClose={() => setOpen(false)}>
-          <input />
+          <button id="in">In</button>
+          <textarea />
+          <dialog><button id="deep">Deep</button></dialog>
         </Drawer>
       )}
     </>
@@ -34,7 +36,7 @@ afterEach(async () => {
 
 it("takes the focus to its title when it opens", () => expect(document.activeElement?.textContent).toBe("Summary"));
 it("closes on Escape from anywhere in it, and gives the focus back", async () => {
-  const input = host.querySelector("input")!;
+  const input = host.querySelector<HTMLElement>("#in")!;
   input.focus();
   await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(host.querySelector("aside")).toBeNull();
@@ -45,4 +47,8 @@ it("gives the focus back from its Close button", async () => {
   close.focus();
   await act(async () => close.click());
   expect(document.activeElement?.id).toBe("more");
+});
+it.each(["textarea", "#deep"])("stays when Escape is meant for %s", async (at) => {
+  await act(async () => void host.querySelector(at)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(host.querySelector("aside")).not.toBeNull();
 });

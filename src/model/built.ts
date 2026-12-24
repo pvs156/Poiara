@@ -7,6 +7,12 @@ import type { ProjectDoc } from "./project";
  */
 const BUILT_STEPS = ["flash", "wifi", "head", "fixed-head", "close", "test"];
 
+/** The steps that only make sense once the software is on the robot, in every version of the guide. */
+const AFTER_INSTALL = ["close", "wifi", "test"];
+
+/** The guide was left past the install step, though nothing was ticked: maybe built, maybe only read. Ask, don't assume. */
+export const mayBeBuilt = (doc: ProjectDoc): boolean => AFTER_INSTALL.includes(doc.commission?.currentId ?? "");
+
 /** Built: installed from the app, or the guide reached the install step. A built design is never changed. */
 export function isBuilt(doc: ProjectDoc): boolean {
   return Boolean(doc.installedAt) || doc.guide.completed.some((id) => BUILT_STEPS.includes(id));
