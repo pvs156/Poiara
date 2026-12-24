@@ -9,6 +9,7 @@ import { retryOf, type InstallTarget } from "@/devices/recovery";
 import type { PendingInstall } from "@/devices/types";
 import { useDevices } from "@/stores/devices";
 import { canFlash } from "@/flash/flasher";
+import { PICK_PORT } from "@/flash/ports";
 import { timeZoneNote } from "@/firmware/settings";
 import { versionText } from "@/firmware/releases";
 import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
@@ -95,6 +96,7 @@ export function InstallPanel() {
           <button className="primary big" onClick={() => start(target())} disabled={busy || fwState === "missing" || blocking.length > 0}>
             {busy ? `Installing… ${pct}%` : phase === "done" ? "Installed ✓ — install again" : "Install to my bot"}
           </button>
+          {!busy && phase !== "done" && <p className="small">{PICK_PORT}</p>}
           {fwState === "missing" && <p className="issue">The firmware isn&apos;t available right now. Check your connection and reload.</p>}
           <InstallProgress />
           <InstallOutcome install={install} done="Done. The bot is restarting — go to the next step." />

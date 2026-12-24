@@ -12,7 +12,7 @@ void check_note_button() { checkNotePress(checkCounter); }
 
 static void check_run(JsonVariantConst, LinkReply& r) {
   CheckFacts f = {};
-  f.wifi = WiFi.status() == WL_CONNECTED;
+  f.wifi = wifiUp;
   if (f.wifi) snprintf(f.ip, sizeof(f.ip), "%s", WiFi.localIP().toString().c_str());
   struct tm t;
   f.clockSynced = time_now(&t);  // waits 5 ms at most

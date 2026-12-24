@@ -2,20 +2,28 @@
 // One face for both screens. On the colour screen it gets coral cheeks and glances aside now and then; while happy it smiles.
 #include "face_core.h"
 
-static uint32_t nextBlink = 0, blinkUntil = 0, happyUntil = 0;
+// How long ago something was, never a time still to come: millis() starts again at 0 after 49 days.
+static uint32_t blinkAt = 0, blinkWait = 0, happyAt = 0;
+static bool happyNow = false;
 
 /** The Pod's gesture: smile for a moment. */
-void face_smile() { happyUntil = millis() + 1400; }
-bool face_happy() { return millis() < happyUntil; }
+void face_smile() {
+  happyAt = millis();
+  happyNow = true;
+}
+bool face_happy() {
+  if (happyNow && millis() - happyAt >= 1400) happyNow = false;
+  return happyNow;
+}
 
 void draw_face(Screen& s, int y0, int h, bool happy) {
   uint32_t now = millis();
-  if (now > nextBlink) {
-    blinkUntil = now + 140;
+  if (now - blinkAt > blinkWait) {
+    blinkAt = now;
     uint32_t every = (uint32_t)max(1, S.blink) * 1000;
-    nextBlink = now + every - every / 5 + random(every * 2 / 5);
+    blinkWait = every - every / 5 + random(every * 2 / 5);
   }
-  bool closed = now < blinkUntil;
+  bool closed = now - blinkAt < 140;
   const int k = s.w() / 128;  // 1 on the OLED, about 2 on the colour screen
   int eyeW = 26 * k, eyeH = h * 6 / 10, gap = 24 * k;
   if (happy) eyeH = eyeH * 2 / 3;  // a happy squint

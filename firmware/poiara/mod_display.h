@@ -46,7 +46,15 @@ class OledScreen : public Screen {
 static OledScreen oled;
 static bool displayOn = false;
 static char statusLine[96] = "";
-static uint32_t statusUntil = 0;
+static bool statusOn = false, statusIsAddress = false;
+static uint32_t statusSince = 0;
+static const uint32_t STATUS_MS = 8000;
+
+/** Whether a status line still has the screen. Forgotten once it is over: compared weeks later, it could look new again. */
+static bool status_showing() {
+  if (statusOn && millis() - statusSince >= STATUS_MS) statusOn = false;
+  return statusOn;
+}
 
 void draw_face(Screen& s, int y0, int h, bool happy);
 bool face_happy();
@@ -57,6 +65,12 @@ AlertView behavior_alert_view();
 const char* behavior_status();
 bool behavior_smiling();
 bool behavior_test_clock(struct tm* t);
+
+// What the Wi-Fi puts there (mod_wifi.h): a full message while the bot needs its owner, one short line, and whether
+// that message, or the first attempt to join, goes before a start-up rule's.
+const char* wifi_screen();
+const char* wifi_note();
+bool wifi_holds_screen();
 
 /** Text wrapped to the screen's width, small unless `size` says otherwise. A word wider than the screen is cut. */
 static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
@@ -94,15 +108,36 @@ void ui_status(const char* s) {
   Serial.println(s);
   if (!displayOn) return;
   strncpy(statusLine, s, sizeof(statusLine) - 1);
-  statusUntil = millis() + 8000;
+  statusOn = true;
+  statusIsAddress = false;
+  statusSince = millis();
   screen->clear();
   draw_wrapped(statusLine, lineH() + 1, lineH());
   screen->flush();
 }
 
+/** The bot's address: a start-up rule's message waits until this has had its time. */
+void ui_address(const char* s) {
+  ui_status(s);
+  statusIsAddress = true;
+}
+
+// The test picture (look_core.h), for a while after it was asked for.
+static bool testPicture = false;
+static uint32_t testPictureSince = 0;
+static const uint32_t TEST_PICTURE_MS = 30000;
+void ui_test_picture() {
+  testPicture = displayOn;
+  testPictureSince = millis();
+}
+static bool test_picture_showing() {
+  if (testPicture && millis() - testPictureSince >= TEST_PICTURE_MS) testPicture = false;
+  return testPicture;
+}
+
 void setup_display() {
-  if ((S.display == D_IPS || S.display == D_IPS24) && S.tft.sck >= 0) {
-    if (!setup_tft(S.display == D_IPS24)) return;
+  if (displayIsTft(S.display) && S.tft.sck >= 0) {
+    if (!setup_tft()) return;
   } else if (S.display == D_OLED && S.pins.sda >= 0 && S.pins.scl >= 0) {
     Wire.begin(S.pins.sda, S.pins.scl);
     u8g2.begin();
@@ -112,6 +147,7 @@ void setup_display() {
   }
   displayOn = true;
   ui_status("Hello! Poiara is waking up...");
+  statusOn = false;  // it stands there until the loop draws, a second or so, and not longer
 }
 
 /** The time: the test clock's while that is on, or "syncing time..." until the clock is set. */
@@ -123,9 +159,17 @@ static void draw_clock(int y0) {
   screen->text((screen->w() - screen->textWidth(buf, 3)) / 2, y0, buf, 3);
 }
 
-/** The rules' one short line ("time not set", "TEST CLOCK"), centred on its own black strip. */
+/** One short line, from the rules ("time not set", "TEST CLOCK") or the Wi-Fi. With both, they take turns. */
+static const char* screen_note() {
+  struct tm t;
+  const char *rules = behavior_status(), *net = wifi_note();
+  if (!net[0] || behavior_test_clock(&t)) return rules;
+  return rules[0] && millis() / 4000 % 3 == 2 ? rules : net;
+}
+
+/** That line, centred on its own black strip. */
 static void draw_note(int y) {
-  const char* note = behavior_status();
+  const char* note = screen_note();
   if (!note[0]) return;
   const bool big = screen->h() > 64;
   const int w = screen->textWidth(note, 1), x = (screen->w() - w) / 2;
@@ -150,22 +194,30 @@ static void draw_alert(const AlertView& a) {
 
 void loop_display() {
   if (!displayOn) return;
-  // setup() ends with the bot's address, or that it has no Wi-Fi, on the screen, and only a restart shows it again. A
-  // start-up rule's message waits until that has had its time. Nothing else waits, and no later status line counts.
-  static const uint32_t setupStatus = statusUntil;
   // While recording, the microphone gets the loop: a full-screen redraw can take longer than its buffer lasts.
   if (g.listening) return;
   static uint32_t last = 0;
   if (millis() - last < 80) return;
   last = millis();
   const int H = screen->h();
+  if (test_picture_showing() && !g.alerting) {
+    drawTestPicture(*screen);
+    screen->flush();
+    return;
+  }
   screen->clear();
   const AlertView alert = behavior_alert_view();
-  const bool waits = alert.startup && statusUntil == setupStatus && millis() < statusUntil;
-  if (g.alerting && !waits) {
+  // The bot's address, or how to give it Wi-Fi, comes first: a start-up rule's message waits for it. Nothing else does.
+  const bool status = status_showing(), waits = alert.startup && (wifi_holds_screen() || (status && statusIsAddress));
+  const bool smiles = behavior_smiling() || (S.has(F_FACE) && face_happy());
+  const char* wifi = wifi_screen();
+  const bool alerts = g.alerting && !waits;
+  if (alerts) {
     draw_alert(alert);
-  } else if (S.unset || millis() < statusUntil) {
+  } else if (S.unset || status) {
     draw_wrapped(S.unset ? "Not set up yet: install again from Poiara" : statusLine, lineH() + 1, lineH());
+  } else if (wifi[0] && !smiles) {
+    draw_wrapped(wifi, lineH() + 1, lineH());
   } else if (behavior_smiling()) {
     draw_face(*screen, H / 16, H * 56 / 64, true);
   } else if (S.has(F_FACE) && S.has(F_CLOCK)) {
@@ -179,7 +231,7 @@ void loop_display() {
   // At the top, over the face or the time. Words start up there, so with those on the screen only the test clock's
   // line shows, at the bottom.
   struct tm t;
-  if (!g.alerting && !S.unset && millis() >= statusUntil) draw_note(H > 64 ? 18 : 9);
+  if (!alerts && !S.unset && !status && (!wifi[0] || smiles)) draw_note(H > 64 ? 18 : 9);
   else if (behavior_test_clock(&t)) draw_note(H > 64 ? H - 6 : H - 2);
   screen->flush();
 }

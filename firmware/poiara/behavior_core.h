@@ -159,16 +159,26 @@ static inline void behStamp(BehStamps& s, const char* id, int32_t day, int minut
   s.at[slot] = {h, day, minute};
 }
 
+/** Whether a rule at a fixed time is due at this minute. It then has the minute to itself. */
+static inline bool behFixedDue(const BehRules& b, int weekday, int minute) {
+  for (int i = 0; i < b.count; i++)
+    if (b.rules[i].when == BEH_AT && behDue(b.rules[i], weekday, minute)) return true;
+  return false;
+}
+
 /**
  * The rules that fire now, in order; `out` holds BEH_MAX_RULES. With an event, only that event's rules; on a tick,
- * only timed rules that are due. Quiet hours skip timed rules, and take the sound and motion out of a reminder's.
+ * only timed rules that are due. A fixed time wins its minute: an interval that is due in it skips that one, also
+ * after the fixed rule has run (its stamp does not matter), so it does not come later in the minute. Quiet hours skip timed rules, and take the sound and motion out of a reminder's.
  */
 static inline int behRulesFiring(const BehRules& b, const BehMoment& at, const BehStamps& fired, BehFiring* out) {
   const bool quiet = behQuiet(b, at.minute);
+  const bool taken = at.event == BEH_TICK && behFixedDue(b, at.weekday, at.minute);
   int n = 0;
   for (int i = 0; i < b.count; i++) {
     const BehRule& r = b.rules[i];
     if (at.event == BEH_TICK) {
+      if (taken && r.when == BEH_EVERY) continue;
       if (quiet || !behDue(r, at.weekday, at.minute) || behStamped(fired, r.id, at.day, at.minute)) continue;
     } else if (r.when != (at.event == BEH_ON_STARTUP ? BEH_STARTUP : at.event == BEH_ON_BUTTON ? BEH_BUTTON : BEH_REMINDER)) {
       continue;

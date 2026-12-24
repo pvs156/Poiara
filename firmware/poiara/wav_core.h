@@ -5,6 +5,22 @@
 #include <string.h>
 
 static const uint32_t AUDIO_RATE = 16000;
+/**
+ * The loudest a clip may get, of what the amplifier can do. At full volume the amplifier alone can draw some 350 mA;
+ * at half, a quarter of that, which leaves a voice bot room to stay within the 500 mA of a USB port while its radio
+ * sends. Worked out from datasheets, not measured.
+ */
+static const int VOLUME_PERCENT = 50;
+
+/** Turns 16-bit samples (low byte first) down to VOLUME_PERCENT, in place. A last odd byte is left alone. */
+static void wav_quieter(uint8_t* pcm, size_t bytes) {
+  for (size_t i = 0; i + 1 < bytes; i += 2) {
+    const int v = (int16_t)(pcm[i] | (pcm[i + 1] << 8)) * VOLUME_PERCENT / 100;
+    pcm[i] = (uint8_t)(v & 0xFF);
+    pcm[i + 1] = (uint8_t)((v >> 8) & 0xFF);
+  }
+}
+
 /** How much of a stored WAV play_file reads to find the data chunk (room for LIST and other chunks). */
 static const size_t WAV_HEAD_BYTES = 1024;
 

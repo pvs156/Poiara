@@ -25,13 +25,11 @@ const PARTS: Record<string, Part> = {
   },
   U8g2: { licence: "BSD-2-Clause", url: "https://github.com/olikraus/u8g2", note: "Its fonts have their own terms, listed at https://github.com/olikraus/u8g2/wiki/fntgrp", texts: ["U8g2"] },
   ESP32Servo: { licence: "LGPL-2.1-or-later", url: "https://github.com/madhephaestus/ESP32Servo", note: "Copyright (c) 2017 John K. Bennett. The original Servo library is by Michael Margolis.", texts: ["LGPL-2.1"] },
-  WiFiManager: { licence: "MIT", url: "https://github.com/tzapu/WiFiManager", texts: ["WiFiManager"] },
   ArduinoJson: { licence: "MIT", url: "https://github.com/bblanchon/ArduinoJson", texts: ["ArduinoJson"] },
   LovyanGFX: { licence: "BSD-2-Clause, with parts under MIT and BSD", url: "https://github.com/lovyan03/LovyanGFX", texts: ["LovyanGFX"] },
 };
 const TEXTS: Record<string, string> = {
   U8g2: library("U8g2", "LICENSE"),
-  WiFiManager: library("WiFiManager", "LICENSE"),
   ArduinoJson: library("ArduinoJson", "LICENSE.txt"),
   LovyanGFX: library("LovyanGFX", "license.txt"),
   "Apache-2.0": read("node_modules/esptool-js/LICENSE"),

@@ -6,7 +6,7 @@
  * mod_buzzer.h, mod_display.h, mod_wifi.h, mod_mic.h); which rules fire comes from rulesFiring, the one evaluator.
  * tests/v1/g/parity.test.ts runs the same scripts through the real firmware files and compares the events.
  *
- * Simplified: joining Wi-Fi and setting the clock take a fixed few seconds, and the bot reacts on the exact second a
+ * Simplified: the bot already knows its Wi-Fi network; joining it and setting the clock take a fixed few seconds, and the bot reacts on the exact second a
  * minute starts, where a real one can be a second late. The clock is local time without daylight-saving changes.
  */
 import { describeAction } from "@/behavior/describe";
@@ -26,8 +26,8 @@ export const DEFAULT_START: SimStart = { day: 1, time: "08:55" };
 export const BOOT_MS = 3000;
 /** From running to a set clock. */
 export const SYNC_MS = 2000;
-/** How long the bot waits in its own Wi-Fi setup when it can't join (setConfigPortalTimeout in mod_wifi.h). */
-export const PORTAL_MS = 180_000;
+/** From Wi-Fi that is back to a bot that is on it again. A real one tries every few seconds at first, then once a minute (wifi_core.h). */
+export const REJOIN_MS = 15_000;
 /** The press is a hold from here on, on a bot with voice (HOLD_MS in mod_button.h). */
 export const HOLD_MS = 400;
 export const PRESS_MS = 100;
@@ -184,7 +184,7 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
         const shown = !kit.screen ? "" : text ? `The screen shows "${text}"` : "The screen shows an alarm";
         const sounds = ringing(t, s, now) ? "the alarm sounds" : "";
         // The sound of a start-up rule comes at once, its words after the bot's address (viewAt).
-        const waits = shown && event === "startup" ? `${shown} ${STATUS_MS / 1000} seconds later, after the Wi-Fi message` : "";
+        const waits = shown && event === "startup" && s.online ? `${shown} ${STATUS_MS / 1000} seconds later, after the Wi-Fi message` : "";
         const what = waits ? (sounds ? `${sounds}, and ${waits[0].toLowerCase()}${waits.slice(1)}` : waits) : [shown, sounds].filter(Boolean).join(" and ") || "An alert starts";
         add("alert", `${what[0].toUpperCase()}${what.slice(1)}.`, trace({ name: "alert.start", from: "rule", text, sound: alarm }));
         minuteOfAlert();
@@ -236,6 +236,20 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     check();
   };
 
+  /** Whether the bot has shown its address since it started: it fills the screen once, not after every outage. */
+  let told = false;
+  const joined = () => {
+    set({ online: true });
+    if (kit.screen && !told) status("Connected! Open http://poiara-xxxx.local");
+    told = true;
+    after(SYNC_MS, setClock);
+  };
+  const rejoin = () => {
+    if (s.power !== "on" || !s.wifi || s.online) return;
+    joined();
+    add("wifi", "The bot is on Wi-Fi again.");
+  };
+
   const started = () => {
     const n = behavior.rules.length;
     set({ power: "on" });
@@ -243,7 +257,6 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     const before = s.nodSince;
     runRules("startup");
     if (kit.nod && s.nodSince === before) nod(); // the hello every bot with a servo gives (setup_nod)
-    if (s.online) after(SYNC_MS, setClock);
   };
 
   const powerOn = () => {
@@ -255,18 +268,12 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     if (behavior.rules.some((r) => r.when.kind === "startup")) add("rule", "A start-up rule replaces the usual greeting.");
     else if (kit.sound === "speaker") fx("sound", "It greets with a chime.", "chime");
     else if (kit.sound) fx("sound", "It greets with two beeps.", "beeps");
+    told = false;
     after(BOOT_MS, () => {
-      if (s.wifi) {
-        set({ online: true });
-        if (kit.screen) status("Connected! Open http://poiara-xxxx.local");
-        return started();
-      }
-      add("wifi", "No Wi-Fi. The bot waits in its own Wi-Fi setup for three minutes, and does nothing else until then.");
-      if (kit.screen) status("Join the Wi-Fi network Poiara-Setup-XXXX on your phone to connect me.");
-      after(PORTAL_MS, () => {
-        if (kit.screen) status("No Wi-Fi - working offline. Replug me to set up Wi-Fi.");
-        started();
-      });
+      set({ status: null });
+      if (s.wifi) joined();
+      else add("wifi", "No Wi-Fi. The bot runs without it and keeps trying to join.");
+      started();
     });
   };
   const powerOff = () => {
@@ -280,12 +287,12 @@ export function simulate(settings: BotSettings, designBehavior: Behavior | undef
     if (s.wifi === on) return add("wifi", `Wi-Fi ${on ? "on" : "off"}: nothing changes.`);
     set({ wifi: on });
     if (s.power === "off") return add("wifi", `Wi-Fi goes ${on ? "on" : "off"}.`);
-    if (!on) return add("wifi", `Wi-Fi goes off.${s.clockSet ? " The bot keeps the time by itself." : ""}`);
-    if (s.power === "on" && s.online) {
-      add("wifi", "Wi-Fi comes back.");
-      if (!s.clockSet) after(SYNC_MS, setClock);
-    } else if (s.power === "on" || s.status?.text.includes("Poiara-Setup")) add("wifi", "Wi-Fi comes back. The bot joins it the next time it starts.");
-    else add("wifi", "Wi-Fi comes back.");
+    if (!on) {
+      set({ online: false });
+      return add("wifi", `Wi-Fi goes off.${s.clockSet ? " The bot keeps the time by itself, and keeps trying to join." : ""}`);
+    }
+    add("wifi", s.power === "on" ? "Wi-Fi comes back. The bot joins it by itself within a minute." : "Wi-Fi comes back.");
+    if (s.power === "on") after(REJOIN_MS, rejoin);
   };
 
   const talk = (held: number) => {
@@ -425,6 +432,9 @@ export function nodDegAt(t: Timeline, ms: number): number {
   return t.kit.nod && nodSince !== null ? nodDeg(t.kit.nod, ms - nodSince) : 0;
 }
 
+/** wifiNote() in wifi_core.h. With a line from the rules as well, the two take turns (screen_note() in mod_display.h). */
+const NO_WIFI = "No Wi-Fi, retrying";
+
 /** What is on the screen: loop_display() in mod_display.h. */
 export function viewAt(t: Timeline, ms: number): ScreenView {
   const { kit, behavior } = t;
@@ -442,5 +452,5 @@ export function viewAt(t: Timeline, ms: number): ScreenView {
   if (s.status && ms < s.status.until) return { kind: "status", text: s.status.text };
   if (ms < s.drawnSmileUntil) return { kind: "smile" };
   const waiting = !s.clockSet && behavior.rules.some((r) => r.when.kind === "at" || r.when.kind === "every");
-  return { kind: "home", face: kit.face, happy: ms < s.smileUntil, clock: kit.clock ? (s.clockSet ? clockAt(t, ms).time : "syncing time...") : null, note: waiting ? "time not set" : "" };
+  return { kind: "home", face: kit.face, happy: ms < s.smileUntil, clock: kit.clock ? (s.clockSet ? clockAt(t, ms).time : "syncing time...") : null, note: waiting && (s.online || Math.floor(ms / 4000) % 3 === 2) ? "time not set" : s.online ? "" : NO_WIFI };
 }

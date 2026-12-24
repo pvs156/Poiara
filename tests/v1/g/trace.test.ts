@@ -155,7 +155,7 @@ describe("what to do on the bot next", () => {
   });
   it("Wi-Fi goes off before a start that needs it off, and no clock is offered to a bot that has none in the simulation", () => {
     const off = walk(run(behavior, [{ at: 0, type: "wifi-off" }, script[0], { at: 600, type: "button" }], 0.5));
-    expect(brief(off)).toEqual([["-", "Turn the Wi-Fi off."], ["-", "Press the RST button on the bot's board. Without Wi-Fi it takes about three minutes to start."], ["-", "Press the button."], ["-", "Wait a moment for the next event."], ["-", "Wait a moment for the next event."]]);
+    expect(brief(off)).toEqual([["-", "Turn the Wi-Fi off."], ["-", "Press the RST button on the bot's board."], ["-", "Press the button."], ["-", "Wait a moment for the next event."], ["-", "Wait a moment for the next event."]]);
   });
   it("after a restart in the script the clock is set again: a restart ends the test clock", () => {
     const again = walk(run({ rules: [hydrationReminder("water")] }, [script[0], { at: 280, type: "power-off" }, { at: 290, type: "power-on" }], 0.2));

@@ -67,6 +67,7 @@ function art(id: PartId): Art {
         note: "Both USB-C ports are on one short end",
       };
     }
+    case "ips-2.4-ili9341":
     case "ips-2.4-st7789":
     case "ips-1.69-st7789":
     case "oled-1.3-sh1106": {
@@ -75,7 +76,7 @@ function art(id: PartId): Art {
       const glass = part.cutouts[0];
       const gw = glass.w * f.k, gh = glass.h * f.k;
       const gx = CX + glass.offset[0] * f.k - gw / 2, gy = CY - glass.offset[1] * f.k - gh / 2;
-      const chip = id === "oled-1.3-sh1106" ? "SH1106" : "ST7789";
+      const chip = id === "oled-1.3-sh1106" ? "SH1106" : id === "ips-2.4-ili9341" ? "ILI9341" : "ST7789";
       return {
         body: `${rect(f.x0, f.y0, f.w, f.h, { fill: BOARD })}${rect(gx, gy, gw, gh, { fill: INK, mark: "glass" })}${text(CX, gy + gh / 2 + 3, chip, { fill: PAPER })}${left ? pinsLeft(f, names) : pinsTop(f, names)}`,
         size: sizeOf(id),

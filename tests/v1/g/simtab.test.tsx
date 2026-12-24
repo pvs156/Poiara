@@ -154,7 +154,7 @@ describe("the Simulate tab", () => {
     await click(button(host, "+1 h"));
     expect(log(host)).not.toContain("Rule 1 runs");
     expect(log(host)).toContain("Rule 1 did not run at 09:00: the clock wasn't set.");
-    expect(screenSays(host)).toBe('The screen shows "syncing time..." and "time not set".');
+    expect(screenSays(host)).toMatch(/^The screen shows "syncing time..." and "(No Wi-Fi, retrying|time not set)"\.$/);
   });
   it("adds a reminder for the simulation only", async () => {
     const host = await show({ behavior: undefined });

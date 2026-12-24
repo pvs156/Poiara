@@ -9,16 +9,14 @@
 #include "hooks.h"
 #include "link_core.h"
 
-static bool online = false;
-enum { WL_DISCONNECTED = 6, WL_CONNECTED = 3 };
+static bool wifiUp = false;
 struct FakeAddress { std::string toString() const { return "192.168.1.20"; } };
 struct FakeWiFi {
-  int status() const { return online ? WL_CONNECTED : WL_DISCONNECTED; }
   FakeAddress localIP() const { return {}; }
 } WiFi;
 static unsigned long millis() { return 61000; }
 static bool time_now(struct tm* t) {
-  if (!online) return false;
+  if (!wifiUp) return false;
   *t = {};
   t->tm_year = 126; t->tm_mon = 11; t->tm_mday = 21; t->tm_hour = 14; t->tm_min = 5; t->tm_sec = 9;
   return true;
@@ -28,7 +26,7 @@ static bool time_now(struct tm* t) {
 
 int main(int argc, char** argv) {
   if (argc < 3) return 2;
-  online = !strcmp(argv[1], "online");
+  wifiUp = !strcmp(argv[1], "online");
   setup_check();
   for (int i = atoi(argv[2]); i > 0; i--) check_note_button();
   loop_check();
