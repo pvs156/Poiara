@@ -56,7 +56,9 @@ export function selectParts(features: FeatureId[], styleId: StyleId = "rounded-c
     if (!lines.has(partId)) lines.set(partId, { partId, qty, role });
   };
   add("esp32s3-waveshare", 1, ROLE["esp32s3-waveshare"]!);
-  for (const f of allowedFeatures(styleId, features))
+  const wanted = allowedFeatures(styleId, features);
+  // The button first: its cable has the furthest to go, so it gets the ground pin nearest to the parts.
+  for (const f of [...wanted.filter((id) => id === "dismiss-button"), ...wanted])
     for (const need of FEATURES[f].needs) add(need, 1, `Needed for: ${FEATURES[f].name}`);
   // With the amplifier fitted, chimes and the alarm play through the speaker.
   if (lines.has("amp-max98357a")) lines.delete("buzzer-ps1240");
