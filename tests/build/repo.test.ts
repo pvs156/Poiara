@@ -59,6 +59,13 @@ describe("repo hygiene", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toMatch(/passkeys? .*tied to the (site's )?host/i);
   });
 
+  it("DEPLOY.md warns against rolling back to a release that can't read today's designs", () => {
+    const said = readFileSync("DEPLOY.md", "utf8").split("## When something breaks")[1].split("\n## ")[0];
+    expect(said).toMatch(/can't read designs made with today's parts/);
+    expect(said.indexOf("can't read designs")).toBeLessThan(said.indexOf("wrangler rollback"));
+    expect(said).toMatch(/fix forward/i);
+  });
+
   it("DEPLOY.md gives the secret command with the Worker's config", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toContain("npx wrangler secret put ANTHROPIC_API_KEY -c worker/wrangler.jsonc");
   });
