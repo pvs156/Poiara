@@ -31,7 +31,7 @@ describe("the colours a sentence names", () => {
 
 describe("the sentence", () => {
   it("opens with a bot that has everything the headline sentence asks for", () => {
-    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, moments: [{ text: "Good morning!", min: 480 }] });
+    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, moments: [{ text: "Good morning", min: 480 }] });
   });
   it("offers only what can be built today", () => {
     for (const say of [OPENING, ...GALLERY.map((g) => g.say), ...STARTERS]) expect(noddingBlocked(designOf(say)), say).toBe(false);

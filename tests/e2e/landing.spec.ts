@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 
-const OPENING = "Build a desk robot with a friendly face, a clock and a head that nods";
+const OPENING = "Build a desk robot with a friendly face and a clock that says good morning at 8 am";
 const landing = (page: Page) => page.locator("main.landing");
 const box = (page: Page) => page.getByRole("textbox", { name: "Describe what you want to build" });
 const go = (page: Page) => page.locator("#go");
