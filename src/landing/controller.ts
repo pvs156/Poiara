@@ -723,9 +723,11 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
           if (signal.aborted) return;
           const img = new Image();
           img.alt = "";
+          const from = performance.now();
           img.src = await camera.photo(showOf(r), { w: 760, h: 882, view, min: moment?.min ?? 545, shots: 8, ...mood });
           tile.querySelector(".lp-shots")?.append(img);
-          await wait(30);
+          // The page gets twice as long as the picture took.
+          await wait(clamp((performance.now() - from) * 2, 30, 4000));
         }
       }
     } catch {
