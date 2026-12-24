@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { getPart } from "@/catalog/parts";
 import { DUPONT, visibleArea } from "@/geometry/styles";
 import type { PieceMesh } from "@/geometry/build";
+import { BOARD, BUTTON } from "@/geometry/kit/layout";
 import type { Placement } from "@/geometry/types";
 import type { PartId, PieceName, StyleId } from "@/model/ids";
 import type { PinAssignment } from "@/model/project";
@@ -80,6 +81,26 @@ function partModel(p: Placement): THREE.Object3D | null {
         pins,
       );
     }
+    case "esp32s3-waveshare": {
+      // Its parts side down and its pins up, the USB port at the back.
+      const y = -h / 2 + BOARD.parts + BOARD.pcb / 2;
+      const pins = new THREE.InstancedMesh(boxOf(0.7, BOARD.pins, 0.7), gold, 2 * BOARD.count);
+      const at = new THREE.Matrix4();
+      for (let i = 0; i < 2 * BOARD.count; i++) pins.setMatrixAt(i, at.makeTranslation(i % 2 ? BOARD.row : -BOARD.row, h / 2 - BOARD.pins / 2, -d / 2 + BOARD.first + Math.floor(i / 2) * BOARD.pitch));
+      const middle = -d / 2 + BOARD.first + ((BOARD.count - 1) / 2) * BOARD.pitch;
+      return groupOf(
+        meshOf(boxOf(w, BOARD.pcb, d), metal("#14181d"), 0, y, 0),
+        meshOf(boxOf(18, 2.7, 19), steel, 0, y - 2.1, d / 2 - 12),
+        meshOf(boxOf(9, 2.7, 7.4), steel, 0, y - 2.1, -d / 2 + 3),
+        ...[-1, 1].map((k) => meshOf(boxOf(2.5, 2.5, BOARD.count * BOARD.pitch), black, k * BOARD.row, y + 2, middle)),
+        pins,
+      );
+    }
+    case "button-adafruit-4431": {
+      // Without its cap: that one moves when it is pressed.
+      const y = -h / 2 + BUTTON.pcb / 2;
+      return groupOf(meshOf(boxOf(w, BUTTON.pcb, d), black, 0, y, 0), meshOf(boxOf(12, 5, 12), metal("#22252b"), 0, y + 3.2, d / 2 - BUTTON.front), meshOf(boxOf(8, 4.6, 6), cream, 0, y + 3, -d / 2 + 3.5));
+    }
     case "servo-sg90": {
       const blue = new THREE.MeshPhysicalMaterial({ color: "#1c62c9", roughness: 0.25, clearcoat: 0.5 });
       const horn = meshOf(rod(5.8, 4), blue, w / 2 - 2, 0, -d / 2 + 11);
@@ -101,9 +122,30 @@ function partModel(p: Placement): THREE.Object3D | null {
         meshOf(boxOf(w, 1.6, d), metal("#22252b"), 0, -h / 2 + 1, 0),
         ...[-1, 0, 1].map((k) => meshOf(boxOf(w - 6, 6, 5), [metal("#23262c"), metal("#ee8233"), metal("#dd3a2a")][k + 1], 0, -h / 2 + 4.6, (k * d) / 4)),
       );
+    case "amp-max98357a":
+      return flatBoard([w, h, d], "#1d3f8f", metal("#2f7f5b", 0.6));
+    case "mic-inmp441":
+      return flatBoard([w, h, d], "#4b2f7a", steel);
+    case "speaker-28mm": {
+      // Round, facing along its shortest side.
+      const r = Math.max(w, h, d) / 2;
+      const thin = Math.min(w, h, d);
+      const o = groupOf(meshOf(rod(r, thin * 0.5), steel, 0, -thin * 0.2, 0), meshOf(rod(r * 0.86, thin * 0.3), black, 0, thin * 0.2, 0), meshOf(rod(r * 0.34, thin * 0.2), metal("#2c2d33", 0.3), 0, thin * 0.4, 0));
+      if (thin === w) o.rotation.z = -Math.PI / 2;
+      else if (thin === d) o.rotation.x = Math.PI / 2;
+      return groupOf(o);
+    }
     default:
       return null;
   }
+}
+
+/** A small board lying across its shortest side, with one thing on it that tells it apart. */
+function flatBoard(box: V, hex: string, block: THREE.Material): THREE.Object3D {
+  const thin = box.indexOf(Math.min(...box));
+  const part = (thick: number, k: number): V => box.map((v, i) => (i === thin ? thick : v * k)) as V;
+  const at = (v: number): V => [0, 1, 2].map((i) => (i === thin ? v : 0)) as V;
+  return groupOf(meshOf(boxOf(...part(1.6, 1)), metal(hex), 0, 0, 0), meshOf(boxOf(...part(3, 0.42)), block, ...at(2)), meshOf(boxOf(...part(2, 0.2)), metal("#15161a", 0.45), ...at(-1.6)));
 }
 
 export type Robot = ReturnType<typeof buildRobot>;
@@ -169,7 +211,9 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   let cap: THREE.Group | null = null;
   let plug: THREE.Mesh | null = null;
   if (button) {
-    const [bx, by, bz] = centre(button);
+    const [bx, by, middle] = centre(button);
+    // On its own small board the cap is nearer the front edge.
+    const bz = button.partId === "button-adafruit-4431" ? middle + size(button)[1] / 2 - BUTTON.front : middle;
     const roof = by + size(button)[2] / 2 + 2;
     capAt = [bx, roof + 2, bz];
     const on = button.piece === "head" ? head : body;
