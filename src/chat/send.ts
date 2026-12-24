@@ -27,6 +27,7 @@ import { factAnswer } from "./facts";
 import { asksUndo, isPraise, YOURE_WELCOME } from "./talk";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
 import { actionsFor, alreadyText, trueOf, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
+import { ideaEdits, offerFor, soAlready } from "./ideas";
 import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { fitTurns } from "./limits";
@@ -127,6 +128,10 @@ type Extra = {
   first?: FirstContext;
   /** Claude's own words: on a design left without parts, the next message may be an answer to them. */
   talk?: boolean;
+  /** The request, when it was one: if nothing changes, the reply says why or offers what could. */
+  wish?: string;
+  /** Buttons for a reply without a change. */
+  actions?: ChatAction[];
 };
 
 /** What this design can't do in a place the person said has no Wi-Fi. */
@@ -135,11 +140,21 @@ const noWifi = (doc: ProjectDoc): string | undefined => (doc.intake?.wifi === "n
 const partsOf = (d: ProjectDoc) => JSON.stringify([d.parts, d.pins, d.shell]);
 const pick = (doc: ProjectDoc): Partial<ProjectDoc> => Object.fromEntries(EDITED_KEYS.map((k) => [k, doc[k]]));
 
+/** The reply to a request that changed nothing: never a dead end. */
+function nothingChanged(message: string | undefined, edits: Edit[] = []): Pick<ChatMessage, "text" | "actions"> {
+  const { project: doc } = project();
+  if (!message || !doc.parts.length) return { text: NOTHING_CHANGED };
+  const so = soAlready(message, doc, edits);
+  if (so) return { text: `${NOTHING_CHANGED} ${so}` };
+  const { has, text, actions } = offerFor(message, doc);
+  return { text: [NOTHING_CHANGED, alreadyText(has), text].filter(Boolean).join(" "), ...(actions.length ? { actions } : {}) };
+}
+
 /**
  * Snapshot, one `set` (so `rev` moves once), the undo entry, and the reply. The reply is written from the design
  * before and after the change, never from the planner's words: `text` is used only when there was nothing to change.
  */
-function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first, note, already }: Extra = {}): void {
+function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first, note, already, wish, actions: offered }: Extra = {}): void {
   const s = project();
   const before = s.project;
   const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, before[k as keyof ProjectDoc])));
@@ -152,14 +167,18 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
     if (always && Object.keys(changed).length) s.set(changed);
     say(m);
   };
-  if (!edits.length) return nothing();
+  if (!edits.length) return nothing(offered ? { actions: offered } : {});
   const oldName = nameOf(designId);
   const { unsupported } = before;
   const { doc, notes, refused, because, grown, name } = applyEdits(before, edits);
   const snapshot = snapshotOf(before, oldName, doc);
   const renamed = name !== undefined && name !== oldName;
   const names = { before: oldName, after: renamed ? name : oldName };
-  if (!renamed && sameJson(pick(doc), pick(before))) return nothing({ text: [already, ...because, note].filter(Boolean).join(" ") || NOTHING_CHANGED, ...(refused.length ? { refused } : {}) });
+  if (!renamed && sameJson(pick(doc), pick(before))) {
+    const why = [already, ...because, note].filter(Boolean).join(" ");
+    // A refusal is its own reason.
+    return nothing({ ...(why ? { text: why } : nothingChanged(refused.length ? undefined : wish, edits)), ...(refused.length ? { refused } : {}) });
+  }
   const edited = Object.fromEntries(EDITED_KEYS.filter((k) => !sameJson(doc[k], before[k])).map((k) => [k, doc[k]]));
   // Features go in even when they stay: a patch of the shell alone reads as a dragged slider, not as a step of its own.
   s.set({ features: doc.features, ...edited, ...changed });
@@ -240,7 +259,9 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
     const honest = trueOf(honestWords(reply, request), doc) || (already.length ? alreadyText(already) : "") || (wishes.length ? lackText(wishes) : "") || (asks ? (factAnswer(message, doc) ?? "") : "");
-    return handleReply(designId, honest || NOTHING_CHANGED, [], extra);
+    if (honest) return handleReply(designId, honest, [], extra);
+    const { text, actions } = nothingChanged(request ? message : undefined, edits);
+    return handleReply(designId, text, [], { ...extra, ...(actions ? { actions } : {}) });
   }
   const first: FirstContext | undefined =
     doc.parts.length || !edits.length
@@ -253,11 +274,12 @@ function respond(designId: string, message: string, reply: string, proposed: Edi
   // A question beside the change: the model's own answer to it, without anything it says it did.
   const answer = source === "claude" && !first && message.includes("?") ? trueOf(honestWords(reply, !/\?\s*$/.test(message)), doc).replace(/[^.!?]*\?/g, "").trim() : "";
   const note = [untimedText(brief.untimed), ...notes, wishes.length && !answer ? lackText(wishes) : "", answer].filter(Boolean).join(" ");
-  handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note, already: alreadyText(already) }) });
+  handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note, already: alreadyText(already), ...(readMessage(message).kind === "request" ? { wish: message } : {}) }) });
 }
 
 /** The edits a button under a reply makes, or none for one that only opens something. */
 export function editsForAction(action: ChatAction, doc: ProjectDoc): Edit[] {
+  if (action.kind === "idea") return ideaEdits(action.idea, doc) ?? [];
   if (action.kind === "keep-until-dismissed") return [{ kind: "set_features", add: ["dismiss-button"], remove: [] }];
   if (action.kind === "without-nodding") return [{ kind: "set_features", add: [], remove: ["nod"] }];
   if (action.kind === "move-rule") {

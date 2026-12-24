@@ -3,6 +3,7 @@ import { buttonOf } from "@/catalog/roles";
 import { messageOf } from "@/behavior/say";
 import { noddingBlocked } from "@/catalog/nodding";
 import { freeTimeFor } from "@/chat/edits";
+import { ideaEdits } from "@/chat/ideas";
 import type { ChatAction } from "@/chat/outcome";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
@@ -12,6 +13,8 @@ export function liveActions(actions: ChatAction[], doc: ProjectDoc): ChatAction[
   const rules = doc.behavior?.rules ?? [];
   return actions.flatMap((a): ChatAction[] => {
     switch (a.kind) {
+      case "idea":
+        return ideaEdits(a.idea, doc) ? [a] : [];
       case "preview": {
         const run = planRuleRun(doc, a.ruleId);
         return "why" in run ? [] : [{ ...a, label: `Preview ${run.label}` }];

@@ -19,11 +19,13 @@ import type { Rule } from "@/model/v1/behavior";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { noddingBlocked, NODDING_LABEL, NODDING_NOTE } from "@/catalog/nodding";
 import { freeTimeFor, rivalOf, THING } from "./edits";
+import type { IdeaAction } from "./ideas";
 
 export const NOTHING_CHANGED = "Nothing in your design changed.";
 
 /** A button under a reply. Plain data: the chat panel carries it out. */
 export type ChatAction =
+  | IdeaAction
   | { kind: "preview"; ruleId: string; label: string }
   | { kind: "edit-rule"; ruleId: string; label: string }
   | { kind: "costs"; label: string }

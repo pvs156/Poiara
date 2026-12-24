@@ -50,6 +50,7 @@ describe("what a planner may do", () => {
   it("a claim when nothing changed is not shown", async () => {
     const t = await after(() => [], "Your bot has an animated face and I gave it a buzzer.");
     await t.send("give it more personality");
-    expect(t.last().text).toBe("Nothing in your design changed.");
+    expect(t.last().text).toMatch(/^Nothing in your design changed\. I could /);
+    expect(t.last().text).not.toMatch(/buzzer|Your bot has/);
   });
 });
