@@ -178,20 +178,28 @@ export function kitMinimums(styleId: StyleId, parts: Parts, p: ShellParams): Par
   // The drawer, front to back, with its clamp.
   const drawer = 2 * W + BOARD.gap + BOARD.l + CLAMP.off + DRAWER.boss + 4;
   if (styleId === "pod") {
-    const corner = p.cornerRadius;
+    const corner = p.cornerRadius, vis = getPart(KIT_SCREEN).extra!;
+    // The screen goes in past the microphone's holder on the wall, and over the buzzer with its plugs on.
+    const past = 2 * (SCREEN.w / 2 + vis.visOffX + 1.5 + W);
     return {
-      width: Math.max(SCREEN.w + 2 * (C + 2 + W) + 2, sound || has(parts, "mic-inmp441") || has(parts, KIT_BUZZER) ? 2 * (AMP.x + 11.9 + 9 + W) : 0),
+      // At its socket's side, the screen's plug and the bend of its wires.
+      width: Math.max(2 * (SCREEN.plugX + PLUG.bend + W), sound ? 2 * (AMP.x + 11.9 + 9 + W) : 0, has(parts, "mic-inmp441") ? past + 2 * (MIC_IN + MIC.r + GROOVE.side + GROOVE.wall) : 0),
       depth: drawer + 2,
       // Over the window: the screen's upper half, its clamp and the roof. Under the roof's corner: the holders on the walls.
-      height: Math.max((SCREEN.h / 2 + CLAMP.off + DRAWER.boss + W + 4) / (1 - WINDOW_AT), sound ? 32 + 17 + corner : 32 + 10 + corner, 90),
+      height: Math.max((SCREEN.h / 2 + CLAMP.off + DRAWER.boss + W + 4) / (1 - WINDOW_AT), sound ? 32 + 17 + corner : 32 + 10 + corner, 90,
+        has(parts, KIT_BUZZER) ? (W + 32 + 2 * BUZZER.r + 2.5 + SCREEN.h / 2 + Math.abs(vis.visOffY)) / WINDOW_AT : 0,
+        // The ribs for the button's holder stay clear of the screen, its clamp and the screwdriver.
+        has(parts, KIT_BUTTON) ? (SCREEN.h / 2 + Math.abs(vis.visOffY) + CLAMP.off + 5 + 7.6 + HOLDER.ribDown) / (1 - WINDOW_AT) : 0),
     };
   }
   return {
-    width: Math.max(SCREEN.w + 2 * C + 2 * Math.max(p.cornerRadius, W), sound ? 2 * (AMP.x + AMP.w / 2 + GROOVE.side + GROOVE.wall + 0.3 + p.cornerRadius) : 2 * (21.6 + 20 + W)),
+    width: Math.max(SCREEN.w + 2 * C + 2 * Math.max(p.cornerRadius, W), sound ? 2 * (AMP.x + AMP.w / 2 + GROOVE.side + GROOVE.wall + 0.3 + p.cornerRadius) : 2 * (21.6 + 20 + W),
+      // The microphone is let in between the neck's post and its place at the wall.
+      has(parts, "mic-inmp441") ? 2 * (NECKED.postX[1] + 0.5 + MIC.r + (2 * MIC.r + 5) + MIC_IN + W) : 0),
     depth: Math.max(drawer, 2 * (p.cornerRadius + (sound ? 22.5 : has(parts, KIT_BUZZER) ? BUZZER_Y + 8.5 : 13))),
     // The plugs on the board, the arch over them, and the neck's tab with its screws (neckScrews in ./build.ts).
     height: Math.max(PLUG_TOP + W + 1 + neckScrews(p).tab + 1 + W, sound ? W + 1.5 + 2 * SPEAKER.r + 11.5 + Math.max(e, W) : 0),
-    headHeight: Math.max(SCREEN.h + 2 * (W + C + Math.max(0, e - W) * 0.76), has(parts, KIT_BUTTON) ? 2 * (SCREEN.h / 2 + 12.3 + 4.5 + 0.6) : 0, 62),
+    headHeight: Math.max(SCREEN.h + 2 * Math.max(W + C, e) + 0.6, has(parts, KIT_BUTTON) ? 2 * (SCREEN.h / 2 + 12.3 + 4.5 + 0.6) : 0, 62),
     neckGap: 4,
   };
 }

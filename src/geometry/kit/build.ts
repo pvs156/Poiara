@@ -81,7 +81,7 @@ function soundHoles({ k }: Kit): Shape3D[] {
   }
   if (k.buzzer) {
     const c = at(k.buzzer, 0, 0, BUZZER.r);
-    for (const du of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) out.push(cylX(1.5, -far, -near, c[1] + du, c[2] + dz));
+    for (const du of [-3.5, 0, 3.5]) for (const dz of [-3.5, 0, 3.5]) out.push(cylX(1.25, -far, -near, c[1] + du, c[2] + dz));
   }
   if (k.mic) {
     const c = at(k.mic, 0, 0, MIC.r);

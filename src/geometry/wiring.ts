@@ -32,7 +32,7 @@ export const LONG_WIRE = 300;
 export const OWN_CABLE: PartId[] = [KIT_SCREEN, KIT_BUTTON];
 /** The jumper wires this plan needs (mm), or null when even the long ones, or a part's own cable, are too short. */
 export function wireToBuy(routes: Pick<Route, "length" | "partId">[]): number | null {
-  if (routes.some((r) => OWN_CABLE.includes(r.partId) && r.length + WIRE_SLACK > WIRE_LENGTH)) return null;
+  if (routes.some((r) => OWN_CABLE.includes(r.partId) && r.length > WIRE_LENGTH)) return null;
   const longest = Math.max(0, ...routes.map((r) => r.length)) + WIRE_SLACK;
   return longest <= WIRE_LENGTH ? WIRE_LENGTH : longest <= LONG_WIRE ? LONG_WIRE : null;
 }
@@ -392,7 +392,8 @@ export function planWiring(input: { pieces: SolidPiece[]; placements: Placement[
     }
     const path = [from.pin, ...(from.plug ? [along(from.pin, from.out, from.plug)] : []), ...inner, ...(to.plug ? [along(to.pin, to.out, to.plug)] : []), to.pin];
     const length = lengthOf(path);
-    if (length > WIRE_LENGTH - WIRE_SLACK) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire has ${Math.ceil(length)} mm to go, too far for a ${WIRE_LENGTH / 10} cm jumper wire.` });
+    // How big a body for the current parts may get is settled by how far its wires have to reach (./kit/wires.ts): here the corners a route turns are slack enough.
+    if (length > WIRE_LENGTH - (isKitPlaced(placements) ? 0 : WIRE_SLACK)) issues.push({ code: "too-long", key, partId, message: `The ${nameOf(partId)}'s ${partPin} wire has ${Math.ceil(length)} mm to go, too far for a ${WIRE_LENGTH / 10} cm jumper wire.` });
     found[i] = { key, partId, partPin, boardPin, color, path, length };
   }
   routes.push(...found.filter((r): r is Route => r !== null));

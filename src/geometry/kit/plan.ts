@@ -49,12 +49,12 @@ export function kitPlan(doc: ProjectDoc, pieces: Partial<Record<PieceName, Array
     add({ id: "sound", what, move: id, to: "body", path, held: "glue" });
   }
 
-  if (k.screen) plugged("screen", "screen-plug", KIT_SCREEN);
-  if (k.button) plugged("button", "button-plug", KIT_BUTTON);
   const b = k.button;
   const buttonScrews = (into: string): Screw[] => [-1, 1].map((s) => ({ through: KIT_BUTTON, into, seat: [b!.x + s * BUTTON.holeX, b!.y + BUTTON.holeY, b!.z + BUTTON.pcb], dir: [0, 0, -1] }));
   if (k.head) {
+    if (k.button) plugged("button", "button-plug", KIT_BUTTON);
     if (k.button) add({ id: "button", what: "The button", move: KIT_BUTTON, to: "neck", path: [[0, 0, out], [0, 0, 0]], held: "screws", screws: buttonScrews("neck") });
+    if (k.screen) plugged("screen", "screen-plug", KIT_SCREEN);
     if (k.screen) add({ id: "screen", what: "The screen", move: KIT_SCREEN, to: "neck", path: [[0, -out, 0], [0, 0, 0]], held: "later" });
     // The head is slid down over the neck piece, which stands in for it moving up.
     add({ id: "head-on", what: "The head", move: "head", to: "neck", path: [[0, 0, p.headHeight + 60], [0, 0, 0]], held: "screws", screws: [-1, 1].flatMap((s) => SIDE_SCREWS.map((y): Screw => ({ through: "head", into: "neck", seat: [s * k.hw, y, k.headZ[0] + SCREW_Z.neckTab], dir: [-s, 0, 0] }))) });
@@ -62,10 +62,12 @@ export function kitPlan(doc: ProjectDoc, pieces: Partial<Record<PieceName, Array
   } else {
     const deep = 2 * k.hd + 40;
     if (k.screen) {
+      plugged("screen", "screen-plug", KIT_SCREEN);
       add({ id: "screen", what: "The screen", move: KIT_SCREEN, to: "body", path: [[0, deep, 2.3], [0, 0, 2.3], [0, 0, 0]], held: "later" });
       add({ id: "screen", what: "The screen's clamp", move: "screen-clamp", to: "body", path: [[0, deep, 0], [0, 0, 0]], ...clamp("screen") });
     }
     if (k.button) {
+      plugged("button", "button-plug", KIT_BUTTON);
       add({ id: "button", what: "The button", move: KIT_BUTTON, to: "button-holder", path: [[0, 0, out], [0, 0, 0]], held: "screws", screws: buttonScrews("button-holder") });
       add({ id: "button", what: "The button on its holder", move: "button-holder", to: "body", path: [[0, deep, -17], [0, 0, -17], [0, 0, 0]], held: "screws", screws: [-1, 1].map((s) => ({ through: "button-holder", into: "body", seat: [s * HOLDER.screwX, b!.y + HOLDER.earY[1], b!.z - HOLDER.screwDown], dir: [0, -1, 0] })) });
     }
