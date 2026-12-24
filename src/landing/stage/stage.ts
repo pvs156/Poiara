@@ -380,8 +380,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     });
   }
   function keepUp(ms: number) {
-    // One long gap is a tab that was away or a page that was busy.
-    slow = ms > 55 && ms < 3000 ? slow + 1 : Math.max(0, slow - 1);
+    // One long gap is a tab that was away or a page that was busy. Three in a row are a computer that can't keep up.
+    slow = ms > 55 ? slow + (ms > 250 ? 2 : 1) : Math.max(0, slow - 1);
     if (slow < 6 || level === 2) return;
     slow = 0;
     level++;
