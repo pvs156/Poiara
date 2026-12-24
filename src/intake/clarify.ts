@@ -4,6 +4,7 @@
  */
 import { TEMPLATES, type Template } from "@/catalog/templates";
 import type { FeatureId, StyleId } from "@/model/ids";
+import { notEnglish, ONLY_ENGLISH } from "./spelling";
 import { dropDenied, featuresNamed, TIMER_NAME, topicIn, type TopicId } from "./words";
 
 export type Choice = { id: string; label: string; detail: string; must: FeatureId[]; nice: FeatureId[] };
@@ -73,5 +74,6 @@ export const cantBuild = (unsupported: string[]): string => `Poiara can't build 
 
 /** Why nothing was built, in plain words. */
 export function explainUnsupported(unsupported: string[]): string {
+  if (notEnglish(unsupported.join(" "))) return ONLY_ENGLISH;
   return unsupported.length ? `${cantBuild(unsupported)} ${CAN_BUILD}` : `Tell me what it should do. ${CAN_BUILD}`;
 }

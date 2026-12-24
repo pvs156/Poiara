@@ -129,8 +129,8 @@ describe("what is ruled out", () => {
 });
 
 describe("loose ideas", () => {
-  it("builds what the model makes of one, when the first look found nothing", async () => {
-    expect((await say("I work from home alone and want some company on my desk", [add("face", "nod")], [])).on).toEqual(["face", "nod"]);
+  it("builds what the model makes of one, when the first look found nothing, without a neck nobody asked for", async () => {
+    expect((await say("I work from home alone and want some company on my desk", [add("face", "nod")], [])).on).toEqual(["face"]);
   });
   it("builds a vague one that names a time", async () => {
     const r = await say("something cute for my daughter that wakes her up for school at 7 am", [add("face"), rule("07:00", "Time for school!")], []);

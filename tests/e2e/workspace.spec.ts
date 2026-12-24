@@ -32,7 +32,7 @@ test("a starter chip starts the design: tabs appear and the bot is built", async
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await expect(page.getByText(EMPTY)).toHaveCount(0);
   await expect(chatLog(page).getByRole("button", { name: "Undo" })).toBeVisible();
-  await expect(page.getByTestId("design-name")).toHaveText("A cute desk robot that shows the time");
+  await expect(page.getByTestId("design-name")).toHaveText("Reminder bot");
   await page.screenshot({ path: ".superpowers/sdd/2026-12-20-poiara-chat-workspace/task-6-workspace.png" });
 });
 
@@ -82,8 +82,8 @@ test("a saved design opens on its tabs with a note naming it", async ({ page }) 
   await page.evaluate(() => localStorage.removeItem("poiara.chat.v1"));
   await page.reload();
   await expectOpen(page);
-  await expect(chatLog(page)).toContainText("This is A retro TV desk clock with a face. Ask me to change it or ask about it.");
-  await expect(chatLog(page).locator("em")).toHaveText("A retro TV desk clock with a face");
+  await expect(chatLog(page)).toContainText("This is Friendly clock TV. Ask me to change it or ask about it.");
+  await expect(chatLog(page).locator("em")).toHaveText("Friendly clock TV");
   await expect(page.getByRole("button", { name: /^A cute desk robot/ })).toHaveCount(0);
 });
 
@@ -94,10 +94,10 @@ test("Undo puts the design back, and an earlier change can be gone back to", asy
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("make it wider");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("Width 120 → 125 mm.");
+  await expect(chatLog(page)).toContainText("The width is now 125 mm (it was 120).");
   await box.fill("make it blue");
   await box.press("Enter");
-  await expect(chatLog(page)).toContainText("Changed the colour.");
+  await expect(chatLog(page)).toContainText("It is blue now.");
   await expect(chatLog(page).getByRole("button", { name: "Go back to this version" }).first()).toBeVisible();
   await chatLog(page).getByRole("button", { name: "Undo" }).last().click();
   await more(page, "Adjust");

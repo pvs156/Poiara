@@ -1,5 +1,6 @@
 /** "Move it to 4 PM", "only on Mondays", "remove the stretch reminder": changes to rules the design already has. Pure. */
 import { sayRule, sayWhen } from "@/behavior/say";
+import { DAY_MINUTES, toHhMm, toMinutes } from "@/behavior/schedule";
 import { plainTimes } from "@/intake/clock";
 import { ALL_DAYS, daysFrom, dropOldTimes, messageFrom, readDays, readTime } from "@/intake/when";
 import type { Rule } from "@/model/v1/behavior";
@@ -30,12 +31,19 @@ const ON = /\b(?:turn|switch)\s+(?:\w+\s+){0,4}?on\b|\b(?:enable|resume|unpause)
 const IT = /^\W*(?:please\s+|and\s+|then\s+)*(?:pause|resume|unpause|disable|enable|turn|switch)\s+(?:it|that|this)\b/i;
 const RENAME = /\brename\s+(?:the|my)\s+(?:message|text|words?|reminder)\s+(?:to|as)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
 const RETEXT = /\b(?:make|change|set)\s+(?:the|its)\s+(?:message|text|words?)\s+(?:to\s+)?(?=["'])["']([^"]+?)["']\s*[.!]?$/i;
+const SHOULD_SAY = /\b(?:the\s+(?:message|text|words?|reminder)|it)\s+(?:should|must|needs?\s+to|has\s+to)\s+(?:say|read|show)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
 const RETEXT_SAY = /\b(?:make|change|have|let|set)\s+(?:it|the\s+(?:message|text|words?|reminder))\s+(?:to\s+)?(?:say|read|show|to)\s+["']?([^"']+?)["']?\s*[.!]?$/i;
 const SMALL = new Set("a an the to my your our of for and on in at up out take go do".split(" "));
 
 const wordsOf = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
 const textOf = (r: Rule): string => r.do.flatMap((a) => (a.kind === "message" ? [a.text] : [])).join(" ");
 const stem = (w: string) => w.replace(/(?:ing|es|s)$/, "");
+
+/** "An hour earlier", "15 minutes later", "half an hour sooner". */
+const SHIFT = /\b(?:(half\s+an|an?|\d+|one|two|three|five|ten|fifteen|twenty|thirty)\s+(hours?|minutes?|mins?))\s+(earlier|sooner|later)\b/i;
+const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30 };
+/** "Say it out loud" is about the voice, not the words. */
+const ALOUD = /\b(?:out\s+loud|aloud)\b/i;
 
 /** The rules whose message the text names. */
 function named(rules: Rule[], text: string): Rule[] {
@@ -83,7 +91,14 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
     if (meant.length === 1) return { edits: [{ kind: "remove_rule", id: meant[0].id }] };
     return ask(meant.length ? meant : rules);
   }
-  const say = text.match(RETEXT) ?? text.match(RETEXT_SAY) ?? text.match(RENAME);
+  const shift = text.match(SHIFT);
+  if (shift && !moment) {
+    const count = /half/i.test(shift[1]) ? 0.5 : (COUNT[shift[1].toLowerCase()] ?? Number(shift[1]));
+    const by = count * (/^h/i.test(shift[2]) ? 60 : 1) * (/later/i.test(shift[3]) ? 1 : -1);
+    const fixed = rules.filter((r) => r.when.kind === "at");
+    if (fixed.length) return one(fixed, (r) => (r.when.kind === "at" ? again(r, { when: { ...r.when, time: toHhMm((toMinutes(r.when.time) + by + DAY_MINUTES) % DAY_MINUTES) } }) : again(r, {})));
+  }
+  const say = ALOUD.test(text) ? null : text.match(SHOULD_SAY) ?? text.match(RETEXT) ?? text.match(RETEXT_SAY) ?? text.match(RENAME);
   if (moment || days || off.length) {
     const timed = rules.filter((r) => r.when.kind === "at" || r.when.kind === "every");
     // "on Monday" alone says nothing about a rule; a time does when there is a rule it can be about
@@ -100,8 +115,9 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
     });
   }
   if (say && messageFrom(say[1])) {
+    const words = messageFrom(say[1]) + (/!["']?$/.test(text.trim()) ? "!" : "");
     const shown = rules.filter((r) => textOf(r));
-    if (shown.length) return one(shown, (r) => again(r, { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: messageFrom(say[1]) } : a)) }));
+    if (shown.length) return one(shown, (r) => again(r, { do: r.do.map((a) => (a.kind === "message" ? { ...a, text: words } : a)) }));
   }
   // A message that names none of them may be about a part or a feature.
   if (!refers || (!hits.length && !(rules.length === 1 && IT.test(text)) && !/\b(?:reminders?|messages?|rules?|schedules?|alerts?)\b/i.test(text))) return null;

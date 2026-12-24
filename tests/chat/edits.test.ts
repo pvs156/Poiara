@@ -87,11 +87,11 @@ describe("applyEdits", () => {
   it("adds and removes features by catalog name", () => {
     const { doc, notes } = applyEdits(classic(), [{ kind: "set_features", add: ["alarm-sound"], remove: ["clock"] }]);
     expect(doc.features.map((f) => f.id)).toContain("alarm-sound");
-    expect(notes).toContain("added Alarm sound");
-    expect(notes).toContain("removed Show the time");
+    expect(notes).toContain("added an alarm sound");
+    expect(notes).toContain("removed a clock");
   });
   it("leaves out a feature the body can't do and says so", () => {
-    let d = applyEdits(classic(), [{ kind: "set_body", styleId: "pod" }]).doc;
+    const d = applyEdits(classic(), [{ kind: "set_body", styleId: "pod" }]).doc;
     const { doc, refused } = applyEdits(d, [{ kind: "set_features", add: ["nod"], remove: [] }]);
     expect(doc.features.map((f) => f.id)).not.toContain("nod");
     expect(refused).toEqual(["Nodding head isn't possible on a Pod."]);
@@ -100,7 +100,7 @@ describe("applyEdits", () => {
     const r = applyEdits(classic(), [{ kind: "set_color", hex: "#3366ff" }, { kind: "rename", name: "Desk Buddy" }]);
     expect(r.doc.shell.params.color).toBe("#3366ff");
     expect(r.name).toBe("Desk Buddy");
-    expect(r.notes).toEqual(["color #3366ff", "name → Desk Buddy"]);
+    expect(r.notes).toEqual(["colour blue", "name → Desk Buddy"]);
   });
   it("does not mutate its input", () => {
     const d = classic();
@@ -169,7 +169,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     expect(r.refused).toEqual([]);
     expect(r.doc.features.map((f) => f.id)).not.toContain("face");
     expect(r.doc.shell.params).toEqual(d.shell.params);
-    expect(r.notes).toContain("removed Animated face");
+    expect(r.notes).toContain("removed an animated face");
   });
   it("adding to a design that can't fit even at the largest size is refused with the too-big copy", () => {
     const d = classic();
@@ -195,7 +195,7 @@ describe("applyEdits grows bodies and refuses what can't work", () => {
     const grew = notes.filter((n) => /^Body grew \d+% to fit /.test(n));
     expect(grew).toHaveLength(1);
     expect(grew[0]).toBe(`Body grew ${Math.round((s - 1) * 100)}% to fit Tactile push button 12×12 mm`);
-    expect(notes).toContain("added Voice commands");
+    expect(notes).toContain("added voice commands");
   });
   it("a built (legacy) design never grows", () => {
     const d = { ...smallClassic(), layout: "legacy" as const };

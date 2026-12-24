@@ -234,7 +234,8 @@ test("the 3D stops drawing while it is covered, and starts again", async ({ page
       return orig.apply(this, a);
     };
   });
-  await ready(page);
+  // With motion: a robot that stands still is not drawn again.
+  await ready(page, false);
   const draws = () => page.evaluate(() => (window as unknown as { draws: number }).draws);
   const a = await draws();
   await expect.poll(draws).toBeGreaterThan(a);

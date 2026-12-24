@@ -40,7 +40,7 @@ test('"Help me focus" offers choices, keeps a half-answered card over a reload, 
   await expect(row(page, "Which tools do you have?")).toBeVisible();
 
   await card(page).getByRole("button", { name: "Choose parts" }).click();
-  await expect(chat(page)).toContainText("added Show the time");
+  await expect(chat(page)).toContainText("added a clock");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await expect(page.getByTestId("design-name")).toHaveText("Help me focus");
   expect((await doc(page)).intake).toMatchObject({ must: ["clock"], nice: ["face"], budgetUsd: 80, canSolder: "unknown" });
@@ -56,14 +56,14 @@ test('"A plant pot that waters itself" is explained, with alternatives and no pa
   await expect(box(page)).toBeFocused();
   await say(page, "a clock with a face");
   await expect(chat(page)).toContainText("You described it again below.");
-  await expect(chat(page)).toContainText("added Show the time");
+  await expect(chat(page)).toContainText("added a clock");
   await expect(page.getByTestId("design-name")).toHaveText("a clock with a face");
 });
 
 test('"A clock that plays my Spotify" builds the clock at once and lists what is left out', async ({ page }) => {
   await fresh(page);
   await say(page, "A clock that plays my Spotify");
-  await expect(chat(page)).toContainText("added Show the time");
+  await expect(chat(page)).toContainText("added a clock");
   await expect.poll(async () => (await doc(page)).unsupported).toEqual(["plays my Spotify"]);
   await chat(page).getByRole("button", { name: "Check this build fits you" }).click();
   await expect(card(page)).toContainText("plays my Spotify");
@@ -104,7 +104,7 @@ test("Requirements in Adjust: saving unchanged answers keeps hand edits; a chang
   await page.getByRole("button", { name: "Requirements" }).click();
   await dialog.getByRole("group", { name: "Add something" }).getByRole("button", { name: /Alarm sound/ }).click();
   await dialog.getByRole("button", { name: "Update my bot" }).click();
-  await expect(chat(page)).toContainText("Added Alarm sound");
+  await expect(chat(page)).toContainText("Added an alarm sound");
   await expect.poll(async () => (await doc(page)).shell.params).toMatchObject({ width: 131, color: "#112233" });
 });
 
@@ -114,7 +114,7 @@ test("after an Undo, Change them builds the same bot again, and a vague sentence
   await expect(chat(page)).toContainText('Poiara can\'t build "play music" yet. There are a few ways to help you focus.');
   await card(page).getByRole("button", { name: /^A big clock/ }).click();
   await card(page).getByRole("button", { name: "Choose parts" }).click();
-  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play");
+  await expect(page.getByTestId("design-name")).toHaveText("Friendly clock TV");
   await chat(page).getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
 
@@ -122,7 +122,7 @@ test("after an Undo, Change them builds the same bot again, and a vague sentence
   await chat(page).getByRole("button", { name: "Change them" }).click();
   await expect(card(page).locator(".intake-out")).toContainText("play music");
   await card(page).getByRole("button", { name: "Choose parts" }).click();
-  await expect(page.getByTestId("design-name")).toHaveText("a retro tv to help me focus and play");
+  await expect(page.getByTestId("design-name")).toHaveText("Friendly clock TV");
   await expect.poll(async () => (await doc(page)).unsupported).toEqual(["play music"]);
   expect((await doc(page)).shell.styleId).toBe("retro-tv");
 
@@ -141,7 +141,7 @@ test("a question first is answered, not read as a product, and names nothing", a
   await expect(card(page).getByRole("group", { name: "Pick one" }).getByRole("button")).toHaveCount(3);
   await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
   await say(page, "Remind me to stretch and drink water");
-  await expect(chat(page)).toContainText("added Reminders");
+  await expect(chat(page)).toContainText("added reminders");
   await expect(chat(page)).not.toContainText("can't build");
   expect((await doc(page)).unsupported).toEqual([]);
 });

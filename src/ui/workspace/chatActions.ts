@@ -1,5 +1,7 @@
 /** Which buttons under a message still do something for the design as it is now, with words that are still true. Pure. */
 import { messageOf } from "@/behavior/say";
+import { noddingBlocked } from "@/chat/buildable";
+import { freeTimeFor } from "@/chat/edits";
 import type { ChatAction } from "@/chat/outcome";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
@@ -23,6 +25,10 @@ export function liveActions(actions: ChatAction[], doc: ProjectDoc): ChatAction[
         const goes = rules.some((r) => r.on && messageOf(r));
         return goes && !doc.parts.some((p) => p.partId === "button-tact-12mm") && !exclusionsOf(doc).includes("button") ? [a] : [];
       }
+      case "without-nodding":
+        return noddingBlocked(doc) ? [a] : [];
+      case "move-rule":
+        return rules.some((r) => r.id === a.ruleId && !r.on && freeTimeFor(doc, r)) ? [a] : [];
       case "printer":
         return doc.parts.length && !doc.printer ? [a] : [];
       case "costs":

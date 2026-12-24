@@ -35,7 +35,7 @@ describe("a sentence that says there is no Wi-Fi", () => {
   it("says it under Claude's reply too, and only when something needs Wi-Fi", async () => {
     const t = await load((url) => json({ source: "claude", ...(url === "/api/map" ? { features: ["clock"], unsupported: [], styleId: "pod" } : { reply: "Here is a clock.", edits: [{ kind: "set_features", add: ["clock"], remove: [] }] }) }));
     await t.send("a clock without wifi");
-    expect(t.last().text).toBe(`This Rounded cube shows the time.\n\n${NEEDS}`);
+    expect(t.last().text).toBe(`Here is a Rounded cube that shows the time.\n\n${NEEDS}`);
     const face = await load();
     await face.send("an animated face, no wifi here");
     expect(face.last().text).not.toContain("Wi-Fi");

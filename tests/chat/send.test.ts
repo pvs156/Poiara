@@ -81,7 +81,7 @@ describe("sendChat", () => {
     expect(t.history().map((m) => m.role)).toEqual(["user", "assistant"]);
     const a = t.last();
     // written from the design before and after, not the planner's words
-    expect(a.text).toMatch(/^Width [\d.]+ → 130 mm\. It is now called "Desk Buddy"\.$/);
+    expect(a.text).toMatch(/^The width is now 130 mm \(it was [\d.]+\)\. It is now called "Desk Buddy"\.$/);
     expect(a.undoId).toBeTruthy();
     expect(t.canUndo(a.undoId!)).toBe(true);
     expect(t.undoFor(a.undoId!)!.rev).toBe(t.s().rev);
@@ -182,7 +182,7 @@ describe("replies that change nothing", () => {
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
     const a = t.last();
-    expect(a.text).toBe("Nothing in your design changed.");
+    expect(a.text).toBe("It already shows the time.");
     expect(a.undoId).toBeUndefined();
     expect(a.notes).toBeUndefined();
     expect(t.canUndo(earlier)).toBe(true);
@@ -225,7 +225,7 @@ describe("replies that change nothing", () => {
     fetchMock.mockImplementationOnce(() => reply({ reply: "Blue, and a speaker.", edits: [{ kind: "set_features", add: ["speech"], remove: [] }, { kind: "set_color", hex: "#3b82f6" }], source: "claude" }));
     await t.sendChat("blue with a speaker");
     const a = t.last();
-    expect(a.text).toBe("Changed the colour.");
+    expect(a.text).toBe("It is blue now.");
     expect(a.refused).toEqual([POWER]);
     expect(a.undoId).toBeTruthy();
   });
@@ -238,7 +238,7 @@ describe("replies that change nothing", () => {
     fetchMock.mockImplementation(() => reply({ reply: "It has one.", edits: [{ kind: "set_features", add: ["clock"], remove: [] }], source: "claude" }));
     await t.sendChat("add a clock");
     expect(t.last().pending).toBeUndefined();
-    expect(t.last().text).toBe("Nothing in your design changed.");
+    expect(t.last().text).toBe("It already shows the time.");
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
   });

@@ -3,7 +3,7 @@ import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
 import { resolveFeatures } from "@/derive/resolve";
 import { readBrief } from "@/intake/brief";
-import { dropDenied, featuresNamed, leftOut, remindsOf, startsAnew, words } from "@/intake/words";
+import { dropDenied, featuresNamed, leftOut, remindsOf, startsAnew, wantsSomeone, words } from "@/intake/words";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { ExclusionId } from "@/model/v1/brief";
 
@@ -17,10 +17,12 @@ export type MapResult = {
 /** The features with everything they need. With exclusions, without what they rule out. */
 export const withDependencies = (ids: FeatureId[], excluded: readonly ExclusionId[] = []): FeatureId[] => resolveFeatures(ids, excluded).features;
 
+/** "I keep forgetting everything." */
+const FORGETS = /\b(?:i|i'm|we)\s+(?:\w+\s+){0,2}forget(?:ful|ting)?\b/i;
 function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
   if (w.some((x) => ["pod", "pods"].includes(x))) return "pod";
-  if (w.some((x) => ["retro", "tv", "telly", "television", "vintage", "crt"].includes(x))) return "retro-tv";
+  if (w.some((x) => ["retro", "tv", "telly", "television", "vintage", "crt"].includes(x)) || /\b(?:(?:19)?[5-8]0'?s|old[\s-]?(?:school|fashioned|style|stuff|timey)|antique|nostalgi\w*)\b/i.test(prompt)) return "retro-tv";
   return "rounded-cube";
 }
 
@@ -51,6 +53,9 @@ export function mapPromptRules(prompt: string): MapResult {
     list = remindsOf(clause);
     unsupported.push(...leftOut(clause));
   });
+  if (!found.size && FORGETS.test(prompt)) return fitToStyle({ features: withDependencies(["reminders"]), unsupported: [], styleId: styleFrom(prompt), source: "rules" });
+  // Company, a gift, a friend: a face to look at, when nothing else is named.
+  if (!found.size && wantsSomeone(prompt) && !unsupported.some((u) => !wantsSomeone(u))) return fitToStyle({ features: withDependencies(["face"]), unsupported: [], styleId: styleFrom(prompt), source: "rules" });
   return fitToStyle({ features: withDependencies([...found]), unsupported, styleId: styleFrom(prompt), source: "rules" });
 }
 
@@ -60,7 +65,7 @@ export type MessagesLike = { create: (req: Record<string, unknown>, opts?: { tim
 const SYSTEM = `You map a person's description of a small desk gadget onto a fixed feature catalog.
 Catalog ids: ${FEATURE_IDS.map((id) => `${id} (${FEATURES[id].name}: ${FEATURES[id].description})`).join("; ")}.
 Style ids: rounded-cube (soft modern cube), retro-tv (little vintage TV), pod (one soft block with a big colour screen; it cannot nod).
-Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Do not guess: when the description names no capability of the catalog (for example "help me relax"), return no features. A wish for company, a pet, a smile or a character is the face. What the person says about themselves (budget, skill, tools, owned parts, printer, Wi-Fi, soldering) is not a capability: leave it out of both lists. Pick the style that best fits the words; default rounded-cube.`;
+Return only catalog ids in "features". Put each requested capability the catalog cannot do, in the person's words, in "unsupported". Do not guess: when the description names no capability of the catalog (for example "help me relax"), return no features. A wish for company, a pet, a smile, a gift or a character is the face. Talking or saying things is speech; voice is only for listening to spoken questions. What the person says about themselves (budget, skill, tools, owned parts, printer, Wi-Fi, soldering), a name, a time, quiet hours and what it must not do are not capabilities: leave them out of both lists. Pick the style that best fits the words; default rounded-cube; something old or from the 70s is retro-tv.`;
 
 const SCHEMA = {
   type: "object",
