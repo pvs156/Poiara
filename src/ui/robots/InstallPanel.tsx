@@ -55,7 +55,9 @@ export function InstallPanel() {
       return;
     }
     const zip = new JSZip();
-    addFirmware(zip.folder("poiara-firmware")!, useProject.getState().project, f, zone);
+    const { project, designs, openId } = useProject.getState();
+    const design = designs.find((d) => d.id === openId);
+    addFirmware(zip.folder("poiara-firmware")!, project, f, zone, design && displayName(design));
     downloadBlob(await zip.generateAsync({ type: "blob" }), "poiara-firmware.zip", "application/zip");
   };
 

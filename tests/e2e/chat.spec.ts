@@ -94,7 +94,7 @@ test("with no Claude key the offline note shows once across several messages", a
   await expect(chatLog(page).getByText(/^Added a speaking voice\./).last()).toBeVisible();
   await say(page, "make it wider");
   await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
-  await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
+  await expect(chatLog(page).getByText("The AI isn't answering", { exact: false })).toHaveCount(1);
 });
 
 test("a question gets the offline answer, word for word", async ({ page }) => {
@@ -166,7 +166,7 @@ for (const [label, fail] of [
     await expect(chatLog(page).getByText(/^Added a speaking voice\./).last()).toBeVisible();
     await say(page, "make it wider");
     await expect(chatLog(page)).toContainText("now 127 mm (it was 122)");
-    await expect(chatLog(page).getByText("Working offline", { exact: false })).toHaveCount(1);
+    await expect(chatLog(page).getByText("The AI isn't answering", { exact: false })).toHaveCount(1);
   });
 }
 

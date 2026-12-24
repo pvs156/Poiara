@@ -19,7 +19,7 @@ vi.mock("@/derive/selectParts", async (orig) => {
 /** The board has one 5V pin, and the amplifier that comes with "speech" uses it. */
 const POWER = "This needs more 5V pins than the board has.";
 
-const OFFLINE_NOTE = "Working offline — I understand simple commands like *add a speaker* or *make it wider*.";
+const OFFLINE_NOTE = "The AI isn't answering right now. I still understand simple requests like *add a speaker* or *make it wider*.";
 const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
 
 function fakeStorage() {

@@ -1,4 +1,5 @@
 /** print/PRINT-SETTINGS.txt, written from the design's printer. Pure. */
+import { colourName } from "@/model/plastics";
 import type { CouponId } from "@/geometry/coupons";
 import { measureFirst, measureLine } from "@/geometry/kit/measure";
 import { isKit } from "@/geometry/kit/layout";
@@ -69,7 +70,7 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "parts" | "printer"
 Printer: ${namedBed(printer)}
 ${source}
 Slicer: ${printer.slicer === "other" ? "any (none picked)" : printer.slicer}
-Material: ${printer.material}, one colour per piece (${doc.shell.params.color})
+Material: ${printer.material}, one colour per piece (${colourName(doc.shell.params.color)})
 Nozzle: ${printer.nozzleMm} mm
 Layer height: ${s.layerMm} mm
 Walls: ${s.walls} perimeters

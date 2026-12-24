@@ -32,7 +32,7 @@ import { chatRules } from "./rules";
 import { designSummary } from "./summary";
 import { useChat, type ChatMessage } from "./store";
 
-export const OFFLINE_NOTE = "Working offline — I understand simple commands like *add a speaker* or *make it wider*.";
+export const OFFLINE_NOTE = "The AI isn't answering right now. I still understand simple requests like *add a speaker* or *make it wider*.";
 export const BUILT_CONFIRM = "This bot is already built. Changing this swaps parts you've already wired. Go ahead?";
 export const LEFT_AS_IS = "OK, I left it as it is.";
 /** For a planner's answer with neither words nor changes. */

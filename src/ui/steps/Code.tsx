@@ -5,8 +5,10 @@ import { getPart } from "@/catalog/parts";
 import { bomRows } from "@/derive/selectParts";
 import type { ProjectDoc } from "@/model/project";
 import { settingsFor, settingsSummary, timeZoneNote } from "@/firmware/settings";
+import { robotName } from "@/firmware/robotName";
 import { useFirmware } from "@/firmware/useFirmware";
 import { useDerived } from "../derive";
+import { useDesignName } from "../make/useDesignName";
 
 export const FIRMWARE_SOURCE_URL = "https://github.com/pvs156/Poiara/tree/main/firmware/poiara";
 
@@ -42,7 +44,8 @@ export function CodeStep() {
   const { state } = useFirmware();
   const [file, setFile] = useState(0);
   const timeZone = designTimeZone(project, Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const settings = useMemo(() => settingsFor(project, { timeZone }), [project, timeZone]);
+  const designName = useDesignName();
+  const settings = useMemo(() => settingsFor(project, { timeZone, name: robotName(project, designName) }), [project, timeZone, designName]);
   const tzNote = timeZoneNote(timeZone);
   const files = [
     { name: "settings.json", text: JSON.stringify(settings, null, 2) },

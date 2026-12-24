@@ -7,6 +7,8 @@ import { wiringSvg, pinTable } from "@/derive/assignPins";
 import { buildGuide } from "@/guide/steps";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { exportProjectJson } from "@/model/store";
+import { robotName } from "@/firmware/robotName";
+import { colourName } from "@/model/plastics";
 import { encodeSettings, settingsFor, SETTINGS_OFFSET } from "@/firmware/settings";
 import { sha256Hex } from "@/firmware/manifest";
 import { firmwareLicences } from "@/licences/firmware";
@@ -45,9 +47,9 @@ It replaces settings changed on the bot (time zone, nod, blink, name) with the o
 };
 
 /** Adds the firmware files to a zip folder: images, this design's settings, FLASH.txt and the source. */
-export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZone?: string) {
+export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZone?: string, designName?: string) {
   for (const i of f.images) folder.file(`${i.name}.bin`, i.data);
-  folder.file("poiara-settings.bin", encodeSettings(settingsFor(p, { timeZone })));
+  folder.file("poiara-settings.bin", encodeSettings(settingsFor(p, { timeZone, name: robotName(p, designName) })));
   folder.file("FLASH.txt", FLASH_TXT(f));
   folder.file("LICENSES.txt", firmwareLicences());
   for (const [name, src] of Object.entries(f.source)) folder.file(`source/${name}`, src);
@@ -69,7 +71,7 @@ const ORIENTATION_ORDER = ["body", "head", "neck", "back", "pin", "frame"];
 const kitPrintSettings = (p: ProjectDoc, names: string[]) => `Poiara print settings
 =====================
 
-Material: PLA, one colour per piece (${p.shell.params.color})
+Material: PLA, one colour per piece (${colourName(p.shell.params.color)})
 Layer height: 0.2 mm
 Walls: 3 perimeters
 Infill: 15 %
@@ -86,7 +88,7 @@ ${measureFirst(p.parts).map(measureLine).join("\n")}
 export const printSettings = (p: ProjectDoc, pieceNames: string[]) => isKit(p.parts) ? kitPrintSettings(p, pieceNames) : `Poiara print settings
 =====================
 
-Material: PLA, one colour per piece (${p.shell.params.color})
+Material: PLA, one colour per piece (${colourName(p.shell.params.color)})
 Layer height: 0.2 mm
 Walls: 3 perimeters
 Infill: 15 %
@@ -189,7 +191,7 @@ export async function buildPack(
   zip.file("parts/bom.csv", bomCsv(p.parts, p.region ?? "US"));
   zip.file("wiring/wiring.svg", wiringSvg(p.parts, p.pins));
   zip.file("wiring/pins.csv", csv(pinTable(p.pins, p.parts)));
-  if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone);
+  if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone, extra.designName);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${[READINESS_COPY[readiness], ...(extra.checks?.length ? ["", ...statusText(statusOf(extra.checks, p))] : [])].join("\n")}\n`);
   zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware));
