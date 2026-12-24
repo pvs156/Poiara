@@ -7,7 +7,8 @@ import { addPasskey, PASSKEY_MESSAGES, PasskeyError } from "./passkey";
 import { useOpener } from "@/ui/shell/useOpener";
 import { useAccount } from "./useAccount";
 
-export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. A free place or a payment to build is lost with it. Designs in this browser stay.";
+export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. Designs in this browser stay.";
+const LOSES_ACCESS = "Your free place or your payment to build is lost with it.";
 
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -80,7 +81,7 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              if (!confirm(DELETE_CONFIRM)) return;
+              if (!confirm(plan?.billing && plan.access ? `${DELETE_CONFIRM} ${LOSES_ACCESS}` : DELETE_CONFIRM)) return;
               try {
                 await useAccount.getState().deleteAccount();
                 onClose();

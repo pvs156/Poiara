@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AccessHost } from "@/account/AccessDialog";
 import { allowed, useAccess, type Plan } from "@/account/access";
 import { SignInDialog } from "@/account/AccountButton";
+import { AccountPanel, DELETE_CONFIRM } from "@/account/AccountPanel";
 import { useAccount } from "@/account/useAccount";
 import { useView, startBuilding } from "@/ui/make/view";
 import { useProject } from "@/model/store";
@@ -119,4 +120,15 @@ it("the sign-in window offers Google where it is set up, and only there", async 
   await act(async () => useAccess.setState({ plan: { billing: false, google: true } }));
   expect(button("Continue with Google")).toBeTruthy();
   expect(text()).not.toMatch(/No email/);
+});
+
+it.each([["free", true], ["paid", true], [null, false]] as const)("deleting an account with %s access warns about losing it: %s", async (access, warns) => {
+  const asked: string[] = [];
+  vi.stubGlobal("confirm", (q: string) => (asked.push(q), false));
+  useAccount.setState({ status: "signedIn", me: { id: "A", passkeys: 1 } });
+  useAccess.setState({ plan: { ...PLAN, access } });
+  m = await mount(<AccountPanel onClose={() => {}} />);
+  await act(async () => button("Delete my account")!.click());
+  expect(asked[0].includes("lost with it")).toBe(warns);
+  if (!warns) expect(asked[0]).toBe(DELETE_CONFIRM);
 });
