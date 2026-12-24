@@ -33,7 +33,7 @@ test("save a clock, add a servo, compare, restore the clock, and both are there 
   await box.fill("a clock");
   await box.press("Enter");
   await expectOpen(page);
-  await expect(page.getByRole("log", { name: "Chat" }).getByText("added Show the time")).toBeVisible();
+  await expect(page.getByRole("log", { name: "Chat" }).getByText("added a clock")).toBeVisible();
 
   await openHistory(page);
   await saveVersion(page, "Clock");
