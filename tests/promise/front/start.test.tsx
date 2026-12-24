@@ -4,7 +4,7 @@ import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/ui/Studio", () => ({ Studio: () => <div data-testid="studio" /> }));
 
 import MakePage from "@/app/make/page";
@@ -12,13 +12,13 @@ import * as accountApi from "@/account/api";
 import { useAccount } from "@/account/useAccount";
 import { useChat } from "@/chat/store";
 import { ResumeLink } from "@/landing/ResumeLink";
-import { lastProject, openHref, startHref } from "@/landing/links";
+import { buildHref, describedIn, lastProject, openHref, SAY_MAX, startHref } from "@/landing/links";
 import { openProject, startProject } from "@/landing/start";
 import { displayName, initialState } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { STYLES } from "@/geometry/styles";
 import { useUi } from "@/ui/state";
-import { EmptyState } from "@/ui/workspace/EmptyState";
+import { ChatPanel } from "@/ui/workspace/ChatPanel";
 import { sendChat } from "@/chat/send";
 import { designWith } from "../../v1/_kit/docs";
 import { click, mount, type Mounted } from "../../v1/_kit/render";
@@ -60,7 +60,7 @@ describe("Start", () => {
     expect(JSON.stringify(store().designs.find((d) => d.id === "first"))).toBe(before);
     expect(open()).toMatchObject({ name: null, dirty: false, baseUpdatedAt: null });
     expect(store().project).toMatchObject({ prompt: "", parts: [], shell: { styleId: "retro-tv", params: STYLES["retro-tv"].defaults } });
-    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot", narrowView: "chat" });
+    expect(useUi.getState()).toMatchObject({ mode: "design", tab: "bot" });
   });
   it("pressed again it doesn't pile up blank projects, and takes the body chosen last", () => {
     qaPod();
@@ -82,7 +82,6 @@ describe("Start", () => {
     startProject("silent-stretch-tv");
     expect(displayName(open())).toBe("Silent stretch TV");
     expect(store().project.behavior!.rules).toHaveLength(1);
-    expect(useUi.getState().narrowView).toBe("bot");
     startProject("silent-stretch-tv");
     expect(store().designs.map(displayName)).toEqual(["QA Pod", "Silent stretch TV", "Silent stretch TV 2"]);
     vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
@@ -148,17 +147,43 @@ describe("the links into /make", () => {
   });
 });
 
-describe("the empty state", () => {
-  it("says it is a new project, and offers the last one by name", async () => {
+describe("before the first message", () => {
+  const chat = () => mount(<ChatPanel empty onGuide={() => {}} />);
+  it("offers the last project by name", async () => {
     qaPod();
     startProject("retro-tv");
-    ui = await mount(<EmptyState styleId="retro-tv" />);
-    expect(ui.host.querySelector(".empty-copy")!.textContent).toMatch(/new Retro TV project/);
+    ui = await chat();
     await click([...ui.host.querySelectorAll("button")].find((b) => b.textContent === "Resume QA Pod"));
     expect(store().openId).toBe("first");
   });
   it("with nothing else saved, offers nothing to resume", async () => {
-    ui = await mount(<EmptyState styleId="rounded-cube" />);
+    ui = await chat();
     expect(ui.host.textContent).not.toMatch(/Resume/);
+  });
+});
+
+describe("A description from the landing page", () => {
+  const say = "Blue TV that says “stand up & stretch” at 3 pm #1";
+  it("travels after the #, so no server ever sees it", () => {
+    const href = buildHref({ say, style: "retro-tv", color: "#3f86d6", name: "Pip" });
+    const [sent, kept] = href.split("#");
+    expect(sent).toBe(startHref("retro-tv"));
+    expect(describedIn(`#${kept}`)).toEqual({ say, color: "#3f86d6", name: "Pip" });
+  });
+  it("is cut to a length, and a colour that isn't one is left out", () => {
+    expect(describedIn(`#${new URLSearchParams({ say: "a".repeat(999), color: "javascript:x" })}`)).toEqual({ say: "a".repeat(SAY_MAX) });
+    for (const h of ["", "#guide", "#say=", "#say=%20"]) expect(describedIn(h)).toBeNull();
+  });
+  it("opens one new project in that body and colour, sends the words once, and leaves the address clean", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 503 })));
+    const before = qaPod();
+    await at(buildHref({ say: "a blue TV with a clock", style: "retro-tv", color: "#3f86d6", name: "Pip" }));
+    await vi.waitFor(() => expect(open().doc.features.some((f) => f.id === "clock" && f.enabled)).toBe(true));
+    expect(store().designs).toHaveLength(2);
+    expect(JSON.stringify(store().designs.find((d) => d.id === "first"))).toBe(before);
+    expect(open().doc.shell).toMatchObject({ styleId: "retro-tv", params: { color: "#3f86d6" } });
+    expect(displayName(open())).toBe("Pip");
+    expect(useChat.getState().byDesign[open().id].filter((m) => m.role === "user").map((m) => m.text)).toEqual(["a blue TV with a clock"]);
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe("/make");
   });
 });

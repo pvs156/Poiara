@@ -3,8 +3,8 @@ const W = 2.0;
 import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { StyleId } from "@/model/ids";
 import type { Layout } from "@/model/built";
-import { getPart } from "@/catalog/parts";
-import { STYLES, legacyMinimums, NECK, BOARD_LIFT, podCornerIssue, displayOf } from "./styles";
+import { getPart, type Part } from "@/catalog/parts";
+import { STYLES, legacyMinimums, C, NECK, BOARD_LIFT, podCornerIssue, displayOf, edgeOf, edgeInset } from "./styles";
 import { placeParts } from "./placer";
 
 export const WALL = W;
@@ -73,12 +73,28 @@ function headScreenIssue(parts: ProjectDoc["parts"], params: ShellParams): FitIs
   const screen = displayOf(parts);
   if (!screen) return null;
   const min = screen.size[0] + 2 * CLEAR + 2 * Math.max(params.cornerRadius, WALL);
-  if (params.width + 1e-9 >= min) return null;
+  if (params.width + 1e-9 >= min) return headTopIssue(screen, params);
   return {
     code: "too-small",
     param: "width",
     min: +min.toFixed(1),
     message: `Width is too small for the screen on the head's flat front — set width to at least ${min.toFixed(1)} mm, or lower the corner radius.`,
+  };
+}
+
+/** A head height issue when the screen's board would reach into the rounded top edge: it stands against the flat front. */
+function headTopIssue(screen: Part, params: ShellParams): FitIssue | null {
+  const e = edgeOf(params) - W;
+  if (e <= 0) return null;
+  // The board stands C behind the wall, so it may reach as far up as the curve has come in by C.
+  const into = Math.sqrt(Math.max(0, 2 * e * C - C * C));
+  const min = Math.ceil((screen.size[1] + 2 * (W + C + e - into)) * 10) / 10;
+  if (params.headHeight + 1e-9 >= min) return null;
+  return {
+    code: "too-small",
+    param: "headHeight",
+    min,
+    message: `Head height is too small for the screen under the head's rounded top — set head height to at least ${min.toFixed(1)} mm.`,
   };
 }
 
@@ -165,6 +181,9 @@ function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): { angl
   const pivot: Pt = [0, s.pivotZ(p)];
   const z0 = s.headBottomZ(p);
   const boardTop = W + BOARD_LIFT + 13;
+  // The body's top falls away at a rounded edge.
+  const e = edgeOf(p);
+  const bodyTop = (y: number) => p.height - edgeInset(e, hd - Math.abs(y));
   const headBottom = edge([-hd, z0], [hd, z0]);
   const nb = pivot[1] - NECK.belowPivot;
   const neck = [...edge([-NECK.halfY, nb], [-NECK.halfY, z0]), ...edge([NECK.halfY, nb], [NECK.halfY, z0]), ...edge([-NECK.halfY, nb], [NECK.halfY, nb])];
@@ -174,7 +193,7 @@ function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): { angl
   for (const a of angles) {
     for (const q of headBottom) {
       const [y, z] = rotate(q, pivot, a);
-      if (Math.abs(y) <= hd && z < p.height + MOVE_CLEAR) return { angle: a, kind: "head" };
+      if (Math.abs(y) <= hd && z < bodyTop(y) + MOVE_CLEAR) return { angle: a, kind: "head" };
     }
     for (const q of neck) {
       const [y, z] = rotate(q, pivot, a);

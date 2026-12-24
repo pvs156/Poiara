@@ -2,18 +2,20 @@
  * The Pod's two print pieces: a front shell (`body`) printed face-down, whose board posts then need supports
  * (src/print/settingsText.ts says so), and a flat back plate screwed into it.
  */
-import { drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
+import { draw, drawRoundedRectangle, makeBox, makeCylinder, type Shape3D, type Sketch } from "replicad";
 import type { ProjectDoc, ShellParams } from "@/model/project";
-import { getPart } from "@/catalog/parts";
-import { POD, BOARD_LIFT, PIN_DEPTH, bossPositions, screenWindow } from "./styles";
+import { getPart, type Part } from "@/catalog/parts";
+import { POD, BOARD_LIFT, PIN_DEPTH, STYLES, bossPositions, displayOf, edgeOf, screenWindow, type ScreenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
-import type { Placement, Vec3 } from "./types";
+import type { AABB, Placement, Vec3 } from "./types";
 import { placementsFor } from "./fit";
 
 /** The Pod's front wall: the 2 mm bezel recess plus a 1 mm lip that holds the screen. */
 export const POD_FRONT = POD.lip + 1;
 /** How far the top, bottom and side panels bulge outward at their middle (mm). */
 export const POD_BULGE = 1.5;
+/** How high the gates in the board's rails are: under the board there is 26 mm, so the rail still holds it. */
+const GATE_H = 14;
 const SEAM = { w: 0.8, depth: 0.5, fromFront: 5 };
 
 const block = (min: Vec3, max: Vec3) => makeBox(min, max);
@@ -32,6 +34,22 @@ export function speakerGrille(x0: number, x1: number, y: number, z: number): Sha
       holes = holes ? (holes.fuse(hole) as Shape3D) : hole;
     }
   return holes!;
+}
+
+/** The recess's corner radius. The soft bodies' frame has rounder corners. */
+export const recessCorner = (p: ShellParams, win: ScreenWindow): number => Math.min(edgeOf(p) ? 13 : 3, win.recessH / 2 - 0.1);
+/** The room between the frame and the recess it drops into, on each side (mm). */
+export const FRAME_GAP = 0.2;
+
+/** The screen's frame: a thin plate that fills the recess round the window, flush with the front. It prints flat, in a dark plastic. */
+export function buildFrame(project: ProjectDoc): Shape3D {
+  const { styleId, params: p } = project.shell;
+  const win = screenWindow(styleId, p, displayOf(project.parts)!);
+  const y0 = -p.depth / 2, thick = STYLES[styleId].nods ? 1 : POD.lip;
+  const w = win.recessW - 2 * FRAME_GAP, h = win.recessH - 2 * FRAME_GAP;
+  // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+  const plate = drawRoundedRectangle(w, h, recessCorner(p, win) - FRAME_GAP).sketchOnPlane("XZ", [win.cx, y0 + thick, win.cz]).extrude(thick) as Shape3D;
+  return plate.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, y0 + thick + 1, win.cz]).extrude(thick + 2) as Shape3D) as Shape3D;
 }
 
 type Face = "left" | "right" | "back";
@@ -76,6 +94,26 @@ export function partOpenings(placements: Placement[], span: (face: Face) => [num
   return out;
 }
 
+/**
+ * The room for the plugs on a screen's header, cut out of the back stop on that side: eight pins with a plug on each.
+ * Its roof rises 45° away from the rail, so an upright print needs no support. `xRail` is the stop's end at the rail,
+ * `xFree` its free end. Null for a screen with its pins along the top: no stop is in their way.
+ */
+export function plugGap(part: Part, board: AABB, side: -1 | 1, xRail: number, xFree: number, y0: number, y1: number): Shape3D | null {
+  if (part.extra?.pinSide !== side) return null;
+  const zc = (board.min[2] + board.max[2]) / 2;
+  const half = (part.pins.length * 2.54) / 2 + 1.2;
+  const run = Math.abs(xFree - xRail) + 0.2;
+  const far = xRail + Math.sign(xFree - xRail) * run;
+  // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+  return draw([xRail, zc - half]).lineTo([far, zc - half]).lineTo([far, zc + half + run]).lineTo([xRail, zc + half]).close().sketchOnPlane("XZ", [0, y1, 0]).extrude(y1 - y0) as Shape3D;
+}
+
+/** Two gates low in each of the board's rails, where the wires come out from under it. `x0`..`x1` is the rail. */
+export function railGates(x0: number, x1: number, y0: number, floor: number): Shape3D[] {
+  return [6, 21].map((y) => block([x0 - 0.1, y0 + y, floor], [x1 + 0.1, y0 + y + 12, floor + GATE_H]));
+}
+
 /** The soft block, `inset` mm in from the outer skin: flat front and back, panels bulging between them. */
 function skin(p: ShellParams, inset: number): Shape3D {
   const hd = p.depth / 2;
@@ -99,37 +137,18 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
   const hw = p.width / 2, hd = p.depth / 2;
   const f = POD.foot, top = f + p.height;
   const outer = skin(p, 0);
+  // The grooves first, while the block is solid: every cut takes longer the more faces it has to go through.
   let body = outer
+    .cut(seam(p, outer, -hd + SEAM.fromFront))
+    .cut(seam(p, outer, hd - W - SEAM.w))
     .cut(skin(p, W).intersect(block([-p.width, -hd + POD_FRONT, -10], [p.width, hd + 1, 300])) as Shape3D)
     .cut(block([-p.width, hd - W, -10], [p.width, hd + 1, 300]));
-  body = body.cut(seam(p, outer, -hd + SEAM.fromFront)).cut(seam(p, outer, hd - W - SEAM.w));
 
   // Feet under the floor and the button stub on the roof, both fused into the shell.
   for (const sx of [-1, 1]) body = body.fuse(cylZ(POD.footD / 2, 0, f + 0.4, sx * (POD.footGap / 2 + POD.footD / 2 - 10), 0));
   body = body.fuse(cylZ(POD.stubD / 2, top - 2, top + POD.stubH, 0, 0));
   // Switch pocket open into the body; the switch body sits 1 mm below the stub top, its cap through the hole.
   body = body.cut(block([-6.2, -6.2, top - W - 3], [6.2, 6.2, top + POD.stubH - 1])).cut(cylZ(6.25, top + POD.stubH - 1.01, top + POD.stubH + 1, 0, 0));
-
-  // Screen window: the visible area through the front, in a 2 mm-deep recess 2 mm wider on every side.
-  const screen = project.parts.find((l) => getPart(l.partId).category === "display");
-  if (screen) {
-    const win = screenWindow("pod", p, getPart(screen.partId));
-    // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
-    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, 3).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
-    body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
-    // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
-    const b = win.board;
-    const [x0, x1, z0, z1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
-    const yf = -hd + POD_FRONT, yb = yf + C + (b.max[1] - b.min[1]);
-    for (const sx of [-1, 1]) {
-      const xi = sx < 0 ? x0 - C : x1 + C;
-      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
-      body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
-      const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
-      body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
-    }
-    body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
-  }
 
   // Board rails along its sides, and end posts under its two short ends, as in the other bodies.
   const by0 = hd - W - C - 69, by1 = hd - W - C;
@@ -138,6 +157,8 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
     const xi = sx * (13 + C);
     const [a, b] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
     body = body.fuse(block([a, by0, f], [b, by1, pcbZ + 6]));
+    // A body saved without the soft finish keeps the shape it was printed with.
+    if (edgeOf(p)) for (const gate of railGates(a, b, by0, f + W)) body = body.cut(gate);
   }
   body = body.fuse(block([-11, by0, f], [11, by0 + 4, pcbZ])).fuse(block([-11, by1 - 4, f], [11, by1, pcbZ]));
 
@@ -153,6 +174,33 @@ export function buildPodBody(project: ProjectDoc): Shape3D {
     face === "right" ? [hw - W - 2, hw + POD_BULGE + 2] : face === "left" ? [-hw - POD_BULGE - 2, -hw + W + 2] : null,
   ))
     body = body.cut(hole);
+
+  // The soft finish bevels the front edge at 45°: it is on the bed, and prints without support. The front is still
+  // whole here, so its outline is the only edge on it. ("XZ" faces -Y: hd along it is y = -hd.)
+  if (edgeOf(p)) body = (body as Shape3D).chamfer(edgeOf(p), (e) => e.inPlane("XZ", hd)) as Shape3D;
+
+  // Screen window: the visible area through the front, in a 2 mm-deep recess 2 mm wider on every side.
+  const screen = project.parts.find((l) => getPart(l.partId).category === "display");
+  if (screen) {
+    const win = screenWindow("pod", p, getPart(screen.partId));
+    // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
+    body = body.cut(drawRoundedRectangle(win.recessW, win.recessH, recessCorner(p, win)).sketchOnPlane("XZ", [win.cx, -hd + POD.lip, win.cz]).extrude(POD.lip + 1) as Shape3D);
+    body = body.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, -hd + POD_FRONT + 1, win.cz]).extrude(POD_FRONT + 2) as Shape3D);
+    // Side rails, back stops and a bottom ledge, sized from the board, hold it against the front wall.
+    const b = win.board;
+    const [x0, x1, z0, z1] = [b.min[0], b.max[0], b.min[2], b.max[2]];
+    const yf = -hd + POD_FRONT, yb = yf + C + (b.max[1] - b.min[1]);
+    for (const sx of [-1, 1]) {
+      const xi = sx < 0 ? x0 - C : x1 + C;
+      const [a, c] = sx < 0 ? [xi - 2, xi] : [xi, xi + 2];
+      body = body.fuse(block([a, yf - 0.5, z0], [c, yb + 1.5, z1]));
+      const [sa, sb] = sx < 0 ? [xi - 2, xi + 3] : [xi - 3, xi + 2];
+      body = body.fuse(block([sa, yb, z0], [sb, yb + 1.5, z1]));
+      const gap = edgeOf(p) && plugGap(getPart(screen.partId), b, sx as -1 | 1, xi, sx < 0 ? sb : sa, yb - 0.1, yb + 1.6);
+      if (gap) body = body.cut(gap);
+    }
+    body = body.fuse(block([x0 - C - 2, yf - 0.5, z0 - C - 2], [x1 + C + 2, yb, z0 - C]));
+  }
 
   // The logo mark, debossed so the front still lies flat on the bed: a 7 mm ring with a dot.
   const lx = -hw + 14, lz = f + 12;

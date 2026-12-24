@@ -22,7 +22,7 @@ function podDesign(features: FeatureId[]): ProjectDoc {
   // Pinned to the 90 × 80 × 92 Pod these probes were measured on, with the hand-written layout Pods were built with
   // (a built Pod is reprinted from it). The defaults grew in the auto-placement work, and at this size the placer
   // has no room for the power parts; tests/geometry/cadOpenings.test.ts covers the CAD of placed ("zones") Pods.
-  p.shell = { styleId: "pod", params: { ...STYLES.pod.defaults, width: 90, depth: 80, height: 92 } };
+  p.shell = { styleId: "pod", params: { ...STYLES.pod.defaults, width: 90, depth: 80, height: 92, edgeRadius: undefined } };
   p.layout = "legacy";
   return p;
 }

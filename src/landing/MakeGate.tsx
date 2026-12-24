@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Studio } from "@/ui/Studio";
+import { send } from "@/ui/workspace/ChatPanel";
 import { MissingProject } from "./MissingProject";
 import { followAddress } from "./start";
 
@@ -8,8 +9,10 @@ import { followAddress } from "./start";
 export function MakeGate() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
-    followAddress();
+    const described = followAddress();
     setReady(true);
+    // From the landing page: the description is the first message, as if it was typed here.
+    if (described) void send(described);
   }, []);
   return (
     <>

@@ -86,7 +86,7 @@ export function diffVersions(from: Side, to: Side): VersionDiff {
     parts: partChanges(a.parts, b.parts),
     features: { added: has.filter((id) => !had.includes(id)), removed: had.filter((id) => !has.includes(id)) },
     body: a.shell.styleId === b.shell.styleId ? null : { from: STYLES[a.shell.styleId].name, to: STYLES[b.shell.styleId].name },
-    sizes: params.flatMap((k) => (k === "color" ? [] : [{ label: SIZE_NAMES[k], from: a.shell.params[k], to: b.shell.params[k], unit: k === "faceScale" ? ("×" as const) : ("mm" as const) }])),
+    sizes: params.flatMap((k) => (k === "color" ? [] : [{ label: SIZE_NAMES[k], from: a.shell.params[k] ?? 0, to: b.shell.params[k] ?? 0, unit: k === "faceScale" ? ("×" as const) : ("mm" as const) }])),
     colour: params.includes("color") ? { from: a.shell.params.color, to: b.shell.params.color } : null,
     pins: pinChanges(a.pins, b.pins),
     behavior: behaviorChanges(a.behavior, b.behavior),

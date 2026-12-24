@@ -146,7 +146,7 @@ describe("the screen swap, in the words and numbers the builder sees", () => {
     expect(p.pinChanges).toEqual([]);
     expect(p.settingsChange).toEqual({ before: "ips-2.4", after: "ips-1.69" });
     expect(p.priceDeltaCents).toBe(-200);
-    expect(p.affectedPieces).toEqual(["head"]);
+    expect(p.affectedPieces).toEqual(["head", "frame"]);
   });
   it("says that the catalogue has no current figure for the new screen", () => {
     expect(p.powerUnknown).toBe(true);
@@ -230,7 +230,7 @@ describe("a body that has to grow", () => {
     expect(p.bodyNote).toMatch(/^Body grew \d+% to fit /);
     expect(p.nextDoc.shell.params.headHeight).toBeGreaterThan(d.shell.params.headHeight);
     expect(p.nextDoc.substitutes![0].resized).toBe(true);
-    expect(p.affectedPieces).toEqual(["body", "head", "neck", "back"]);
+    expect(p.affectedPieces).toEqual(["body", "head", "neck", "back", "frame"]);
   });
   it("switching back to a bigger part grows the body when it must, and is refused when it can't", () => {
     const d = { ...small(), substitutes: [{ from: BIG, to: SMALL, at: AT }] };

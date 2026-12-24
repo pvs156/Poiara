@@ -4,9 +4,23 @@ import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 import { COUNTRIES, OTHER_NOTE, isCountry } from "@/catalog/regions";
 import { solderLine } from "@/landing/claims";
 import { useProject } from "@/model/store";
+import { WIRE_LENGTH, wireToBuy } from "@/geometry/wiring";
 import { useDerived } from "../derive";
+import { useOpened } from "../state";
 import { slotFilled } from "../ext";
 import { Slot } from "../ext/Slot";
+
+/** A body too big for the usual jumper wires needs longer ones. */
+export function LongWires() {
+  const opened = useOpened();
+  const buy = opened && wireToBuy(opened.inside.routes);
+  if (!buy || buy === WIRE_LENGTH) return null;
+  return (
+    <p className="note" role="note">
+      This body is bigger than usual: buy {buy / 10} cm jumper wires, not {WIRE_LENGTH / 10} cm ones.
+    </p>
+  );
+}
 
 export function PartsStep() {
   const { project } = useDerived();
@@ -39,6 +53,7 @@ export function PartsStep() {
           ))}
         </select>
       </label>
+      <LongWires />
       <Slot name="parts.top" />
       <table className="bom">
         <thead>

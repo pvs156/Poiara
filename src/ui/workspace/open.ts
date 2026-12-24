@@ -1,10 +1,10 @@
-/** Ways from the chat and the Bot tab to where something is done. On a phone they show the bot side too. */
+/** Ways from the chat and the Bot tab to where something is done. */
+import { NARROW } from "../shell/useNarrow";
 import { useUi, type Jump, type Tab } from "../state";
 
 export function openTab(tab: Tab): void {
   const ui = useUi.getState();
   ui.setTab(tab);
-  ui.setNarrowView("bot");
   // The button that was pressed may be gone: the focus goes to the tab, unless the tab has put it somewhere itself.
   setTimeout(() => {
     const panel = document.getElementById(`panel-${tab}`);
@@ -17,9 +17,8 @@ export function openRule(to: Jump["to"], ruleId: string): void {
 }
 /** To the chat, with the cursor in the message box. */
 export function openChat(): void {
-  const ui = useUi.getState();
-  ui.setChatOpen(true);
-  ui.setNarrowView("chat");
+  // A panel covers the chat on a phone.
+  if (window.matchMedia(NARROW).matches) useUi.getState().setTab("bot");
   // The box may only be drawn by the changes above.
   setTimeout(() => document.querySelector<HTMLElement>(".composer textarea")?.focus());
 }

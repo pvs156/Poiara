@@ -61,27 +61,27 @@ afterEach(() => {
 describe("sendChat", () => {
   it("Claude path: posts the turns, applies the edits once, shows notes and allows undo", async () => {
     const t = await load();
-    const edits: Edit[] = [{ kind: "set_size", param: "width", value: 120 }, { kind: "rename", name: "Desk Buddy" }];
+    const edits: Edit[] = [{ kind: "set_size", param: "width", value: 130 }, { kind: "rename", name: "Desk Buddy" }];
     fetchMock.mockImplementation(() => reply({ reply: "Wider, and named.", edits, source: "claude" }));
     const rev0 = t.s().rev;
-    await t.sendChat("make it 120 wide and call it Desk Buddy");
+    await t.sendChat("make it 130 wide and call it Desk Buddy");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/chat");
     const body = JSON.parse(init.body);
-    expect(body.turns).toEqual([{ role: "user", text: "make it 120 wide and call it Desk Buddy" }]);
+    expect(body.turns).toEqual([{ role: "user", text: "make it 130 wide and call it Desk Buddy" }]);
     expect(typeof body.summary).toBe("string");
     expect(body.built).toBe(false);
     expect(body.doc.shell.styleId).toBe("rounded-cube");
 
-    expect(t.s().project.shell.params.width).toBe(120);
+    expect(t.s().project.shell.params.width).toBe(130);
     expect(t.s().designs.find((d) => d.id === t.id)!.name).toBe("Desk Buddy");
     expect(t.s().rev).toBe(rev0 + 1);
     expect(t.history().map((m) => m.role)).toEqual(["user", "assistant"]);
     const a = t.last();
     // written from the design before and after, not the planner's words
-    expect(a.text).toMatch(/^Width [\d.]+ → 120 mm\. It is now called "Desk Buddy"\.$/);
+    expect(a.text).toMatch(/^Width [\d.]+ → 130 mm\. It is now called "Desk Buddy"\.$/);
     expect(a.undoId).toBeTruthy();
     expect(t.canUndo(a.undoId!)).toBe(true);
     expect(t.undoFor(a.undoId!)!.rev).toBe(t.s().rev);
@@ -138,11 +138,11 @@ describe("sendChat", () => {
     t.s().set({ installedAt: "2026-12-20T00:00:00.000Z" });
     const before = structuredClone(t.s().project);
     const rev0 = t.s().rev;
-    fetchMock.mockImplementation(() => reply({ reply: "I can make it 110 wide.", edits: [{ kind: "set_size", param: "width", value: 110 }], source: "claude" }));
-    await t.sendChat("make it 110 wide");
+    fetchMock.mockImplementation(() => reply({ reply: "I can make it 125 wide.", edits: [{ kind: "set_size", param: "width", value: 125 }], source: "claude" }));
+    await t.sendChat("make it 125 wide");
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).built).toBe(true);
     const ask = t.last();
-    expect(ask.pending).toEqual({ edits: [{ kind: "set_size", param: "width", value: 110 }] });
+    expect(ask.pending).toEqual({ edits: [{ kind: "set_size", param: "width", value: 125 }] });
     expect(ask.text).toContain(BUILT_CONFIRM);
     expect(t.s().project).toEqual(before);
     expect(t.s().rev).toBe(rev0);
@@ -153,10 +153,10 @@ describe("sendChat", () => {
     expect(t.last().text).toBe("OK, I left it as it is.");
     expect(t.history().find((m) => m.id === ask.id)!.pending).toBeUndefined();
 
-    await t.sendChat("make it 110 wide");
+    await t.sendChat("make it 125 wide");
     const ask2 = t.last();
     t.confirmPending(ask2.id, true);
-    expect(t.s().project.shell.params.width).toBe(110);
+    expect(t.s().project.shell.params.width).toBe(125);
     expect(t.s().rev).toBe(rev0 + 1);
     expect(t.last().undoId).toBeTruthy();
     expect(t.canUndo(t.last().undoId!)).toBe(true);

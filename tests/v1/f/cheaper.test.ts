@@ -98,7 +98,7 @@ describe("cheaperVariants", () => {
     expect(saved(doc)).toEqual(before);
   });
   it("offers the same versions when the body is too small for its parts", () => {
-    const tight = { ...all, shell: { ...all.shell, params: { ...all.shell.params, width: 60 } } };
+    const tight = { ...all, shell: { ...all.shell, params: { ...all.shell.params, width: 80 } } };
     expect(cheaperVariants(input(tight, 45))).toEqual(cheaperVariants(input(all, 45)));
   });
 });

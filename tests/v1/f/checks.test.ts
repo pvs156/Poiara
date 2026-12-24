@@ -133,7 +133,7 @@ describe("f.wiring", () => {
 });
 
 describe("f.fit and f.pin-assignment", () => {
-  const tight: ProjectDoc = { ...clock, shell: { ...clock.shell, params: { ...clock.shell.params, width: 40 } } };
+  const tight: ProjectDoc = { ...clock, shell: { ...clock.shell, params: { ...clock.shell.params, width: 40, cornerRadius: 6 } } };
   it("fail from what the app already found, without blocking twice", () => {
     const fit = row(tight, "f.fit");
     expect(fit.status).toBe("fail");

@@ -13,6 +13,8 @@ vi.mock("@/geometry/coupons", () => ({
   buildCoupons: (_p: unknown, solids: { body: string }) => [{ id: "screen-mount", from: "body", positions: new Float32Array(9), volume: 1, cutFrom: solids.body }],
 }));
 
+vi.mock("@/geometry/inside", () => ({ cutOpen: (_p: unknown, solids: { body: string }) => ({ inside: { cutFrom: solids.body }, issues: [] }) }));
+
 import { createServer } from "@/geometry/serve";
 import { bot } from "./mesh";
 
@@ -55,6 +57,19 @@ describe("the CAD worker", () => {
     await serve({ id: 1, project: doc, want: "coupons" });
     await serve({ id: 2, project: doc, want: "coupons" });
     expect(built.solids).toBe(1);
+  });
+  it("cuts the design open, and plans its wires, from the solids it just built", async () => {
+    const serve = createServer();
+    const doc = bot("pod");
+    await serve({ id: 1, project: doc });
+    expect((await serve({ id: 2, project: doc, want: "inside" })).result).toEqual({ opened: { inside: { cutFrom: "solids 1" }, issues: [] } });
+    expect(built.solids).toBe(0);
+  });
+  it("plans the wires again when only they changed", async () => {
+    const serve = createServer();
+    const doc = bot("pod");
+    await serve({ id: 1, project: doc });
+    expect((await serve({ id: 2, project: { ...doc, pins: [] }, want: "inside" })).result).toMatchObject({ opened: { inside: { cutFrom: "solids 1" } } });
   });
 });
 
@@ -132,5 +147,25 @@ describe("asking the CAD worker from the page", () => {
     expect(started).toBe(2);
     answer({ id: sent[2].id, ok: true, coupons: [] });
     await third;
+  });
+  it("a newer build stops the wire planning of the design before it", async () => {
+    const c = await client();
+    const old = c.openInWorker(bot("pod"));
+    const said = expect(old).rejects.toThrow(c.SupersededError);
+    const now = c.buildInWorker(bot("pod"));
+    await said;
+    expect(stopped).toBe(1);
+    expect(sent.map((m) => m.want)).toEqual(["inside", undefined]);
+    answer({ id: sent[1].id, ok: true, pieces: ["p"] });
+    expect(await now).toEqual(["p"]);
+  });
+  it("planning the wires waits for the build, and doesn't drop it", async () => {
+    const c = await client();
+    const pieces = c.buildInWorker(bot("pod"));
+    const opened = c.openInWorker(bot("pod"));
+    answer({ id: sent[0].id, ok: true, pieces: ["p"] });
+    answer({ id: sent[1].id, ok: true, opened: { issues: [] } });
+    expect(await pieces).toEqual(["p"]);
+    expect(await opened).toEqual({ issues: [] });
   });
 });

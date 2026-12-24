@@ -2,6 +2,8 @@
 import { sayRule, sayWhen } from "@/behavior/say";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
+import { partSpec } from "@/catalog/partSpecs";
+import { bomRows } from "@/derive/selectParts";
 import { shownDone } from "@/guide/progress";
 import { buildGuide } from "@/guide/steps";
 import { EXCLUSIONS } from "@/derive/resolve";
@@ -39,11 +41,23 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const shown = shownDone(doc, steps);
   const done = steps.filter((s) => shown.has(s.id)).map((s) => s.title);
 
+  const stripped = doc.pins.filter((x) => x.partId === "usbc-power-in").length;
+  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
+  const building = doc.parts.length
+    ? [
+        `Wiring: ${doc.pins.length} jumper wires. ${stripped ? `${stripped} of them need one end cut and stripped for a screw terminal, the rest push on` : "They push on"}. The build guide shows each one`,
+        ...(loose.length ? [`Soldering: these may come with loose pins that need soldering: ${loose.join(", ")}. Buying them with pins fitted avoids it`] : []),
+        `Build guide: ${steps.length} steps`,
+      ]
+    : [];
+
   const head = [
     `Name: ${capped}`,
     `Body: ${style.name}, ${roundMm(p.width)} × ${roundMm(p.depth)} × ${roundMm(p.height)} mm, corner radius ${roundMm(p.cornerRadius)} mm, head height ${roundMm(p.headHeight)} mm, neck gap ${roundMm(p.neckGap)} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
     `Ruled out: ${exclusionsOf(doc).length ? exclusionsOf(doc).map((x) => EXCLUSIONS[x].name).join(", ") : "nothing"}`,
     ...(doc.behavior?.rules ?? []).map((r) => oneLine(`Rule ${r.id} (${r.on ? "on" : "off"}): ${sayRule(r)} ${sayWhen(r.when)}`)),
+    ...(doc.parts.length ? [`Parts cost: about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} in all (US prices, before shipping and plastic)`] : []),
+    ...building,
     `Features: ${features.length ? features.join(", ") : "none"}`,
   ];
   const tail = [

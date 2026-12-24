@@ -1,63 +1,29 @@
 "use client";
 import { useRef, useState } from "react";
-import { useModel, pieceCountPrefix, modelIsCurrent, modelKey } from "../state";
+import { useModel, pieceCountPrefix, modelKey } from "../state";
 import { useDerived } from "../derive";
 import { recordedWith } from "@/history/recorded";
 import { useProject, exportProjectJson, importProjectJson } from "@/model/store";
-import { buildPack, packName } from "@/export/buildPack";
-import { loadFirmware, useFirmware } from "@/firmware/useFirmware";
+import { useFirmware } from "@/firmware/useFirmware";
 import { bomRows } from "@/derive/selectParts";
 import type { Tab } from "../state";
 import type { Blocker } from "../workspace/blockers";
-import { ReadinessNote, useReadiness } from "../Readiness";
+import { ReadinessNote } from "../Readiness";
 import { StatusLines } from "../check/StatusLines";
 import { useStatus } from "../check/useStatus";
 import { ExportBlockers } from "../workspace/ExportBlockers";
 import { Slot } from "../ext/Slot";
-import { emit } from "../ext/events";
-import { useChecks } from "../ext/useChecks";
-import { displayName } from "@/model/designs";
-import { designSnapshot, revisionOf } from "@/model/v1/revision";
-import { useInventory } from "@/stores/inventory";
-
-function save(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
+import { save, usePack } from "./usePack";
 
 export function ExportStep({ onStartGuide, blockers, onGo }: { onStartGuide: () => void; blockers: Blocker[]; onGo: (t: Tab) => void }) {
   const { project, issues } = useDerived();
   const model = useModel();
-  const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const current = modelIsCurrent(model, modelKey(project), issues.length);
-  const ready = current && blockers.length === 0;
-  const readiness = useReadiness();
+  const { busy, ready, download } = usePack(blockers.length);
   const { state: fwState } = useFirmware();
   const total = bomRows(project.parts, project.region ?? "US").reduce((a, r) => a + r.total, 0);
-  const checks = useChecks();
   const status = useStatus();
-
-  const download = async () => {
-    setBusy("Packing…");
-    try {
-      // The design as it is at the press: the pack, its manifest and the event all describe this one.
-      const { project: p, designs, openId } = useProject.getState();
-      const design = designs.find((x) => x.id === openId) ?? designs[0];
-      const at = new Date().toISOString();
-      const f = await loadFirmware();
-      const extra = { designName: displayName(design), checks, inventory: useInventory.getState().data.items, createdAt: at };
-      save(await buildPack(p, model.pieces!, f, useModel.getState().stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness, extra), packName(p));
-      emit("pack:downloaded", { designId: design.id, revision: revisionOf(p), snapshot: designSnapshot(p), at });
-    } finally {
-      setBusy(null);
-    }
-  };
 
   return (
     <section>

@@ -2,7 +2,7 @@ import type { ProjectDoc, PinAssignment } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import type { AnimSpec, CameraView } from "@/ui/Viewer";
 import { getPart } from "@/catalog/parts";
-import { STYLES } from "@/geometry/styles";
+import { STYLES, piecesOf } from "@/geometry/styles";
 import { buyLinks } from "@/catalog/regions";
 import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
 
@@ -91,9 +91,10 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
   const mic = has(p, "mic-inmp441");
   const style = STYLES[p.shell.styleId];
   const buttonOnHead = p.shell.styleId === "rounded-cube";
-  const allPieces: PieceName[] = style.pieces.filter((x) => x !== "pin" || servo);
+  const allPieces: PieceName[] = piecesOf(p);
+  const frame = allPieces.includes("frame");
   // The pieces on screen while wiring: the body and, on a nodding body, the head and neck.
-  const wirePieces: PieceName[] = style.pieces.filter((x) => x !== "back" && x !== "pin");
+  const wirePieces: PieceName[] = allPieces.filter((x) => x !== "back" && x !== "pin");
 
   steps.push({
     id: "kit",
@@ -119,9 +120,10 @@ export function buildGuide(p: ProjectDoc): GuideStep[] {
       "Remove any support material and brim, especially around the screen window and the holes.",
       servo ? "Test-fit the printed pin: it should slide through the hinge post with a little friction. Sand it lightly if it sticks." : "Check the back plate sits flush in the back opening.",
       ...(style.nods ? ["Screw the neck piece into the head: its two tabs sit inside the head's side walls, one small screw through each side."] : []),
+      ...(frame ? [`Press the screen frame into the shallow recess on the front of the ${style.nods ? "head" : "body"}, with a small dab of glue in each corner.`] : []),
       "Test-fit each part in its pocket before wiring anything.",
     ],
-    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", ...(style.nods ? ["2 small screws"] : [])],
+    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", ...(style.nods ? ["2 small screws"] : []), ...(frame ? ["Hot glue"] : [])],
     scene: { pieces: allPieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
   });
 

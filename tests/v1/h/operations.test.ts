@@ -16,6 +16,9 @@ const designs = [["a nodding design", cube], ["a Pod", pod]] as const;
 const wired = [...designs, ["a design with no screen", noScreen], ["a design from before the power hub", LEGACY_DOC as unknown as ProjectDoc]] as const;
 const step = (steps: GuideStep[], id: string) => steps.find((s) => s.id === id)!;
 
+/** The same designs with the bodies they had when those ticks were saved: before the soft finish and its screen frame. */
+const oldBody = (doc: ProjectDoc): ProjectDoc => ({ ...doc, shell: { ...doc.shell, params: { ...doc.shell.params, edgeRadius: undefined } } });
+
 /** Fingerprints of the ticks and answers saved before this stream landed, computed at the foundation commit. */
 const BEFORE = {
   cube: {
@@ -61,7 +64,7 @@ describe("operationsFor", () => {
 });
 
 describe("existing ticks and answers stay valid", () => {
-  it.each([["cube", cube], ["pod", pod]] as const)("%s: every step ticked before this stream is still done, and none is marked changed", (key, doc) => {
+  it.each([["cube", oldBody(cube)], ["pod", oldBody(pod)]] as const)("%s: every step ticked before this stream is still done, and none is marked changed", (key, doc) => {
     const steps = buildGuide(doc);
     const stamps = BEFORE[key].steps;
     expect(steps.map((s) => s.id).sort()).toEqual(Object.keys(stamps).sort());
@@ -71,7 +74,7 @@ describe("existing ticks and answers stay valid", () => {
   });
   /** Reworded since: each keeps its old words in `was`, so the fingerprint of those words must still be the saved one. */
   const REWORDED = ["wifi", "power", "wire-buzzer-passive-12mm", "wire-amp-max98357a"];
-  it.each([["cube", cube], ["pod", pod]] as const)("%s: only the listed steps were reworded, and each keeps its old words; reading a step's operations changes no fingerprint", (key, doc) => {
+  it.each([["cube", oldBody(cube)], ["pod", oldBody(pod)]] as const)("%s: only the listed steps were reworded, and each keeps its old words; reading a step's operations changes no fingerprint", (key, doc) => {
     for (const s of buildGuide(doc)) {
       const before = stepFingerprint(s);
       operationsFor(s);
@@ -81,7 +84,7 @@ describe("existing ticks and answers stay valid", () => {
       expect(stepFingerprint({ ...s, ...s.was }), s.id).toBe((BEFORE[key].steps as Record<string, string>)[s.id]);
     }
   });
-  it.each([["cube", cube], ["pod", pod]] as const)("%s: every answer given before this stream still counts", (key, doc) => {
+  it.each([["cube", oldBody(cube)], ["pod", oldBody(pod)]] as const)("%s: every answer given before this stream still counts", (key, doc) => {
     const tests = testsFor(doc);
     const saved = Object.fromEntries(Object.entries(BEFORE[key].tests).map(([id, fp]) => [id, { answer: "no" as const, fp }]));
     expect(testAnswers({ ...doc, guide: { ...doc.guide, tests: saved } }, tests)).toEqual(Object.fromEntries(Object.keys(saved).map((id) => [id, "no"])));
@@ -92,11 +95,19 @@ describe("existing ticks and answers stay valid", () => {
   });
 });
 
+describe("the screen frame", () => {
+  it.each(designs)("%s: is pressed in while the pieces are prepared, only when the design has one", (_n, doc) => {
+    const says = (d: ProjectDoc) => step(buildGuide(d), "prep").instructions.some((l) => l.startsWith("Press the screen frame"));
+    expect(says(doc)).toBe(true);
+    expect(says(oldBody(doc))).toBe(false);
+  });
+});
+
 describe("toolsFor", () => {
   it("lists the tools a step's needs name, and only those", () => {
     const steps = buildGuide(cube);
     expect(toolsFor(step(steps, "kit"))).toEqual(["Small Phillips screwdriver", "A USB-C cable that carries data (not charge-only)", "A computer with Chrome or Edge"]);
-    expect(toolsFor(step(steps, "prep"))).toEqual(["Flush cutters or pliers", "Fine sandpaper (optional)"]);
+    expect(toolsFor(step(steps, "prep"))).toEqual(["Flush cutters or pliers", "Fine sandpaper (optional)", "Hot glue"]);
     expect(toolsFor(step(steps, "power"))).toEqual(["Small screwdriver", "Hot glue or double-sided tape", "Wire stripper"]);
     expect(toolsFor(step(steps, "flash"))).toEqual(["USB-C data cable", "Chrome or Edge"]);
     expect(toolsFor(step(steps, "wifi"))).toEqual(["Your phone"]);

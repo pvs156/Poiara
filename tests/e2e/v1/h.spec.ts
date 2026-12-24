@@ -8,7 +8,7 @@ import { buildGuide } from "../../../src/guide/steps";
 import { savePosition } from "../../../src/commission/resume";
 import { addAuthenticator, copyCredentials } from "../webauthn";
 import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
-import { openGuide } from "../panel";
+import { more, openGuide, openMore, openShelf } from "../panel";
 
 function design(features: FeatureId[], style: StyleId): ProjectDoc {
   const start = newProject("a desk bot");
@@ -151,7 +151,7 @@ test("without Web Serial, the install step hands over to a computer in three way
   const computer = await browser.newContext({ baseURL: new URL("/", page.url()).href, viewport: { width: 1280, height: 800 } });
   const there = await computer.newPage();
   await fresh(there);
-  await there.getByRole("button", { name: "New project" }).click();
+  await openShelf(there);
   const chooser = there.waitForEvent("filechooser");
   await there.getByRole("button", { name: "Open project file" }).click();
   await (await chooser).setFiles(await file.path());
@@ -178,10 +178,12 @@ test("signing in on the install step brings the design, and the place in it, to 
   await copyCredentials(passkey, await addAuthenticator(there));
   await fresh(there);
   const bar = there.locator("header.topbar");
+  await openMore(there);
   await bar.getByRole("button", { name: "Sign in", exact: true }).click();
   await there.getByRole("dialog", { name: "Sign in to Poiara" }).getByRole("button", { name: "Sign in with a passkey" }).click();
+  await openMore(there);
   await expect(bar.getByRole("button", { name: "Account" })).toBeVisible();
-  await bar.getByRole("button", { name: "Projects" }).click();
+  await more(there, "Projects");
   await there.getByRole("dialog", { name: "Projects" }).getByRole("listitem").filter({ hasText: "My nodder" }).getByRole("button", { name: "Open" }).click();
   await openGuide(there);
   await expect(there.getByRole("heading", { name: buildGuide(nodding).find((s) => s.id === "flash")!.title })).toBeVisible();

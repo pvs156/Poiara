@@ -3,6 +3,7 @@ import { getPart } from "@/catalog/parts";
 import { assignPins, wiringSvg, pinTable, PinError, FORBIDDEN_GPIO, SIGNAL_POOL } from "@/derive/assignPins";
 import { selectParts } from "@/derive/selectParts";
 import { withDependencies } from "@/ai/mapPrompt";
+import { readSentence } from "@/landing/reader";
 import { FEATURE_IDS } from "@/model/ids";
 import type { PartId } from "@/model/ids";
 
@@ -122,4 +123,11 @@ describe("power through the hub", () => {
     expect(at("ips-2.4-st7789", "VCC")).toBe("HUB-3V3");
     expect(at("mic-inmp441", "L/R")).toBe("HUB-GND");
   });
+});
+
+it("the diagram's part names fit their boxes: the details in brackets are for the table", () => {
+  const { doc } = readSentence("Build a desk robot with a friendly face, a clock and a head that nods");
+  const svg = wiringSvg(doc.parts, doc.pins);
+  expect(svg).toContain(">2.4&quot; IPS colour screen</text>");
+  expect(svg).not.toMatch(/ST7789|screw terminals/);
 });

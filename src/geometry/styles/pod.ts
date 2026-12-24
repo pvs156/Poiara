@@ -2,7 +2,7 @@ import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
 import type { FitIssue, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, PIN_DEPTH, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
+import { W, C, BOARD_LIFT, PIN_DEPTH, DUPONT, edgeOf, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
 
 /**
  * The Pod: one soft block on two feet, a big colour screen, the button in a stub on top.
@@ -19,6 +19,7 @@ export const POD = {
   grilleD: 24,
   grilleHoleD: 2.5,
   lip: 2,
+  visor: [13, 8] as [number, number],
   windowAt: 0.58,
   logo: 7,
   logoDepth: 0.6,
@@ -44,14 +45,16 @@ export function podScreenWindow(p: ShellParams, part: Part): ScreenWindow {
   const cz = POD.foot + POD.windowAt * p.height;
   const zc = cz - v.offY;
   const yf = -p.depth / 2 + POD.lip + 1 + C;
+  // With its own frame the recess is wider: a dark visor round the picture.
+  const [rw, rh] = edgeOf(p) ? [POD.visor[0], POD.visor[1]] : [POD.lip, POD.lip];
   return {
     board: box([-sw / 2, yf, zc - sh / 2], [sw / 2, yf + st, zc + sh / 2]),
     cx: v.offX,
     cz,
     w: v.w,
     h: v.h,
-    recessW: v.w + 2 * POD.lip,
-    recessH: v.h + 2 * POD.lip,
+    recessW: v.w + 2 * rw,
+    recessH: v.h + 2 * rh,
   };
 }
 
@@ -86,9 +89,9 @@ export const podStyle: StyleDef = {
   name: "Pod",
   blurb: "One soft block with a big colour screen. No neck, no nod.",
   // Today's 90 × 80 × 92 grown evenly by 1.38 so the power hub fits on the floor in front of the board (0.5 mm steps).
-  defaults: { width: 124, depth: 110.5, height: 127, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1, color: "#e9603f" },
+  defaults: { width: 124, depth: 110.5, height: 127, cornerRadius: 18, headHeight: 0, neckGap: 0, faceScale: 1, color: "#e9603f", edgeRadius: 3 },
   buttonOn: "body",
-  pieces: ["body", "back"],
+  pieces: ["body", "back", "frame"],
   nods: false,
   display: "ips-2.4-st7789",
   unavailable: { nod: "The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod." },

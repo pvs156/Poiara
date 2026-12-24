@@ -68,7 +68,7 @@ function Label({ text, template }: { text: string; template: Template }) {
   };
 
   return (
-    <div className="lib-from" ref={box}>
+    <div className="lib-from" ref={box} data-stays>
       <button ref={button} type="button" className="lib-label" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={text} title={text} onClick={toggle}>
         <span className="lib-caret" aria-hidden>
           ▾

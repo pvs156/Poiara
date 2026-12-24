@@ -30,6 +30,7 @@ const NODDING: Record<PieceName, { turn: TurnName; lay: string }> = {
   neck: { turn: "frontDown", lay: "as exported, lying on its flat front face" },
   back: { turn: "backDown", lay: "as exported, outside face on the bed" },
   pin: { turn: "capDown", lay: "as exported, standing on its cap" },
+  frame: { turn: "frontDown", lay: "as exported, lying on its front face; print it in black or another dark plastic" },
 };
 const ONE_BLOCK: Partial<typeof NODDING> = {
   body: { turn: "frontDown", lay: "as exported, front face on the bed (the screen window points down)" },

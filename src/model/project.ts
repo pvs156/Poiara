@@ -23,6 +23,12 @@ export const ShellParamsSchema = z.object({
   neckGap: z.number(),
   faceScale: z.number(),
   color: z.string(),
+  /**
+   * The soft finish: how far the top edges are rounded over (mm; on the Pod, the front edge's bevel). It also gives the
+   * screen its own printed frame. Set by a body's defaults. A design saved without it keeps the body it had: a
+   * reprinted piece must still mate with the others.
+   */
+  edgeRadius: z.number().optional(),
 });
 export type ShellParams = z.infer<typeof ShellParamsSchema>;
 

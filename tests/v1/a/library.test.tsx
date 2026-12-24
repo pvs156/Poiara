@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 
 import { ext } from "@/ui/ext/streams/a";
 import { EmptyState } from "@/ui/workspace/EmptyState";
@@ -54,9 +54,9 @@ function expectCards() {
 }
 
 describe("library cards", () => {
-  it("fill the empty state, under the describe-your-bot card, with everything a card must say", async () => {
-    m = await mount(<EmptyState styleId="rounded-cube" />);
-    expect(m.host.textContent).toContain("Describe your bot on the left to start");
+  it("fill the page of ready designs, with everything a card must say", async () => {
+    m = await mount(<EmptyState />);
+    expect(m.host.textContent).toContain("Ready designs");
     expectCards();
   });
   it("are in the Library dialog too, and choosing one closes it", async () => {
@@ -77,18 +77,17 @@ describe("opening a template", () => {
     const id = store().openId;
     store().set({ region: "GB" });
     useUi.getState().setTab("parts");
-    useUi.getState().setNarrowView("chat");
-    m = await mount(<EmptyState styleId="rounded-cube" />);
+    m = await mount(<EmptyState />);
     await click(button(m.host, "Customize Desk clock"));
     expect(store().designs).toHaveLength(1);
     expect(store().openId).toBe(id);
     expect(store().project.template).toEqual({ id: "desk-clock", version: 1 });
     expect(templateStatus(store().project)).toEqual({ kind: "matches", diffs: [] });
     expect(store().project.region).toBe("GB");
-    expect([useUi.getState().tab, useUi.getState().mode, useUi.getState().narrowView]).toEqual(["bot", "design", "bot"]);
+    expect([useUi.getState().tab, useUi.getState().mode]).toEqual(["bot", "design"]);
   });
   it("Build opens it on the Export tab", async () => {
-    m = await mount(<EmptyState styleId="rounded-cube" />);
+    m = await mount(<EmptyState />);
     await click(button(m.host, "Build Reminder bot"));
     expect(store().project.template).toEqual({ id: "reminder-bot", version: 1 });
     expect(useUi.getState().tab).toBe("export");

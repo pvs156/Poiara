@@ -2,6 +2,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { BuiltPiece } from "@/geometry/build";
+import type { OpenedDesign } from "@/geometry/inside";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
 import { TAB_IDS, type TabId } from "@/model/v1/tabs";
@@ -10,7 +11,7 @@ import { TAB_IDS, type TabId } from "@/model/v1/tabs";
  * "simulate" show only once the stream that owns them registers a panel (src/ui/ext). */
 export const TABS = TAB_IDS;
 export type Tab = TabId;
-export const TAB_LABEL: Record<Tab, string> = { bot: "Bot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
+export const TAB_LABEL: Record<Tab, string> = { bot: "Robot", parts: "Parts", wiring: "Wiring", check: "Check", behavior: "Behavior", simulate: "Simulate", code: "Code", export: "Export" };
 
 /** The three steps the tabs are shown under. The ids and what each tab holds are unchanged. */
 export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; tabs: Tab[] }[] = [
@@ -21,24 +22,17 @@ export const TAB_GROUPS: { id: "preview" | "prepare" | "build"; label: string; t
 export const groupOf = (t: Tab) => TAB_GROUPS.find((g) => g.tabs.includes(t))!;
 
 export type Mode = "design" | "guide";
-export type NarrowView = "chat" | "bot";
 
 export type Jump = { to: "edit-rule" | "preview-rule"; ruleId: string };
 
 type UiState = {
   tab: Tab;
-  /** The chat panel is open (desktop); remembered. */
-  chatOpen: boolean;
-  /** Which side shows on a narrow screen. */
-  narrowView: NarrowView;
   mode: Mode;
   /** A rule the tab being opened should start from: Behavior opens its editor, Simulate goes to its first moment. The
    * tab that acts on it clears it. Not saved. */
   jump: Jump | null;
   setJump: (j: Jump | null) => void;
   setTab: (t: Tab) => void;
-  setChatOpen: (open: boolean) => void;
-  setNarrowView: (v: NarrowView) => void;
   setMode: (m: Mode) => void;
 };
 
@@ -49,34 +43,28 @@ export function startFresh() {
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab("bot");
-  ui.setNarrowView("chat");
 }
 
 export const useUi = create<UiState>()(
   persist(
     (set) => ({
       tab: "bot",
-      chatOpen: true,
-      narrowView: "chat",
       mode: "design",
       jump: null,
       setJump: (jump) => set({ jump }),
       setTab: (tab) => set({ tab }),
-      setChatOpen: (chatOpen) => set({ chatOpen }),
-      setNarrowView: (narrowView) => set({ narrowView }),
       setMode: (mode) => set({ mode }),
     }),
     {
       name: "poiara.ui.v1",
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ tab: s.tab, chatOpen: s.chatOpen, mode: s.mode }),
+      partialize: (s) => ({ tab: s.tab, mode: s.mode }),
       // Only known fields with valid values: an old wizard `step` is ignored.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<Record<keyof UiState, unknown>>;
         return {
           ...current,
           ...(isTab(p.tab) ? { tab: p.tab } : {}),
-          ...(typeof p.chatOpen === "boolean" ? { chatOpen: p.chatOpen } : {}),
           ...(p.mode === "design" || p.mode === "guide" ? { mode: p.mode } : {}),
         };
       },
@@ -90,16 +78,28 @@ type ModelState = {
   builtKey?: string;
   status: "idle" | "building" | "ready" | "error";
   error?: string;
+  /** The design cut open with its wires planned, some seconds after `pieces`. `openedKey`: the `wiredKey` it is of. */
+  opened: OpenedDesign | null;
+  openedKey?: string;
   /** Step id → PNG data URL, captured while the guide is shown; used for the printable guide. Of the open design as it
    * is now: opening another one, or changing what the pictures show, empties it (below). */
   stills: Record<string, string>;
   set: (s: Partial<Omit<ModelState, "set">>) => void;
 };
-export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", stills: {}, set: (s) => set(s) }));
+export const useModel = create<ModelState>()((set) => ({ pieces: null, status: "idle", opened: null, stills: {}, set: (s) => set(s) }));
 
 /** What the printable model is built from: the same inputs the builder watches. */
 export function modelKey(project: Pick<ProjectDoc, "parts" | "shell" | "layout">): string {
   return JSON.stringify([project.parts, project.shell, project.layout]);
+}
+
+/** What the open view is made from: the model, and which pins the wires join. */
+export const wiredKey = (project: Pick<ProjectDoc, "parts" | "shell" | "layout" | "pins">): string => `${modelKey(project)}${JSON.stringify(project.pins)}`;
+
+/** The open design cut open, or null while that is not worked out for the design as it is now. */
+export function useOpened(): OpenedDesign | null {
+  const key = useProject((s) => wiredKey(s.project));
+  return useModel((s) => (s.openedKey === key ? s.opened : null));
 }
 
 /** Everything a step's picture shows: the model and the wires, of the design that is open. */

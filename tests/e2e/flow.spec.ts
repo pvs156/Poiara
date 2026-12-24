@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 import { selectParts } from "../../src/derive/selectParts";
 import { assignPins } from "../../src/derive/assignPins";
+import { expectOpen, more, panel, showPanel } from "./panel";
 
 /** A fresh /make, then the first chat message starts the design. */
 async function startWith(page: Page, sentence: string) {
@@ -11,21 +12,20 @@ async function startWith(page: Page, sentence: string) {
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill(sentence);
   await box.press("Enter");
-  await expect(page.getByRole("tablist", { name: "Your bot" })).toBeVisible();
+  await expectOpen(page);
 }
-const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
-const adjust = (page: Page) => page.getByRole("button", { name: "Adjust", exact: true });
+const adjust = (page: Page) => more(page, "Adjust");
 
 test("chat → adjust → export, with a fit error on a too-small width", async ({ page }) => {
   await startWith(page, "a cute desk robot that shows the time, reminds me of things and nods");
-  await adjust(page).click();
+  await adjust(page);
   await expect(page.getByLabel("Show the time")).toBeChecked();
 
-  await tab(page, "Parts").click();
+  await showPanel(page, "Parts");
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
-  await expect(page.getByText("ESP32-S3 DevKitC-1 board")).toBeVisible();
+  await expect(page.getByRole("table").getByText("ESP32-S3 DevKitC-1 board")).toBeVisible();
 
-  await tab(page, "Bot").click();
+  await showPanel(page, "Bot");
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
@@ -34,18 +34,18 @@ test("chat → adjust → export, with a fit error on a too-small width", async 
   await width.fill("50");
   await width.press("Tab");
   await expect(page.getByRole("main").getByRole("alert").first()).toContainText(/width/i);
-  await tab(page, "Export").click();
+  await showPanel(page, "Export");
   await expect(page.getByRole("button", { name: "Download build pack" })).toBeDisabled();
   await expect(page.getByRole("list", { name: "Before you export" })).toContainText(/width/i);
-  await tab(page, "Bot").click();
-  await width.fill("112"); // not the default 109: a model that already matches the design is kept, so only a new width rebuilds. At 84 the placer has no room for the power hub
+  await showPanel(page, "Bot");
+  await width.fill("128"); // not the default 120: a model that already matches the design is kept, so only a new width rebuilds.
   await width.press("Tab");
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("model-status")).toHaveText("Building model…");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
 
-  for (const [t, h] of [["Wiring", "Wiring"], ["Code", "Code"], ["Export", "Export"]]) {
-    await tab(page, t).click();
+  for (const [t, h] of [["Wiring", "Wiring"], ["Export", "Export"]]) {
+    await showPanel(page, t);
     await expect(page.getByRole("heading", { name: h, level: 1 })).toBeVisible();
   }
   await expect(page.getByRole("list", { name: "Before you export" })).toHaveCount(0);
@@ -56,7 +56,7 @@ test("chat → adjust → export, with a fit error on a too-small width", async 
 
 test("Buying in switches every parts link", async ({ page }) => {
   await startWith(page, "a desk robot that shows the time");
-  await tab(page, "Parts").click();
+  await showPanel(page, "Parts");
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
 
   const picker = page.getByLabel("Buying in:");
@@ -70,11 +70,11 @@ test("Buying in switches every parts link", async ({ page }) => {
 
 test("Code shows the bot's settings, not a compiler", async ({ page }) => {
   await startWith(page, "a desk robot that shows the time, has a face and nods");
-  await tab(page, "Code").click();
-  await expect(page.getByRole("heading", { name: "Code", level: 1 })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Your bot's settings" })).toBeVisible();
+  await showPanel(page, "Code");
+  await expect(panel(page, "Code")).toBeVisible();
+  await expect(panel(page, "Code").getByRole("button", { name: "settings.json" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("settings-summary")).toHaveText(/^Features: .*clock.* · 2\.4in display on GPIO\d+\/\d+\/\d+\/\d+\/\d+\/\d+/);
-  await expect(page.getByRole("link", { name: "See the firmware source" })).toHaveAttribute("href", "https://github.com/pvs156/Poiara/tree/main/firmware/poiara");
+  await expect(page.getByRole("link", { name: "open firmware" })).toHaveAttribute("href", "https://github.com/pvs156/Poiara/tree/main/firmware/poiara");
   await expect(page.getByRole("button", { name: "Compile" })).toHaveCount(0);
 });
 
@@ -89,25 +89,25 @@ test.describe("a time zone Poiara doesn't know yet", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });
   test("the Code tab says the clock will skip daylight saving", async ({ page }) => {
     await startWith(page, "a desk robot that shows the time");
-    await tab(page, "Code").click();
+    await showPanel(page, "Code");
     await expect(page.getByRole("note")).toContainText(/Your time zone \(Asia\/Kath?mandu\) isn't in our list yet/); // browsers may report the older spelling
   });
 });
 
 test("the Pod is a body you can pick, and it can't nod", async ({ page }) => {
   await startWith(page, "a clock with a face");
-  await adjust(page).click();
+  await adjust(page);
   const pod = page.getByRole("button", { name: /^Pod/ });
   await pod.click();
   await expect(pod).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Neck gap")).toHaveCount(0);
 
-  await tab(page, "Parts").click();
+  await showPanel(page, "Parts");
   await expect(page.getByRole("heading", { name: "Parts" })).toBeVisible();
   await expect(page.getByText('2.4" IPS colour screen (ST7789, 320×240)').first()).toBeVisible();
   await expect(page.getByText('1.3" I²C OLED')).toHaveCount(0);
 
-  await tab(page, "Bot").click();
+  await showPanel(page, "Bot");
   await expect(page.getByRole("heading", { name: "Features" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Nodding head" })).toBeDisabled();
   await expect(page.getByText("The Pod doesn't have a neck. Pick the Rounded cube or Retro TV to nod.")).toBeVisible();

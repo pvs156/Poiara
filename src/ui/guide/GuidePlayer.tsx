@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Logo } from "@/landing/Logo";
+import { toneOf } from "@/landing/tones";
 import { useProject } from "@/model/store";
 import { buildGuide, sceneWires, type GuideStep } from "@/guide/steps";
-import { settleStamps, staleSteps, tick } from "@/guide/progress";
-import { checksFor, guideTicks, settleChecks, testBlocked } from "@/commission/checks";
+import { staleSteps, tick } from "@/guide/progress";
+import { checksFor, guideTicks, testBlocked } from "@/commission/checks";
 import { operationsFor } from "@/commission/operations";
-import { acceptRevision, resumeIndex, revisionNote, savePosition, settlePosition } from "@/commission/resume";
+import { acceptRevision, resumeIndex, revisionNote, savePosition } from "@/commission/resume";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import { Viewer, type AnimSpec } from "../Viewer";
 import { useDerived } from "../derive";
@@ -19,23 +21,11 @@ import { ReplacedPart } from "./ReplacedPart";
 import { RevisionNote } from "./RevisionNote";
 import { StepSelect } from "./StepSelect";
 import { useNarrow } from "./useNarrow";
+import { useSettledGuide } from "./useSettledGuide";
+import { WifiPanel } from "./WifiPanel";
 
 /** When a step's animation has ended, in ms from its start. */
 const animEnd = (anim: AnimSpec[]) => Math.max(0, ...anim.map((a) => a.ms + (a.kind === "wire" && typeof a.from === "number" ? a.from : 0)));
-
-function WifiPanel() {
-  return (
-    <div className="phone" aria-label="What you'll see on your phone">
-      <div className="phone-row">Wi-Fi</div>
-      <div className="phone-row on">Poiara-Setup…</div>
-      <div className="phone-page">
-        <strong>WiFiManager</strong>
-        <span className="phone-btn">Configure WiFi</span>
-        <small>Pick your network, type its password here, then Save.</small>
-      </div>
-    </div>
-  );
-}
 
 export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const { project, placements, style } = useDerived();
@@ -50,6 +40,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   const panelRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const p = project.shell.params;
+  const tone = toneOf(p.color);
   const top = style.topZ(p);
   const checks = useMemo(() => checksFor(project, steps), [project, steps]);
   const done = useMemo(() => guideTicks(project, steps, checks), [project, steps, checks]);
@@ -81,13 +72,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
   };
   const atEnd = idx === steps.length - 1 && (one === null || one === operations.length - 1);
 
-  // Bring the saved record up to date with the design (none of these writes anything once it is).
-  useEffect(() => {
-    const stamped = settleStamps(project, steps);
-    const fixed = { ...stamped, ...settleChecks({ ...project, ...stamped }, new Date().toISOString()) };
-    const patch = { ...fixed, ...settlePosition({ ...project, ...fixed }, steps) };
-    if (Object.keys(patch).length) set(patch);
-  }, [project, steps, set]);
+  useSettledGuide(project, steps);
 
   // A new step starts at its top.
   useEffect(() => {
@@ -123,10 +108,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
     <div className="guide">
       <header className="topbar">
         <div className="brand">
-          <span className="logo" aria-hidden>
-            ◐
-          </span>
-          Poiara <span className="crumb">Build guide</span>
+          <Logo /> <span className="crumb">Build guide</span>
         </div>
         <div className="topbar-right">
           <span className="progress-text">
@@ -153,7 +135,7 @@ export function GuidePlayer({ onExit }: { onExit: () => void }) {
           </ol>
         </nav>
       )}
-      <section className="stage guide-stage" aria-label="Step animation">
+      <section className="stage guide-stage" aria-label="Step animation" style={{ "--room": tone.wall, "--room-ink": tone.ink } as CSSProperties}>
         <Viewer
           key={step.id}
           pieces={model.pieces}

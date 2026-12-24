@@ -4,7 +4,7 @@ import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: vi.fn() }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: vi.fn(), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 
 import { buildInWorker } from "@/geometry/client";

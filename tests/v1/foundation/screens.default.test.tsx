@@ -8,7 +8,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { act } from "react";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 vi.mock("@/account/AccountButton", () => ({ AccountButton: () => null, SyncStatus: () => null }));
@@ -58,16 +58,13 @@ afterEach(async () => {
 });
 
 describe("the workspace top bar", () => {
-  it("has Projects and New project, with Build guide beside the tabs, no More menu, no Workshop, and nothing beside the badge", async () => {
+  it("has the views, More and Build it; More has the robot's pages, Projects and New project, and no Workshop", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
-    expect(texts(m.host.querySelectorAll(".topbar-right > *"))).toEqual(["Projects", "New project"]);
-    expect(m.host.querySelector(".tabbar > button")!.textContent).toBe("Build guide");
-    expect(m.host.querySelector(".topbar-ext")).toBeNull();
-    expect(m.host.textContent).not.toContain("Workshop");
-    expect(m.host.textContent).not.toContain("More");
-    const left = [...m.host.querySelector(".topbar-left")!.children];
-    expect(left.map((e) => e.className)).toEqual(["brand", "design-sep", "design-name", "readiness readiness-experimental"]);
+    expect([...m.host.querySelector(".topbar")!.children].map((e) => e.className)).toEqual(["brand", "design-name", "mk-views", "topbar-ext", "mk-go"]);
+    expect(texts(m.host.querySelectorAll(".topbar-ext-items button"))).toEqual(["Summary", "Adjust", "Parts", "Wiring", "Export", "Build guide", "Projects", "New project"]);
+    const badge = m.host.querySelector('[data-testid="readiness-badge"]')!;
+    expect(badge.nextElementSibling).toBeNull();
   });
   it("the readiness badge is still a plain label, not a button", async () => {
     openDesign(doc);
@@ -93,34 +90,30 @@ describe("the tabs", () => {
       m!.host.querySelector('[role="tablist"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
     });
   };
-  it("are Bot, Parts, Wiring, Code, Export", async () => {
-    openDesign(doc);
+  it("are Parts, Wiring, Export", async () => {
+    openDesign(doc, "parts");
     m = await mount(<BotTabs onStartGuide={() => {}} />);
-    expect(tabs()).toEqual(["Bot", "Parts", "Wiring", "Code", "Export"]);
+    expect(tabs()).toEqual(["Parts", "Wiring", "Export"]);
   });
-  it("arrow keys move over those five: Bot → Parts, End → Export, right from Export wraps to Bot, left from Bot to Export", async () => {
-    openDesign(doc);
+  it("arrow keys move over those three and wrap", async () => {
+    openDesign(doc, "parts");
     m = await mount(<BotTabs onStartGuide={() => {}} />);
     await key("ArrowRight");
-    expect(selected()).toBe("Parts");
+    expect(selected()).toBe("Wiring");
     await key("End");
     expect(selected()).toBe("Export");
     await key("ArrowRight");
-    expect(selected()).toBe("Bot");
+    expect(selected()).toBe("Parts");
     await key("ArrowLeft");
     expect(selected()).toBe("Export");
-    await key("ArrowLeft");
-    expect(selected()).toBe("Code");
-    await key("ArrowLeft");
-    expect(selected()).toBe("Wiring");
     await key("Home");
-    expect(selected()).toBe("Bot");
+    expect(selected()).toBe("Parts");
   });
-  it.each(["check", "behavior", "simulate"] as const)("a saved %s tab, which no stream fills here, falls back to Bot", async (saved) => {
+  it.each(["check", "behavior", "simulate"] as const)("a saved %s tab, which no stream fills here, falls back to the robot", async (saved) => {
     openDesign(doc, saved);
     m = await mount(<BotTabs onStartGuide={() => {}} />);
-    expect(selected()).toBe("Bot");
-    expect(m.host.querySelector('[role="tabpanel"]')!.id).toBe("panel-bot");
+    expect(m.host.querySelector('[role="tabpanel"]')).toBeNull();
+    expect(m.host.querySelector("#panel-bot")!.hasAttribute("inert")).toBe(false);
     expect(useUi.getState().tab).toBe(saved); // nothing is rewritten: the tab shows once its stream registers a panel
   });
 });
@@ -163,10 +156,10 @@ describe("the Export tab", () => {
 });
 
 describe("the empty state", () => {
-  it("holds the 3D preview and the one card, nothing else", async () => {
+  it("has its title, one line and the printer, nothing else", async () => {
     openNothing();
-    m = await mount(<EmptyState styleId="rounded-cube" />);
-    expect([...m.host.querySelector(".empty-state")!.children].map((e) => e.className)).toEqual(["empty-3d", "empty-copy"]);
+    m = await mount(<EmptyState />);
+    expect([...m.host.querySelector(".empty-state")!.children].map((e) => e.className || e.tagName)).toEqual(["H1", "empty-sub", "print-scope"]);
   });
 });
 

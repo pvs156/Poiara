@@ -5,7 +5,7 @@ import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { deriveFor, restyle } from "../../../src/derive/design";
 import { decodeSettings, encodeSettings, type BotSettings } from "../../../src/firmware/settings";
 import { KEYS, seedDesign, useFakeDevice as plugInRobots } from "./kit";
-import { openGuide } from "../panel";
+import { more, openGuide } from "../panel";
 
 const SHOTS = process.env.POIARA_SHOTS;
 const MAC_A = "A0B1C2D3E4F5";
@@ -49,7 +49,7 @@ async function twoRobots(page: Page) {
 const sent = (page: Page) => page.evaluate(() => (window as unknown as { __sent: unknown[][] }).__sent);
 const store = (page: Page) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "null"), KEYS.devices);
 const openRobots = async (page: Page) => {
-  await page.getByRole("button", { name: "Devices", exact: true }).click();
+  await more(page, "Devices");
   const dialog = page.getByRole("dialog", { name: "Devices" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -278,7 +278,7 @@ test("an interrupted install is still there after a reload, and Retry puts the r
   const dialog = await openRobots(page);
   await expect(dialog.getByRole("region", { name: "The last install did not finish" })).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   await box.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByText("Done. The bot is restarting — go to the next step.")).toBeVisible();
   await expect(page.getByText("The bot reported version abc1234.")).toBeVisible();

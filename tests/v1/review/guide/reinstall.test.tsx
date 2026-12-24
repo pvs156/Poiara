@@ -6,7 +6,7 @@ import { act } from "react";
 const device = vi.hoisted(() => ({ record: null as unknown }));
 const link = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => ({ manifest: { version: "v7" } }) }));
 vi.mock("@/devices/query", () => ({ deviceForDesign: () => device.record }));
 vi.mock("@/ui/ext/useDeviceLink", () => ({ useDeviceLink: () => ({ supported: true, link: link.current, release: async () => {}, connect: async () => link.current }) }));

@@ -12,6 +12,7 @@ import { EMPTY_BRIEF, EXCLUSION_IDS, exclusionsOf, ORIGINS, type Brief, type Exc
 import { STYLES } from "@/geometry/styles";
 import { minimumsFor, roundMm } from "@/geometry/fit";
 import { isBuilt, layoutOf } from "@/model/built";
+import { plasticOf } from "@/model/plastics";
 import { deriveFor, restyle } from "@/derive/design";
 
 /** The numeric shell sizes, and the most each can be (the Shape sliders' maxima). */
@@ -282,7 +283,7 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, [e.param]: value } as ShellParams } };
     } else if (e.kind === "set_color") {
       d = { ...d, shell: { ...d.shell, params: { ...d.shell.params, color: e.hex } } };
-      notes.push(`color ${e.hex}`);
+      notes.push(`color ${plasticOf(e.hex) ?? e.hex}`);
     } else {
       name = e.name;
       notes.push(`name → ${name}`);

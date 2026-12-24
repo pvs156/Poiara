@@ -13,7 +13,7 @@ vi.mock("@/ui/Viewer", async () => {
     },
   };
 });
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => null }));
 
 import { GuidePlayer } from "@/ui/guide/GuidePlayer";

@@ -53,7 +53,7 @@
 .sim-field { font-size: 0.9rem; }
 .sim-jumps { align-items: center; }
 /* Big enough for a thumb: the shared small buttons are 27px high. */
-.sim-btn { min-height: 40px; padding: 8px 14px; font-size: 0.88rem; }
+.sim-btn { scroll-margin: 8px; min-height: 40px; padding: 8px 14px; font-size: 0.88rem; }
 .sim-log { max-height: 220px; }
 .sim-stamp { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; margin-right: 10px; white-space: nowrap; }
 .sim-events { display: grid; gap: 10px; margin-bottom: 10px; }

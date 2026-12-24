@@ -81,8 +81,8 @@ describe("applyEdits", () => {
     expect(notes).toEqual([`width 10 → ${min} (the least it can be)`]);
   });
   it("notes a plain size change", () => {
-    const { notes } = applyEdits(classic(), [{ kind: "set_size", param: "width", value: 120 }]);
-    expect(notes).toEqual([`width ${classic().shell.params.width} → 120`]);
+    const { notes } = applyEdits(classic(), [{ kind: "set_size", param: "width", value: 130 }]);
+    expect(notes).toEqual([`width ${classic().shell.params.width} → 130`]);
   });
   it("adds and removes features by catalog name", () => {
     const { doc, notes } = applyEdits(classic(), [{ kind: "set_features", add: ["alarm-sound"], remove: ["clock"] }]);

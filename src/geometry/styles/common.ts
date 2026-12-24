@@ -93,6 +93,12 @@ export type StyleDef = {
   bezel: number;
 };
 
+/** The rounding of the top edges (mm): 0 without the soft finish. It stays inside the corner radius, so the corners stay smooth. */
+export const edgeOf = (p: ShellParams): number => Math.max(0, Math.min(p.edgeRadius ?? 0, p.cornerRadius - 1));
+
+/** How far a rounded edge of radius `e` has come in, `below` mm under the top. */
+export const edgeInset = (e: number, below: number): number => (below >= e ? 0 : e - Math.sqrt(Math.max(0, e * e - (e - below) ** 2)));
+
 export const has = (parts: ProjectDoc["parts"], id: PartId) => parts.some((p) => p.partId === id);
 export const box = (min: [number, number, number], max: [number, number, number]): AABB => ({ min, max });
 

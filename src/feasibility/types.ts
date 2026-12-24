@@ -7,6 +7,7 @@ import type { PieceName } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import type { Origin } from "@/model/v1/brief";
 import type { TabId } from "@/model/v1/tabs";
+import type { WiringPlan } from "@/geometry/wiring";
 import type { OwnedItem } from "@/inventory/types";
 
 export type CheckStatus = "pass" | "fail" | "unknown";
@@ -36,5 +37,7 @@ export type CheckContext = {
   inventory: OwnedItem[];
   /** The built pieces, or null while the model is not current. */
   pieces: { name: PieceName; positions: Float32Array; volume: number }[] | null;
+  /** The planned way of every wire inside this design's body. Absent while it is not worked out. */
+  wires?: WiringPlan;
 };
 export type CheckProvider = (ctx: CheckContext) => Check[];

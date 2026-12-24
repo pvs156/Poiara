@@ -7,7 +7,7 @@ import { deriveFor, restyle } from "../../../src/derive/design";
 import { buildRevisionOf } from "../../../src/model/v1/revision";
 import type { FeatureId } from "../../../src/model/ids";
 import { seedDesign, KEYS } from "./kit";
-import { showPanel } from "../panel";
+import { more, openGuide, showPanel } from "../panel";
 
 function bot(features: FeatureId[]): ProjectDoc {
   const start = newProject("a nodding clock");
@@ -68,7 +68,7 @@ test("every check passed reads Checked by you, there and in the guide's kit step
   await checks.getByRole("button", { name: "Save checks" }).click();
   await expect(page.getByText(/^1 of \d+ checked$/)).toBeVisible();
   await statusOf(page, "M2×8 mm self-tapping screws").selectOption("Ordered");
-  await page.getByRole("button", { name: "Build guide" }).click();
+  await openGuide(page);
   const kit = page.getByRole("list", { name: "Where to buy" });
   await expect(kit.getByRole("listitem").filter({ hasText: "SG90" })).toContainText("Checked by you");
   await expect(kit.getByRole("listitem").filter({ hasText: "screws" })).toContainText("Ordered");
@@ -106,10 +106,10 @@ test("answers given before a reload are still there after it, and a checked part
 test("order the servo, then untick nodding: the banner says it is no longer in the design, until dismissed", async ({ page }) => {
   await seedDesign(page, nodding(), { tab: "parts" });
   await statusOf(page, "SG90 micro servo").selectOption("Ordered");
-  await page.getByRole("tab", { name: "Bot", exact: true }).click();
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await showPanel(page, "Bot");
+  await more(page, "Adjust");
   await page.getByRole("checkbox", { name: "Nodding head" }).uncheck();
-  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await showPanel(page, "Parts");
   const banner = page.getByRole("region", { name: "Parts you bought" });
   await expect(banner).toContainText("SG90 micro servo: No longer in this design");
   await page.reload();
@@ -133,7 +133,7 @@ test("the shopping checklist downloads, and the build pack carries it with the s
   expect(html).toContain("ST7789");
   expect(html).toContain(`Need 1 pack, at least ${doc.pins.length} wires`);
   await expect(rowOf(page, "wires-dupont-ff-20")).toContainText(`1 pack, at least ${doc.pins.length} wires`);
-  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  await showPanel(page, "Export");
   const button = page.getByRole("button", { name: "Download build pack" });
   await expect(button).toBeEnabled({ timeout: 90_000 });
   const [pack] = await Promise.all([page.waitForEvent("download"), button.click()]);
@@ -181,16 +181,16 @@ test("swap the screen: the preview changes nothing, Cancel leaves the design alo
 
   await screenDetails(page, "ips-2.4-st7789").getByRole("button", { name: "See what changes" }).click();
   await preview.getByRole("button", { name: "Use this screen" }).click();
-  await expect(swapRow(page)).toContainText("Using the 1.69-inch screen. Reprint: head.");
+  await expect(swapRow(page)).toContainText("Using the 1.69-inch screen. Reprint: head, screen frame.");
   await expect(swapRow(page)).toBeFocused();
   await expect(rowOf(page, "ips-1.69-st7789")).toBeVisible();
   await expect(rowOf(page, "ips-2.4-st7789")).toHaveCount(0);
   await page.reload();
   await expect(swapRow(page)).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("swapped.png") });
-  await page.getByRole("tab", { name: "Wiring", exact: true }).click();
+  await showPanel(page, "Wiring");
   await expect(page.getByText(/1\.69" IPS colour screen/).first()).toBeAttached();
-  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await showPanel(page, "Parts");
 
   await swapRow(page).getByRole("button", { name: "Switch back" }).click();
   await expect(page.getByText("Switched back to the 2.4-inch screen.")).toBeVisible();
@@ -203,13 +203,13 @@ test("swap the screen: the preview changes nothing, Cancel leaves the design alo
 test("a swap outlives a later feature, the pack names the new screen, and switching back keeps the later feature", async ({ page }) => {
   await seedDesign(page, nodding(), { tab: "parts" });
   await (await openPreview(page)).getByRole("button", { name: "Use this screen" }).click();
-  await page.getByRole("tab", { name: "Bot", exact: true }).click();
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await showPanel(page, "Bot");
+  await more(page, "Adjust");
   await page.getByRole("checkbox", { name: "Alarm sound" }).check();
-  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await showPanel(page, "Parts");
   await expect(rowOf(page, "buzzer-passive-12mm")).toBeVisible();
   await expect(rowOf(page, "ips-1.69-st7789")).toBeVisible();
-  await page.getByRole("tab", { name: "Export", exact: true }).click();
+  await showPanel(page, "Export");
   const button = page.getByRole("button", { name: "Download build pack" });
   await expect(button).toBeEnabled({ timeout: 90_000 });
   const [pack] = await Promise.all([page.waitForEvent("download"), button.click()]);
@@ -220,7 +220,7 @@ test("a swap outlives a later feature, the pack names the new screen, and switch
   expect(csv).not.toContain("320×240");
   expect(await zip.file("parts/shopping-checklist.html")!.async("string")).toContain("Chosen in place of the 2.4-inch screen.");
 
-  await page.getByRole("tab", { name: "Parts", exact: true }).click();
+  await showPanel(page, "Parts");
   await swapRow(page).getByRole("button", { name: "Switch back" }).click();
   await expect(swapRow(page)).toContainText("You changed the design after this swap.");
   await swapRow(page).getByRole("button", { name: "Switch back and keep my changes" }).click();

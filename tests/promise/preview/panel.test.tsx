@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-/** Beside the model on the Bot tab: what will it do, what do I need, can I build it. */
+/** The Summary beside the robot: what will it do, what do I need, can I build it. */
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useProject } from "@/model/store";
 import { newProject } from "@/model/project";
+import { setView } from "@/ui/make/view";
 import { BotTabs } from "@/ui/workspace/BotTabs";
 import { nextRule, shortWhen } from "@/ui/workspace/promise";
 import { useWork } from "@/ui/workspace/work";
@@ -26,6 +27,7 @@ const button = (name: string | RegExp) => [...panel().querySelectorAll("button")
 const primaries = () => panel().querySelectorAll(".primary").length;
 const open = async (d = silentTv()) => {
   openDesign(d);
+  setView({ drawer: "summary" });
   m = await mount(<BotTabs onStartGuide={() => {}} />);
 };
 const type = (value: string) =>
@@ -90,11 +92,13 @@ describe("the promise panel", () => {
   });
   it("makes way for Adjust and comes back", async () => {
     await open();
-    const adjust = () => [...m!.host.querySelectorAll("button")].find((b) => b.textContent === "Adjust")!;
-    await click(adjust());
+    await change(() => setView({ drawer: "adjust" }));
     expect(panel()).toBeNull();
-    await click(adjust());
+    expect(m!.host.querySelector("#adjust-drawer")).toBeTruthy();
+    await change(() => setView({ drawer: "summary" }));
     expect(panel()).toBeTruthy();
+    await click(m!.host.querySelector('[aria-label="Close Summary"]'));
+    expect(panel()).toBeNull();
   });
   it("without parts it shows the work in progress, not an empty bot", async () => {
     await open(newProject("a tv"));

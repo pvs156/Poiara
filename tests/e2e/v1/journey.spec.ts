@@ -7,7 +7,7 @@ import type { ProjectDoc } from "../../../src/model/project";
 import { getTemplate } from "../../../src/catalog/templates";
 import { instantiateTemplate } from "../../../src/templates/instantiate";
 import { fresh, KEYS, seedDesign, useFakeDevice } from "./kit";
-import { showPanel } from "../panel";
+import { expectOpen, more, openShelf, panel, showPanel } from "../panel";
 
 const MAC = "A0B1C2D3E4F5";
 const SCREEN = '2.4" IPS colour screen (ST7789, 320×240)';
@@ -48,9 +48,10 @@ test("from the library to a robot, and back to the first version", async ({ page
   await fresh(page);
 
   await test.step("open the desk clock and keep it as a version", async () => {
+    await openShelf(page);
     await page.getByRole("button", { name: "Customize Desk clock" }).click();
     await expect(page.getByTestId("design-name")).toHaveText("Desk clock");
-    await page.getByRole("button", { name: "History", exact: true }).click();
+    await more(page, "History");
     await dialog(page, "History").getByRole("textbox", { name: "Version name" }).fill("First clock");
     await dialog(page, "History").getByRole("button", { name: "Save version" }).click();
     await dialog(page, "History").getByRole("button", { name: "Close" }).click();
@@ -58,7 +59,7 @@ test("from the library to a robot, and back to the first version", async ({ page
   const first = await doc(page);
 
   await test.step("answer the requirements", async () => {
-    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    await more(page, "Adjust");
     await page.getByRole("button", { name: "Requirements" }).click();
     const card = dialog(page, "Requirements");
     await card.getByRole("group", { name: "What would you like to spend on parts?" }).getByRole("button", { name: "Up to $80" }).click();
@@ -70,9 +71,9 @@ test("from the library to a robot, and back to the first version", async ({ page
   });
 
   await test.step("an owned board lowers Remaining", async () => {
-    await tab(page, "Parts").click();
+    await showPanel(page, "Parts");
     const before = await page.getByRole("tabpanel").innerText();
-    await page.getByRole("button", { name: "Workshop", exact: true }).click();
+    await more(page, "Workshop");
     const w = dialog(page, "Workshop");
     await w.getByRole("button", { name: "Add a part" }).click();
     await w.getByLabel("Part", { exact: true }).selectOption({ label: BOARD });
@@ -96,34 +97,34 @@ test("from the library to a robot, and back to the first version", async ({ page
     const swap = page.getByRole("region", { name: "Swapped part: 1.69-inch screen" });
     await expect(swap).toBeVisible();
     await expect(page.getByRole("region", { name: "Parts you bought" })).toContainText("No longer in this design");
-    await tab(page, "Check").click();
+    await showPanel(page, "Check");
     await expect(page.locator('[data-check="f.power"] .check-status')).toHaveText("Unknown");
-    await tab(page, "Parts").click();
+    await showPanel(page, "Parts");
     await swap.getByRole("button", { name: "Switch back" }).click();
     await expect(swap).toHaveCount(0);
     expect(shape(await doc(page))).toEqual(shape(first));
   });
 
   await test.step("the clock has no buzzer, so the hydration preset waits for Alarm sound", async () => {
-    await tab(page, "Behavior").click();
+    await showPanel(page, "Behavior");
     await expect(page.getByRole("button", { name: "Weekday hydration reminder" })).toBeDisabled();
-    await tab(page, "Bot").click();
+    await showPanel(page, "Bot");
     await page.getByRole("checkbox", { name: "Alarm sound" }).check();
     await expect.poll(async () => (await doc(page)).parts.map((l) => l.partId)).toContain("buzzer-passive-12mm");
   });
 
   await test.step("pick a printer, add the hydration rule and simulate it", async () => {
-    await tab(page, "Export").click();
+    await showPanel(page, "Export");
     await page.getByRole("region", { name: "Your printer" }).getByLabel("Printer").selectOption("bambu-a1");
-    await tab(page, "Behavior").click();
+    await showPanel(page, "Behavior");
     await page.getByRole("button", { name: "Weekday hydration reminder" }).click();
-    await tab(page, "Simulate").click();
+    await showPanel(page, "Simulate");
     await page.getByRole("button", { name: "+1 h" }).click();
     await expect(page.getByRole("log", { name: "What happens" })).toContainText("Rule 1 runs");
   });
 
   await test.step("the Check tab has no failure that stops anything", async () => {
-    await tab(page, "Check").click();
+    await showPanel(page, "Check");
     await expect(page.locator(".check-stops")).toHaveCount(0);
     await expect(page.locator('[data-check="g.behavior"]')).toHaveAttribute("data-status", /pass|unknown/);
     await expect(page.locator('[data-check="e.bed"]')).toHaveAttribute("data-status", "pass", { timeout: 90_000 });
@@ -131,7 +132,7 @@ test("from the library to a robot, and back to the first version", async ({ page
   });
 
   await test.step("the pack holds every stream's files, and its manifest is right", async () => {
-    await tab(page, "Export").click();
+    await showPanel(page, "Export");
     const button = page.getByRole("button", { name: "Download build pack" });
     await expect(button).toBeEnabled({ timeout: 90_000 });
     const [file] = await Promise.all([page.waitForEvent("download"), button.click()]);
@@ -146,7 +147,7 @@ test("from the library to a robot, and back to the first version", async ({ page
   });
 
   await test.step("install, run the bot's checks, and see its card", async () => {
-    await page.getByRole("button", { name: "Build guide", exact: true }).click();
+    await more(page, "Build guide");
     const steps = page.getByRole("navigation", { name: "Guide steps" });
     await steps.getByRole("button", { name: /Install the software/ }).click();
     await page.getByRole("button", { name: "Install to my bot" }).click();
@@ -156,13 +157,13 @@ test("from the library to a robot, and back to the first version", async ({ page
     // the board is the one this browser installed to: stream I's record, read by stream H's check
     for (const id of ["device.board", "device.firmware", "device.wifi", "device.clock"]) await expect(page.locator(`[data-check="${id}"]`)).toContainText("Pass");
     await page.getByRole("button", { name: "Back to design" }).click();
-    await page.getByRole("button", { name: "Devices", exact: true }).click();
+    await more(page, "Devices");
     await expect(dialog(page, "Devices").getByRole("article", { name: "Desk clock E4F5" })).toContainText("Nothing pending");
     await dialog(page, "Devices").getByRole("button", { name: "Close" }).click();
   });
 
   await test.step("History has the print, the purchase and the install; the first version comes back", async () => {
-    await page.getByRole("button", { name: "History", exact: true }).click();
+    await more(page, "History");
     const sheet = dialog(page, "History");
     for (const text of ["Exported for printing", "First clock"]) await expect(sheet.getByText(text, { exact: true }).first()).toBeVisible();
     const kinds = await page.evaluate((k) => (JSON.stringify(JSON.parse(localStorage.getItem(k)!)).match(/"kind":"(\w+)"/g) ?? []).map((m) => m.slice(8, -1)), KEYS.history);
@@ -186,22 +187,23 @@ const modified = (): ProjectDoc => {
   return { ...d, shell: { ...d.shell, params: { ...d.shell.params, width: 130 } } };
 };
 
-test("the top bar with every stream's buttons is one line and nothing overlaps, from 640 px up (a-03)", async ({ page }) => {
+test("the top bar is one line, inside the page, and nothing overlaps, at any width (a-03)", async ({ page }) => {
   await seedDesign(page, modified(), { name: "The clock with the wide body for the office" });
-  await expect(page.locator(".lib-label")).toBeVisible();
-  for (const width of [640, 768, 900, 1024, 1100, 1160, 1279, 1280, 1360, 1440, 1600]) {
+  await expectOpen(page);
+  for (const width of [360, 390, 640, 768, 900, 1024, 1100, 1280, 1440, 1600]) {
     await page.setViewportSize({ width, height: 720 });
     const bar = await page.evaluate(() => {
-      const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-      const lines = [...document.querySelectorAll<HTMLElement>(".topbar-right button")].filter((b) => b.offsetWidth && b.textContent).map((b) => {
+      const items = [...document.querySelector(".topbar")!.children].filter((e) => getComputedStyle(e).position !== "absolute").map((e) => e.getBoundingClientRect()).filter((r) => r.width);
+      const lines = [...document.querySelectorAll<HTMLElement>(".topbar button")].filter((b) => b.checkVisibility({ visibilityProperty: true }) && b.textContent).map((b) => {
         const r = document.createRange();
         r.selectNodeContents(b);
-        return new Set([...r.getClientRects()].filter((x) => x.width).map((x) => Math.round(x.top / 12))).size;
+        return new Set([...r.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top / 12))).size;
       });
-      return { lines: Math.max(...lines), left: box(".lib-label").right, right: box(".topbar-right").left, end: box(".topbar-right").right, page: document.documentElement.scrollWidth };
+      items.sort((a, b) => a.left - b.left);
+      return { lines: Math.max(...lines), overlap: Math.max(...items.slice(1).map((r, i) => items[i].right - r.left)), end: items.at(-1)!.right, page: document.documentElement.scrollWidth };
     });
     expect(bar.lines, `lines at ${width} px`).toBe(1);
-    expect(bar.left, `label against buttons at ${width} px`).toBeLessThanOrEqual(bar.right);
+    expect(bar.overlap, `items over each other at ${width} px`).toBeLessThanOrEqual(0.5);
     expect(bar.end, `the bar ends inside ${width} px`).toBeLessThanOrEqual(width);
     expect(bar.page, `page width at ${width} px`).toBeLessThanOrEqual(width);
   }
@@ -214,12 +216,11 @@ for (const width of [412, 1024])
     const fits = async (what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), what).toBeLessThanOrEqual(0);
     for (const name of ["Bot", "Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export"]) {
       await showPanel(page, name);
-      await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+      await expect(panel(page, name)).toBeVisible();
       await fits(name);
     }
     for (const [button, title] of [["Library", "Robot library"], ["History", "History"], ["Devices", "Devices"], ["Workshop", "Workshop"]]) {
-      await page.getByRole("button", { name: "More", exact: true }).click();
-      await page.getByRole("button", { name: button, exact: true }).click();
+      await more(page, button);
       const d = dialog(page, title);
       await expect(d).toBeVisible();
       await fits(title);
@@ -230,7 +231,7 @@ for (const width of [412, 1024])
 
 test("Workshop opens on top of the Requirements dialog, and closing it leaves the answers there", async ({ page }) => {
   await seedDesign(page, clock());
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   await page.getByRole("button", { name: "Requirements" }).click();
   const requirements = dialog(page, "Requirements");
   await requirements.getByRole("group", { name: "Do you already own some of the parts?" }).getByRole("button", { name: "Yes" }).click();
@@ -244,12 +245,13 @@ test("Workshop opens on top of the Requirements dialog, and closing it leaves th
   await expect(requirements.getByRole("button", { name: "Change Parts you own" })).toBeVisible();
 });
 
-test("on a phone the empty chat leads to the ready designs (a-02); wider screens show both sides already", async ({ page }) => {
-  await page.setViewportSize({ width: 412, height: 860 });
-  await fresh(page);
-  await page.getByRole("button", { name: "Or start from a ready design" }).click();
-  await expect(page.getByRole("button", { name: "Customize Desk clock" })).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 860 });
-  await expect(page.getByRole("button", { name: "Or start from a ready design" })).toBeHidden();
-  await expect(page.getByRole("button", { name: "Customize Desk clock" })).toBeVisible();
-});
+for (const width of [412, 1024])
+  test(`at ${width} px the empty chat leads to the ready designs, and back (a-02)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await fresh(page);
+    await openShelf(page);
+    await expect(page.getByRole("button", { name: "Customize Desk clock" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to the robot" }).click();
+    await expect(page.getByRole("button", { name: "Customize Desk clock" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Message Poiara" })).toBeVisible();
+  });

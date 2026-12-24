@@ -2,11 +2,11 @@ import type { ShellParams, ProjectDoc } from "@/model/project";
 import type { FeatureId, PartId, PieceName, StyleId } from "@/model/ids";
 import type { AABB, Placement } from "../types";
 import { getPart, type Part } from "@/catalog/parts";
-import { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
+import { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, edgeOf, has, box, placeVoiceParts, visibleArea, displayOf, type KeepOut, type ScreenWindow, type StyleDef, type Zone } from "./common";
 import { podStyle, podLegacyMinimums, podScreenWindow } from "./pod";
 export { podCornerIssue } from "./pod";
 
-export { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, visibleArea, displayOf, type ScreenWindow, type StyleDef, type Zone, type KeepOut } from "./common";
+export { W, C, BOARD_LIFT, PIN_DEPTH, VOICE_AT, DUPONT, edgeOf, edgeInset, visibleArea, displayOf, type ScreenWindow, type StyleDef, type Zone, type KeepOut } from "./common";
 export { POD } from "./pod";
 
 /**
@@ -29,7 +29,8 @@ export const SERVO = { L: 22.8, W: 12.2, H: 22.7, tab: 4.7, shaftFromEnd: 5.9, h
 export function bossPositions(p: ShellParams, servo = true): [number, number][] {
   const x = p.width / 2 - Math.max(p.cornerRadius, W) - 3;
   const zp = p.height - W - C - SERVO.W / 2 - 1;
-  const top = servo ? zp - SERVO.W / 2 - C - 3 : p.height - W - 2.5;
+  // Under the rounded top edge, with room for the screw head in the plate.
+  const top = Math.min(servo ? zp - SERVO.W / 2 - C - 3 : p.height - W - 2.5, edgeOf(p) ? p.height - edgeOf(p) - 2.5 : Infinity);
   return [
     [-x, W + 2.5],
     [x, W + 2.5],
@@ -37,6 +38,22 @@ export function bossPositions(p: ShellParams, servo = true): [number, number][] 
     [x, top],
   ];
 }
+
+/** Where the top button's hole is (x, y): behind the screen on the head, or in the body's front right corner; on the flat, inside the rounded edge. */
+export function buttonAt(styleId: StyleId, parts: ProjectDoc["parts"], p: ShellParams): [number, number] {
+  const hw = p.width / 2, hd = p.depth / 2;
+  const flat = edgeOf(p) ? edgeOf(p) + 7.5 : 0;
+  if (STYLES[styleId].buttonOn === "head") return [0, -hd + Math.max(W + C + (displayOf(parts)?.size[2] ?? 4) + C + 6, flat)];
+  const inset = Math.max(W + C + 6, flat);
+  return [hw - inset, -hd + inset];
+}
+
+/** Whether this design's screen has its own printed frame: the soft bodies only. */
+export const hasFrame = (p: ShellParams, parts: ProjectDoc["parts"]): boolean => edgeOf(p) > 0 && displayOf(parts) !== null;
+
+/** The pieces this design prints, in the body's order. */
+export const piecesOf = (doc: Pick<ProjectDoc, "shell" | "parts">): PieceName[] =>
+  STYLES[doc.shell.styleId].pieces.filter((n) => (n !== "pin" || has(doc.parts, "servo-sg90")) && (n !== "frame" || hasFrame(doc.shell.params, doc.parts)));
 
 /** The head's screen: the board centred in the head against the front wall, the window on its visible area. */
 function headScreenWindow(bezel: number, p: ShellParams, part: Part): ScreenWindow {
@@ -48,14 +65,17 @@ function headScreenWindow(bezel: number, p: ShellParams, part: Part): ScreenWind
   // The recess is the frame round the window, sized by faceScale, kept on the flat of the front and inside the
   // head's height, and never smaller than the visible area.
   const flatW = p.width - 2 * Math.max(p.cornerRadius, W) - 4 - 2 * Math.abs(cx);
+  const e = edgeOf(p);
+  // The soft bodies' frame is wider at the sides: a dark visor, not a thin line round the picture.
+  const side = e ? bezel + 9 : bezel;
   return {
     board: box([-sw / 2, -hd + W + C, zc - sh / 2], [sw / 2, -hd + W + C + st, zc + sh / 2]),
     cx,
     cz,
     w: v.w,
     h: v.h,
-    recessW: Math.max(v.w, Math.min((v.w + 2 * bezel) * p.faceScale, flatW)),
-    recessH: Math.max(v.h, Math.min((v.h + 2 * bezel) * p.faceScale, p.headHeight - 8)),
+    recessW: Math.max(v.w, Math.min((v.w + 2 * side) * p.faceScale, flatW)),
+    recessH: Math.max(v.h, Math.min((v.h + 2 * bezel) * p.faceScale, e ? p.headHeight - 2 * e - 2 : p.headHeight - 8)),
   };
 }
 
@@ -64,7 +84,7 @@ export function screenWindow(styleId: StyleId, p: ShellParams, part: Part): Scre
   return STYLES[styleId].nods ? headScreenWindow(STYLES[styleId].bezel, p, part) : podScreenWindow(p, part);
 }
 
-const NODDER = { pieces: ["body", "head", "neck", "back", "pin"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
+const NODDER = { pieces: ["body", "head", "neck", "back", "pin", "frame"] as PieceName[], nods: true, display: "ips-2.4-st7789" as PartId, unavailable: {} };
 
 /** Depth of a wall zone, from the wall inward (mm). */
 export const WALL_ZONE = 15;
@@ -118,15 +138,13 @@ function makeStyle(cfg: Omit<StyleDef, "legacyLayout" | "pieceBoxes" | "pivotZ" 
       const display = displayOf(parts);
       if (display) put(display.id, "head", headScreenWindow(cfg.bezel, p, display).board);
       if (has(parts, "button-tact-12mm")) {
+        const [bx, by] = buttonAt(cfg.id, parts, p);
         if (cfg.buttonOn === "head") {
           const top = z0 + p.headHeight - W;
-          // Behind the screen board.
-          const y0 = -hd + W + C + (display ? display.size[2] : 4) + C;
-          put("button-tact-12mm", "head", box([-6, y0, top - 7.3], [6, y0 + 12, top]));
+          put("button-tact-12mm", "head", box([bx - 6, by - 6, top - 7.3], [bx + 6, by + 6, top]));
         } else {
           const top = p.height - W;
-          const x1 = hw - W - C;
-          put("button-tact-12mm", "body", box([x1 - 12, -hd + W + C, top - 7.3], [x1, -hd + W + C + 12, top]));
+          put("button-tact-12mm", "body", box([bx - 6, by - 6, top - 7.3], [bx + 6, by + 6, top]));
         }
       }
       // Speaker, microphone and amplifier against the body's right wall, clear of the hinge post (x <= 20).
@@ -198,9 +216,9 @@ export const STYLES: Record<StyleId, StyleDef> = {
     id: "rounded-cube",
     name: "Rounded cube",
     blurb: "Soft, modern block with a big friendly face.",
-    // Today's 84 × 80 × 58 / 54 grown evenly by 1.30 so the power hub and USB-C input fit (0.5 mm steps); the
-    // deeper head sweeps lower when it nods, so the neck gap goes from 17 to 17.5.
-    defaults: { width: 109, depth: 104, height: 75.5, cornerRadius: 6, headHeight: 70, neckGap: 17.5, faceScale: 1, color: "#f4efe6" },
+    // A big soft head on a low base. The base is wide enough for every part to sit beside the board, so it is close to
+    // as low as the neck's swing over the board allows. Before the soft finish it was 109 × 104 × 75.5 / 70.
+    defaults: { width: 120, depth: 104, height: 58, cornerRadius: 20, headHeight: 84, neckGap: 13, faceScale: 1, color: "#f4efe6", edgeRadius: 16 },
     buttonOn: "head",
     antennas: false,
     feet: false,
@@ -210,8 +228,8 @@ export const STYLES: Record<StyleId, StyleDef> = {
     id: "retro-tv",
     name: "Retro TV",
     blurb: "A little vintage television with antennas and stubby feet.",
-    // Today's 84 × 78 × 57 / 58 grown evenly by 1.32 so the power hub and USB-C input fit (0.5 mm steps).
-    defaults: { width: 111, depth: 103, height: 75, cornerRadius: 6, headHeight: 76.5, neckGap: 18, faceScale: 1.3, color: "#d9534f" },
+    // Boxier than the cube, on the same low base. Before the soft finish it was 111 × 103 × 75 / 76.5.
+    defaults: { width: 122, depth: 104, height: 58, cornerRadius: 15, headHeight: 84, neckGap: 14.5, faceScale: 1, color: "#d9534f", edgeRadius: 11 },
     buttonOn: "body",
     antennas: true,
     feet: false,

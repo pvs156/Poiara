@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 /** Stand-ins for the history and the guide streams' contracts. */
 const fake = vi.hoisted(() => ({ checkpoint: vi.fn(), restoreVersion: vi.fn(), invalidateFor: vi.fn() }));
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: fake.checkpoint, restoreVersion: fake.restoreVersion }));
@@ -181,7 +181,7 @@ describe("the row above the list", () => {
     await open();
     expect(row()).toBeNull();
     await use();
-    expect(row()!.textContent).toContain("Using the 1.69-inch screen. Reprint: head.");
+    expect(row()!.textContent).toContain("Using the 1.69-inch screen. Reprint: head, screen frame.");
     expect(row()!.textContent).toContain("Alternative screen. Not built and tested.");
     expect(row()!.textContent).toContain("The “Draws about” line below the list leaves this part out: there is no current figure for it yet.");
     expect(detail(SMALL).textContent).toContain("You chose this in place of the 2.4-inch screen.");

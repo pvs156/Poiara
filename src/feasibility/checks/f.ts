@@ -10,6 +10,7 @@ import { hasHub } from "@/derive/assignPins";
 import { hubPorts, pinBudget, powerBudget } from "@/derive/budgets";
 import { checkNodSweep, NOD_RANGE } from "@/geometry/checks";
 import { STYLES } from "@/geometry/styles";
+import { WIRE_LENGTH, wireToBuy } from "@/geometry/wiring";
 import { leftToBuy } from "@/inventory/fit";
 import { matchInventory } from "@/inventory/match";
 import { FEATURE_IDS, type FeatureId } from "@/model/ids";
@@ -185,6 +186,19 @@ function measurements({ doc }: CheckContext): Check[] {
   }));
 }
 
+/** The way of every wire through the body, once it has been worked out. */
+function routes({ wires }: CheckContext): Check[] {
+  if (!wires) return [];
+  const base = { group: "wiring", fix: GO_BOT } as const;
+  const stuck = wires.issues.filter((i) => i.code !== "too-long");
+  const buy = wireToBuy(wires.routes);
+  const room: Check = stuck.length
+    ? { ...base, id: "f.wire-room", label: "Room for the wires", status: "fail", detail: stuck[0].message }
+    : { ...base, id: "f.wire-room", label: "Room for the wires", status: "pass", detail: `Every one of the ${wires.routes.length} wires has a way through the body and room for its plugs.`, fix: undefined };
+  if (buy === WIRE_LENGTH) return [room];
+  return [room, { id: "f.wire-length", group: "wiring", label: "Wire length", status: "fail", ...(buy ? { detail: `This body is too big for ${WIRE_LENGTH / 10} cm jumper wires: buy ${buy / 10} cm ones.`, fix: GO_PARTS } : { detail: "This body is too big for ready-made jumper wires. Make it smaller.", fix: GO_BOT }) }];
+}
+
 /** With no parts there is nothing to work out: an empty design must not collect passes. */
 const withParts = (provider: CheckProvider): CheckProvider => (ctx) => (ctx.doc.parts.length ? provider(ctx) : []);
 
@@ -192,5 +206,5 @@ const withParts = (provider: CheckProvider): CheckProvider => (ctx) => (ctx.doc.
 export const checks: CheckProvider[] = [
   withParts(requirements),
   requests,
-  ...[availability, power, hubConnections, boardPins, pinAssignment, wiring, fit, motion, (ctx: CheckContext) => [budgetCheck(ctx)], (ctx: CheckContext) => [solderingCheck(ctx.doc)], online, measurements].map(withParts),
+  ...[availability, power, hubConnections, boardPins, pinAssignment, wiring, routes, fit, motion, (ctx: CheckContext) => [budgetCheck(ctx)], (ctx: CheckContext) => [solderingCheck(ctx.doc)], online, measurements].map(withParts),
 ];

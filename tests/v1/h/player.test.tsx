@@ -9,7 +9,7 @@ const device = vi.hoisted(() => ({ record: null as { mac: string } | null }));
 const firmware = vi.hoisted(() => ({ load: (async () => null) as () => Promise<unknown> }));
 const link = vi.hoisted(() => ({ current: null as unknown, picked: [] as boolean[], supported: true }));
 vi.mock("@/ui/Viewer", () => ({ Viewer: (p: Record<string, unknown>) => ((view.props = p), null) }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: () => firmware.load() }));
 vi.mock("@/devices/query", () => ({ deviceForDesign: () => device.record }));
 vi.mock("@/ui/ext/useDeviceLink", () => ({
@@ -441,7 +441,7 @@ describe("the desktop handoff, on the computer", () => {
   });
   it("the phone's words lead there", async () => {
     await open(at(cube, "flash"));
-    expect(m.host.querySelector(".gd-handoff")!.textContent).toContain("There, press New project, then Open project file.");
+    expect(m.host.querySelector(".gd-handoff")!.textContent).toContain("There, press Start from a ready design, then Open project file.");
   });
 });
 

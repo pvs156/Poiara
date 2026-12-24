@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import JSZip from "jszip";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { more, showPanel } from "./panel";
 
 const hasFirmware = existsSync("public/firmware/manifest.json") || existsSync("out/firmware/manifest.json");
 
@@ -13,21 +14,20 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   const box = page.getByRole("textbox", { name: "Message Poiara" });
   await box.fill("a cute retro tv desk robot that shows the time, reminds me of things and nods");
   await box.press("Enter");
-  const tab = (name: string) => page.getByRole("tab", { name, exact: true });
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   for (const f of ["Show the time", "Reminders", "Animated face", "Alarm sound", "Dismiss button", "Nodding head"]) await expect(page.getByLabel(f)).toBeChecked();
   await expect(page.getByRole("button", { name: /Retro TV/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("model-status")).toHaveText("Model ready", { timeout: 60_000 });
-  await tab("Parts").click();
+  await showPanel(page, "Parts");
   await expect(page.getByText("USB-C power adapter, 5V 3A — you may already have one")).toBeVisible();
   await expect(page.getByTestId("draw-line")).toHaveText(/^Draws about \d+(\.\d)? mA, up to \d+(\.\d)? mA$/);
-  await tab("Wiring").click();
+  await showPanel(page, "Wiring");
   await expect(page.locator(".wiring svg .hub")).toHaveCount(1);
   await expect(page.locator(".wiring svg .wire")).toHaveCount(20); // screen 8, buzzer 2, button 2, servo 3, power hub to board 3, USB-C power input 2
-  await tab("Code").click();
+  await showPanel(page, "Code");
 
   if (hasFirmware) await expect(page.getByTestId("firmware-status")).toHaveText("Firmware available", { timeout: 30_000 });
-  await tab("Export").click();
+  await showPanel(page, "Export");
 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download build pack" }).click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));

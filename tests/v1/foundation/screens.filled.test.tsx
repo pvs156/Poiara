@@ -7,7 +7,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { act } from "react";
 
 vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
-vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}) }));
+vi.mock("@/geometry/client", () => ({ buildInWorker: () => new Promise(() => {}), openInWorker: () => new Promise(() => {}) }));
 vi.mock("@/firmware/useFirmware", () => ({ useFirmware: () => ({ firmware: null, state: "ready" }), loadFirmware: async () => ({ images: [], source: {}, version: "abc1234" }) }));
 vi.mock("@/account/useAccountSync", () => ({ useAccountSync: () => {} }));
 vi.mock("@/account/AccountButton", () => ({ AccountButton: () => null, SyncStatus: () => null }));
@@ -136,17 +136,14 @@ afterEach(async () => {
 });
 
 describe("the top bar", () => {
-  it("stream items come before Projects, in stream order, then Workshop, behind one More button; Build guide is with the tabs", async () => {
+  it("stream items come before Projects, in stream order, then Workshop, behind one More button", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
-    const right = [...m.host.querySelector(".topbar-right")!.children];
-    expect(right.map((e) => (e.className === "topbar-ext" ? "[ext]" : e.textContent))).toEqual(["[ext]", "Projects", "New project"]);
-    expect(m.host.querySelector(".tabbar > button")!.textContent).toBe("Build guide");
     const ext = m.host.querySelector(".topbar-ext")!;
     expect(texts(ext.querySelectorAll(":scope > .topbar-more"))).toEqual(["More"]);
-    expect(texts(ext.querySelectorAll(".topbar-ext-items > *"))).toEqual(["Library", "Undo", "History", "Workshop"]);
+    expect(texts(ext.querySelectorAll('[aria-labelledby="more-poiara"] button'))).toEqual(["Library", "Undo", "History", "Workshop", "Projects", "New project"]);
   });
-  it("More opens and closes the menu the narrow layout shows", async () => {
+  it("More opens and closes the menu", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
     const ext = m.host.querySelector(".topbar-ext")!;
@@ -162,9 +159,8 @@ describe("the top bar", () => {
   it("topbar.afterBadge sits right after the readiness badge", async () => {
     openDesign(doc);
     m = await mount(<Studio />);
-    const left = [...m.host.querySelector(".topbar-left")!.children];
-    const badge = left.findIndex((e) => e.getAttribute("data-testid") === "readiness-badge");
-    expect(left[badge + 1].getAttribute("data-ext")).toBe("a:afterBadge");
+    const badge = m.host.querySelector('[data-testid="readiness-badge"]')!;
+    expect(badge.nextElementSibling!.getAttribute("data-ext")).toBe("a:afterBadge");
   });
   it("a stream's dialog opens from its item", async () => {
     openDesign(doc);
@@ -240,23 +236,18 @@ describe("Workshop", () => {
 describe("the tabs", () => {
   const key = async (k: string) => act(async () => void m!.host.querySelector('[role="tablist"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
   const selected = () => m!.host.querySelector('[role="tab"][aria-selected="true"]')!.textContent;
-  it("Preview has Bot, Behavior and Simulate, Prepare has Parts, Wiring and Check, Build has Code and Export", async () => {
-    openDesign(doc);
+  it("are Behavior, Simulate, Parts, Wiring, Check and Export, and the arrows go through them in order", async () => {
+    openDesign(doc, "behavior");
     m = await mount(<BotTabs onStartGuide={() => {}} />);
-    expect(texts(m.host.querySelectorAll('[role="tab"]'))).toEqual(["Bot", "Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export"]);
-  });
-  it("the arrows go through the steps in order, and End → Export and Home → Bot still hold", async () => {
-    openDesign(doc);
-    m = await mount(<BotTabs onStartGuide={() => {}} />);
-    await key("ArrowRight");
-    expect(selected()).toBe("Behavior");
-    await key("End");
-    expect(selected()).toBe("Export");
-    await key("Home");
-    for (const want of ["Behavior", "Simulate", "Parts", "Wiring", "Check", "Code", "Export", "Bot"]) {
+    expect(texts(m.host.querySelectorAll('[role="tab"]'))).toEqual(["Behavior", "Simulate", "Parts", "Wiring", "Check", "Export"]);
+    for (const want of ["Simulate", "Parts", "Wiring", "Check", "Export", "Behavior"]) {
       await key("ArrowRight");
       expect(selected()).toBe(want);
     }
+    await key("End");
+    expect(selected()).toBe("Export");
+    await key("Home");
+    expect(selected()).toBe("Behavior");
   });
   it("a stream's panel shows in its tab, gets onGo, and a saved Check tab is honoured", async () => {
     openDesign(doc, "check");
@@ -372,10 +363,10 @@ describe("a blocking check", () => {
 });
 
 describe("the empty state", () => {
-  it("empty.main comes after the preview and the card", async () => {
+  it("empty.main comes after the title and the printer", async () => {
     openNothing();
-    m = await mount(<EmptyState styleId="rounded-cube" />);
-    expect([...m.host.querySelector(".empty-state")!.children].map((e) => e.getAttribute("data-ext") ?? e.className)).toEqual(["empty-3d", "empty-copy", "a:empty.main"]);
+    m = await mount(<EmptyState />);
+    expect([...m.host.querySelector(".empty-state")!.children].map((e) => e.getAttribute("data-ext") ?? (e.className || e.tagName))).toEqual(["H1", "empty-sub", "print-scope", "a:empty.main"]);
   });
 });
 

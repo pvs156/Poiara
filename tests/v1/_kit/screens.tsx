@@ -24,8 +24,6 @@ export function openDesign(doc: ProjectDoc, tab: Parameters<ReturnType<typeof us
   const ui = useUi.getState();
   ui.setMode("design");
   ui.setTab(tab);
-  ui.setNarrowView("bot");
-  ui.setChatOpen(true);
   return project;
 }
 

@@ -6,7 +6,7 @@ import { deriveFor, restyle } from "../../../src/derive/design";
 import type { FeatureId } from "../../../src/model/ids";
 import { newProject, type ProjectDoc } from "../../../src/model/project";
 import { fresh, seedDesign, KEYS } from "./kit";
-import { showPanel } from "../panel";
+import { more, openMore, showPanel } from "../panel";
 
 function design(features: FeatureId[], over: Partial<ProjectDoc> = {}): ProjectDoc {
   const start = newProject("a nodding desk clock");
@@ -26,7 +26,7 @@ const savedDoc = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.
 
 /** Opens `doc` as a project file, the way a person imports one. */
 async function openFile(page: Page, doc: ProjectDoc) {
-  await tab(page, "Export").click();
+  await showPanel(page, "Export");
   await page.locator('input[type="file"]').setInputFiles({ name: "bot.poiara.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(doc)) });
   await expect(page.getByText("Project opened.")).toBeVisible();
 }
@@ -37,6 +37,7 @@ test("a bot described in the chat gets a report: every row has a status word, an
   await box.fill("a desk clock with a face");
   await box.press("Enter");
   await expect(badge(page)).toHaveText("Experimental");
+  await openMore(page);
   await badge(page).click();
   await expect(tab(page, "Check")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("heading", { name: "Check", exact: true })).toBeVisible();
@@ -79,7 +80,7 @@ test("an imported design with a ground wire missing can't be exported until Rebu
   await row(page, "f.wiring").getByRole("button", { name: "Rebuild wiring" }).click();
   await expect(status(page, "f.wiring")).toHaveText("Pass");
   await expect(badge(page)).toHaveText("Experimental");
-  await tab(page, "Export").click();
+  await showPanel(page, "Export");
   await expect(blockers).toHaveCount(0);
 });
 
@@ -91,7 +92,7 @@ test("an imported design over the power budget is blocked, and still saves and r
   await expect(badge(page)).toHaveText("Not ready");
   await page.reload();
   await expect(badge(page)).toHaveText("Not ready");
-  await tab(page, "Check").click();
+  await showPanel(page, "Check");
   await expect(status(page, "f.power")).toHaveText("Fail");
   expect((await savedDoc(page)).parts.find((l: { partId: string }) => l.partId === "servo-sg90").qty).toBe(25);
 });
@@ -127,8 +128,8 @@ test("a part stays unmeasured across a reload until it is ticked, and the tick i
   await page.reload();
   await expect(status(page, "f.measure.servo-sg90")).toHaveText("Pass");
   // The servo leaves the design: its tick goes with it.
-  await tab(page, "Bot").click();
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await showPanel(page, "Bot");
+  await more(page, "Adjust");
   await page.getByRole("checkbox", { name: "Nodding head" }).uncheck();
   await expect.poll(async () => (await savedDoc(page)).measured).toBeUndefined();
 });
@@ -153,12 +154,12 @@ test("a built bot is asked about before its wiring is rebuilt, and told which wi
 test("the build pack carries FEASIBILITY.txt with the tab's rows", async ({ page }) => {
   await seedDesign(page, { ...full(), unsupported: ["plays music"] }, { name: "Desk clock", tab: "check" });
   const button = page.getByRole("button", { name: "Download build pack" });
-  await tab(page, "Export").click();
+  await showPanel(page, "Export");
   await expect(button).toBeEnabled({ timeout: 90_000 });
   await expect(page.getByText("Feasibility report", { exact: false })).toBeVisible();
-  await tab(page, "Check").click();
+  await showPanel(page, "Check");
   const rows = await page.locator("[data-check]").evaluateAll((els) => els.map((el) => `[${el.querySelector(".check-status")!.textContent!.toUpperCase()}] ${el.querySelector("strong")!.textContent}: ${el.querySelector(".check-detail")!.textContent}`));
-  await tab(page, "Export").click();
+  await showPanel(page, "Export");
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
   const zip = await JSZip.loadAsync(await readFile((await download.path())!));
   expect(Object.keys(zip.files)).not.toContain("PACK-ERRORS.txt");

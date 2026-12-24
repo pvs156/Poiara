@@ -13,11 +13,12 @@ export const SIZE_NAMES: Record<Exclude<keyof ShellParams, "color">, string> = {
   neckGap: "Neck gap",
   cornerRadius: "Corner radius",
   faceScale: "Face size",
+  edgeRadius: "Rounded edges",
 };
 
 /** The shell values that differ. */
 export function changedParams(a: ShellParams, b: ShellParams): (keyof ShellParams)[] {
-  return (Object.keys(b) as (keyof ShellParams)[]).filter((k) => a[k] !== b[k]);
+  return ([...new Set([...Object.keys(a), ...Object.keys(b)])] as (keyof ShellParams)[]).filter((k) => a[k] !== b[k]);
 }
 
 export const enabledFeatures = (d: Pick<DesignSnapshot, "features">) => d.features.filter((f) => f.enabled).map((f) => f.id);

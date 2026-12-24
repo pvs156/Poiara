@@ -8,6 +8,7 @@ vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 vi.mock("@/geometry/client", async () => {
   const { FAKE_PIECES } = await import("../_kit/pack");
   return {
+    openInWorker: () => new Promise(() => {}),
     buildInWorker: () => {
       build.calls++;
       return build.next ? build.next() : Promise.resolve(FAKE_PIECES);

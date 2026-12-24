@@ -1,10 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { importProjectJson, useProject } from "@/model/store";
+import { setView } from "../make/view";
 
 /**
  * The other end of the handoff: on a design with nothing in it yet, a way to open the project file brought from the
- * phone. The Export tab has the same button, but a computer that has no design yet shows no tabs.
+ * phone. The Export tab has the same button, but a computer that has no design yet has no Export page.
  */
 export function OpenProjectFile() {
   const input = useRef<HTMLInputElement | null>(null);
@@ -14,6 +15,7 @@ export function OpenProjectFile() {
     try {
       useProject.getState().replace(importProjectJson(await file.text()));
       setProblem(null);
+      setView({ shelf: false }); // it is on the page of ready designs: show the robot that was opened
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e));
     }

@@ -2,7 +2,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { designWith } from "../../v1/_kit/docs";
 import { fresh, KEYS, seedDesign } from "./kit";
-import { showPanel } from "../panel";
+import { expectEmpty, more, showPanel } from "../panel";
 
 const chat = (page: Page) => page.getByRole("log", { name: "Chat" });
 const card = (page: Page) => page.getByRole("group", { name: "Requirements" });
@@ -26,7 +26,7 @@ test('"Help me focus" offers choices, keeps a half-answered card over a reload, 
   await expect(card(page).getByRole("group", { name: "Pick one" }).getByRole("button")).toHaveCount(3);
   await expect(card(page)).toContainText("Not available yet: a countdown or pomodoro timer.");
   await expect(page.getByTestId("design-name")).toHaveText("Untitled bot");
-  await expect(page.getByText("This bot has no parts yet.")).toBeVisible();
+  await expectEmpty(page);
 
   await card(page).getByRole("button", { name: /^A big clock/ }).click();
   await row(page, "What would you like to spend on parts?").getByRole("button", { name: "Up to $80" }).click();
@@ -67,7 +67,7 @@ test('"A clock that plays my Spotify" builds the clock at once and lists what is
   await expect.poll(async () => (await doc(page)).unsupported).toEqual(["plays my Spotify"]);
   await chat(page).getByRole("button", { name: "Check this build fits you" }).click();
   await expect(card(page)).toContainText("plays my Spotify");
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   await expect(page.getByRole("heading", { name: "Not supported yet" })).toBeVisible();
 });
 
@@ -86,7 +86,7 @@ test("a stated budget and no Wi-Fi are not asked again, and the summary says wha
 test("Requirements in Adjust: saving unchanged answers keeps hand edits; a changed one changes only that", async ({ page }) => {
   const d = designWith(["clock", "face"]);
   await seedDesign(page, { ...d, region: "US", intake: { must: ["clock"], nice: ["face"], budgetUsd: 120, confirmedAt: "2026-12-21T10:00:00.000Z" } });
-  await page.getByRole("button", { name: "Adjust", exact: true }).click();
+  await more(page, "Adjust");
   const width = page.getByLabel("Width", { exact: true });
   await width.fill("131");
   await width.press("Tab");
@@ -161,7 +161,7 @@ for (const viewport of [{ width: 412, height: 860 }, { width: 1024, height: 720 
     expect(fits).toBe(true);
     await card(page).getByRole("button", { name: "Choose parts" }).click();
     if (viewport.width < 640) await showPanel(page, "Bot");
-    await page.getByRole("button", { name: "Adjust", exact: true }).click();
+    await more(page, "Adjust");
     await page.getByRole("button", { name: "Requirements" }).click();
     const dialog = page.getByRole("dialog", { name: "Requirements" });
     await expect(dialog).toBeVisible();
