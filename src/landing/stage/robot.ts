@@ -217,7 +217,7 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
     const glass = new THREE.MeshPhysicalMaterial({ color: "#0a0d10", roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.25 });
     const picture = meshOf(new THREE.PlaneGeometry(seen.w, seen.h), look.face, sx + seen.offX, sy + seen.offY, glassZ + 0.05, false);
     picture.renderOrder = 3;
-    panel.add(meshOf(boxOf(bw - 0.8, bh - 0.8, 1.6), metal("#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(Math.min(bw - 0.8, seen.w + 12), Math.min(bh - 1.2, seen.h + 6), 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
+    panel.add(meshOf(boxOf(bw - 0.8, bh - 0.8, 1.6), metal(screen.partId === "ips-2.4-ili9341" ? "#1f3f78" : "#7c1f22"), sx, sy, sz - 1.4), meshOf(boxOf(Math.min(bw - 0.8, seen.w + 12), Math.min(bh - 1.2, seen.h + 6), 3), metal("#22252a", 0.4), sx, sy, sz + 0.5));
     glow.position.set(sx, sy - 48, glassZ + 46);
     display.add(meshOf(boxOf(seen.w + 2 * GLASS, seen.h + 2 * GLASS, 0.6), glass, sx + seen.offX, sy + seen.offY, glassZ - 0.3), picture);
     screenAt = [sx, sy, glassZ];

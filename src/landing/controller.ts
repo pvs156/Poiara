@@ -109,7 +109,7 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
   const SPOTS: Record<HitKind, Spot> = { clock: "face", nod: "neck", face: "face", silent: "body", colour: "body", body: "head", reminder: "button" };
   const ABOUT: Record<Exclude<HitKind, "reminder">, string> = {
     clock: "It shows the time on a 2.4-inch colour screen.",
-    nod: "So it nods. A real one, with a motor in its neck.",
+    nod: "It nods on the screen. The nodding neck can't be built yet, so you can build it without.",
     face: "Its eyes blink and look around.",
     silent: "No buzzer, so it never makes a sound.",
     colour: "The colour is the plastic you print it in.",

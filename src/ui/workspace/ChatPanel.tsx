@@ -31,7 +31,7 @@ import { trackWork, useWork, workOf } from "./work";
 
 /** Ways to begin, for whoever has no sentence yet. */
 export const STARTERS = [
-  "A cute desk robot that shows the time, reminds me of things and nods when it's time",
+  "A cute desk robot that shows the time and reminds me of things",
   "A retro TV desk clock with a face that blinks",
   "A little reminder buddy that beeps and has a button to dismiss",
 ];

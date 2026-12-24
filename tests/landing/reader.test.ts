@@ -5,6 +5,8 @@ import { planEdits } from "@/chat/plan";
 import { chatRules } from "@/chat/rules";
 import { mapPromptRules } from "@/ai/mapPrompt";
 import { restyle } from "@/derive/design";
+import { noddingBlocked } from "@/catalog/nodding";
+import { STARTERS } from "@/ui/workspace/ChatPanel";
 import { GALLERY, nameFor, OPENING } from "@/landing/gallery";
 import { designOf, readSentence } from "@/landing/reader";
 import { TONES, toneOf } from "@/landing/tones";
@@ -29,7 +31,10 @@ describe("the colours a sentence names", () => {
 
 describe("the sentence", () => {
   it("opens with a bot that has everything the headline sentence asks for", () => {
-    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, nod: true });
+    expect(read(OPENING)).toMatchObject({ style: "rounded-cube", plastic: "red", face: true, clock: true, moments: [{ text: "Good morning!", min: 480 }] });
+  });
+  it("offers only what can be built today", () => {
+    for (const say of [OPENING, ...GALLERY.map((g) => g.say), ...STARTERS]) expect(noddingBlocked(designOf(say)), say).toBe(false);
   });
   it.each(GALLERY.map((g) => [g.say]))("“%s” has nothing Poiara can't build, and shows its face only when it has one", (say) => {
     const r = readSentence(say);
