@@ -109,11 +109,12 @@ describe("a clear first message", () => {
     expect(t.s().project.unsupported).toEqual([]);
     expect(t.s().project.parts.length).toBeGreaterThan(0);
   });
-  it("stores Claude's unsupported list even when the reply changes nothing, and offers no card without parts", async () => {
+  it("builds what the words name when the model only asks back, and says what can't be built", async () => {
     const t = await load((url) => (url === "/api/map" ? json({ features: ["clock"], unsupported: ["plays Spotify"], styleId: "pod", source: "claude" }) : json({ reply: "What size?", edits: [], source: "claude" })));
     await t.send("a clock, plays Spotify");
     expect(t.s().project.unsupported).toEqual(["plays Spotify"]);
-    expect(t.last().intake).toBeUndefined();
+    expect(t.on()).toEqual(["clock"]);
+    expect(t.last().text).toContain('I can\'t build "plays Spotify" yet');
   });
   it("later messages never add a card", async () => {
     const t = await load();
@@ -154,7 +155,7 @@ describe("saving the card", () => {
     expect(p.unsupported).toEqual(["play music"]);
     expect(p.intake).toMatchObject({ must: ["clock"], nice: ["face"], choice: "A big clock to keep time in view", budgetUsd: 60, skill: "unknown", confirmedAt: expect.any(String) });
     expect(checkpoints).toEqual([]);
-    expect(t.last().notes).toEqual(expect.arrayContaining(["added Show the time", "added Animated face"]));
+    expect(t.last().notes).toEqual(expect.arrayContaining(["added a clock", "added an animated face"]));
     t.undo(t.last().undoId!);
     expect(t.s().project.parts).toEqual([]);
     expect(t.s().project.unsupported).toEqual([]);

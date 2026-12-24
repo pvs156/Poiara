@@ -19,6 +19,8 @@ export type ChatMessage = {
   refused?: string[];
   /** Set when the reply changed the design; see `canUndo` in ./send. */
   undoId?: string;
+  /** That change was taken back. */
+  undone?: boolean;
   /** Edits waiting for the person's yes (a built design). `wants`: they come from the requirements card. */
   pending?: { edits: Edit[]; wants?: Wants };
   /** Buttons under the reply (see `runAction` in ./send). */

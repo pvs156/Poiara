@@ -93,7 +93,7 @@ export const HARD: Brief[] = [
   then("also on", "also on Saturdays", { rules: [["15:00", [1, 2, 3, 4, 5, 6], "Stretch"]] }),
   then("from to", "move the reminder from 3 pm to 4 pm", { rules: [["16:00", WORK, "Stretch"]] }),
   then("stop reminding", "stop reminding me to stretch", { rules: [] }),
-  then("sound on", "turn the sound on", { exclude: [], says: [/no longer ask for no sound/] }),
+  then("sound on", "turn the sound on", { exclude: [], says: [/Sound is fine again/] }),
   // and a third
   one("someone else", "A silent robot for my kid's room that tells him to brush his teeth at 7:30 am and 8 pm", { exclude: ["sound"], rules: [["07:30", ALL, "Brush his teeth"], ["20:00", ALL, "Brush his teeth"]], never: /can't build/ }),
   one("something quiet", "I need something quiet on my desk which reminds me about standup at 9:55 every weekday morning", { exclude: ["sound"], rules: [["09:55", WORK, "Standup"]], never: /can't build/ }),

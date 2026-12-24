@@ -56,6 +56,7 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
     `Body: ${style.name}, ${roundMm(p.width)} × ${roundMm(p.depth)} × ${roundMm(p.height)} mm, corner radius ${roundMm(p.cornerRadius)} mm, head height ${roundMm(p.headHeight)} mm, neck gap ${roundMm(p.neckGap)} mm, face size ${p.faceScale}, colour ${oneLine(p.color)}`,
     `Ruled out: ${exclusionsOf(doc).length ? exclusionsOf(doc).map((x) => EXCLUSIONS[x].name).join(", ") : "nothing"}`,
     ...(doc.behavior?.rules ?? []).map((r) => oneLine(`Rule ${r.id} (${r.on ? "on" : "off"}): ${sayRule(r)} ${sayWhen(r.when)}`)),
+    ...(doc.behavior?.quietHours ? [`Quiet hours: no sound from ${doc.behavior.quietHours.from} to ${doc.behavior.quietHours.to}, and timed messages are skipped then`] : []),
     ...(doc.parts.length ? [`Parts cost: about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} in all (US prices, before shipping and plastic)`] : []),
     ...building,
     `Features: ${features.length ? features.join(", ") : "none"}`,

@@ -6,13 +6,17 @@ import { mapPromptRules } from "@/ai/mapPrompt";
 import { resolveFeatures, ruledOutBy } from "@/derive/resolve";
 import { briefEdits, readBrief, scheduleNeeds, wantedFeatures, type SaidBrief } from "@/intake/brief";
 import { readMessage } from "@/intake/message";
-import { featuresNamed } from "@/intake/words";
+import { asksForName } from "@/intake/name";
+import { readQuiet } from "@/intake/quiet";
+import { fixSpelling, notEnglish } from "@/intake/spelling";
+import { dropDenied, featuresNamed } from "@/intake/words";
 import type { FeatureId, StyleId } from "@/model/ids";
-import { PLASTICS, plasticIn } from "@/model/plastics";
+import { colourName, hexIn, plasticsIn } from "@/model/plastics";
 import type { ProjectDoc } from "@/model/project";
+import { hour12 } from "@/behavior/say";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
-import { everyDay, improved, known, schedulesFrom } from "./aiRules";
-import type { Edit } from "./edits";
+import { changedRule, everyDay, known, saidTimes, schedulesFrom, settled } from "./aiRules";
+import { SIZE_PARAMS, type Edit } from "./edits";
 import { changesRule, ruleChange } from "./ruleChange";
 
 export type Plan = {
@@ -20,14 +24,18 @@ export type Plan = {
   brief: SaidBrief;
   /** Set when a rule is meant and more than one fits: ask this, change nothing. */
   which?: string;
+  /** Asked for by name, and on already: said, so no part of a message goes without an answer. */
+  already?: FeatureId[];
+  /** What else the reply should say about how the message was taken. */
+  notes?: string[];
 };
 
 type Of<K extends Edit["kind"]> = Extract<Edit, { kind: K }>;
 const ofKind = <K extends Edit["kind"]>(edits: Edit[], kind: K): Of<K>[] => edits.filter((e): e is Of<K> => e.kind === kind);
-const none = (b: SaidBrief): SaidBrief => ({ ...b, exclude: [], allow: [], schedules: [], untimed: [], printer: null, answers: {}, untilDismissed: false });
+const none = (b: SaidBrief): SaidBrief => ({ ...b, exclude: [], allow: [], schedules: [], untimed: [], quiet: null, name: null, printer: null, answers: {}, untilDismissed: false });
 
 /** The words that name a feature, apart from what is ruled out and what is scheduled. */
-const asked = (b: SaidBrief): FeatureId[] => featuresNamed(b.rest);
+const asked = (b: SaidBrief): FeatureId[] => featuresNamed(dropDenied(b.rest));
 /** The words that ask for the Rounded cube. */
 const NAMES_CUBE = /\b(?:cube|rounded|classic)\b/i;
 /** Was `read` only a default, over a body that was picked before the first message? */
@@ -47,6 +55,21 @@ const NEGATES = /\b(?:no|not|nothing|never|without|nor|none|\w+n['’]t)\b/i;
 /** Words about noise that rule nothing out by themselves. */
 const HUSH = /\b(?:bab(?:y|ies)|sleep\w*|asleep|nois\w*|loud\w*|wak\w*|disturb\w*|hear\w*|listen\w*|talk\w*|speak\w*|voice|sounds?|beep\w*)\b/i;
 const QUIET = /\b(?:silent(?:ly)?|quiet(?:ly)?|mute)\b/i;
+/** Words that ask for a part a model likes to add by itself: each brings a price, wires and something people may not want. */
+const FOR: Partial<Record<FeatureId, RegExp>> = {
+  voice: /\b(?:voice|listen\w*|talk\s+(?:to|with)|ask|asks|command\w*|answer\w*|hear\w*|mic\w*|assistant|alexa|siri|tell\s+it|chat|conversation|speak\s+(?:to|with)|understands?)\b/i,
+  speech: /\b(?:talk\w*|speak\w*|say\w*|voice|out\s+loud|aloud|read\w*|tell\w*|answer\w*|yell\w*|shout\w*|greet\w*|spoken|announce\w*|call\w*|sing\w*|chat|conversation|nag\w*)\b/i,
+  nod: /\b(?:nod\w*|mov\w*|motion|tilt\w*|wav(?:e|es|ing)|danc\w*|head|shak\w*|wobbl\w*|gestur\w*|bow\w*|animat\w*|lively)\b/i,
+  face: /\b(?:faces?|eyes?|cute|friend\w*|compan\w*|pet|character|smil\w*|personality|blink\w*|buddy|pal|fun\w*|mood|happy|adorable|sweet|kawaii|expressi\w*|emotion\w*|alive|grin\w*|wink\w*|look\s+at\s+me|lonely|sleepy|robot|bot|creature|monster|cat|dog|animal|playful|charm\w*|silly|goofy|gift|present)\b/i,
+};
+const BUTTON = /\b(?:buttons?|knob|press\w*|push\w*|tap\w*|dismiss\w*)\b/i;
+const MOVES = /\b(?:mov\w*|motion|still|nod\w*|servo\w*|motors?|static|wobbl\w*|tilt\w*)\b/i;
+/** Only the listening is refused: "no mic", "doesn't listen". */
+const LISTENING = /\b(?:mics?|microphones?|listen\w*|voice\s+(?:commands?|control))\b/i;
+const TALKING = /\b(?:speech|speak\w*|talk\w*|speakers?)\b/i;
+const A_BIT = /\b(?:a\s+(?:little|tiny|wee)?\s*(?:bit|touch|tad|smidge|hair)|a\s+little|slightly|somewhat)\b/i;
+const EURO = /(?:[£€₹¥]\s?\d[\d,.]*|\d[\d,.]*\s?(?:[£€₹¥]|euros?|pounds?|quid|rupees|gbp|eur|inr|yen|cad|aud))/i;
+const TWO_TONE = /\b(?:two|2|three|3|multi)[\s-]*(?:tone|colou?r)/i;
 const uniq = <T,>(xs: T[]): T[] => [...new Set(xs)];
 
 /** Asking for something by name lifts what ruled it out. A speaker lifts "no sound", but not the beeps that went with it. */
@@ -57,50 +80,88 @@ function lifts(add: FeatureId[], excluded: ExclusionId[]): { remove: ExclusionId
   return { remove, keep };
 }
 
-export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], source: "claude" | "rules" = "rules"): Plan {
-  const said = readMessage(message);
+export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], source: "claude" | "rules" = "rules"): Plan {
+  const whole = fixSpelling(typed);
+  const said = readMessage(whole);
   const first = !doc.parts.length;
+  // "Quiet from 11 until 6" names two times, and neither is a reminder's.
+  const { quiet, rest: message } = said.kind === "request" ? readQuiet(whole) : { quiet: null, rest: whole };
   // A question names things without asking for them. "Yes, please" agrees to what a planner offered, and says nothing by itself.
   if (said.kind === "question") return { edits: [], brief: none(readBrief(message)) };
   const text = said.kind === "request" ? said.text : message;
   const b = said.kind === "request" ? { ...readBrief(text) } : none(readBrief(message));
+  const foreign = notEnglish(whole);
+  const notes: string[] = [];
   const rulesNow = doc.behavior?.rules ?? [];
   const changes = !first && rulesNow.length > 0 && changesRule(message);
-  const change = first || (b.schedules.length && !changes) ? null : ruleChange(message, rulesNow);
+  // "Push the stretch one to 4:15 and add a lunch one at noon every day": a change, and a new one after it.
+  const second = changes ? message.match(AND_ADD) : null;
+  const change = first || (b.schedules.length && !changes) ? null : ruleChange(second ? message.slice(0, second.index) : message, rulesNow);
   // "Move the reminder to stretch to 4 pm" reads like a new one, and isn't.
   if (change) [b.schedules, b.untimed] = [[], []];
+  if (change && second) b.schedules = readBrief(`remind me about ${second[1]} ${second[2]}`).schedules;
   if (change && "which" in change) return { edits: [], brief: b, which: change.which };
+  const ruleEdits = ofKind(planned, "set_rule").map(everyDay);
+  if (change && source === "claude") {
+    // The model's reading of the change stands when its time is the person's; the words still say which rule is meant.
+    change.edits = change.edits.map((e): Edit => {
+      const was = e.kind === "set_rule" ? rulesNow.find((r) => r.id === e.id) : undefined;
+      const theirs = was && ruleEdits.find((x) => x.id === was.id);
+      if (!was || !theirs || e.kind !== "set_rule" || !e.on || !theirs.on) return e;
+      const when = saidTimes(theirs, message) ? changedRule(theirs, was, message).when : e.when;
+      return { ...e, when };
+    });
+    // "… and add a lunch one at noon": a new rule beside the change.
+    const taken = change.edits.flatMap((e) => (e.kind === "set_rule" && e.when.kind === "at" ? [e.when.time] : []));
+    const more = ruleEdits.filter((e) => e.id === undefined && e.on && saidTimes(e, message) && !(e.when.kind === "at" && taken.includes(e.when.time)));
+    if (more.length || !second) b.schedules = schedulesFrom(more, message).schedules;
+  }
 
   // A rule nobody gave a time for is an invention.
-  const aboutRules = AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
-  let theirs = b.schedules.length ? [] : ofKind(planned, "set_rule").filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest)).map(everyDay);
+  const aboutRules = foreign || AGREES.test(message) || ABOUT_RULES.test(message) || TIMED.test(b.rest) || rulesNow.some((r) => r.do.some((a) => a.kind === "message" && message.toLowerCase().includes(a.text.toLowerCase())));
+  let theirs = b.schedules.length ? [] : ruleEdits.filter((e) => e.id !== undefined || (e.when.kind !== "at" && e.when.kind !== "every") || TIMED.test(b.rest) || foreign);
   const heard = b.schedules;
   if (source === "claude" && !change) {
-    if (b.schedules.length) b.schedules = improved(b.schedules, ofKind(planned, "set_rule"), message);
+    if (b.schedules.length) b.schedules = settled(b.schedules, ruleEdits.filter((e) => e.id === undefined), message);
     else if (aboutRules && !AGREES.test(message)) ({ schedules: b.schedules, others: theirs } = schedulesFrom(theirs, message));
   }
   if (b.schedules.length && rulesNow.length) b.schedules = known(b.schedules, heard, rulesNow);
 
   const had = exclusionsOf(doc);
-  const other = planned.filter((e) => !(e.kind === "set_budget" && typeof b.answers.budgetUsd === "number") && !["set_exclusions", "set_features", "set_rule", "remove_rule", "set_printer"].includes(e.kind));
+  const byModel = ofKind(planned, "set_features");
+  // "Voice" is talking and listening. When only the listening is refused and speaking is asked for, speaking stays.
+  const deaf = b.exclude.some((e) => e.what === "voice" && LISTENING.test(e.said) && !TALKING.test(e.said)) && (asked(b).includes("speech") || byModel.some((e) => e.add.includes("speech")));
+  if (deaf) {
+    b.exclude = b.exclude.filter((e) => e.what !== "voice");
+    notes.push("It has no microphone, so it can't listen.");
+  }
+  /** What a planner may add: not a part the person said no word about, or ruled out in the same breath. */
+  const denied = featuresNamed(b.rest).filter((f) => !asked(b).includes(f));
+  const allowed = (f: FeatureId): boolean => !(deaf && f === "voice") && !denied.includes(f) && (source === "rules" || foreign || AGREES.test(message) || !FOR[f] || FOR[f].test(message) || (f === "face" && first && !asked(b).length && !b.schedules.length));
+  if (b.quiet === null && quiet) b.quiet = quiet;
+  const theirQuiet = ofKind(planned, "set_quiet_hours").at(-1);
+  // Hours only the model could read. It may not make up any: the message has to be about a time or the night.
+  if (!b.quiet && theirQuiet && said.kind === "request" && (foreign || (HUSH.test(whole) || QUIET.test(whole)) && TIMED.test(whole))) b.quiet = { from: theirQuiet.from, to: theirQuiet.to, assumed: false };
+  if (b.quiet?.assumed) notes.push(`I took ${hour12(b.quiet.to)} as the end of the quiet hours.`);
+  const other = planned.filter((e) => !(e.kind === "set_budget" && typeof b.answers.budgetUsd === "number") && !["set_exclusions", "set_features", "set_rule", "remove_rule", "set_printer", "set_quiet_hours", "cannot", "rename"].includes(e.kind)).map((e) => (e.kind === "set_size" && source === "claude" ? gentle(e, doc, message) : e));
   const exclusions = ofKind(planned, "set_exclusions");
   // Claude's own exclusions count; it can't lift one the person has not talked about.
-  const extra = exclusions.flatMap((e) => e.add).filter((x) => !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)) || (b.exclude.length > 0 && !HUSH.test(message)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
+  const extra = exclusions.flatMap((e) => e.add).filter((x) => !(deaf && x.what === "voice") && (foreign || x.what !== "button" || BUTTON.test(message)) && (foreign || x.what !== "motion" || MOVES.test(message)) && !(b.quiet && NOISE.includes(x.what)) && !byModel.some((e) => e.add.some((f) => asked(b).includes(f) && ruledOutBy(f, [x.what]))) && !b.exclude.some((y) => y.what === x.what) && !b.allow.includes(x.what) && !(NOISE.includes(x.what) && (QUIET.test(message) || b.exclude.some((y) => NOISE.includes(y.what)) || (b.exclude.length > 0 && !HUSH.test(message)))) && !(x.what === "voice" && !TALK.test(message)) && (NEGATES.test(message) || !asked(b).some((f) => ruledOutBy(f, [x.what]))));
   const stated: SaidBrief = { ...b, exclude: [...b.exclude, ...extra.map((x) => ({ what: x.what, said: x.said ?? message.slice(0, 300) }))] };
   const now = (): ExclusionId[] => uniq([...had.filter((x) => !stated.allow.includes(x)), ...stated.exclude.map((e) => e.what)]);
 
-  let add = uniq(ofKind(planned, "set_features").flatMap((e) => e.add));
+  let add = uniq(byModel.flatMap((e) => e.add)).filter(allowed);
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
   const rules = change || !aboutRules ? [] : [...theirs, ...(first || b.schedules.length ? [] : ofKind(planned, "remove_rule"))];
   const printers = b.printer || b.answers.printerAccess === "none" || b.answers.printerAccess === "service" ? [] : ofKind(planned, "set_printer");
-  const named = asked(b).filter((f) => !ruledOutBy(f, extra.map((x) => x.what)));
+  const named = asked(b).filter((f) => !(deaf && f === "voice") && !ruledOutBy(f, extra.map((x) => x.what)));
   let blocked: FeatureId[] = [];
   const louder: Edit[] = [];
 
   if (first) {
     if (!planned.length && !b.schedules.length) return { edits: [], brief: b };
     // A planner that proposed no feature at all has lost what the words name.
-    if (!add.length) add = mapPromptRules(text).features;
+    if (!add.length) add = mapPromptRules(text).features.filter(allowed);
     // One it left out is put back.
     else if (source === "claude") add = uniq([...add, ...named.filter((f) => !(f === "reminders" && b.schedules.length))]);
     const quiet = now().some((x) => x === "sound" || x === "buzzer" || x === "button");
@@ -135,6 +196,22 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
     add = add.filter((f) => !ruledOutBy(f, after) || stated.exclude.every((e) => !ruledOutBy(f, [e.what])));
   }
 
+  // The features named that are there already, when nothing else about them changes.
+  const onNow = doc.features.filter((f) => f.enabled).map((f) => f.id);
+  const already = first || change || b.schedules.length || louder.length ? [] : named.filter((f) => onNow.includes(f) && !remove.includes(f) && uniq([...byModel.flatMap((e) => e.add), ...(ASKS_FOR.test(message) ? named : [])]).includes(f));
+
+  // A timed message does only what its rule says, so a bot that nods has to be told to nod for it.
+  const nods = !now().includes("motion") && !remove.includes("nod") && (add.includes("nod") || onNow.includes("nod"));
+  for (const s of b.schedules) s.also = [...(s.also ?? []).filter((a) => a.kind !== "nod"), ...(nods ? [{ kind: "nod" as const }] : [])];
+  if (!first && add.includes("nod") && !onNow.includes("nod") && nods)
+    for (const r of rulesNow) {
+      const at = louder.find((e) => e.kind === "set_rule" && e.id === r.id);
+      const does = at?.kind === "set_rule" ? at.do : r.do;
+      if (r.when.kind === "startup" || does.length > 3 || does.some((a) => a.kind === "nod")) continue;
+      if (at) louder.splice(louder.indexOf(at), 1);
+      louder.push({ kind: "set_rule", id: r.id, on: r.on, when: r.when, do: [...does, { kind: "nod" }] });
+    }
+
   const [exclusion, ...rest] = split(briefEdits(stated, had, first ? "described" : "chat"));
   // An amount the person typed is the budget, whatever a planner made of it.
   const budget: Edit[] = !first && typeof b.answers.budgetUsd === "number" ? [{ kind: "set_budget", usd: b.answers.budgetUsd }] : [];
@@ -145,23 +222,48 @@ export function planEdits(message: string, doc: ProjectDoc, planned: Edit[], sou
   const spoken: Edit[] = bodyNamed === "rounded-cube" ? [] : [{ kind: "set_body", styleId: bodyNamed }];
   const bodies = [...spoken, ...other].filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
   // "A purple TV": the first description names the plastic too. The words in a reminder don't.
-  const plastic = first && !other.some((e) => e.kind === "set_color") ? plasticIn(b.rest) : null;
-  const colour: Edit[] = plastic ? [{ kind: "set_color", hex: PLASTICS[plastic] }] : [];
+  const plastic = first && !other.some((e) => e.kind === "set_color") ? hexIn(b.rest) : null;
+  const theirName = ofKind(planned, "rename").at(-1)?.name;
+  // A name nobody asked for is a label: the design makes a short one from what it does.
+  const name = b.name ?? (theirName && (source === "rules" || foreign || asksForName(message) || AGREES.test(message)) ? theirName : null);
+  const wishes = uniq(ofKind(planned, "cannot").flatMap((e) => e.wishes));
+  const painted = ofKind(planned, "set_color").at(-1)?.hex;
+  if ((TWO_TONE.test(message) || new Set(plasticsIn(b.rest).map((p) => p.plastic)).size > 1) && (painted || plastic)) notes.push(`The whole body is printed in one colour, so I chose ${colourName(painted ?? plastic!)}.`);
+  const money = whole.match(EURO)?.[0];
+  if (money && typeof b.answers.budgetUsd !== "number") {
+    const usd = ofKind(planned, "set_budget").at(-1)?.usd;
+    notes.push(usd ? `I count in US dollars, so I took ${money} as about $${Math.round(usd)}.` : `I count in US dollars: tell me what ${money} is in dollars and I'll keep to it.`);
+  }
+  const colour: Edit[] = plastic ? [{ kind: "set_color", hex: plastic }] : [];
   return {
     brief: b,
+    ...(already.length ? { already } : {}),
+    ...(notes.length ? { notes } : {}),
     edits: [
       ...exclusion,
       ...(first ? bodies : []),
       ...colour,
       ...features,
       ...other.filter((e) => !(first && e.kind === "set_body")),
-      ...(change ? change.edits : louder),
+      ...(change ? change.edits : []),
+      ...louder,
       ...rules.map((e) => (e.kind === "set_rule" && !e.origin ? { ...e, origin: first ? ("described" as const) : ("chat" as const), ...(source === "claude" ? { said: message.slice(0, 300) } : {}) } : e)),
       ...rest,
       ...printers,
       ...budget,
+      ...(name ? [{ kind: "rename" as const, name }] : []),
+      ...(wishes.length ? [{ kind: "cannot" as const, wishes }] : []),
     ],
   };
+}
+
+const AND_ADD = /[,;]?\s*\b(?:and|also|plus)\s+(?:also\s+)?add\s+(?:(?:a|an|another|one)\s+)*(?:(?:reminder|message|alert)\s+(?:to|for|about)\s+)?([\w' ]+?)\s*(?:\b(?:one|reminder|message|alert)\b\s*)?(\b(?:at|every)\b.*)$/i;
+const ASKS_FOR = /\b(?:add|give|include|want|need|make\s+it|put|have|with)\b/i;
+/** "A bit taller" is 10 mm at most, whatever number a model picks. A size in figures is the person's own. */
+function gentle(e: Of<"set_size">, doc: ProjectDoc, message: string): Edit {
+  if (!A_BIT.test(message) || /\d/.test(message) || !SIZE_PARAMS.includes(e.param)) return e;
+  const [now, most] = [doc.shell.params[e.param], e.param === "faceScale" ? 0.15 : 10];
+  return { ...e, value: Math.min(now + most, Math.max(now - most, e.value)) };
 }
 
 /** The exclusions apart from the rest: they come first, so nothing that is ruled out is ever fitted on the way. */

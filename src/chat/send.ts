@@ -10,7 +10,9 @@ import { gatedDraft, openDraft, type IntakeDraft } from "@/intake/draft";
 import { readIntent, type Intent } from "@/intake/intent";
 import { readTime } from "@/intake/when";
 import { answerFor, readMessage, type Message } from "@/intake/message";
-import { onlyTopics } from "@/intake/words";
+import { readName } from "@/intake/name";
+import { readQuiet } from "@/intake/quiet";
+import { featuresNamed, leftOut, onlyTopics } from "@/intake/words";
 import { allWants, conflictsFor, costsWith, planSave, wantsOf, type Wants } from "@/intake/summary";
 import { FEATURES } from "@/catalog/features";
 import { DEFAULT_SHELL_PARAMS, type ProjectDoc } from "@/model/project";
@@ -20,8 +22,10 @@ import { briefEdits, readBrief } from "@/intake/brief";
 import { resolveFeatures } from "@/derive/resolve";
 import { exclusionsOf } from "@/model/v1/brief";
 import { stillLacking } from "./aiRules";
+import { factAnswer } from "./facts";
+import { asksUndo, isPraise, YOURE_WELCOME } from "./talk";
 import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf, type Edit, type Snapshot } from "./edits";
-import { actionsFor, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
+import { actionsFor, alreadyText, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
 import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
 import { designSummary } from "./summary";
@@ -44,7 +48,7 @@ const CHAT_TIMEOUT_MS = 30_000;
 
 /** `renamed`: the reply changed the name, so undo puts the old one back (otherwise a later hand rename stays).
  * `unsupported`: what the design listed as left out before the reply. */
-type UndoEntry = { snapshot: Snapshot; rev: number; designId: string; renamed: boolean; unsupported: string[] };
+type UndoEntry = { snapshot: Snapshot; /** Before the reply, and after it. */ from: number; rev: number; designId: string; renamed: boolean; unsupported: string[] };
 /** In memory only: snapshots are gone after a reload. */
 const undos = new Map<string, UndoEntry>();
 /** Designs that have shown the offline note since the page loaded. */
@@ -67,10 +71,19 @@ export function canUndo(undoId: string): boolean {
 
 export function undo(undoId: string): void {
   if (!canUndo(undoId)) return;
-  const { snapshot, designId, renamed, unsupported } = undos.get(undoId)!;
+  const { snapshot, designId, renamed, unsupported, from } = undos.get(undoId)!;
   undos.delete(undoId);
   const s = project();
   s.replace({ ...restore(s.project, snapshot), unsupported });
+  putNameBack(designId, snapshot, renamed);
+  const said = useChat.getState().byDesign[designId]?.find((m) => m.undoId === undoId);
+  if (said) useChat.getState().update(designId, said.id, { undone: true });
+  // The design is what the change before this one left: that one can be undone next.
+  for (const e of undos.values()) if (e.designId === designId && e.rev === from) e.rev = project().rev;
+}
+
+function putNameBack(designId: string, snapshot: Snapshot, renamed: boolean): void {
+  const s = project();
   if (!renamed || nameOf(designId) === snapshot.name) return;
   if (snapshot.name !== null) s.rename(designId, snapshot.name);
   else {
@@ -80,12 +93,27 @@ export function undo(undoId: string): void {
   }
 }
 
+const UNDONE = "Undone. It is back to how it was before that change.";
+const CANT_UNDO = "I can't undo that here: the design has changed in another way since, or this page was opened again. History, under More, has the earlier versions.";
+const NOTHING_TO_UNDO = "There is no change to undo yet.";
+/** "Undo that": the newest change of the chat, the same as its Undo button. */
+function undoInWords(designId: string): void {
+  const last = [...(useChat.getState().byDesign[designId] ?? [])].reverse().find((m) => m.undoId && !m.undone);
+  const can = last?.undoId && canUndo(last.undoId);
+  if (can) {
+    undo(last.undoId!);
+  }
+  say(designId, "assistant", can ? UNDONE : last ? CANT_UNDO : NOTHING_TO_UNDO);
+}
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What goes into the design with a reply's edits, in the same `set`. */
 type Extra = {
   /** Something to add under a change. */
   note?: string;
+  /** What was asked for and is there already, in a sentence. */
+  already?: string;
   patch?: Partial<ProjectDoc>;
   /** Write the patch even when the edits change nothing. */
   always?: boolean;
@@ -107,7 +135,7 @@ const pick = (doc: ProjectDoc): Partial<ProjectDoc> => Object.fromEntries(EDITED
  * Snapshot, one `set` (so `rev` moves once), the undo entry, and the reply. The reply is written from the design
  * before and after the change, never from the planner's words: `text` is used only when there was nothing to change.
  */
-function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first, note }: Extra = {}): void {
+function applyAndReply(designId: string, text: string, edits: Edit[], { patch = {}, always = false, offer = false, talk = false, first, note, already }: Extra = {}): void {
   const s = project();
   const before = s.project;
   const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !sameJson(v, before[k as keyof ProjectDoc])));
@@ -127,17 +155,17 @@ function applyAndReply(designId: string, text: string, edits: Edit[], { patch = 
   const snapshot = snapshotOf(before, oldName, doc);
   const renamed = name !== undefined && name !== oldName;
   const names = { before: oldName, after: renamed ? name : oldName };
-  if (!renamed && sameJson(pick(doc), pick(before))) return nothing({ text: NOTHING_CHANGED, ...(refused.length ? { refused } : {}) });
+  if (!renamed && sameJson(pick(doc), pick(before))) return nothing({ text: [already, ...because, note].filter(Boolean).join(" ") || NOTHING_CHANGED, ...(refused.length ? { refused } : {}) });
   const edited = Object.fromEntries(EDITED_KEYS.filter((k) => !sameJson(doc[k], before[k])).map((k) => [k, doc[k]]));
   // Features go in even when they stay: a patch of the shell alone reads as a dragged slider, not as a step of its own.
   s.set({ features: doc.features, ...edited, ...changed });
   if (renamed) s.rename(designId, name);
   const undoId = newId();
-  undos.set(undoId, { snapshot, rev: project().rev, designId, renamed, unsupported });
+  undos.set(undoId, { snapshot, from: s.rev, rev: project().rev, designId, renamed, unsupported });
   const after = project().project;
   const same = isBuilt(before) && partsOf(before) === partsOf(after) && !sameJson(before.behavior, after.behavior) ? [SAME_HARDWARE] : [];
   const inventory = useInventory.getState().data.items;
-  const told = first ? firstReply(after, { unsupported: after.unsupported, inventory, ...first }) : changeReply(before, after, { inventory, because: [...because, ...(note ? [note] : []), ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
+  const told = first ? firstReply(after, { unsupported: after.unsupported, inventory, ...first }) : changeReply(before, after, { inventory, already, because: [...because, ...(note ? [note] : []), ...(grown ? [`${grown[0].toUpperCase()}${grown.slice(1).replace(/\.?$/, ".")}`] : []), ...same], names });
   // An open question already says what a first description ruled out.
   const not = first ? refused.filter((r) => !told.includes(r)) : refused;
   const actions = actionsFor(before, after, Boolean(first?.unknownPrinter) || (!!after.brief?.printerName && before.brief?.printerName !== after.brief.printerName));
@@ -160,35 +188,60 @@ function handleReply(designId: string, reply: string, edits: Edit[], extra?: Ext
   applyAndReply(designId, text, edits, extra);
 }
 
+/** The wishes among these edits that Poiara really lacks. A model may list what was ruled out, or a feature there is. */
+function lackingIn(message: string, edits: Edit[]): string[] {
+  const all = edits.flatMap((e) => (e.kind === "cannot" ? e.wishes : []));
+  const known = Object.values(FEATURES).map((f) => f.name.toLowerCase());
+  const vague = /^\W*(?:surprise(?:\s+me)?|something|anything|(?:be\s+)?(?:fun|cute|nice|cool|small|tiny|loud|gentle))\W*$/i;
+  const list = all.filter((w) => !known.includes(w.trim().toLowerCase()) && !vague.test(w) && !(featuresNamed(w).length > 0 && !leftOut(w).length) && !(/\bname|\bcalled\b/i.test(w)) && !(readName(message).name && w.includes(readName(message).name!)) && !readQuiet(w).quiet);
+  const lacking = stillLacking(list, edits);
+  return lacking.filter((w, i) => lacking.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i && !lacking.some((x) => x !== w && x.length < w.length && w.toLowerCase().includes(x.toLowerCase())));
+}
+const lackText = (wishes: string[]): string => `I can't build ${wishes.map((w) => `"${w}"`).join(" or ")} yet, so I left that out.`;
+
 /** The reply to a message: the planner's proposal with what the words themselves say put back in (./plan). */
 function respond(designId: string, message: string, reply: string, proposed: Edit[], source: "claude" | "rules", extra: Extra = {}): void {
   const s = project();
   if (s.openId !== designId) return handleReply(designId, reply, proposed, extra);
   const { project: doc } = s;
-  const { edits, brief, which } = planEdits(message, doc, proposed, source);
+  const { edits: planned, brief, which, already = [], notes = [] } = planEdits(message, doc, proposed, source);
   if (which) return handleReply(designId, which, []);
+  // What it can't do is no change by itself: the reply says it.
+  const wishes = lackingIn(message, planned);
+  const edits = planned.filter((e) => e.kind !== "cannot");
   if (!edits.length && source === "claude") {
-    const request = readMessage(message).kind === "request";
-    // A request the model made nothing of and asked nothing about is read by the rules.
-    if (request && (!doc.parts.length || ADDS.test(message)) && !/\?\s*$/.test(reply)) {
+    // "We get power cuts a lot. Will it forget everything?" ends in a question.
+    const asks = /\?\s*$/.test(message);
+    const request = readMessage(message).kind === "request" && !asks;
+    if (isPraise(message)) return handleReply(designId, honestWords(reply, false) || YOURE_WELCOME, [], extra);
+    // A request the model made nothing of is read by the rules: at first a robot to look at beats a question back.
+    if (request && (!doc.parts.length || (ADDS.test(message) && !/\?\s*$/.test(reply)))) {
       const local = chatRules(message, doc);
       if (local.edits.length) return respond(designId, message, local.reply, local.edits, "rules", extra);
     }
-    const honest = honestWords(reply, request);
-    return handleReply(designId, [honest, !honest || (request && doc.parts.length) || honest !== reply.trim() ? NOTHING_CHANGED : ""].filter(Boolean).join("\n\n"), [], extra);
+    const honest = honestWords(reply, request) || (already.length ? alreadyText(already) : "") || (wishes.length ? lackText(wishes) : "") || (asks ? (factAnswer(message, doc) ?? "") : "");
+    return handleReply(designId, honest || NOTHING_CHANGED, [], extra);
   }
   const first: FirstContext | undefined =
     doc.parts.length || !edits.length
       ? undefined
-      : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}) };
+      : { assumed: [...new Set(brief.schedules.flatMap((x) => (x.unclear ? [] : x.assumed)))], untimed: brief.untimed, unclear: brief.schedules.flatMap((x) => (x.unclear ? [x.unclear] : [])), ...(brief.printer && !brief.printer.presetId ? { unknownPrinter: brief.printer.name } : {}), ...(notes.length ? { notes } : {}) };
   const { patch } = extra;
-  const honest = patch?.unsupported ? { patch: { ...patch, unsupported: stillLacking(patch.unsupported, edits) } } : {};
-  handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note: untimedText(brief.untimed) }) });
+  const honest = patch?.unsupported ? { patch: { ...patch, unsupported: lackingIn(message, [...edits, { kind: "cannot", wishes: [...patch.unsupported, ...wishes] }]) } } : {};
+  // A question beside the change: the model's own answer to it, without anything it says it did.
+  const answer = source === "claude" && !first && message.includes("?") ? honestWords(reply, !/\?\s*$/.test(message)).replace(/[^.!?]*\?/g, "").trim() : "";
+  const note = [untimedText(brief.untimed), ...notes, wishes.length && !answer ? lackText(wishes) : "", answer].filter(Boolean).join(" ");
+  handleReply(designId, reply, edits, { ...extra, ...honest, ...(first ? { first } : { note, already: alreadyText(already) }) });
 }
 
 /** The edits a button under a reply makes, or none for one that only opens something. */
 export function editsForAction(action: ChatAction, doc: ProjectDoc): Edit[] {
   if (action.kind === "keep-until-dismissed") return [{ kind: "set_features", add: ["dismiss-button"], remove: [] }];
+  if (action.kind === "without-nodding") return [{ kind: "set_features", add: [], remove: ["nod"] }];
+  if (action.kind === "move-rule") {
+    const rule = doc.behavior?.rules.find((r) => r.id === action.ruleId);
+    return rule?.when.kind === "at" ? [{ kind: "set_rule", id: rule.id, on: true, when: { ...rule.when, time: action.time }, do: rule.do }] : [];
+  }
   if (action.kind !== "allow") return [];
   const wanted = resolveFeatures(doc.brief?.blocked ?? [], exclusionsOf(doc)).dropped.filter((d) => d.by === action.what).map((d) => d.id);
   return [{ kind: "set_exclusions", add: [], remove: [action.what], origin: "chat" }, ...(wanted.length ? [{ kind: "set_features" as const, add: wanted, remove: [] }] : [])];
@@ -255,6 +308,7 @@ export async function sendChat(text: string): Promise<void> {
   if (!message) return;
   const designId = project().openId;
   say(designId, "user", message);
+  if (asksUndo(message)) return undoInWords(designId);
   await answerChat(designId, message);
 }
 
@@ -324,6 +378,7 @@ export async function startChat(text: string): Promise<void> {
   const said = readMessage(typed);
   const before = useChat.getState().byDesign[designId] ?? [];
   say(designId, "user", typed);
+  if (asksUndo(typed)) return undoInWords(designId);
   if (said.kind !== "request") return answerTalk(designId, typed, said);
   const message = said.text;
 

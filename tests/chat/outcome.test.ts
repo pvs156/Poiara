@@ -10,9 +10,9 @@ describe("a new body and a new colour in one message", () => {
     const yellow = { ...tv, shell: { ...tv.shell, params: { ...tv.shell.params, color: "#e0a40c" } } };
     const lines = changeLines(cube, yellow);
     expect(lines).toContain("The body is now the Retro TV.");
-    expect(lines).toContain("Changed the colour.");
+    expect(lines).toContain("It is yellow now.");
   });
   it("a body's own colour is not a change someone asked for", () => {
-    expect(changeLines(cube, tv)).not.toContain("Changed the colour.");
+    expect(changeLines(cube, tv).join(" ")).not.toMatch(/colour|It is \w+ now/);
   });
 });

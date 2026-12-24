@@ -1,0 +1,174 @@
+/** What a message becomes, with a model that answers well: its valid answer is kept, and the reply says what is true. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Edit } from "@/chat/edits";
+import { exclusionsOf } from "@/model/v1/brief";
+import { fitIssuesFor } from "@/geometry/fit";
+import { messageOf } from "@/behavior/say";
+import { displayName } from "@/model/designs";
+import { json, load } from "../c/_load";
+
+vi.mock("@/stores/checkpoint", () => ({ checkpoint: () => "v1", restoreVersion: () => false }));
+beforeEach(() => vi.unstubAllGlobals());
+
+const ALL = [0, 1, 2, 3, 4, 5, 6];
+const WORK = [1, 2, 3, 4, 5];
+type Do = Extract<Edit, { kind: "set_rule" }>["do"];
+const at = (time: string, text: string, days = ALL, more: Do = [], id?: string): Edit => ({ kind: "set_rule", ...(id ? { id } : {}), on: true, when: { kind: "at", time, days }, do: [{ kind: "message", text }, ...more] });
+const feats = (...add: string[]) => ({ kind: "set_features", add, remove: [] }) as Edit;
+
+/** Each turn is what the person says and what the model answers. */
+async function talk(...turns: [say: string, edits: Edit[], reply?: string, map?: { features?: string[]; unsupported?: string[] }][]) {
+  let now = turns[0];
+  const t = await load((url) => (url === "/api/map" ? json({ source: "claude", features: ["clock"], unsupported: [], styleId: "rounded-cube", ...now[3] }) : json({ source: "claude", reply: now[2] ?? "Done.", edits: now[1] })));
+  for (const turn of turns) {
+    now = turn;
+    await t.send(turn[0]);
+  }
+  const d = t.s().project;
+  const rules = (d.behavior?.rules ?? []).map((r) => ({ on: r.on, when: r.when, text: messageOf(r), does: r.do.map((a) => a.kind) }));
+  return { t, d, rules, text: t.last().text, refused: t.last().refused ?? [], actions: t.last().actions ?? [], out: exclusionsOf(d), quiet: d.behavior?.quietHours, on: t.on(), name: displayName(t.s().designs.find((x) => x.id === t.s().openId)!) };
+}
+const CLOCK: [string, Edit[]] = ["a clock", [feats("clock")]];
+const STRETCH: [string, Edit[]] = ["A silent clock that reminds me to stretch at 3 pm on weekdays", [feats("clock"), { kind: "set_exclusions", add: [{ what: "sound" }], remove: [] }, at("15:00", "Stretch", WORK)]];
+
+describe("the model's own rules", () => {
+  it("a nod in a rule survives, and the reply says once that the neck can't be built yet", async () => {
+    const r = await talk(["a robot that nods and tells me to stretch at 3 pm", [feats("nod", "clock"), at("15:00", "Time to stretch!", ALL, [{ kind: "nod" }, { kind: "sound", sound: "chime" }])]]);
+    expect(r.rules).toMatchObject([{ text: "Time to stretch!", does: ["message", "sound", "nod"] }]);
+    expect(r.text.match(/neck can't be built yet/g)).toHaveLength(1);
+    expect(r.actions).toContainEqual({ kind: "without-nodding", label: "Build it without nodding" });
+    r.t.runAction({ kind: "without-nodding", label: "Build it without nodding" });
+    expect(r.t.on()).not.toContain("nod");
+    expect(r.t.s().project.behavior!.rules[0].do.map((a) => a.kind)).toEqual(["message", "sound"]);
+  });
+  it("a window the words only half give is the model's", async () => {
+    const r = await talk(["nudge me every 20 minutes to look away from my screen, 9 to 5:30 on weekdays", [feats("clock"), { kind: "set_rule", on: true, when: { kind: "every", everyMin: 20, from: "09:00", to: "17:30", days: WORK }, do: [{ kind: "message", text: "Look away from the screen" }] }]]);
+    expect(r.rules).toMatchObject([{ on: true, when: { kind: "every", everyMin: 20, from: "09:00", to: "17:30", days: WORK } }]);
+  });
+  it("two changes in one message are both made", async () => {
+    const r = await talk(STRETCH, ["push the stretch one to 4:15 and add a lunch one at noon every day", [at("12:00", "Lunch time!")]]);
+    expect(r.rules.map((x) => [x.when.kind === "at" && x.when.time, x.when.kind === "at" && x.when.days])).toEqual([["16:15", WORK], ["12:00", ALL]]);
+  });
+  it("another time zone is a draft that asks for the local time", async () => {
+    const r = await talk(["Remind me at 9 am Pacific time on weekdays to join standup", [feats("clock"), at("12:00", "Join standup", WORK)]]);
+    expect(r.rules).toMatchObject([{ on: false }]);
+    expect(r.text).toMatch(/local time\. Is 9 AM Pacific time the same as 12 PM/);
+  });
+  it("one date is a draft, and says why", async () => {
+    const r = await talk(["remind me of my wedding anniversary on 14 June at 9 am", [feats("clock"), at("09:00", "Anniversary!")]]);
+    expect(r.rules).toMatchObject([{ on: false }]);
+    expect(r.text).toMatch(/can't keep a single date/);
+  });
+  it("a bot that speaks keeps its message and says it out loud", async () => {
+    const r = await talk(STRETCH, ["make it say the reminder out loud", [feats("speech")]]);
+    expect(r.on).toContain("speech");
+    expect(r.rules).toMatchObject([{ text: "Stretch", on: true }]);
+    expect(r.text).toMatch(/out loud when they are due/);
+  });
+});
+
+describe("the same minute", () => {
+  it("keeps the first, and offers another time that works", async () => {
+    const r = await talk(STRETCH, ["remind me to call home at 3 pm on weekdays", [at("15:00", "Call home", WORK)]]);
+    expect(r.rules.map((x) => x.on)).toEqual([true, false]);
+    expect(r.refused.join(" ")).toMatch(/“Stretch” already has 3 PM.*Would 3:05 PM do\?/);
+    const move = r.actions.find((a) => a.kind === "move-rule")!;
+    expect(move.label).toBe("Use 3:05 PM");
+    r.t.runAction(move);
+    expect(r.t.s().project.behavior!.rules[1]).toMatchObject({ on: true, when: { time: "15:05" } });
+  });
+});
+
+describe("quiet hours", () => {
+  it("are hours, not a silent bot, whichever way the model put it", async () => {
+    for (const e of [{ kind: "set_quiet_hours", from: "20:00", to: "07:00" }, { kind: "set_exclusions", add: [{ what: "sound" }], remove: [] }] as Edit[]) {
+      const r = await talk(["a clock with an alarm, and no noise after 8 at night", [feats("clock", "alarm-sound"), e]]);
+      expect(r.quiet).toEqual({ from: "20:00", to: "07:00" });
+      expect(r.out).toEqual([]);
+      expect(r.on).toContain("alarm-sound");
+      expect(r.text).toMatch(/quiet from 8 PM to 7 AM/);
+    }
+  });
+  it("can be set, named with what they skip, and turned off later", async () => {
+    const r = await talk(["a clock that reminds me to take my pill at 10 pm", [feats("clock"), at("22:00", "Take your pill")]], ["keep it quiet between 9 pm and 7 am", [{ kind: "set_quiet_hours", from: "21:00", to: "07:00" }]]);
+    expect(r.quiet).toEqual({ from: "21:00", to: "07:00" });
+    expect(r.text).toMatch(/“Take your pill” won't show/);
+  });
+  it("are never made up", async () => {
+    expect((await talk(["a little clock with a friendly face", [feats("clock", "face"), { kind: "set_quiet_hours", from: "22:00", to: "07:00" }]])).quiet).toBeUndefined();
+  });
+});
+
+describe("undo in words", () => {
+  it("takes back the last change, then the one before", async () => {
+    const r = await talk(CLOCK, ["make it blue", [{ kind: "set_color", hex: "#0000ff" }]], ["add a face", [feats("face")]], ["undo that", []]);
+    expect(r.on).toEqual(["clock"]);
+    expect(r.text).toMatch(/^Undone/);
+    await r.t.send("actually no, go back to how it was");
+    expect(r.t.s().project.shell.params.color).not.toBe("#0000ff");
+  });
+  it("says so when there is nothing to take back", async () => {
+    expect((await talk(["undo", []])).text).toBe("There is no change to undo yet.");
+  });
+});
+
+describe("sizes and looks", () => {
+  it("goes as round as everything fits, and says that is all", async () => {
+    const r = await talk(CLOCK, ["make it rounder", [{ kind: "set_size", param: "cornerRadius", value: 60 }]]);
+    expect(fitIssuesFor(r.d)).toEqual([]);
+    expect(r.text).toMatch(/as round as it can go/);
+  });
+  it("a bit taller is a bit", async () => {
+    const r0 = await talk(CLOCK);
+    const r = await talk(CLOCK, ["a bit taller please", [{ kind: "set_size", param: "height", value: 95 }]]);
+    expect(r.d.shell.params.height).toBe(r0.d.shell.params.height + 10);
+  });
+  it("says a colour in words, and that there is only one", async () => {
+    const r = await talk(["a two tone clock, orange and white", [feats("clock"), { kind: "set_color", hex: "#ef8a43" }]]);
+    expect(r.text).toMatch(/one colour, so I chose orange/);
+    expect(r.text).not.toMatch(/#[0-9a-f]{6}/i);
+  });
+  it("answers a wish for what is there", async () => {
+    expect((await talk(CLOCK, ["can it show the time, please add a clock", [feats("clock")]])).text).toMatch(/already shows the time/);
+  });
+});
+
+describe("names", () => {
+  it("takes the name it is given, and only then", async () => {
+    expect((await talk(["a robot named Max that shows the time", [feats("clock")]])).name).toBe("Max");
+    expect((await talk(["a little clock with a friendly face", [feats("clock", "face"), { kind: "rename", name: "Tick Tock Buddy Deluxe" }]])).name).toBe("Friendly clock");
+  });
+  it("fits the robot, and ends on a whole word", async () => {
+    const r = await talk(["a clock that reminds me to take my blood pressure medicine at 8 am", [feats("clock"), at("08:00", "Time to take your blood pressure medicine")]]);
+    expect(r.name).toBe("Blood pressure bot");
+  });
+});
+
+describe("what it can't do", () => {
+  it("says so and builds the rest", async () => {
+    const r = await talk(["a clock with a camera that knows my face", [feats("clock"), { kind: "cannot", wishes: ["a camera that knows my face"] }]]);
+    expect(r.on).toContain("clock");
+    expect(r.text).toMatch(/can't build "[^"]*camera/);
+  });
+  it("doesn't list what was done, ruled out or vague", async () => {
+    const r = await talk(["surprise me with a silent clock called Bo", [feats("clock"), { kind: "cannot", wishes: ["surprise me", "silent", "called Bo", "show the time"] }]]);
+    expect(r.text).not.toMatch(/can't build/);
+  });
+  it("a question changes nothing and is answered", async () => {
+    const r = await talk(CLOCK, ["can it run on a battery?", [feats("face")], "No, it has no battery. It runs from one USB-C cable."]);
+    expect(r.on).toEqual(["clock"]);
+    expect(r.text).toBe("No, it has no battery. It runs from one USB-C cable.");
+  });
+  it("thanks gets a friendly word", async () => {
+    expect((await talk(CLOCK, ["thanks, that's perfect!", []])).text).not.toMatch(/Nothing in your design/);
+  });
+});
+
+describe("a voice without ears", () => {
+  it("speaks and has no microphone", async () => {
+    const r = await talk(["a clock that talks but has no microphone", [feats("clock", "speech")]]);
+    expect(r.on).toContain("speech");
+    expect(r.on).not.toContain("voice");
+    expect(r.text).toMatch(/no microphone/);
+  });
+});

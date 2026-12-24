@@ -10,6 +10,9 @@ import type { ExclusionId, Origin } from "@/model/v1/brief";
 import { plainTimes } from "./clock";
 import { statedExclusions, type Exclusion } from "./exclude";
 import { statedAnswers, type Answers } from "./extract";
+import { readName } from "./name";
+import { readQuiet, type SaidQuiet } from "./quiet";
+import { fixSpelling } from "./spelling";
 import { statedPrinter, type SaidPrinter } from "./printer";
 import { statedSchedules, type SaidSchedule } from "./when";
 
@@ -23,6 +26,10 @@ export type SaidBrief = {
   answers: Answers;
   /** It should stay on the screen until someone presses the button. */
   untilDismissed: boolean;
+  /** Hours in which it makes no sound. */
+  quiet: SaidQuiet | null;
+  /** What the robot is to be called. */
+  name: string | null;
   /** What is left to read for features. */
   rest: string;
 };
@@ -37,18 +44,20 @@ function fullSentence(cut: string, sentences: string[]): string {
 }
 
 export function readBrief(message: string): SaidBrief {
-  const { exclude, allow, rest: a } = statedExclusions(plainTimes(message));
+  const called = readName(message);
+  const { quiet, rest: hours } = readQuiet(fixSpelling(called.rest));
+  const { exclude, allow, rest: a } = statedExclusions(plainTimes(hours));
   const { printer, rest: b } = statedPrinter(a);
   const { answers, rest: c } = statedAnswers(b);
   const untilDismissed = DISMISS.test(c);
   const { schedules, untimed, rest: d } = statedSchedules(c.replace(DISMISS, " "));
   const sentences = message.split(/(?<=[.!?;])\s+|\n+/).filter((s) => s.trim());
   for (const s of schedules) s.said = fullSentence(s.said, sentences);
-  return { exclude, allow, schedules, untimed, printer, answers: printer && !answers.printerAccess ? { ...answers, printerAccess: "own" } : answers, untilDismissed, rest: d };
+  return { exclude, allow, schedules, untimed, printer, answers: printer && !answers.printerAccess ? { ...answers, printerAccess: "own" } : answers, untilDismissed, quiet, name: called.name, rest: d };
 }
 
 /** Whether there is anything here a planner could lose. */
-export const saysMore = (b: SaidBrief): boolean => Boolean(b.exclude.length || b.allow.length || b.schedules.length || b.printer?.presetId);
+export const saysMore = (b: SaidBrief): boolean => Boolean(b.exclude.length || b.allow.length || b.schedules.length || b.printer?.presetId || b.quiet || b.name);
 
 /**
  * What a scheduled message needs. Silent, it is a message on the screen and needs only the clock; the button comes
@@ -78,8 +87,11 @@ export function briefEdits(b: SaidBrief, excluded: readonly ExclusionId[], origi
   const quiet = now.includes("sound") || now.includes("buzzer");
   const edits: Edit[] = [];
   if (b.exclude.length || b.allow.length) edits.push({ kind: "set_exclusions", add: b.exclude, remove: b.allow, origin });
+  if (b.quiet) edits.push({ kind: "set_quiet_hours", from: b.quiet.from, to: b.quiet.to });
   for (const s of b.schedules) {
-    const actions: Action[] = [{ kind: "message", text: s.message }, ...(quiet ? [] : [{ kind: "sound" as const, sound: "alarm" as const }])];
+    const also = s.also ?? [];
+    const loud = also.find((a) => a.kind === "sound") ?? { kind: "sound" as const, sound: "alarm" as const };
+    const actions: Action[] = [{ kind: "message", text: s.message }, ...(quiet ? [] : [loud]), ...also.filter((a) => a.kind === "nod" || a.kind === "happy")];
     edits.push({ kind: "set_rule", on: !s.unclear, when: s.when, do: actions, said: s.said.slice(0, 300), origin });
   }
   if (b.untilDismissed && b.schedules.length && !now.includes("button")) edits.push({ kind: "set_features", add: ["dismiss-button"], remove: [] });
