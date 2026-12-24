@@ -178,39 +178,44 @@ export const NECK_OPENING_HALF_Y = 16;
 
 type Pt = [number, number]; // (y, z)
 
-function rotate([y, z]: Pt, [py, pz]: Pt, deg: number): Pt {
-  const t = (deg * Math.PI) / 180;
-  const dy = y - py, dz = z - pz;
-  return [py + dy * Math.cos(t) - dz * Math.sin(t), pz + dy * Math.sin(t) + dz * Math.cos(t)];
-}
-
 function edge(a: Pt, b: Pt, n = 40): Pt[] {
   return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n] as Pt);
 }
 
-/** First failure over the sweep, or null. Head, neck and board are checked in the YZ plane (the nod plane). */
+/**
+ * First failure over the sweep, or null. Head, neck and board are checked in the YZ plane (the nod plane).
+ * The growth search runs this hundreds of times, so each angle's sine and cosine are worked out once and turning a point
+ * makes no new objects.
+ */
 function sweepFailure(styleId: StyleId, p: ShellParams, stepDeg: number): { angle: number; kind: "head" | "board" } | null {
   const s = STYLES[styleId];
   const hd = p.depth / 2;
-  const pivot: Pt = [0, s.pivotZ(p)];
+  const py = 0, pz = s.pivotZ(p);
   const z0 = s.headBottomZ(p);
   const boardTop = W + BOARD_LIFT + 13;
   // The body's top falls away at a rounded edge.
   const e = edgeOf(p);
   const bodyTop = (y: number) => p.height - edgeInset(e, hd - Math.abs(y));
   const headBottom = edge([-hd, z0], [hd, z0]);
-  const nb = pivot[1] - NECK.belowPivot;
+  const nb = pz - NECK.belowPivot;
   const neck = [...edge([-NECK.halfY, nb], [-NECK.halfY, z0]), ...edge([NECK.halfY, nb], [NECK.halfY, z0]), ...edge([-NECK.halfY, nb], [NECK.halfY, nb])];
   // Check the extremes first so the reported angle is the one that matters.
   const angles: number[] = [];
   for (let a = NOD_RANGE.max; a >= 0; a -= stepDeg) angles.push(a, -a);
   for (const a of angles) {
+    const t = (a * Math.PI) / 180;
+    const cos = Math.cos(t), sin = Math.sin(t);
     for (const q of headBottom) {
-      const [y, z] = rotate(q, pivot, a);
+      const dy = q[0] - py, dz = q[1] - pz;
+      const z = pz + dy * sin + dz * cos;
+      // Above the body's highest point: clear, whatever its edge does.
+      if (z >= p.height + MOVE_CLEAR) continue;
+      const y = py + dy * cos - dz * sin;
       if (Math.abs(y) <= hd && z < bodyTop(y) + MOVE_CLEAR) return { angle: a, kind: "head" };
     }
     for (const q of neck) {
-      const [y, z] = rotate(q, pivot, a);
+      const dy = q[0] - py, dz = q[1] - pz;
+      const y = py + dy * cos - dz * sin, z = pz + dy * sin + dz * cos;
       if (z >= p.height - W - 1e-9 && z <= p.height && Math.abs(y) > NECK_OPENING_HALF_Y - MOVE_CLEAR) return { angle: a, kind: "head" };
       if (z < boardTop + MOVE_CLEAR) return { angle: a, kind: "board" };
     }
