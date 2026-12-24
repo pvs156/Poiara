@@ -2,6 +2,7 @@
  * What must be done and checked again after parts were swapped or replaced. Pure. (After an install: ./afterInstall.ts.)
  * The guide's own rule (a step whose text changed is not done) covers the rest.
  */
+import { isBoard } from "@/catalog/roles";
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { buildGuide, type GuideStep } from "@/guide/steps";
@@ -10,11 +11,10 @@ import { wiredPins } from "./operations";
 import { clearTicks } from "./ticks";
 
 type Patch = Partial<Pick<ProjectDoc, "guide" | "commission">>;
-const BOARD: PartId = "esp32s3-devkitc1";
 
 /** Whether a wire of this step starts or ends on the part. Every wire that is not on the hub ends on the board. */
 const wires = (doc: ProjectDoc, step: GuideStep, partId: PartId): boolean =>
-  wiredPins(doc, step).some((pin) => pin.partId === partId || (pin.boardPin.startsWith("HUB-") ? partId === "power-hub" : partId === BOARD));
+  wiredPins(doc, step).some((pin) => pin.partId === partId || (pin.boardPin.startsWith("HUB-") ? partId === "power-hub" : isBoard(partId)));
 
 /**
  * The patch after these parts were swapped or replaced: their wire steps and the Test step are unticked, their checks
@@ -26,6 +26,6 @@ export function invalidateFor(doc: ProjectDoc, partIds: PartId[]): Patch {
   if (!partIds.length) return {};
   const steps = buildGuide(doc).filter((s) => partIds.some((id) => wires(doc, s, id)));
   const swapped = partIds.some((id) => !doc.parts.some((l) => l.partId === id));
-  const ids = ["test", ...steps.map((s) => s.id), ...partIds.map((id) => `wire-${id}`), ...(swapped || partIds.includes(BOARD) ? ["flash"] : []), ...(partIds.includes(BOARD) ? ["wifi"] : [])];
+  const ids = ["test", ...steps.map((s) => s.id), ...partIds.map((id) => `wire-${id}`), ...(swapped || partIds.some(isBoard) ? ["flash"] : []), ...(partIds.some(isBoard) ? ["wifi"] : [])];
   return { ...clearTicks(doc, ids, swapped ? ["flash", "test"] : []), ...recheck(doc, partIds) };
 }

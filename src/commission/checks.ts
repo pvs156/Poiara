@@ -70,7 +70,7 @@ const personId = (test: BotTest) => `person.${test.id}`;
 function partsOf(test: BotTest, nods: boolean): PartId[] {
   if (!test.rule) return [...PERSON_PARTS[test.id], ...(test.id === "reminder" && nods ? (["servo-sg90"] as PartId[]) : [])];
   const by: Record<string, PartId[]> = { message: SCREENS, happy: SCREENS, sound: SOUND, nod: ["servo-sg90"] };
-  return [...test.rule.do.flatMap((a) => by[a.kind]), ...(test.rule.when.kind === "button" ? (["button-tact-12mm"] as PartId[]) : [])];
+  return [...test.rule.do.flatMap((a) => by[a.kind]), ...(test.rule.when.kind === "button" ? BUTTONS : [])];
 }
 
 /** Every check this design has: the person's questions first, then the bot's own. */

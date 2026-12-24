@@ -103,6 +103,8 @@ function partModel(p: Placement): THREE.Object3D | null {
       const y = -h / 2 + BUTTON.pcb / 2;
       return groupOf(meshOf(boxOf(w, BUTTON.pcb, d), black, 0, y, 0), meshOf(boxOf(12, 5, 12), metal("#22252b"), 0, y + 3.2, d / 2 - BUTTON.front), meshOf(boxOf(8, 4.6, 6), cream, 0, y + 3, -d / 2 + 3.5));
     }
+    case "button-tact-12mm":
+      return groupOf(meshOf(boxOf(w, h * 0.5, d), black, 0, -h * 0.2, 0), meshOf(boxOf(w - 1, 0.6, d - 1), steel, 0, h * 0.07, 0));
     case "servo-sg90": {
       const blue = new THREE.MeshPhysicalMaterial({ color: "#1c62c9", roughness: 0.25, clearcoat: 0.5 });
       const horn = meshOf(rod(5.8, 4), blue, w / 2 - 2, 0, -d / 2 + 11);
