@@ -1,0 +1,61 @@
+/**
+ * What is true of every Poiara bot, in one place: the model reads it with the design, and the chat answers from it when
+ * there is no model. tests/v1/chat/facts.test.ts holds what can be checked against the simulator, the catalogue and the
+ * privacy page. Pure.
+ */
+import { getPart } from "@/catalog/parts";
+import { partSpec } from "@/catalog/partSpecs";
+import { bomRows } from "@/derive/selectParts";
+import { buildGuide } from "@/guide/steps";
+import type { FeatureId } from "@/model/ids";
+import type { ProjectDoc } from "@/model/project";
+import { NODDING_CAN_BE_BUILT, NODDING_NOTE } from "./buildable";
+
+export const USUAL_COST = { from: 40, to: 60 };
+const SHOPS = "Amazon and AliExpress";
+
+const WIFI = "It needs Wi-Fi to set its clock. Without Wi-Fi it shows no time, and timed messages and reminders don't run; a face still blinks. Once set, the clock carries on if the Wi-Fi drops.";
+const POWER = "It is powered through one USB-C cable that stays plugged in. There is no battery, so nothing to charge, and it can't run on one.";
+const POWER_CUT = "A power cut doesn't erase anything: reminders and rules are saved on the robot. When the power is back it sets its clock over Wi-Fi again. A message that was due while it was off is not shown later.";
+const BUYING = `Every part in the parts list has a link to a shop, ${SHOPS}. Poiara doesn't sell parts, and you print the body on a 3D printer or have a print service do it.`;
+const COST = `Parts for one robot usually come to about $${USUAL_COST.from} to $${USUAL_COST.to} (US prices, before shipping and plastic).`;
+const LACKS = "It can't play music or videos, show the weather or news, control lights or work with Alexa or Google Home, see (no camera), drive around, or be worn. It stands on a desk.";
+const ONE_COLOUR = "The whole body is one colour of plastic.";
+const NOBODY_YET = "Nobody has put one of these designs together yet, so nothing about building it is tested.";
+
+const hears = (on: readonly FeatureId[]) => on.includes("voice");
+const speaks = (on: readonly FeatureId[]) => on.includes("speech") || on.includes("voice");
+/** What leaves the robot. The same as src/app/privacy/page.tsx. */
+export function privacyFact(on: readonly FeatureId[]): string {
+  if (hears(on)) return "It listens only while you hold its button. That recording is sent to Poiara's server and on to Cloudflare, which turns it into text, and an AI model reached through OpenRouter works out the answer. Poiara doesn't keep it. Nothing is recorded at any other time.";
+  if (speaks(on)) return "It has no microphone, so it can't hear or record you. The text it says out loud is sent to Poiara's server and on to Cloudflare to be turned into speech. Poiara doesn't keep it.";
+  return "It has no microphone and no camera, so it can't hear, record or see you.";
+}
+
+/** The facts for the model, one a line. `on`: this design's features. */
+export const factLines = (on: readonly FeatureId[]): string[] => [WIFI, POWER, POWER_CUT, privacyFact(on), BUYING, COST, LACKS, ONE_COLOUR, NOBODY_YET, ...(NODDING_CAN_BE_BUILT ? [] : [`Nodding: ${NODDING_NOTE}`])];
+
+/** What building this one takes, from the design itself. */
+function buildingFact(doc: ProjectDoc): string {
+  if (!doc.parts.length) return `You print the body, push the parts in and join them with jumper wires; a guide shows each step. ${NOBODY_YET}`;
+  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
+  return `The guide has ${buildGuide(doc).length} steps and ${doc.pins.length} wires, and shows each one. ${loose.length ? "Some parts may come with loose pins that need soldering; buy them with pins fitted to avoid that. " : ""}${NOBODY_YET}`;
+}
+const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for this one come to about $${Math.round(bomRows(doc.parts, "US").reduce((a, r) => a + r.total, 0))} (US prices, before shipping and plastic).` : COST);
+
+const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
+  [/\b(?:batter(?:y|ies)|charg(?:e|ed|es|ing|er)|plug(?:ged)?|portable|cordless|unplugged|usb|travel)\b/i, () => POWER],
+  [/\b(?:power\s*(?:cuts?|outages?|goes|fails?|loss)|outages?|unplug\w*|lose\s+power|black\s?outs?|forget\s+(?:everything|it\s+all|my))\b/i, () => POWER_CUT],
+  [/\b(?:record\w*|privacy|private|spy\w*|microphone|mic|my\s+(?:voice|data)|hear\s+(?:me|what|us)|listen(?:s|ing)?\s+(?:to\s+(?:me|us)|all)|eavesdrop\w*)\b/i, (_, on) => privacyFact(on)],
+  [/\b(?:wi-?fi|internet|offline|online|router)\b/i, () => WIFI],
+  [/\b(?:buy|shops?|stores?|order|purchase|amazon|aliexpress|get\s+(?:the|these)\s+(?:parts|bits))\b/i, () => BUYING],
+  [/\b(?:cost|costs|price|prices|expensive|cheap|how\s+much|budget)\b/i, (doc) => costFact(doc)],
+  [/\b(?:solder\w*|(?:i|we|me)\s+(?:\w+\s+)?build|build\s+(?:it|this|one)|put\s+(?:it|this|one|that)\s+together|assemble|hard|difficult|beginner|how\s+long|tools?|really\s+do\s+this|make\s+(?:it|this|one)\s+myself|safe|steps)\b/i, (doc) => buildingFact(doc)],
+  [/\b(?:alexa|siri|google|smart\s*home|lights?|music|spotify|weather|news|camera|see\s+me|drive|wheels|wrist|wear|videos?|tv\s+shows?)\b/i, () => LACKS],
+];
+
+/** An answer from the facts when there is no model, or null. */
+export function factAnswer(question: string, doc: ProjectDoc): string | null {
+  const on = doc.features.filter((f) => f.enabled).map((f) => f.id);
+  return ANSWERS.find(([re]) => re.test(question))?.[1](doc, on) ?? null;
+}
