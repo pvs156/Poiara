@@ -60,7 +60,7 @@ export function PrintStep() {
         </li>
         <li>
           <b>Then the pieces</b>
-          <span>{prep && prep.plates.length > 1 ? "One plate-…3mf file for each plate, in the print folder." : "poiara.3mf in the print folder has them all on one plate."}</span>
+          <span>{prep && prep.plates.length > 1 ? `plate-1.3mf to plate-${prep.plates.length}.3mf in the print folder, one for each plate.` : "poiara.3mf in the print folder has them all on one plate."}</span>
         </li>
       </ol>
       <button className="primary ps-go" disabled={!ready || !!busy} onClick={download}>
