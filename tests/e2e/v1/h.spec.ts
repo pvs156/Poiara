@@ -113,10 +113,17 @@ test("on a phone, the wire of the operation is the one that stands out, also whe
   await next.click();
   await expect(page.getByText(/Operation 5 of/)).toBeVisible();
   const second = await picture(page);
-  // a fresh load of the same operation draws every wire as it should be
-  await page.reload();
-  await expect(page.getByText(/Operation 5 of/)).toBeVisible();
-  const fresh = await picture(page);
+  // A fresh load of the same operation draws every wire as it should be. The stage draws with fewer dots while the computer is
+  // busy, for as long as the page is open: only pictures with as many dots can be compared.
+  const dots = () => page.locator(".guide-stage canvas").first().evaluate((c) => (c as HTMLCanvasElement).width);
+  const sharp = await dots();
+  let fresh = "";
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText(/Operation 5 of/)).toBeVisible();
+    fresh = await picture(page);
+    expect(await dots()).toBe(sharp);
+  }).toPass({ timeout: 200_000 });
   const wires = await differing(page, all, fresh);
   expect(wires).toBeGreaterThan(200);
   expect(await differing(page, second, fresh)).toBeLessThan(wires / 20);
