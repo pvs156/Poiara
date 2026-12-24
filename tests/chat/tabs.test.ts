@@ -145,3 +145,12 @@ it("the oldest messages past 50 don't come back", async () => {
   expect(b.ids()[0]).toBe("m6");
   expect(a.ids()).toEqual(b.ids());
 });
+
+it("two copies that each remember a full list of deleted messages agree, so tabs stop answering each other", async () => {
+  const { addsTo, mergeChats } = await import("@/chat/merge");
+  const ids = (from: number) => Array.from({ length: 400 }, (_, i) => `d/${from + i}`);
+  const [mine, theirs] = [{ byDesign: {}, gone: ids(0) }, { byDesign: {}, gone: ids(20) }];
+  expect(addsTo(theirs, mergeChats(mine, theirs))).toBe(false);
+  expect(mergeChats(mine, theirs).gone).toEqual(expect.arrayContaining(ids(400).slice(0, 20)));
+  expect(addsTo({ byDesign: {}, gone: ["d/1"] }, { byDesign: {}, gone: ["d/1", "d/2"] })).toBe(true);
+});

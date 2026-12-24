@@ -47,7 +47,8 @@ export const without = (c: Chats, id: string): Chats => {
 
 /** `all` holds something that `theirs` doesn't: what was saved last was saved without knowing of it. */
 export function addsTo(theirs: Chats, all: Chats): boolean {
-  if (all.gone?.some((g) => !theirs.gone?.includes(g))) return true;
+  // A full list has dropped some of what the other remembers: each tab would tell the other for ever.
+  if ((theirs.gone?.length ?? 0) < MAX_GONE && all.gone?.some((g) => !theirs.gone?.includes(g))) return true;
   return Object.entries(all.byDesign).some(([id, list]) => {
     const there = new Map((theirs.byDesign[id] ?? []).map((m) => [m.id, revOf(m)]));
     return list.some((m) => (there.get(m.id) ?? -1) < revOf(m));

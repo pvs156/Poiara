@@ -4,6 +4,8 @@ import { STYLES, legacyMinimums } from "@/geometry/styles";
 import { sliderMin } from "@/geometry/fit";
 import { deriveFor } from "@/derive/design";
 import { olderWith } from "../v1/_kit/docs";
+import { isBuilt } from "@/model/built";
+import { confirmText } from "@/chat/send";
 import { parseEdits, applyEdits, needsConfirm, snapshotOf, restore, SIZE_MAX, type Edit } from "@/chat/edits";
 
 // A synthetic over-budget parts list: when `extra.on` names a feature that is asked for, selectParts adds `extra.parts`.
@@ -149,6 +151,14 @@ describe("needsConfirm", () => {
   it("is false for color and rename, and on an unbuilt design", () => {
     expect(needsConfirm(built(classic()), [{ kind: "set_color", hex: "#ffffff" }, { kind: "rename", name: "a" }])).toBe(false);
     expect(needsConfirm(classic(), [size])).toBe(false);
+  });
+  it("asks once the guide stands past the install step, though nothing was ticked, and says why", () => {
+    const at = (currentId: string): ProjectDoc => ({ ...classic(), commission: { ...classic().commission, currentId } });
+    for (const id of ["close", "wifi", "test"]) expect(needsConfirm(at(id), [size]), id).toBe(true);
+    for (const id of ["kit", "flash"]) expect(needsConfirm(at(id), [size]), id).toBe(false);
+    expect(isBuilt(at("test"))).toBe(false);
+    expect(confirmText(at("test"))).toMatch(/If your robot is built/);
+    expect(confirmText(built(classic()))).toMatch(/^This bot is already built/);
   });
 });
 

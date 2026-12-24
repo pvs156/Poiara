@@ -12,7 +12,7 @@ import { ActionSchema, HhMmSchema, MAX_RULES, WhenSchema, type Action, type Rule
 import { EMPTY_BRIEF, EXCLUSION_IDS, exclusionsOf, ORIGINS, type Brief, type ExclusionId } from "@/model/v1/brief";
 import { STYLES } from "@/geometry/styles";
 import { fitIssuesFor, minimumsFor, roundMm } from "@/geometry/fit";
-import { isBuilt, layoutOf } from "@/model/built";
+import { isBuilt, mayBeBuilt, layoutOf } from "@/model/built";
 import { colourName } from "@/model/plastics";
 import { deriveFor, restyle } from "@/derive/design";
 
@@ -359,7 +359,7 @@ const structureOf = (d: ProjectDoc) => JSON.stringify([d.features, d.parts, d.pi
 
 /** A built design needs the user's yes before its features, parts, pins or shell actually change (colour aside). */
 export function needsConfirm(doc: ProjectDoc, edits: Edit[]): boolean {
-  if (!isBuilt(doc)) return false;
+  if (!isBuilt(doc) && !mayBeBuilt(doc)) return false;
   const structural = edits.filter((e) => STRUCTURAL.includes(e.kind));
   return structural.length > 0 && structureOf(applyEdits(doc, structural).doc) !== structureOf(doc);
 }
