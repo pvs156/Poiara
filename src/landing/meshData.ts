@@ -2,7 +2,7 @@ import { newProject, type ProjectDoc, type ShellParams, type PinAssignment } fro
 import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import { STYLES, allowedFeatures } from "@/geometry/styles";
-import type { FeatureId, StyleId } from "@/model/ids";
+import type { FeatureId, PieceName, StyleId } from "@/model/ids";
 import type { Placement } from "@/geometry/types";
 import type { Route } from "@/geometry/wiring";
 
@@ -46,7 +46,7 @@ export type LandingMesh = {
 };
 
 /** The bot cut open (public/landing/<style>-inside.json): what is left of each piece, and every wire. */
-export type InsideMesh = { styleId: StyleId; cutX: number; pieces: Partial<Record<HeroPieceName, PackedPiece>>; routes: Route[] };
+export type InsideMesh = { styleId: StyleId; cutX: number; pieces: Partial<Record<PieceName, PackedPiece>>; routes: Route[] };
 
 const PER_MM = 100;
 /** The furthest corner an Int16 can hold (mm). Beyond it a corner would wrap round to the other side. */

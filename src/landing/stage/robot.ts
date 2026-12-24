@@ -154,7 +154,6 @@ export function buildRobot(data: RobotData & { holed?: boolean }, look: Look) {
   const style: StyleId = data.styleId;
   const nods = !!data.pieces.head;
   const rise = nods ? RISE.nodding : RISE.still;
-  const at = new Map(data.placements.map((p) => [p.partId, p]));
   const screen = data.placements.find((p) => isScreen(p.partId));
   const button = data.placements.find((p) => isButton(p.partId));
 
@@ -282,7 +281,7 @@ function closeRobot(r: Robot): void {
 export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
   if (r.opened) closeRobot(r);
   const pieces: THREE.Mesh[] = [];
-  for (const [name, piece] of Object.entries(data.pieces) as [HeroPieceName, PackedPiece][]) {
+  for (const [name, piece] of Object.entries(data.pieces) as [PieceName, PackedPiece][]) {
     const g = geometryOf(piece);
     // The faces of the cut are drawn in a lighter tone, so the walls read as solid.
     const at = g.getAttribute("position");
@@ -298,7 +297,8 @@ export function openRobot(r: Robot, data: InsideMesh, look: Look): Opened {
     g.addGroup(rest.length, cut.length, 1);
     const m = new THREE.Mesh(g, [look.section, look.slice]);
     m.castShadow = m.receiveShadow = true;
-    r.holder[name].add(m);
+    // The clamps and the button's holder are screwed to the body or its back.
+    (isHeroPiece(name) ? r.holder[name] : name === "board-clamp" ? r.holder.back : r.body).add(m);
     pieces.push(m);
   }
   const up = new THREE.Vector3(0, 0, 1);

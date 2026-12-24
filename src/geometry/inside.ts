@@ -1,6 +1,6 @@
 /** A design cut open, with every wire where the planner puts it. Needs the CAD (initCad). */
 import { makeBox, type Shape3D } from "replicad";
-import { isHeroPiece, packPiece, type InsideMesh } from "@/landing/meshData";
+import { packPiece, type InsideMesh } from "@/landing/meshData";
 import type { ProjectDoc } from "@/model/project";
 import { toMesh, type Solids } from "./build";
 import { placementsFor } from "./fit";
@@ -27,8 +27,8 @@ export function cutOpen(project: ProjectDoc, solids: Solids): OpenedDesign {
   // The floor stays, so what stands on it still does.
   const floor = (STYLES[styleId].nods ? 0 : POD.foot) + W;
   for (const name of names) {
-    // The screen stays whole; the pin, the clamps and the holder are too small to show.
-    if (!isHeroPiece(name) || name === "frame") continue;
+    // The screen stays whole, and the pin is inside the neck.
+    if (name === "frame" || name === "pin") continue;
     const away = makeBox([CUT_X, -400, name === "body" ? floor : -10], [400, 400, 600]);
     pieces[name] = lightMesh(solids[name]!.cut(away) as Shape3D);
   }
