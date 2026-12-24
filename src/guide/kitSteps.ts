@@ -114,7 +114,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     title: "Put in the button",
     instructions: [
       "Push the button's cable into the white socket on its small board until it clicks. It goes in only one way.",
-      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: red cap up, white socket to the back.`,
+      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: cap up, white socket to the back.`,
       "Fix it with two small screws through the holes in its board. Don't overtighten.",
       ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and lift it to the roof, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
     ],

@@ -30,10 +30,10 @@ export type WiringIssue = { code: "blocked-plug" | "no-path" | "too-long"; key: 
 export const LONG_WIRE = 300;
 /** The parts with a cable of their own, 20 cm long: no longer one can be bought. */
 export const OWN_CABLE: PartId[] = [KIT_SCREEN, KIT_BUTTON];
-/** The jumper wires this plan needs (mm), or null when even the long ones, or a part's own cable, are too short. */
+/** The jumper wires this plan needs (mm), or null when even the long ones, or a part's own cable, are too short. A part with a cable of its own needs none. */
 export function wireToBuy(routes: Pick<Route, "length" | "partId">[]): number | null {
   if (routes.some((r) => OWN_CABLE.includes(r.partId) && r.length > WIRE_LENGTH)) return null;
-  const longest = Math.max(0, ...routes.map((r) => r.length)) + WIRE_SLACK;
+  const longest = Math.max(0, ...routes.filter((r) => !OWN_CABLE.includes(r.partId)).map((r) => r.length)) + WIRE_SLACK;
   return longest <= WIRE_LENGTH ? WIRE_LENGTH : longest <= LONG_WIRE ? LONG_WIRE : null;
 }
 export type WiringPlan = { routes: Route[]; issues: WiringIssue[] };

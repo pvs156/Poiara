@@ -40,7 +40,10 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   const titles: string[] = []; 
   for (let i = 0; i < 16; i++) {
     titles.push((await page.getByRole("main").getByRole("heading", { level: 1 }).textContent()) ?? "");
-    if (i < 15) await page.getByRole("main").getByRole("button", { name: "Next", exact: true }).click();
+    if (i < 15) {
+      await page.getByRole("checkbox", { name: "Done" }).check();
+      await page.getByRole("main").getByRole("button", { name: "Next", exact: true }).click();
+    }
   }
   expect(titles[0]).toBe("Check your kit");
   expect(titles.at(-1)).toBe("Test it");

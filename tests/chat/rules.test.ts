@@ -15,7 +15,7 @@ const P = () => classic().shell.params;
 describe("chatRules on a design with parts", () => {
   it("says the offline answer verbatim", () => {
     expect(OFFLINE_ANSWER).toBe("I didn't get that one. Try it in other words, such as \"make it blue\", \"add a face\" or \"remind me to stretch at 3 pm\".");
-    expect(OFFLINE_QUESTION).toBe("I can't answer that one right now. Ask me again in a little while.");
+    expect(OFFLINE_QUESTION).toBe("I can't answer that one right now. Ask me about the cost, the parts, the size, printing, power, Wi-Fi or building it.");
   });
 
   it("adds and removes features", () => {

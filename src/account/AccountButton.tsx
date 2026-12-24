@@ -3,10 +3,12 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AccountPanel } from "./AccountPanel";
 import { createPasskey, PASSKEY_MESSAGES, PasskeyError, signInWithPasskey } from "./passkey";
+import { useOpener } from "@/ui/shell/useOpener";
 import { useAccount } from "./useAccount";
 
 export function SignInDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useOpener();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {

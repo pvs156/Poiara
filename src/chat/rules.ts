@@ -16,7 +16,7 @@ import type { Edit, SizeParam } from "@/chat/edits";
 
 /** For what the word rules make nothing of: a request, a question, another language. */
 export const OFFLINE_ANSWER = "I didn't get that one. Try it in other words, such as \"make it blue\", \"add a face\" or \"remind me to stretch at 3 pm\".";
-export const OFFLINE_QUESTION = "I can't answer that one right now. Ask me again in a little while.";
+export const OFFLINE_QUESTION = "I can't answer that one right now. Ask me about the cost, the parts, the size, printing, power, Wi-Fi or building it.";
 
 /** Named alone. With "dark" or "navy" before them, `hexIn` knows them. */
 const COLORS: Record<string, string> = { red: "#ef4444", orange: "#f97316", yellow: "#eab308", green: "#22c55e", blue: "#3b82f6", purple: "#a855f7", pink: "#ec4899", white: "#ffffff", black: "#111111", grey: "#9ca3af", gray: "#9ca3af" };
@@ -160,7 +160,8 @@ export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edit
     said.push(`colouring it ${color}`);
   }
 
-  if (!edits.length) return offline;
+  // "I don't have a 3D printer", "add a camera": nothing to change, but there is something true to say.
+  if (!edits.length) return { ...offline, reply: factAnswer(message, doc) ?? OFFLINE_ANSWER };
   const sentence = list(said);
   return { reply: `Okay, ${sentence}.`, edits, source: "rules" };
 }

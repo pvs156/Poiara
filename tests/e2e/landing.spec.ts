@@ -43,6 +43,43 @@ test("the first screen has the headline, one text box and one button", async ({ 
   await expect(page.locator("#make button")).toHaveCount(1);
 });
 
+test("what somebody writes before the page has loaded its script stays theirs", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/*.js", async (r) => (await held, r.continue()));
+  await page.goto("/", { waitUntil: "commit" });
+  await box(page).fill("a pink pod clock");
+  release();
+  await expect(go(page)).toHaveText("Build it for real", { timeout: 60_000 });
+  await expect(box(page)).toHaveValue("a pink pod clock");
+});
+
+for (const [width, height] of [[844, 390], [667, 375], [640, 360], [932, 430]]) {
+  test(`at ${width}×${height} the headline, the sentence under it and the text box are all on the first screen, apart`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await ready(page);
+    const [title, words, dock] = await Promise.all(["h1", ".lp-side p", ".lp-dock"].map(async (s) => (await page.locator(s).first().evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const r = range.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom };
+    }))));
+    expect(title.bottom).toBeLessThanOrEqual(words.top + 4);
+    expect(words.bottom).toBeLessThanOrEqual(dock.top + 1);
+    expect(dock.bottom).toBeLessThanOrEqual(height);
+  });
+}
+
+test("clicking into the example and typing leaves only their own words, and a second click puts the cursor in them", async ({ page }) => {
+  await ready(page);
+  await box(page).click();
+  await page.keyboard.type("a robot dog");
+  await expect(box(page)).toHaveValue("a robot dog");
+  await box(page).click({ position: { x: 2, y: 8 } });
+  await page.keyboard.type("x");
+  expect((await box(page).inputValue()).replace("x", "")).toBe("a robot dog");
+});
+
 test("the opening types the sentence, prints the bot and ends by itself, without console errors", async ({ page }) => {
   const errors = errorsOf(page);
   // Everything the button says on the way: a slow computer can be past the printing before a test looks.

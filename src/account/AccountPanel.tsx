@@ -2,12 +2,14 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { addPasskey, PASSKEY_MESSAGES, PasskeyError } from "./passkey";
+import { useOpener } from "@/ui/shell/useOpener";
 import { useAccount } from "./useAccount";
 
 export const DELETE_CONFIRM = "Delete your account? Designs saved to it are deleted, with your place on the kit list if you joined while signed in, and your bots are unlinked. Designs in this browser stay.";
 
 export function AccountPanel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useOpener();
   const me = useAccount((s) => s.me);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

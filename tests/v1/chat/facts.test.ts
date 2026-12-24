@@ -71,6 +71,14 @@ describe("the facts", () => {
     ["how much will it cost me?", /about \$\d+/],
     ["do I need to solder anything?", /solder/],
     ["can I wear it on my wrist?", /desk/],
+    ["I don't have a 3D printer", /print service.*build pack/],
+    ["how do I print it without a printer?", /print service/],
+    ["how long does it take to build?", /60–150 minutes.*Nobody has timed.*\d h/],
+    ["how long will the printing take?", /\d h/],
+    ["how big is it?", /about \d+ cm wide, \d+ cm deep and \d+ cm tall/],
+    ["what can you do?", /design.*parts.*wiring.*guide/i],
+    ["is it safe to leave plugged in overnight?", /can't promise.*Unplug/],
+    ["add a camera so it can see who is at the door", /no camera/],
   ])("%s", (q, answer) => expect(factAnswer(q, designWith(["clock"]))).toMatch(answer));
   it("says nothing about what it doesn't know", () => expect(factAnswer("who won the match?", designWith(["clock"]))).toBeNull());
 });
