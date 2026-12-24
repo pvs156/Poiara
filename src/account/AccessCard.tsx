@@ -86,6 +86,7 @@ function Ask({ plan, note }: { plan: Extract<Plan, { billing: true }>; note: Not
   const { status, me } = useAccount();
   const [passkeys, setPasskeys] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLLIElement>(null);
   const signedIn = status === "signedIn";
   const free = plan.freeLeft > 0 && plan.google;
   /** Nothing left to ask: Google and a free place. */
@@ -95,14 +96,17 @@ function Ask({ plan, note }: { plan: Extract<Plan, { billing: true }>; note: Not
     // The chat is beside the robot. On a phone it is out of sight on the other pages.
     useUi.getState().setTab("bot");
     setView({ drawer: null, picking: false, picked: null, shelf: false });
-    title.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
     title.current?.focus({ preventScroll: true });
   }, []);
+  // All of it, with its button: also when it has more to show.
+  useEffect(() => {
+    card.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [signedIn, passkeys, note, plan]);
   useEffect(() => {
     if (canGoOn && !note) void goOn();
   }, [canGoOn, note]);
   return (
-    <li className="msg assistant mk-build">
+    <li className="msg assistant mk-build" ref={card}>
       <section aria-labelledby="access-title">
         <h2 id="access-title" ref={title} tabIndex={-1}>
           Let’s build this one

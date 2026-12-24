@@ -79,6 +79,23 @@ async function press(page: Page) {
 }
 const building = (page: Page) => expect(page.getByRole("button", { name: "Building", exact: true })).toBeVisible();
 
+for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const)
+  test(`after a long chat the whole card can be seen, on a ${name}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seedDesign(page, doc());
+    const box = page.getByRole("textbox", { name: "Message Poiara" });
+    for (const [i, q] of ["How much will it cost?", "How big is it?", "How long does it take to print?", "What power does it need?"].entries()) {
+      await box.fill(q);
+      await box.press("Enter");
+      await expect(page.locator(".msg.assistant")).toHaveCount(i + 1);
+    }
+    await press(page);
+    await expect(card(page).getByRole("button", { name: "Continue with Google" })).toBeInViewport({ ratio: 1 });
+    await expect(card(page).getByRole("link", { name: "Privacy" })).toBeInViewport({ ratio: 1 });
+    await card(page).getByRole("button", { name: "Use a passkey" }).click();
+    await expect(card(page).getByRole("button", { name: "Create a passkey" })).toBeInViewport({ ratio: 1 });
+  });
+
 test("designing asks for nothing; building sends people to Google, gives the free place and goes on", async ({ page }) => {
   person = 1;
   await seedDesign(page, doc());
