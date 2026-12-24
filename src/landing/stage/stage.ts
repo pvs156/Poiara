@@ -332,18 +332,21 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   let level = 0;
   let slow = 0;
   let rest = 0;
+  function oneLamp() {
+    lamps.forEach((l, i) => {
+      l.castShadow = i === 0;
+      l.visible = i === 0;
+    });
+  }
   function keepUp(ms: number) {
-    // One long gap is a tab that was away or a page that was busy.
-    slow = ms > 55 && ms < 3000 ? slow + 1 : Math.max(0, slow - 1);
+    // One long gap is a tab that was away or a page that was busy. Three in a row are a computer that can't keep up.
+    slow = ms > 55 ? slow + (ms > 250 ? 2 : 1) : Math.max(0, slow - 1);
     if (slow < 6 || level === 2) return;
     slow = 0;
     level++;
     gl.setPixelRatio(level === 1 ? 1 : 0.6);
     W = 0; // sizes the canvas again
-    lamps.forEach((l, i) => {
-      l.castShadow = i === 0;
-      l.visible = i === 0;
-    });
+    oneLamp();
   }
 
   let raf = 0;
@@ -357,7 +360,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     before = now;
     if (opts.paused?.()) return;
     keepUp(took);
-    if (level === 2) rest = now + clamp((now - Math.max(rest, now - took)) * 3, 90, 1200);
+    if (level === 2) rest = now + clamp((now - Math.max(rest, now - took)) * 3, 90, 9000);
     for (const q of Object.keys(to) as (keyof View)[]) V[q] += (to[q] - V[q]) * ease(4.6);
     act.apart += (act.apartTo - act.apart) * ease(4.2);
     act.button += ((show.button ? 1 : 0) - act.button) * ease(9);
@@ -542,7 +545,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       const v = o.localToWorld(new THREE.Vector3(x, y, z)).project(cam);
       return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
     },
-    /** A studio photo: many exposures with the lamp and the lens moved a little, averaged into one. For a stage of its own (`paused`). */
+    /** A studio photo: many exposures with the lamp and the lens moved a little, averaged into one. For a stage
+     * of its own (`paused`). Without a graphics chip one exposure can hold up the page for a while, so there it is one, with one lamp. */
     async photo(of: Partial<Show>, { w, h, view, min, shots = 10, happy = false, msg = "" }: StillOptions): Promise<string> {
       await api.set({ ...of, min });
       const r = bot!;
@@ -562,7 +566,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       light(0, r);
       gl.setPixelRatio(1);
       gl.setSize(w, h, false);
-      for (let i = 0; i < shots; i++) {
+      for (let i = 0; i < (level ? 1 : shots); i++) {
+        const from = performance.now();
         const t = i * 2.39996;
         const far = Math.sqrt((i + 0.5) / shots);
         key.position.set(Math.cos(t) * far * 70, 0, Math.sin(t) * far * 70);
@@ -570,6 +575,11 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
         gl.render(scene, cam);
         g.globalAlpha = 1 / (i + 1);
         g.drawImage(canvas, 0, 0, w, h);
+        // The very first also prepares the materials, so the second one is timed.
+        if (!level && i === 1 && performance.now() - from > 60) {
+          level = 1;
+          oneLamp();
+        }
       }
       return out.toDataURL("image/webp", 0.92);
     },

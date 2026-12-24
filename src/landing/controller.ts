@@ -73,7 +73,7 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
   /** Each start of a print cancels the one before. */
   let run = 0;
   let opening = true;
-  /** The person wrote in the box during the opening: from then on the words are theirs. */
+  /** The person went to the box, or wrote in it, during the opening: from then on the words are theirs. */
   let typed = false;
   let hot = -1;
   type Thread = { part: Spot; from: () => HTMLElement | null; at: number; until?: number };
@@ -227,6 +227,14 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
     area.blur();
     void make();
   }, on);
+  // The opening's half sentence makes way, so it can't end up between their words.
+  area.addEventListener("focus", () => {
+    if (!opening || typed) return;
+    typed = true;
+    area.value = "";
+    hits = [];
+    paint();
+  }, on);
   area.addEventListener("input", () => {
     typed = true;
     say(area.value);
@@ -260,7 +268,7 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
       phase = "alive";
       stage?.stopPrint();
       if (!joy) stage?.wake();
-      // Someone who started typing meanwhile keeps their own words.
+      // Someone who went to the box meanwhile keeps their own words.
       say(typed ? area.value : OPENING, true);
       settle(joy);
     };
@@ -723,9 +731,11 @@ export function mountLanding(root: HTMLElement, go: (href: string) => void): () 
           if (signal.aborted) return;
           const img = new Image();
           img.alt = "";
+          const from = performance.now();
           img.src = await camera.photo(showOf(r), { w: 760, h: 882, view, min: moment?.min ?? 545, shots: 8, ...mood });
           tile.querySelector(".lp-shots")?.append(img);
-          await wait(30);
+          // The page gets twice as long as the picture took.
+          await wait(clamp((performance.now() - from) * 2, 30, 4000));
         }
       }
     } catch {

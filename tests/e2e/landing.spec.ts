@@ -64,6 +64,17 @@ test("the opening types the sentence, prints the bot and ends by itself, without
   expect(errors).toEqual([]);
 });
 
+test("someone who goes to the box while the opening types gets an empty one, and it stays theirs", async ({ page }) => {
+  await page.goto("/");
+  await expect(box(page)).toHaveValue(/^Build a/);
+  await box(page).focus();
+  await page.waitForTimeout(300);
+  await expect(box(page)).toHaveValue("");
+  await page.keyboard.type("Blue pod with a clock", { delay: 20 });
+  await expect(landing(page)).not.toHaveClass(/typing/);
+  await expect(box(page)).toHaveValue("Blue pod with a clock");
+});
+
 test("typing during the opening keeps the person's own words", async ({ page }) => {
   await page.goto("/");
   await expect(landing(page)).toHaveClass(/typing/);
