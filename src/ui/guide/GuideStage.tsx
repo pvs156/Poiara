@@ -99,7 +99,7 @@ export function GuideStage({ look, play, near, alive, onStage }: GuideStageProps
     stage.explode(look.apart ? 1 : 0);
     stage.bed(look.printing);
     const { parts, lit, bare, hot, hinge } = look;
-    void stage.set({ ...showOf(project), button: parts.includes("button-tact-12mm"), parts, lit, bare, hot, hinge, min: alive ? null : SHOWN_MIN }).catch(() => {});
+    void stage.set({ ...showOf(project), button: parts.some((id) => id.startsWith("button-")), parts, lit, bare, hot, hinge, min: alive ? null : SHOWN_MIN }).catch(() => {});
   }, [stage, look, project, near, size, alive]);
   // What moves starts again on a new step, and on Replay.
   useEffect(() => {
