@@ -157,6 +157,8 @@ describe("building the real one", () => {
     expect(useUi.getState().mode).toBe("design");
     expect($(".mk-build h2").textContent).toBe("Check your kit");
     expect($(".mk-build .buy-list")).not.toBeNull();
+    // Said before anybody buys a part.
+    expect($(".mk-build").textContent).toContain("Nobody has finished a robot from these designs yet");
     await click(button("I have the parts"));
     expect(guideTicks(useProject.getState().project).has("kit")).toBe(true);
     expect($(".mk-build h2").textContent).not.toBe("Check your kit");

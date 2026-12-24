@@ -69,12 +69,13 @@ test.afterAll(() => {
 });
 
 const session = (id: string) => ({ id, client_reference_id: paid.get(id)!.client_reference_id, payment_status: "paid", livemode: false, amount_total: 500, currency: "usd", payment_intent: `pi_${id}` });
-const dialog = (page: Page) => page.getByRole("dialog", { name: "Build your robot" });
+const card = (page: Page) => page.getByRole("region", { name: "Let’s build this one" });
 const doc = () => designWith(["clock", "face"], "rounded-cube");
 const plan = async (page: Page) => (await page.request.get(`${SITE}/api/plan`)).json();
 async function press(page: Page) {
   await page.getByRole("button", { name: "Build it", exact: true }).click();
-  await expect(dialog(page)).toBeVisible();
+  await expect(card(page)).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 const building = (page: Page) => expect(page.getByRole("button", { name: "Building", exact: true })).toBeVisible();
 
@@ -83,12 +84,12 @@ test("designing asks for nothing; building sends people to Google, gives the fre
   await seedDesign(page, doc());
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await press(page);
-  await expect(dialog(page)).toContainText("10 of the 10 free places are left");
+  await expect(card(page)).toContainText("Free for our first 10 builders");
   await page.screenshot({ path: "test-results/access-free.png" });
-  await dialog(page).getByRole("button", { name: "Continue with Google" }).click();
+  await card(page).getByRole("button", { name: "Continue with Google" }).click();
   await page.getByRole("link", { name: "Cancel" }).click();
-  await expect(dialog(page)).toContainText("Nothing changed");
-  await dialog(page).getByRole("button", { name: "Continue with Google" }).click();
+  await expect(card(page)).toContainText("Nothing changed");
+  await card(page).getByRole("button", { name: "Continue with Google" }).click();
   await page.getByRole("link", { name: "Allow" }).click();
   await building(page);
   await expect(page).toHaveURL(`${SITE}/make`);
@@ -111,19 +112,19 @@ test("the eleventh pays on Stripe's page, and leaving it charges nothing", async
   }
   await seedDesign(page, doc());
   await press(page);
-  await expect(dialog(page)).toContainText("Building costs $5, once");
-  await dialog(page).getByRole("button", { name: "Continue with Google" }).click();
+  await expect(card(page)).toContainText("Building costs $5, once");
+  await card(page).getByRole("button", { name: "Continue with Google" }).click();
   await page.getByRole("link", { name: "Allow" }).click();
-  const pay = dialog(page).getByRole("button", { name: "Pay $5 (test)" });
+  const pay = card(page).getByRole("button", { name: "Pay $5 (test)" });
   await expect(pay).toBeVisible();
-  await expect(dialog(page)).toContainText("No real money is taken");
+  await expect(card(page)).toContainText("No real money is taken");
   await page.screenshot({ path: "test-results/access-pay.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: "test-results/access-pay-phone.png" });
   await page.setViewportSize({ width: 1280, height: 720 });
   await pay.click();
   await page.getByRole("link", { name: "Back" }).click();
-  await expect(dialog(page)).toContainText("No payment was made");
+  await expect(card(page)).toContainText("No payment was made");
   expect(await plan(page)).toMatchObject({ access: null, freeLeft: 0 });
   await pay.click();
   await page.getByRole("link", { name: "Pay" }).click();

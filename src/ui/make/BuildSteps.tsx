@@ -1,6 +1,7 @@
 "use client";
 /** Building the real robot, in the conversation: one thing at a time, on the build guide's own record. */
 import { useEffect, useMemo, useState } from "react";
+import { NOBODY_YET } from "@/account/AccessCard";
 import { checksFor, guideTicks, notChecked } from "@/commission/checks";
 import { acceptRevision, revisionNote, savePosition } from "@/commission/resume";
 import { otherNeeds, toolsFor } from "@/commission/tools";
@@ -95,6 +96,7 @@ function Kit({ step }: { step: GuideStep }) {
           </li>
         ))}
       </ul>
+      <p className="mk-need">{NOBODY_YET}</p>
       <KeepDesign />
     </>
   );

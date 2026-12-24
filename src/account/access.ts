@@ -10,7 +10,7 @@ export type Note = "cancelled" | "failed" | "taken" | "limit" | "unpaid" | "not-
 type State = { plan: Plan | null; asking: boolean; note: Note | null };
 export const useAccess = create<State>()(() => ({ plan: null, asking: false, note: null }));
 
-/** All of the free places, for "7 of the 10". The server gives them out (worker/src/access.ts). */
+/** All of the free places. The server gives them out (worker/src/access.ts). */
 export const FREE_PLACES = 10;
 
 /** Set while somebody is away at Google or Stripe to be let in. */
@@ -25,6 +25,12 @@ export function wants(on?: boolean): boolean {
 }
 
 export const needsAccess = (plan: Plan | null): boolean => plan?.billing === true && !plan.access;
+
+/** The person went on to something else, or got what they asked for. */
+export function stopAsking(): void {
+  wants(false);
+  useAccess.setState({ asking: false, note: null });
+}
 
 /** May this visitor build? If not, asks. A site that can't say asks for nothing. */
 export function allowed(): boolean {

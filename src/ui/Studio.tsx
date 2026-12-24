@@ -6,7 +6,7 @@ import { useDerived } from "./derive";
 import { useUi, useModel, modelKey, wiredKey } from "./state";
 import { buildInWorker, openInWorker } from "@/geometry/client";
 import { allowed, needsAccess, useAccess } from "@/account/access";
-import { AccessHost } from "@/account/AccessDialog";
+import { AccessHost } from "@/account/AccessCard";
 import { useAccountSync } from "@/account/useAccountSync";
 import { GuidePlayer } from "./guide/GuidePlayer";
 import { ChatPanel } from "./workspace/ChatPanel";
