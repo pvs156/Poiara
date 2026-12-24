@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
 import { newProject } from "../../src/model/project";
 
-const OPENING = "Build a desk robot with a friendly face and a clock that says good morning at 8 am";
+const OPENING = "Build a desk robot with a friendly face and a clock that says good morning at 8\u00a0am";
 const landing = (page: Page) => page.locator("main.landing");
 const box = (page: Page) => page.getByRole("textbox", { name: "Describe what you want to build" });
 const go = (page: Page) => page.locator("#go");
@@ -159,6 +159,10 @@ test("scrolling goes from idea to alive, and a step can be pressed", async ({ pa
 
 test("a reminder can be added, and dismissed when its time comes", async ({ page }) => {
   await ready(page);
+  // The offer is for a robot with nothing to say yet.
+  await box(page).fill("Desk robot with a friendly face and a clock");
+  await box(page).press("Enter");
+  await expect(go(page)).toHaveText("Build it for real");
   await scrollIn(page, "#day", 0.95);
   await page.getByRole("button", { name: "Remind me to stretch at 3 pm" }).click();
   await expect(box(page)).toHaveValue(/stretch at 3.pm$/);

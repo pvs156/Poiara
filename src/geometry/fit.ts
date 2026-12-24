@@ -80,7 +80,8 @@ function kitScale(styleId: StyleId, parts: ProjectDoc["parts"], params: ShellPar
   if (s > GROW_CAP || issues.length) {
     // Even growth makes an odd-shaped body too big for its cables: grow only the sizes that are too small.
     for (const k of SCALED) q[k] = Math.max(params[k], Math.ceil((min[k] ?? 0) * 10 - 1e-6) / 10);
-    issues = SCALED.some((k) => params[k] && q[k] > r2(params[k] * GROW_CAP)) ? [{ code: "too-big", message: "" }] : checkFit(parts, styleId, q);
+    // No cap here: a head saved far too low still has a height that works, and checkFit refuses what is truly too big.
+    issues = checkFit(parts, styleId, q);
     if (!issues.length) return { scale: r2(need), params: q, grownFor: null, issues: [] };
   }
   if (s > GROW_CAP || issues.length) return { scale: 1, params, grownFor: null, issues: [{ code: "too-big", message: issues[0]?.message || "This body doesn't fit its parts, even at the largest size." }] };
