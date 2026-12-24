@@ -2,6 +2,7 @@
 import { useState } from "react";
 import JSZip from "jszip";
 import { buildCouponsInWorker } from "@/geometry/client";
+import { isKit } from "@/geometry/kit/layout";
 import { useProject } from "@/model/store";
 import { couponFiles, couponGuide } from "@/print/coupons";
 import { useDerived } from "../derive";
@@ -22,7 +23,7 @@ export function CouponsButton() {
   const { project, issues } = useDerived();
   const [state, setState] = useState<State>({ is: "idle" });
   const off = !project.parts.length ? "Pick at least one feature first." : issues.length ? "The shape doesn't fit its parts yet. Fix that first." : null;
-  const servo = project.parts.some((l) => l.partId === "servo-sg90");
+  const servo = !isKit(project.parts) && project.parts.some((l) => l.partId === "servo-sg90");
 
   const download = async () => {
     setState({ is: "busy" });
@@ -32,8 +33,8 @@ export function CouponsButton() {
       const { styleId } = doc.shell;
       const coupons = await buildCouponsInWorker(doc);
       const zip = new JSZip();
-      for (const f of couponFiles(styleId, coupons)) zip.file(f.name, f.data);
-      zip.file("FIT-TEST.txt", couponGuide(styleId, coupons.map((c) => c.id)));
+      for (const f of couponFiles(styleId, coupons, isKit(doc.parts))) zip.file(f.name, f.data);
+      zip.file("FIT-TEST.txt", couponGuide(styleId, coupons.map((c) => c.id), isKit(doc.parts)));
       const name = `poiara-${styleId}-fit-test.zip`;
       save(await zip.generateAsync({ type: "blob", compression: "DEFLATE" }), name);
       setState({ is: "saved", name });

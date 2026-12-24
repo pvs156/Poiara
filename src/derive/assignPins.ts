@@ -1,6 +1,8 @@
+import { placeText, printed, socketsFor } from "@/catalog/boardPins";
 import { getPart, type Part } from "@/catalog/parts";
 import type { PartId } from "@/model/ids";
 import type { PinAssignment, ProjectDoc } from "@/model/project";
+import { boardSvg } from "./boardSvg";
 
 export class PinError extends Error {}
 
@@ -154,7 +156,12 @@ export function assignPins(
   return out;
 }
 
-export function pinTable(pins: PinAssignment[]): string[][] {
+/** `parts`: with the current board, the name printed next to each pin and where it is, as the guide says them. */
+export function pinTable(pins: PinAssignment[], parts: ProjectDoc["parts"] = []): string[][] {
+  if (direct(parts)) {
+    const sockets = socketsFor(pins.map((p) => p.boardPin));
+    return [["Part", "Part pin", "Board pin", "Wire color", "Where, pins up and USB port towards you"], ...pins.map((p, i) => [getPart(p.partId).name, p.partPin, printed(p.boardPin), p.color, sockets[i] ? placeText(sockets[i]) : ""])];
+  }
   return [["Part", "Part pin", "Board pin", "Wire color"], ...pins.map((p) => [getPart(p.partId).name, p.partPin, p.boardPin, p.color])];
 }
 
@@ -163,7 +170,9 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** The hub's screw-terminal inputs and header rails, top to bottom. The three rails also have a wire to the board on the hub's left. */
 const HUB_PORTS = ["5V", "3V3", "GND", "5V_IN", "GND_IN"] as const;
 
-export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[]): string {
+/** `all`: every wire of the design, when `pins` is only one step's. */
+export function wiringSvg(parts: ProjectDoc["parts"], pins: PinAssignment[], all: PinAssignment[] = pins): string {
+  if (direct(parts)) return boardSvg(parts, pins, all);
   const isHubPin = (bp: string) => bp.startsWith("HUB-");
   const hub = parts.some((l) => l.partId === "power-hub") || pins.some((p) => isHubPin(p.boardPin));
   // The hub is drawn in the middle, not as a part block: its own wires run to the board.

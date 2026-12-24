@@ -91,12 +91,12 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       title: `Put in the ${listOf(sounds.map((id) => (id === SPEAKER ? "speaker" : id === MIC ? "microphone" : "buzzer")))}`,
       instructions: [
         up,
-        ...(buzzer ? ["Push a jumper wire onto each leg of the buzzer. The buzzer works either way round.", "Slide the buzzer into its holder on the left wall as you look at the front, its flat side with the hole against the wall."] : []),
-        ...(amp ? ["Slide the speaker into its holder on the right wall as you look at the front, its cone against the round grille. Let its two wires hang out of the back."] : []),
+        ...(buzzer ? ["Push a jumper wire onto each leg of the buzzer. The buzzer works either way round.", "Slide the buzzer down into its holder on the left wall as you look at the front, its flat side with the hole against the wall."] : []),
+        ...(amp ? ["Slide the speaker down into its holder on the right wall as you look at the front, its cone against the round grille. Let its two wires hang out of the back."] : []),
         ...(mic
           ? [
               "Push six jumper wires onto the microphone's pins, each in another colour. Write down which colour is on which pin: VDD, GND, L/R, SCK, WS and SD.",
-              `Slide the microphone's edge into its two grooves on the left wall as you look at the front, its pins pointing ${pod ? "up to the roof" : "to the open back"}. If its pins are on the other face, turn it round: it fits both ways.`,
+              `Slide the microphone's edge down into its two grooves on the left wall as you look at the front, its pins pointing ${pod ? "up to the roof" : "to the open back"}. If its pins are on the other face, turn it round: it fits both ways.`,
             ]
           : []),
         "Give each one a gentle tug: it should stay in its holder. Then put a small dab of glue where it went in. Keep glue off the sound holes.",

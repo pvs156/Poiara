@@ -1,6 +1,6 @@
 /**
- * How a bot made from the current parts goes together, step by step, in the words and the order of the guide
- * (src/guide/kitSteps.ts reads its steps from here). `checkAssembly` (../assembly/check.ts) tries it on the real solids.
+ * How a bot made from the current parts goes together, step by step, in the order of the guide (src/guide/kitSteps.ts has the
+ * words; a test holds the two to the same order). `checkAssembly` (../assembly/check.ts) tries it on the real solids.
  */
 import type { PieceName, PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
@@ -13,7 +13,7 @@ import { kitThings, type Build } from "./things";
 import { kitWires } from "./wires";
 
 /** The steps that put something together, in the guide's order. */
-export type KitStepId = "sound" | "neck-parts" | "screen" | "button" | "head" | "neck" | "board" | "wires" | "close";
+export type KitStepId = "sound" | "screen" | "button" | "head-on" | "neck-on" | "board" | "wires" | "close";
 
 const NAMES: Record<PieceName, string> = { body: "body", head: "head", neck: "neck piece", back: "back plate", pin: "pin", frame: "screen frame", "board-clamp": "board clamp", "screen-clamp": "screen clamp", "button-holder": "button holder" };
 
@@ -57,8 +57,8 @@ export function kitPlan(doc: ProjectDoc, pieces: Partial<Record<PieceName, Array
     if (k.button) add({ id: "button", what: "The button", move: KIT_BUTTON, to: "neck", path: [[0, 0, out], [0, 0, 0]], held: "screws", screws: buttonScrews("neck") });
     if (k.screen) add({ id: "screen", what: "The screen", move: KIT_SCREEN, to: "neck", path: [[0, -out, 0], [0, 0, 0]], held: "later" });
     // The head is slid down over the neck piece, which stands in for it moving up.
-    add({ id: "head", what: "The head", move: "head", to: "neck", path: [[0, 0, p.headHeight + 60], [0, 0, 0]], held: "screws", screws: [-1, 1].flatMap((s) => SIDE_SCREWS.map((y): Screw => ({ through: "head", into: "neck", seat: [s * k.hw, y, k.headZ[0] + SCREW_Z.neckTab], dir: [-s, 0, 0] }))) });
-    add({ id: "neck", what: "The head on the body", move: "neck", to: "body", path: [[0, 0, out], [0, 0, 0]], held: "screws", screws: [-1, 1].map((s) => ({ through: "neck", into: "body", seat: [s * NECKED.screwX, NECKED.deep, k.top - 2 - neckScrews(p).down], dir: [0, -1, 0] })) });
+    add({ id: "head-on", what: "The head", move: "head", to: "neck", path: [[0, 0, p.headHeight + 60], [0, 0, 0]], held: "screws", screws: [-1, 1].flatMap((s) => SIDE_SCREWS.map((y): Screw => ({ through: "head", into: "neck", seat: [s * k.hw, y, k.headZ[0] + SCREW_Z.neckTab], dir: [-s, 0, 0] }))) });
+    add({ id: "neck-on", what: "The head on the body", move: "neck", to: "body", path: [[0, 0, out], [0, 0, 0]], held: "screws", screws: [-1, 1].map((s) => ({ through: "neck", into: "body", seat: [s * NECKED.screwX, NECKED.deep, k.top - 2 - neckScrews(p).down], dir: [0, -1, 0] })) });
   } else {
     const deep = 2 * k.hd + 40;
     if (k.screen) {

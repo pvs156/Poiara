@@ -21,6 +21,7 @@ import { WifiPanel } from "../guide/WifiPanel";
 import { TAB_LABEL, useModel } from "../state";
 import { usePack } from "../steps/usePack";
 import { GrowToFit } from "../steps/GrowToFit";
+import { FixButton } from "../check/FixButton";
 import { exportBlockers, type Blocker } from "../workspace/blockers";
 import { openTab } from "../workspace/open";
 import { advance, buildAt, goBack, isAlive, works } from "./build";
@@ -108,9 +109,9 @@ function Fixes({ blockers }: { blockers: Blocker[] }) {
           <li key={b.text}>
             <p>{b.text}</p>
             {b.tab === "bot" && issues > 0 && <GrowToFit />}
-            <button className="msg-btn" onClick={() => (b.tab === "bot" ? setView({ drawer: "adjust" }) : openTab(b.tab))}>
+            {b.fix ? <FixButton fix={b.fix} onGo={openTab} onApplied={() => {}} /> : <button className="msg-btn" onClick={() => (b.tab === "bot" ? setView({ drawer: "adjust" }) : openTab(b.tab))}>
               {b.tab === "bot" ? "Open Adjust" : `Fix on ${TAB_LABEL[b.tab]}`}
-            </button>
+            </button>}
           </li>
         ))}
       </ul>

@@ -19,7 +19,7 @@ async function coupons(doc: ProjectDoc): Promise<{ files: PackFile[]; ids: Coupo
   if (typeof Worker === "undefined") return { files: [], ids: null }; // outside a browser there is no CAD worker
   try {
     const built = await buildCouponsInWorker(doc);
-    return { files: couponFiles(doc.shell.styleId, built).map((f) => ({ path: `print/coupons/${f.name}`, data: f.data })), ids: built.map((c) => c.id) };
+    return { files: couponFiles(doc.shell.styleId, built, isKit(doc.parts)).map((f) => ({ path: `print/coupons/${f.name}`, data: f.data })), ids: built.map((c) => c.id) };
   } catch {
     return { files: [], ids: "failed" };
   }
