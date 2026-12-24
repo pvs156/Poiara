@@ -286,7 +286,7 @@ const NEVER_REMINDS = /\b(?:that|which|it)\s+(?:never|doesn't|does\s+not)\s+(?:r
 /** A "no" said of the reminder itself: "don't remind me at 3 pm" asks for none. */
 const NONE = /\b(?:not|never|\w+n't|no|without|stop|cancel|remove|delete|no\s+longer)\s+(?:\w+\s+){0,1}$/i;
 const BARE_TIME = /^\d{1,2}(?::\d{2})?(?=$|\s*(?:o'?clock|[ap]m\b|at\b|in\b|to\b|on\b|every\b|each\b|\u0001|and\b))/i;
-const AND_CUE = /([^.!?;\n]*?),?\s+and\s+((?:reminds?|tells?|wakes?|greets?|nudges?|alerts?|prompts?|shouts?\s+at|yells?\s+at)\s+(?:me|us|him|her|them)\b(?=[^.!?;\n]*\d))/gi;
+const AND_CUE = /,?\s+and\s+((?:reminds?|tells?|wakes?|greets?|nudges?|alerts?|prompts?|shouts?\s+at|yells?\s+at)\s+(?:me|us|him|her|them)\b(?=[^.!?;\n]*\d))/gi;
 const TIMES_ONLY = /\d|\b(?:noon|midday|midnight|o'?clock)\b/i;
 
 export type SaidSchedules = {
@@ -295,6 +295,16 @@ export type SaidSchedules = {
   /** Things to be reminded of that came without a time, after ones that had one. */
   untimed: string[];
 };
+
+/** Each "and tells me …" that follows a time of its own starts a new sentence. What comes before it is looked up, not matched: that took too long. */
+export function splitCues(text: string): string {
+  let from = 0;
+  return text.replace(AND_CUE, (all: string, cue: string, at: number) => {
+    const lead = text.slice(from, at).split(/[.!?;\n]/).at(-1)!;
+    from = at + all.length;
+    return TIMES_ONLY.test(lead) ? `. ${cue}` : all;
+  });
+}
 
 /** Every scheduled message in the text, and the text without the ones that only show words. */
 export function statedSchedules(text: string): SaidSchedules {
@@ -305,7 +315,7 @@ export function statedSchedules(text: string): SaidSchedules {
   let cut = false;
   const whole = shiftTimes(dropOldTimes(plainTimes(text)).text).replace(NOT_MISSING, " ");
   // "Greets me at 7:15 and tells me to go to bed at 11 pm": two of them, each with its own cue and time
-  const apart = whole.replace(AND_CUE, (all, lead: string, cue: string) => (TIMES_ONLY.test(lead) ? `${lead}. ${cue}` : all));
+  const apart = splitCues(whole);
   for (const full of sentencesOf(apart)) {
     const odd = full.match(ODD);
     const perDay = full.match(PER_DAY);
