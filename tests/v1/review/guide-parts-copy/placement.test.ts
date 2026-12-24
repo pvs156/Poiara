@@ -7,7 +7,7 @@ import { shownDone, stepFingerprint } from "@/guide/progress";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const step = (doc: ProjectDoc, partId: PartId): GuideStep => buildGuide(doc).find((s) => s.id === `wire-${partId}`)!;
 const BUZZER = "buzzer-passive-12mm" as const;

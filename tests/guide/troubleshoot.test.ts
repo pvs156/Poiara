@@ -3,7 +3,7 @@ import { buildGuide } from "@/guide/steps";
 import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { testsFor, stepRef } from "@/guide/troubleshoot";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { withDependencies } from "@/ai/mapPrompt";

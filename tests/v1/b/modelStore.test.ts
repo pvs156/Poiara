@@ -2,10 +2,9 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import type { ProjectDoc } from "@/model/project";
 import { newProject } from "@/model/project";
 import { deriveFor, restyle } from "@/derive/design";
-import { selectParts } from "@/derive/selectParts";
 import { assignPins } from "@/derive/assignPins";
 import type { FeatureId } from "@/model/ids";
-import { designWith, saved } from "../_kit/docs";
+import { designWith, olderParts, saved } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { fakeBrowser, type FakeBrowser } from "../_kit/browser";
 
@@ -126,7 +125,7 @@ describe("automatic versions, taken before the change", () => {
     expect(versions().map((v) => v.label)).toEqual(["Before a change in another tab"]);
   });
   it("a load-time upgrade keeps the design as it was saved, once however often the page loads", async () => {
-    const parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
+    const parts = olderParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));
     const old: ProjectDoc = { ...clock, parts, pins: assignPins(parts) };
     const cases: Record<string, string>[] = [{ "poiara.designs.v1": listOf({ "d-1": old }) }, { "poiara.project.v1": JSON.stringify({ state: { project: old }, version: 0 }) }];
     for (const raw of cases) {

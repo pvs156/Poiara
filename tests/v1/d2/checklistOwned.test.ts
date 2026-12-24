@@ -13,7 +13,7 @@ vi.mock("@/inventory/match", () => ({
 
 import { shoppingChecklistHtml } from "@/sourcing/checklist";
 import { markOrdered } from "@/sourcing/status";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 const NOW = "2026-12-21T10:00:00.000Z";
 const doc = designWith(["clock"]);

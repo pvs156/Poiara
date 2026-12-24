@@ -5,7 +5,7 @@ import { act } from "react";
 import { WorkshopParts } from "@/ui/inventory/WorkshopParts";
 import { WorkshopDialog, openWorkshop } from "@/ui/ext/Workshop";
 import { useInventory } from "@/stores/inventory";
-import { EMPTY_INVENTORY, MAX_OWNED_ITEMS } from "@/inventory/types";
+import { EMPTY_INVENTORY, MAX_OWNED_ITEMS, OwnedItemSchema } from "@/inventory/types";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { owned } from "./items";
 
@@ -48,42 +48,38 @@ describe("Parts I have", () => {
   it("adds a part: its questions start at Not sure and the tick starts off", async () => {
     m = await mount(<WorkshopParts />);
     await click(button("Add a part"));
-    await fill("Part", "esp32s3-devkitc1");
-    expect(field<HTMLSelectElement>("Memory variant").value).toBe("not-sure");
-    expect(field<HTMLSelectElement>("USB connector").value).toBe("not-sure");
+    await fill("Part", "esp32s3-waveshare");
+    expect(field<HTMLSelectElement>("Model").value).toBe("not-sure");
     expect(field<HTMLInputElement>("I checked this against the part in my hand").checked).toBe(false);
     expect(text()).toContain("from datasheets");
-    await fill("Memory variant", "N8R8");
-    await fill("USB connector", "usb-c-two");
+    await fill("Model", "n8r8-m");
     await fill("How many", "2");
     await fill("Note", "in the drawer");
     await click(field("I checked this against the part in my hand"));
     await click(button("Save"));
     expect(items()).toHaveLength(1);
-    expect(items()[0]).toMatchObject({ partId: "esp32s3-devkitc1", variant: { memory: "N8R8", usb: "usb-c-two" }, qty: 2, checked: true, note: "in the drawer" });
+    expect(items()[0]).toMatchObject({ partId: "esp32s3-waveshare", variant: { model: "n8r8-m" }, qty: 2, checked: true, note: "in the drawer" });
     const row = document.querySelector(".inv-item")!.textContent!;
-    expect(row).toContain("ESP32-S3 DevKitC-1 board");
+    expect(row).toContain("ESP32-S3-DEV-KIT-N8R8-M board");
     expect(row).toContain("Checked by you");
-    expect(row).toContain("N8R8");
-    expect(row).toContain("in the drawer");
+        expect(row).toContain("in the drawer");
   });
   it("says why an answer does not fit as soon as it is chosen", async () => {
     m = await mount(<WorkshopParts />);
     await click(button("Add a part"));
-    await fill("Part", "esp32s3-devkitc1");
-    await fill("Memory variant", "N8R2");
+    await fill("Part", "esp32s3-waveshare");
+    await fill("Model", "no-m");
     expect(text()).toContain("Does not fit");
-    expect(text()).toContain("octal PSRAM");
+    expect(text()).toContain("have to be soldered");
   });
   it("another part starts over: no answers and no tick are carried across", async () => {
     m = await mount(<WorkshopParts />);
     await click(button("Add a part"));
-    await fill("Part", "esp32s3-devkitc1");
+    await fill("Part", "esp32s3-waveshare");
     await click(field("I checked this against the part in my hand"));
-    await fill("Part", "ips-2.4-st7789");
+    await fill("Part", "ips-2.4-ili9341");
     expect(field<HTMLInputElement>("I checked this against the part in my hand").checked).toBe(false);
-    expect(field<HTMLSelectElement>("Driver chip").value).toBe("not-sure");
-    expect(text()).not.toContain("Memory variant");
+    expect(field<HTMLSelectElement>("Cable").value).toBe("not-sure");
   });
   it("a quantity that is not a whole number of 1 or more is refused with a message, and nothing is saved", async () => {
     m = await mount(<WorkshopParts />);
@@ -103,8 +99,9 @@ describe("Parts I have", () => {
     m = await mount(<WorkshopParts />);
     await click(button("Add a part"));
     const options = [...field<HTMLSelectElement>("Part").options].map((o) => o.value);
-    expect(options).toContain("ips-2.4-st7789");
+    expect(options).toContain("ips-2.4-ili9341");
     expect(options).not.toContain("oled-1.3-sh1106");
+    expect(options).not.toContain("ips-2.4-st7789");
   });
   it("edits a part in place; Cancel changes nothing", async () => {
     useInventory.getState().setData({ items: [owned("servo-sg90", { id: "s", qty: 1, checked: false }), owned("power-hub", { id: "h" })] });
@@ -174,6 +171,14 @@ describe("opened for something", () => {
     await change(() => openWorkshop("parts:servo-sg90"));
     expect(field<HTMLSelectElement>("Part").value).toBe("servo-sg90");
     expect(field<HTMLInputElement>("I checked this against the part in my hand").checked).toBe(false);
+  });
+  it("a part of an older bot can still be recorded from that bot's own list, and its row is kept", async () => {
+    m = await mount(<WorkshopDialog />);
+    await change(() => openWorkshop("parts:ips-2.4-st7789"));
+    expect(field<HTMLSelectElement>("Part").value).toBe("ips-2.4-st7789");
+    await click(button("Save"));
+    expect(items().map((i) => i.partId)).toEqual(["ips-2.4-st7789"]);
+    expect(OwnedItemSchema.safeParse(items()[0]).success).toBe(true);
   });
   it('"parts:edit:<id>" opens that part for editing', async () => {
     useInventory.getState().setData({ items: [owned("servo-sg90", { id: "s", qty: 7 })] });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import { runChecks } from "@/feasibility/registry";
 import type { ProjectDoc } from "@/model/project";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 import { ctxOf } from "./_ctx";
 
 const load = <T>(path: string): Promise<T> => import(/* @vite-ignore */ join(process.cwd(), path)) as Promise<T>;
@@ -19,6 +19,8 @@ const failing: ProjectDoc = {
   ...good,
   parts: good.parts.map((l) => (l.partId === "servo-sg90" ? { ...l, qty: 25 } : l)),
   pins: good.pins.filter((p) => !(p.partId === "servo-sg90" && p.partPin === "GND")),
+  // Built with the older parts, which such a bot keeps.
+  installedAt: "2026-12-20T00:00:00.000Z",
   unsupported: ["flies"],
   intake: { budgetUsd: 1, wifi: "no", canSolder: "no" },
   measured: ["esp32s3-devkitc1"],

@@ -228,7 +228,7 @@ function assembly({ doc, pieces }: CheckContext): Check[] {
     return [{ ...base, status: "fail", detail: "This design keeps older parts, because some were bought or chosen on purpose, and their body can't be put together. Its features, rules and colour stay when you move it to the parts bots are made from now.", fix: { label: "Move to today's parts", patch: moveToToday } }];
   }
   const found = pieces?.find((p) => p.assembly)?.assembly;
-  if (!found) return [{ ...base, status: "unknown", detail: "Poiara tries this out once the 3D pieces are made." }];
+  if (!found) return [{ ...base, status: "unknown", detail: "Poiara tries this out once the 3D pieces are made.", fix: GO_BOT }];
   if (found.length) return [{ ...base, status: "fail", detail: `${trimStop(found[0])}${found.length > 1 ? ` (and ${found.length - 1} more)` : ""}.`, fix: GO_BOT }];
   return [{ ...base, status: "pass", detail: "On the computer, every part goes in the way the guide says, every screw can be reached, and nothing is left loose. Nobody has built one yet." }];
 }

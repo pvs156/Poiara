@@ -8,7 +8,7 @@ import { buildRevisionOf } from "@/model/v1/revision";
 import { markOrdered, saveChecks, setReceived } from "@/sourcing/status";
 import { buildPack } from "@/export/buildPack";
 import { previewSubstitute } from "@/substitution/preview";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
 
 const NOW = "2026-12-21T10:00:00.000Z";

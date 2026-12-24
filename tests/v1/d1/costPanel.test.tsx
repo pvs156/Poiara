@@ -17,7 +17,7 @@ import { useInventory } from "@/stores/inventory";
 import { ExportStep } from "@/ui/steps/Export";
 import { PartsStep } from "@/ui/steps/Parts";
 import { useModel } from "@/ui/state";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { FAKE_FIRMWARE, FAKE_PIECES, unpack } from "../_kit/pack";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign } from "../_kit/screens";
@@ -26,6 +26,8 @@ import { owned } from "./items";
 
 const doc = designWith(["clock", "face", "nod"]);
 const BOARD = "esp32s3-devkitc1";
+/** A pack of jumper wires, in cents. */
+const WIRES = Math.round(getPart("wires-dupont-ff-20").price * 100);
 let m: Mounted | null = null;
 beforeEach(() => useInventory.setState({ data: EMPTY_INVENTORY, writeError: null }));
 afterEach(async () => {
@@ -87,20 +89,15 @@ describe("the Parts footer", () => {
     const rows = [...document.querySelectorAll("tfoot tr")].map((r) => r.textContent);
     expect(rows[0]).toContain("Full replacement");
     expect(rows[1]).toContain("Remaining");
-    for (const r of rows) expect(r).toContain("+ unknown: shipping, tax, printing, tools, jumper wires");
+    for (const r of rows) expect(r).toContain("+ unknown: shipping, tax, printing, tools");
     for (const r of document.querySelectorAll("tfoot tr")) expect(r.children).toHaveLength(3);
   });
-  it("says why the column above does not add up to it: the wires left out, and your own prices", async () => {
+  it("says why the column above does not add up to it: your own prices", async () => {
     await show();
     const first = () => document.querySelector("tfoot tr")!.textContent!;
-    expect(first()).toContain("Leaves out the $0.10 above for jumper wires");
-    expect(first()).not.toContain("your own prices");
+    expect(first()).not.toMatch(/your own prices|Leaves out/);
     await change(() => useProject.getState().set({ costs: { overrides: { amazon: { [BOARD]: 11.5 } } } }));
     expect(first()).toContain("Uses your own prices");
-    expect(first()).toContain("Leaves out the $0.10");
-    await change(() => useProject.getState().set({ costs: { overrides: { amazon: { "wires-dupont-ff-20": 6 } } } }));
-    expect(first()).toContain("Uses your own prices");
-    expect(first()).not.toContain("Leaves out");
   });
   it("follows the parts the builder records", async () => {
     await show();
@@ -116,11 +113,11 @@ describe("the cost panel", () => {
     await show();
     const text = panel().textContent!;
     const e = estimate();
-    expect(head()).toBe(`US estimate ${formatUsd(e.remainingCents)} + unknown: shipping, tax, printing, tools, jumper wires`);
+    expect(head()).toBe(`US estimate ${formatUsd(e.remainingCents)} + unknown: shipping, tax, printing, tools`);
     expect(text).toContain("US dollars · US catalogue estimate · prices not yet checked against a store");
     for (const g of ["Electronics", "Wires and screws", "Tools and supplies", "Printing", "Shipping and tax", "Running costs"]) expect([...panel().querySelectorAll("h3")].map((h) => h.textContent)).toContain(g);
     for (const name of e.unknown) expect(panel().querySelector(".cost-unknown")!.textContent).toContain(name);
-    expect(text).toContain("Full $0.50 · Remaining $0.50 + 1 unknown"); // wires and screws
+    expect(text).toContain(`Full ${formatUsd(50 + WIRES)} · Remaining ${formatUsd(50 + WIRES)}`); // wires and screws
     expect(text).not.toMatch(/\b(tested|verified|qualified)\b/i);
   });
   it("shipping: unknown until a number is typed; 0 takes it off the headline; emptied, it is unknown again", async () => {
@@ -221,22 +218,20 @@ describe("the cost panel", () => {
     expect(priceOf(BOARD).value).toBe("");
     expect(document.activeElement).toBe(priceOf(BOARD)); // the button is gone; the keyboard is not lost
   });
-  it("screws ask for the price of a bag and count one; wires ask for the price of a pack", async () => {
+  it("screws ask for the price of a bag and count one; wires are priced by the pack", async () => {
     await show(doc, [owned("screws-m2x8", { qty: 4 })]);
     await open("Wires and screws");
     const bag = field(`Your price for a full bag of ${getPart("screws-m2x8").name}`);
-    const pack = field(`Your price for a full pack of ${getPart("wires-dupont-ff-20").name}`);
-    expect([bag.placeholder, pack.placeholder]).toEqual(["", ""]); // no price per screw, or per wire, where a bag's goes
+    const pack = priceOf("wires-dupont-ff-20");
+    expect([bag.placeholder, pack.placeholder]).toEqual(["", (WIRES / 100).toFixed(2)]); // no price per screw where a bag's goes
     expect(panel().textContent).toContain("Need 1 · Have or ordered 0 · To buy 1");
-    expect(pack.closest("li")!.textContent).toContain("Price unknown");
-    expect(pack.closest("li")!.textContent).not.toContain("$0.00");
     const without = estimate().fullCents - 50;
     await typeKeys(bag, "6.99");
     expect(panel().textContent).toContain("Need 10 · Have or ordered 4 · Bags to buy 1");
     expect(panel().textContent).toContain("$6.99 · Your price for Amazon");
     expect(foot()[0]).toBe(formatUsd(without + 699));
     await typeKeys(pack, "5.49");
-    expect(foot()[0]).toBe(formatUsd(without + 699 + 549));
+    expect(foot()[0]).toBe(formatUsd(without + 699 + 549 - WIRES));
     expect(head()).not.toContain("jumper wires");
   });
   it("after a change of country, the price you typed is still yours and is not called that country's", async () => {
@@ -263,10 +258,10 @@ describe("the cost panel", () => {
   it("I have this, on a tool, takes it off what is still unknown", async () => {
     await show();
     for (const name of ["Small Phillips screwdriver", "Flush cutters or pliers", "Wire stripper", "Hot glue or double-sided tape", "USB-C data cable", "Small cable ties"]) await check(`I have this: ${name}`);
-    expect(head()).toMatch(/unknown: shipping, tax, printing, jumper wires$/);
+    expect(head()).toMatch(/unknown: shipping, tax, printing$/);
     expect(now().costs!.haveExtras).toHaveLength(6);
     await check("I have this: USB-C data cable");
-    expect(head()).toMatch(/printing, tools, jumper wires$/);
+    expect(head()).toMatch(/printing, tools$/);
   });
   it("printing: my printer asks for the filament price, a service for its quote", async () => {
     await show();

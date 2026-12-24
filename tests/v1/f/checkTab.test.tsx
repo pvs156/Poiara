@@ -10,7 +10,7 @@ import { useUi } from "@/ui/state";
 import { BotTabs } from "@/ui/workspace/BotTabs";
 import { ReadinessBadge } from "@/ui/Readiness";
 import { mounts, visibleTabs } from "@/ui/ext";
-import { designWith } from "../_kit/docs";
+import { designWith as todaysDesign, olderWith as designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign, texts } from "../_kit/screens";
@@ -34,9 +34,11 @@ vi.mock("@/feasibility/checks/e", () => ({ checks: [() => fakes.list] }));
 vi.mock("@/stores/checkpoint", () => ({ checkpoint: (reason: string) => (fakes.checkpoints.push(reason), null), restoreVersion: () => false }));
 
 const all = () => designWith(["clock", "reminders", "face", "nod", "speech"]);
+/** Today's parts: nothing about them fails. */
+const good = () => todaysDesign(["clock", "reminders", "face", "speech"]);
 const doc = () => useProject.getState().project;
 const on = () => doc().features.filter((f) => f.enabled).map((f) => f.id);
-const noGround = (d: ProjectDoc): ProjectDoc => ({ ...d, pins: d.pins.filter((p) => !(p.partId === "servo-sg90" && p.partPin === "GND")) });
+const noGround = (d: ProjectDoc): ProjectDoc => ({ ...d, pins: d.pins.filter((p) => !(["servo-sg90", "ips-2.4-ili9341"].includes(p.partId) && p.partPin === "GND")) });
 
 let m: Mounted;
 const MountAll = () => mounts().map(({ id, Mount }) => <Mount key={id} />);
@@ -96,7 +98,7 @@ describe("the Check tab", () => {
     expect(status("f.unsupported.0")).toBe("Fail");
   });
   it("counts the fails and unknowns in the header, and recounts on every change", async () => {
-    await show({ ...all(), unsupported: ["plays music"] });
+    await show({ ...good(), unsupported: ["plays music"] });
     const rows = () => texts(m.host.querySelectorAll(".check-status"));
     const counted = () => `${rows().filter((s) => s === "Fail").length} fail, ${rows().filter((s) => s === "Unknown").length} unknown`;
     expect(count()).toContain(counted());
@@ -106,13 +108,13 @@ describe("the Check tab", () => {
     expect(count()).toContain(counted());
   });
   it("the count leads to the first fail in the order shown, and offers nothing when there is none", async () => {
-    await show({ ...noGround(all()), intake: { wifi: "no" } });
+    await show({ ...noGround(good()), intake: { wifi: "no" } });
     const failing = [...m.host.querySelectorAll<HTMLElement>('[data-check][data-status="fail"]')].map((r) => r.dataset.check);
     expect(failing).toEqual(["f.wiring", "f.online"]);
     await click(button("Go to the first fail"));
     expect(document.activeElement).toBe(row("f.wiring"));
     await m.unmount();
-    await show(all());
+    await show(good());
     expect(button("Go to the first fail")).toBeUndefined();
   });
   it("no text on it claims a physical test", async () => {
@@ -205,7 +207,7 @@ describe("fixes", () => {
     expect(useUi.getState().tab).toBe("parts");
   });
   it("Rebuild wiring clears a missing ground wire and the Not ready badge, after a checkpoint", async () => {
-    await show(noGround(all()));
+    await show(noGround(good()));
     expect(status("f.wiring")).toBe("Fail");
     expect(row("f.wiring")!.textContent).toContain("Stops export and install");
     expect(badge()).toBe("Not ready");

@@ -8,6 +8,7 @@ import { restyle } from "@/derive/design";
 import { GALLERY, nameFor, OPENING } from "@/landing/gallery";
 import { designOf, readSentence } from "@/landing/reader";
 import { TONES, toneOf } from "@/landing/tones";
+import { piecesOf } from "@/geometry/styles";
 import { does, piecesFor, sheetOf } from "@/landing/words";
 import { newProject } from "@/model/project";
 import { PLASTICS, plasticIn, plasticsIn } from "@/model/plastics";
@@ -66,13 +67,15 @@ describe("the sentence", () => {
 describe("the parts sheet", () => {
   it("is the design's own list: every wire once, its real total, no wiring problem", () => {
     for (const { say } of GALLERY) {
-      const { doc, bot } = readSentence(say);
+      const { doc } = readSentence(say);
       const s = sheetOf(doc);
       expect(s.rows.flatMap((r) => r.wires)).toHaveLength(doc.pins.length);
       expect(s.problems).toBe(0);
       expect(s.power.ok).toBe(true);
       expect(s.total).toBeCloseTo(s.rows.reduce((a, r) => a + r.price, 0));
-      expect(piecesFor(doc).length).toBe(bot.style === "pod" ? 3 : bot.nod ? 6 : 5) ; // the hinge pin only when it nods
+      // Every piece the printer makes, the small ones that hold the parts included.
+      expect(piecesFor(doc)).toHaveLength(piecesOf(doc).length);
+      expect(piecesFor(doc).map((p) => p.name).join()).not.toContain("undefined");
     }
   });
 });

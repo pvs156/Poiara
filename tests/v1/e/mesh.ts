@@ -5,7 +5,7 @@ import { requiredNeckGap } from "@/geometry/checks";
 import { STYLES } from "@/geometry/styles";
 import type { FeatureId, StyleId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 
 export * from "./measure";
 

@@ -6,7 +6,7 @@ import { newProject, type ProjectDoc } from "@/model/project";
 import { FEATURE_IDS, STYLE_IDS } from "@/model/ids";
 import { STREAM_IDS } from "@/model/v1/streams";
 import { allowedFeatures } from "@/geometry/styles";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 
 const ctxOf = (doc: ProjectDoc): CheckContext => {

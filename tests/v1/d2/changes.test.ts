@@ -11,7 +11,7 @@ import { checks } from "@/feasibility/checks/d2";
 import type { Check } from "@/feasibility/types";
 import { changeText, dismissChange, orderMore, purchaseChanges, returnedParts } from "@/sourcing/changes";
 import { previewSubstitute } from "@/substitution/preview";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 
 const NOW = "2026-12-21T10:00:00.000Z";
 const line = (id: PartId, status: SourcingLine["status"], qty = 1, specRev = partSpec(id)!.specRev): Sourcing["lines"] => ({ [id]: { status, qty, specRev, updatedAt: NOW } });

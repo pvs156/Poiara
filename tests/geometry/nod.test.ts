@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { checkNodSweep, requiredNeckGap, NOD_RANGE, checkFit } from "@/geometry/checks";
 import { STYLES, NODDING_STYLES, NECK, LEGACY_NECK } from "@/geometry/styles";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 
 const desk = selectParts(["clock", "reminders", "face", "alarm-sound", "dismiss-button", "nod"]);
 

@@ -17,7 +17,7 @@ import { useProject } from "@/model/store";
 import { designSnapshot, type DesignSnapshot } from "@/model/v1/revision";
 import type { PartId } from "@/model/ids";
 import { ProjectDocSchema, type ProjectDoc } from "@/model/project";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign } from "../_kit/screens";
 

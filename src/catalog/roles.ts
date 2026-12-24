@@ -2,6 +2,7 @@
  * What a part does, whichever model it is. Two families are in use: the parts new designs are made from, and the older ones
  * that bots already built or bought keep. Ask here instead of naming a model. Pure.
  */
+import { getPart } from "@/catalog/parts";
 import type { PartId } from "@/model/ids";
 
 type Lines = readonly { partId: PartId }[];
@@ -31,5 +32,10 @@ export const OLDER: Partial<Record<PartId, PartId>> = {
   "button-adafruit-4431": "button-tact-12mm",
   "buzzer-ps1240": "buzzer-passive-12mm",
 };
+/** Parts new designs no longer use, which bots already built or bought for still do. */
+const KEPT: PartId[] = [...(Object.values(OLDER) as PartId[]), "power-hub", "usbc-power-in", "adapter-usbc-5v3a"];
+/** A part that can be recorded as owned: one new designs use, or one an older bot was made with. */
+export const canBeOwned = (id: PartId): boolean => KEPT.includes(id) || getPart(id).approved;
+
 /** A design with the older board: a bot that was built or bought with it. Everything about it stays as it was. */
 export const isOlder = (parts: Lines): boolean => parts.some((l) => l.partId === "esp32s3-devkitc1");

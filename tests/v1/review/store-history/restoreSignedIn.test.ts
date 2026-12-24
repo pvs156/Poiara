@@ -4,12 +4,12 @@ import type { DesignsApi } from "@/account/api";
 import { useAccount } from "@/account/useAccount";
 import { saveDirty } from "@/account/useAccountSync";
 import { assignPins } from "@/derive/assignPins";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../../_kit/docs";
 import type { ProjectDoc } from "@/model/project";
 import { useProject } from "@/model/store";
 import { restoreVersion } from "@/stores/checkpoint";
 import { useHistory, versionsOf } from "@/stores/history";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const at = "2026-12-01T00:00:00.000Z";
 const parts = selectParts(["clock", "face"]).map((l) => (l.partId === "ips-2.4-st7789" ? { ...l, partId: "oled-1.3-sh1106" as const } : l));

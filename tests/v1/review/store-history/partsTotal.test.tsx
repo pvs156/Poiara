@@ -12,7 +12,7 @@ import { instantiateTemplate } from "@/templates/instantiate";
 import { Compare } from "@/ui/history/Compare";
 import { HistoryDialog } from "@/ui/history/HistoryDialog";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 import { mount, type Mounted } from "../../_kit/render";
 import { openDesign, openNothing } from "../../_kit/screens";
 

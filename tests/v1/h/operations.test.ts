@@ -7,7 +7,7 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { operationsFor, wiredPins } from "@/commission/operations";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import type { ProjectDoc } from "@/model/project";
-import { designWith, LEGACY_DOC } from "../_kit/docs";
+import { olderWith as designWith, LEGACY_DOC } from "../_kit/docs";
 
 const cube = designWith(["clock", "face", "nod", "reminders", "alarm-sound", "dismiss-button"], "rounded-cube");
 const pod = designWith(["clock", "face", "speech", "voice"], "pod");

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { placeParts, PLACED_BY_RULE } from "@/geometry/placer";
 import { STYLES, allowedFeatures, screenWindow } from "@/geometry/styles";
 import { aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { getPart } from "@/catalog/parts";
 import { FEATURE_IDS, STYLE_IDS, type FeatureId, type StyleId } from "@/model/ids";
 import type { AABB } from "@/geometry/types";

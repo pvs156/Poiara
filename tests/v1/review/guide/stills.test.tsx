@@ -24,7 +24,7 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { savePosition } from "@/commission/resume";
 import { tick } from "@/guide/progress";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 import { mount, type Mounted } from "../../_kit/render";
 import { openDesign } from "../../_kit/screens";
 

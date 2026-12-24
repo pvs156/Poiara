@@ -22,7 +22,7 @@ import { EXT_TAB_OWNER } from "@/model/v1/tabs";
 import type { StreamExt } from "@/ui/ext/types";
 import type { PackContributor } from "@/export/contrib/types";
 import type { CheckProvider } from "@/feasibility/types";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 import { FAKE_FIRMWARE, FAKE_PIECES } from "../_kit/pack";
 

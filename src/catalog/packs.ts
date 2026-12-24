@@ -2,11 +2,11 @@
 import type { PartId } from "@/model/ids";
 
 /**
- * How many pieces one pack holds, only where the part's catalogue name states a count. None does today: the 20 in
- * the jumper wires' name is their length in centimetres. A part listed here is priced per pack, so its catalogue
+ * How many pieces one pack holds, only where the part's catalogue name states a count: the 20 in
+ * the jumper wires' name is their length in centimetres, and the parts list counts those by the pack already. A part listed here is priced per pack, so its catalogue
  * price must be the price of one whole pack: add the two together, from a real listing. Never guess either.
  */
-export const PACK_SIZES: Partial<Record<PartId, number>> = {};
+export const PACK_SIZES: Partial<Record<PartId, number>> = { "button-adafruit-4431": 5 };
 
 /**
  * Parts a shop sells by the pack or the bag, with no size known (an entry in PACK_SIZES replaces this). The builder's

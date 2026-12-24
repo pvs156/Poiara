@@ -5,7 +5,6 @@
  */
 import type { ProjectDoc } from "@/model/project";
 import type { PartId, PieceName } from "@/model/ids";
-import type { AnimSpec } from "@/ui/Viewer";
 import { placeText, printed } from "@/catalog/boardPins";
 import { getPart } from "@/catalog/parts";
 import { SPEECH_SERVER_LINE, usesSpeechServer } from "@/catalog/features";
@@ -16,6 +15,8 @@ import { toolsFor } from "@/commission/tools";
 import { buyLinks } from "@/catalog/regions";
 import { wireTurns } from "@/geometry/kit/wires";
 import type { GuideStep, WirePin } from "./steps";
+
+type AnimSpec = GuideStep["scene"]["anim"][number];
 
 /** A piece as the guide calls it. */
 export const PIECE_NAME: Record<PieceName, string> = { body: "body", head: "head", neck: "neck piece", back: "back plate", pin: "pin", frame: "screen frame", "board-clamp": "board clamp", "screen-clamp": "screen clamp", "button-holder": "button holder" };

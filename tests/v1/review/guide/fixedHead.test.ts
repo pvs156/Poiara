@@ -5,7 +5,7 @@ import { offlineGuideHtml } from "@/guide/offlineHtml";
 import { toolsFor } from "@/commission/tools";
 import { tick } from "@/guide/progress";
 import { isBuilt } from "@/model/built";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const ids = (d: Parameters<typeof buildGuide>[0]) => buildGuide(d).map((s) => s.id);
 

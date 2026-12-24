@@ -80,7 +80,7 @@ export const TEMPLATES: Template[] = [
     features: ["clock", "reminders", "alarm-sound", "dismiss-button"],
     params: POD_SIZES,
     difficulty: "some experience",
-    equipment: POD_EQUIPMENT,
+    equipment: [...POD_EQUIPMENT, "Tape"],
     connectivity: "Home Wi-Fi (2.4 GHz) with internet, to get the time. You open its page from the same Wi-Fi",
     assemblyMinutes: { min: 75, max: 150 },
     ...POD_PRINT,

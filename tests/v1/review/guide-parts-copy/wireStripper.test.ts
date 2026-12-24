@@ -5,7 +5,7 @@ import { toolsFor } from "@/commission/tools";
 import { shownDone, stepFingerprint } from "@/guide/progress";
 import { buildGuide, type GuideStep } from "@/guide/steps";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 
 const strips = (s: GuideStep) => s.instructions.some((l) => /\bstrip about\b/.test(l));
 const extras = (doc: ProjectDoc) => extrasFor(doc).map((x) => x.id);

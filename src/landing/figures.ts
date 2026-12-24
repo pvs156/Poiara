@@ -26,7 +26,7 @@ export function figuresOf({ pieces, total }: Pick<Prep, "pieces" | "total">): Fi
 
 /** The landing page's own bots (heroProject). */
 export const BODY_FIGURES: Record<StyleId, Figures> = {
-  "rounded-cube": { side: 130, height: 84, minutes: [414, 1137] },
+  "rounded-cube": { side: 130, height: 84, minutes: [414, 1138] },
   "retro-tv": { side: 132, height: 107, minutes: [429, 1180] },
   pod: { side: 149, height: 109, minutes: [333, 916] },
 };

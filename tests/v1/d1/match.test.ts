@@ -5,7 +5,7 @@ import { matchInventory } from "@/inventory/match";
 import type { OwnedItem } from "@/inventory/types";
 import { buildGuide } from "@/guide/steps";
 import type { PartId } from "@/model/ids";
-import { designWith, saved } from "../_kit/docs";
+import { olderWith as designWith, saved } from "../_kit/docs";
 import { fittingAnswers, owned } from "./items";
 
 const doc = designWith(["clock", "face", "nod"]);

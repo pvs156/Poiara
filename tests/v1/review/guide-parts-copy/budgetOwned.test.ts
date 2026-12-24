@@ -5,7 +5,7 @@ import { budgetCheck } from "@/check/rows";
 import { estimateCost } from "@/cost/estimate";
 import { headline } from "@/cost/text";
 import type { ProjectDoc } from "@/model/project";
-import { designWith } from "../../_kit/docs";
+import { olderWith as designWith } from "../../_kit/docs";
 import { ctxOf } from "../../f/_ctx";
 
 const base: ProjectDoc = { ...designWith(["clock"], "pod"), intake: { budgetUsd: 500 } };

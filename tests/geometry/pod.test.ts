@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createRequire } from "node:module";
 import { buildPieces, initCad, probeSolid } from "@/geometry/build";
 import { newProject, type ProjectDoc } from "@/model/project";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { STYLES, POD, bossPositions } from "@/geometry/styles";
 import { withDependencies } from "@/ai/mapPrompt";
 import type { FeatureId } from "@/model/ids";

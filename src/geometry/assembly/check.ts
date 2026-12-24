@@ -183,7 +183,7 @@ export function checkAssembly({ things, steps, plugs = [], wires = [] }: Plan): 
 
   // Hands: what is joined by a plug's step stands round it, moved apart as the step says.
   for (const p of plugs) {
-    const until = steps.findLastIndex((q) => q.id === p.step) + 1;
+    const until = steps.map((q) => q.id).lastIndexOf(p.step) + 1;
     let together = joinedAfter(things, steps.slice(0, until));
     // Held apart while the plug goes on: that is before the step that joins them.
     for (let n = until; len(p.pose) && n > 0 && together.get(p.on)!.has(p.from); n--) together = joinedAfter(things, steps.slice(0, n - 1));

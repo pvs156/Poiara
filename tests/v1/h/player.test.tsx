@@ -42,7 +42,7 @@ import { invalidateFor } from "@/commission/invalidate";
 import { savePosition } from "@/commission/resume";
 import { fakeLink, type FakeHandlers } from "@/flash/fakeDevice";
 import type { PinAssignment, ProjectDoc } from "@/model/project";
-import { designWith } from "../_kit/docs";
+import { olderWith as designWith } from "../_kit/docs";
 import { change, click, mount, type Mounted } from "../_kit/render";
 import { openDesign, prepareBrowser, texts } from "../_kit/screens";
 

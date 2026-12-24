@@ -45,7 +45,7 @@ describe("the template label", () => {
   it("names the template; its popover says the design matches and offers no reset", async () => {
     openDesign(fresh());
     m = await mount(<Label />);
-    expect(label()!.textContent).toContain("Desk clock v1");
+    expect(label()!.textContent).toContain("Desk clock v2");
     expect(label()!.getAttribute("aria-expanded")).toBe("false");
     expect(pop()).toBeNull();
     await click(label());
@@ -59,7 +59,7 @@ describe("the template label", () => {
     m = await mount(<Label />);
     await click(label());
     await change(() => useProject.getState().set(wide()));
-    expect(label()!.textContent).toContain("Modified from Desk clock v1");
+    expect(label()!.textContent).toContain("Modified from Desk clock v2");
     expect([...pop()!.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["Width: 130 mm instead of 124 mm"]);
   });
   it("closes on Escape, on a press outside, and when another design opens", async () => {
@@ -139,7 +139,7 @@ describe("Reset to template", () => {
     m = await mount(<Label />);
     await click(label());
     await click(reset());
-    expect(ask.mock.calls[0][0]).toContain("Desk clock v1");
+    expect(ask.mock.calls[0][0]).toContain("Desk clock v2");
     expect(ask.mock.calls[0][0]).not.toMatch(/behavior|built/);
     await change(() => useProject.getState().set({ installedAt: "2026-12-21T10:00:00.000Z", behavior: { rules: [{ id: "r1", on: true, when: { kind: "startup" }, do: [{ kind: "happy" }] }] } }));
     await click(reset());
@@ -171,8 +171,8 @@ describe("the label in a crowded top bar", () => {
     openDesign(wide());
     m = await mount(<Label />);
     expect(m.host.querySelector(".lib-label .lib-short")!.textContent).toBe("Modified");
-    expect(m.host.querySelector(".lib-label .lib-full")!.textContent).toBe("Modified from Desk clock v1");
-    expect(label()!.getAttribute("aria-label")).toBe("Modified from Desk clock v1");
-    expect(label()!.title).toBe("Modified from Desk clock v1");
+    expect(m.host.querySelector(".lib-label .lib-full")!.textContent).toBe("Modified from Desk clock v2");
+    expect(label()!.getAttribute("aria-label")).toBe("Modified from Desk clock v2");
+    expect(label()!.title).toBe("Modified from Desk clock v2");
   });
 });

@@ -21,6 +21,7 @@ const SCREEN_PINS = [
   "ips-2.4-st7789.VCC>HUB-3V3", "ips-2.4-st7789.GND>HUB-GND", "ips-2.4-st7789.SCL>GPIO12", "ips-2.4-st7789.SDA>GPIO11",
   "ips-2.4-st7789.RES>GPIO14", "ips-2.4-st7789.DC>GPIO13", "ips-2.4-st7789.CS>GPIO10", "ips-2.4-st7789.BLK>GPIO21",
 ];
+const SCREEN_PINS_2 = ["VCC>3V3", "GND>GND", "DIN>GPIO11", "CLK>GPIO12", "CS>GPIO10", "DC>GPIO13", "RST>GPIO14", "BL>GPIO21"].map((p) => `ips-2.4-ili9341.${p}`);
 const POWER_PINS = ["usbc-power-in.VBUS_OUT>HUB-5V_IN", "usbc-power-in.GND_OUT>HUB-GND_IN", "power-hub.5V_OUT>5V", "power-hub.3V3_IN>3V3", "power-hub.GND_OUT>GND"];
 
 /**
@@ -42,11 +43,26 @@ const PUBLISHED: Record<string, { styleId: string; features: string[]; sizes: Re
     parts: ["esp32s3-devkitc1×1", "ips-2.4-st7789×1", "buzzer-passive-12mm×1", "button-tact-12mm×1", "wires-dupont-ff-20×1", "screws-m2x8×10", "usbc-power-in×1", "power-hub×1", "adapter-usbc-5v3a×1"],
     pins: [...SCREEN_PINS, "buzzer-passive-12mm.+>GPIO4", "buzzer-passive-12mm.->HUB-GND", "button-tact-12mm.A>GPIO5", "button-tact-12mm.B>HUB-GND", ...POWER_PINS],
   },
+  // Version 2: parts on sale today, in a body they go into, with the soft edges every new body has.
+  "desk-clock@2": {
+    styleId: "pod",
+    features: ["clock"],
+    sizes: { ...POD_SIZES, edgeRadius: 3 },
+    parts: ["esp32s3-waveshare×1", "ips-2.4-ili9341×1", "screws-m2x8×10", "charger-usbc-5v×1"],
+    pins: SCREEN_PINS_2,
+  },
+  "reminder-bot@2": {
+    styleId: "pod",
+    features: ["clock", "reminders", "alarm-sound", "dismiss-button"],
+    sizes: { ...POD_SIZES, edgeRadius: 3 },
+    parts: ["esp32s3-waveshare×1", "button-adafruit-4431×1", "ips-2.4-ili9341×1", "buzzer-ps1240×1", "cable-jst-ph3×1", "wires-dupont-ff-20×1", "screws-m2x8×14", "charger-usbc-5v×1"],
+    pins: ["button-adafruit-4431.white>GPIO1", "button-adafruit-4431.black>GND", ...SCREEN_PINS_2, "buzzer-ps1240.leg 1>GPIO2", "buzzer-ps1240.leg 2>GND"],
+  },
 };
 
 describe("the template catalogue", () => {
-  it("ships the desk clock and the reminder bot, both v1, both previews with no evidence", () => {
-    expect(TEMPLATES.map(key)).toEqual(["desk-clock@1", "reminder-bot@1"]);
+  it("ships the desk clock and the reminder bot, both v2, both previews with no evidence", () => {
+    expect(TEMPLATES.map(key)).toEqual(["desk-clock@2", "reminder-bot@2"]);
     for (const t of TEMPLATES) expect([t.styleId, t.status, t.evidence]).toEqual(["pod", "preview", null]);
     expect(getTemplate("desk-clock")?.name).toBe("Desk clock");
     expect(getTemplate("nope")).toBeNull();
@@ -62,17 +78,16 @@ describe("the template catalogue", () => {
   it.each(TEMPLATES)("$id lists the tools its own build guide asks for", (t) => {
     const listed = t.equipment.join("; ").toLowerCase();
     const guide = buildGuide(instantiateTemplate(t)).flatMap((s) => s.needs).join("; ").toLowerCase();
-    for (const tool of ["screwdriver", "chrome or edge", "hot glue or double-sided tape", "phone", "cutters"]) {
+    for (const tool of ["screwdriver", "chrome or edge", "phone", "cutters", "ruler"]) {
       expect(guide, tool).toContain(tool);
       expect(listed, tool).toContain(tool);
     }
+    for (const tool of ["hot glue", "tape"]) expect(t.equipment.some((x) => x.toLowerCase() === tool), tool).toBe(guide.split("; ").includes(tool));
     expect(listed).toMatch(/usb-c cable that carries data/);
     expect(listed).toMatch(/3d printer/);
   });
-  // The soft finish is left out: both were published before it, and a body without it is the one they had.
   it.each(TEMPLATES)("$id pins every size, and no colour", (t) => {
-    const { color, edgeRadius: _soft, ...sizes } = STYLES[t.styleId].defaults;
-    void _soft;
+    const { color, ...sizes } = STYLES[t.styleId].defaults;
     expect(color).toBeTruthy();
     expect(Object.keys(t.params).sort()).toEqual(Object.keys(sizes).sort());
   });

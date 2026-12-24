@@ -1,5 +1,5 @@
 /** What Workshop can be asked to open in "Parts I have": the strings passed to openWorkshop(). */
-import { getPart } from "@/catalog/parts";
+import { canBeOwned } from "@/catalog/roles";
 import type { OwnedItem } from "@/inventory/types";
 import { PART_IDS, type PartId } from "@/model/ids";
 
@@ -15,5 +15,5 @@ export function targetOf(request: string | null, items: OwnedItem[]): FormTarget
     return items.some((i) => i.id === id) ? { mode: "edit", id } : null;
   }
   const partId = PART_IDS.find((id) => request === addRequest(id));
-  return partId && getPart(partId).approved ? { mode: "add", partId } : null;
+  return partId && canBeOwned(partId) ? { mode: "add", partId } : null;
 }

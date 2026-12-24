@@ -3,7 +3,7 @@ import { STYLES, minimums, legacyMinimums, NODDING_STYLES, allowedFeatures, scre
 import { getPart } from "@/catalog/parts";
 import { checkFit, aabbOverlap, WALL, CLEAR } from "@/geometry/checks";
 import { placementsIn, sliderMin, minimumsFor } from "@/geometry/fit";
-import { selectParts } from "@/derive/selectParts";
+import { olderParts as selectParts } from "../v1/_kit/docs";
 import { withDependencies } from "@/ai/mapPrompt";
 import type { FeatureId } from "@/model/ids";
 import { STYLE_IDS } from "@/model/ids";

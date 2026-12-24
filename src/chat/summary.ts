@@ -15,6 +15,8 @@ import type { FitIssue } from "@/geometry/types";
 import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
 import { isBuilt } from "@/model/built";
+import { OWN_CABLE } from "@/geometry/wiring";
+import { isScreen } from "@/catalog/roles";
 
 const jumpersIn = (doc: ProjectDoc): number => wiresNeeded(doc, "wires-dupont-ff-20");
 
@@ -47,11 +49,12 @@ export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
 
   const stripped = doc.pins.filter((x) => x.partId === "usbc-power-in").length;
   const cabled = doc.pins.length - jumpersIn(doc);
-  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name);
+  const loose = doc.parts.filter((l) => (partSpec(l.partId)?.solder ?? "none") !== "none").map((l) => getPart(l.partId).name.split(/,| with /)[0]);
+  const cables = [...new Set(doc.pins.filter((x) => jumpersIn(doc) < doc.pins.length && OWN_CABLE.includes(x.partId)).map((x) => (isScreen(x.partId) ? "the screen's" : "the button's")))];
   const building = doc.parts.length
     ? [
-        `Wiring: ${jumpersIn(doc)} jumper wires${cabled ? `, and ${cabled} more in the cables of the screen and the button` : ""}. ${stripped ? `${stripped} of them need one end cut and stripped for a screw terminal, the rest push on` : "They push on"}. The build guide shows each one`,
-        ...(loose.length ? [`Soldering: these may come with loose pins that need soldering: ${loose.join(", ")}. Buying them with pins fitted avoids it`] : []),
+        `Wiring: ${jumpersIn(doc)} jumper wires${cabled ? `, and ${cabled} more in ${cables.join(" and ")} own cable` : ""}. ${stripped ? `${stripped} of them need one end cut and stripped for a screw terminal, the rest push on` : "They push on"}. The build guide shows each one`,
+        ...(loose.length ? [`Soldering: some shops sell these with loose pins or without wires, which then need soldering: ${loose.join(", ")}. Buying them with pins and wires fitted avoids it`] : []),
         `Build guide: ${steps.length} steps`,
       ]
     : [];
