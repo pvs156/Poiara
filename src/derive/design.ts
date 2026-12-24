@@ -1,4 +1,5 @@
 /** Pure design derivation: no store, no UI, so the Worker (chat) can use it too. */
+import type { Rule } from "@/model/v1/behavior";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { FEATURE_IDS } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
@@ -28,12 +29,19 @@ export function growthNote(scale: number, grownFor: Parameters<typeof getPart>[0
   return `Body grew ${pct}% to fit ${grownFor ? getPart(grownFor).name : "its parts"}`;
 }
 
+/** Without the neck a rule keeps what else it does. One that only nods stays as it is: the checks say it can't run. */
+function withoutNods({ behavior }: ProjectDoc): Pick<Partial<ProjectDoc>, "behavior"> {
+  const mixed = (r: Rule) => r.do.some((a) => a.kind === "nod") && r.do.some((a) => a.kind !== "nod");
+  if (!behavior?.rules.some(mixed)) return {};
+  return { behavior: { ...behavior, rules: behavior.rules.map((r) => (mixed(r) ? { ...r, do: r.do.filter((a) => a.kind !== "nod") } : r)) } };
+}
+
 /**
  * Features, parts, pins and cleared firmware for this feature set in this body. Features the body can't do are left out.
  * A built ("legacy") bot from before the power hub keeps being powered from the board's own pins: its hand-written
  * layout has no spot for the hub or the USB-C input.
  */
-function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> {
+function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<ProjectDoc, "features" | "parts" | "pins" | "firmware"> & Pick<Partial<ProjectDoc>, "behavior"> {
   const on = allowedFeatures(styleId, withDependencies(enabled, exclusionsOf(doc)));
   // A bot that was built or bought with the older board keeps it, whatever is added to it.
   const older = isOlder(doc.parts);
@@ -51,6 +59,7 @@ function derived(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleId): Pick<
     parts,
     pins,
     firmware: { status: "none" as const, files: {} },
+    ...(on.includes("nod") ? {} : withoutNods(doc)),
   };
 }
 

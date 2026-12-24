@@ -301,9 +301,6 @@ export function applyEdits(doc: ProjectDoc, edits: Edit[]): { doc: ProjectDoc; n
       if (possible.length === before.length && possible.every((id) => before.includes(id))) continue;
       if (!derive(possible)) continue;
       const after = enabledIds(d);
-      // Without the neck a rule keeps what else it does.
-      if (before.includes("nod") && !after.includes("nod") && d.behavior?.rules.length)
-        d = { ...d, behavior: { ...d.behavior, rules: d.behavior.rules.map((r) => (r.do.some((a) => a.kind !== "nod") ? { ...r, do: r.do.filter((a) => a.kind !== "nod") } : r)) } };
       for (const id of e.add) if (!after.includes(id) && !before.includes(id) && !no.some((x) => x.id === id)) refused.push(`${FEATURES[id].name} isn't possible on a ${STYLES[d.shell.styleId].name}.`);
       // Something else brings it back. A default it can do without is ruled out for good; a real need is said.
       for (const id of e.remove.filter((x) => before.includes(x) && after.includes(x))) {
