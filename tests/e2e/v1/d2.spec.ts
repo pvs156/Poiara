@@ -153,12 +153,15 @@ test("on a phone the parts list with open checks and details has no page-wide sc
   await statusOf(page, SCREEN).selectOption("Received");
   await page.locator("tr", { has: rowOf(page, "ips-2.4-ili9341") }).getByText("Details", { exact: true }).click();
   await expect(page.getByRole("button", { name: "Save checks" })).toBeVisible();
-  const wide = await page.evaluate(() => {
-    const panel = document.querySelector(".tabpanel.page")!;
-    return { page: document.documentElement.scrollWidth - innerWidth, panel: panel.scrollWidth - panel.clientWidth };
-  });
-  expect(wide.page).toBeLessThanOrEqual(0);
-  expect(wide.panel).toBeLessThanOrEqual(0);
+  for (const width of [412, 390, 360]) {
+    await page.setViewportSize({ width, height: 860 });
+    const wide = await page.evaluate(() => {
+      const panel = document.querySelector(".tabpanel.page")!;
+      return { page: document.documentElement.scrollWidth - innerWidth, panel: panel.scrollWidth - panel.clientWidth };
+    });
+    expect(wide.page, `page at ${width}`).toBeLessThanOrEqual(0);
+    expect(wide.panel, `panel at ${width}`).toBeLessThanOrEqual(0);
+  }
   await page.screenshot({ path: test.info().outputPath("phone.png") });
 });
 
@@ -231,6 +234,14 @@ test("a swap outlives a later feature, the pack names the new screen, and switch
   await swapRow(page).getByRole("button", { name: "Switch back and keep my changes" }).click();
   await expect(rowOf(page, "ips-2.4-st7789")).toBeVisible();
   await expect(rowOf(page, "buzzer-passive-12mm")).toBeVisible();
+});
+
+test("on a small phone every wire fits across the Wiring tab", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await seedDesign(page, today(), { tab: "wiring" });
+  await showPanel(page, "Wiring");
+  await expect(page.locator("table.pins tbody tr").first()).toBeVisible();
+  expect(await page.locator(".tabpanel.page").evaluate((p) => p.scrollWidth - p.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("on a phone the swap preview has no page-wide scroll", async ({ page }) => {

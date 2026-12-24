@@ -2,7 +2,7 @@
 
 /* Parts I have: the counts and the verdict on a parts row. The word carries the meaning; the colour only helps. */
 .inv-badge { display: block; margin-top: 4px; font-size: 0.875rem; line-height: 1.45; }
-.inv-counts { margin-right: 6px; color: var(--muted); white-space: nowrap; }
+.inv-counts { margin-right: 6px; color: var(--muted); }
 .inv-verdict { font-weight: 600; white-space: nowrap; }
 .inv-have { color: var(--ok); }
 .inv-maybe { color: var(--ink); }
