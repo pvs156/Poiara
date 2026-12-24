@@ -95,9 +95,13 @@ function backPosts(body: Shape3D, outer: Shape3D, { k, p }: Kit): Shape3D {
   const hd = k.hd, lift = k.head ? 0 : POD.foot;
   for (const [x, z0] of bossPositions(p, false)) {
     const z = z0 + lift;
+    // Each rib grows out of its wall at 45° as the print goes up: nothing starts in the air.
+    const side = Math.sign(x), low = z < k.top - p.height / 2, y0 = hd - W - 8, y1 = hd - W;
+    // Towards the wall it hangs on (the Pod: its floor or its roof).
+    const out = low ? -1 : 1, wall = low ? lift + W : k.top - W, far = Math.abs(wall - z);
     const rib = k.head
-      ? block([Math.min(x, Math.sign(x) * k.hw), hd - W - 8, z - 2.5], [Math.max(x, Math.sign(x) * k.hw), hd - W, z + 2.45])
-      : z < k.top - p.height / 2 ? block([x - 1.5, hd - W - 8, lift - 2], [x + 1.5, hd - W, z]) : block([x - 1.5, hd - W - 8, z], [x + 1.5, hd - W, k.top + 2]);
+      ? prism(1, [[side * k.hw, z + 2.45], [x, z + 2.45], [x, z - 2.5], [side * k.hw, low ? z - 2.5 : z - 2.5 - (k.hw - Math.abs(x))]], y0, y1)
+      : prism(0, [[y1, z - out * 2.5], [y0, z - out * 2.5], [y0 - far - 3.5, wall - out], [y0 - far - 3.5, wall + out * 3.5], [y1, wall + out * 3.5]], x - 2.5, x + 2.5);
     body = body.fuse(rib.intersect(outer) as Shape3D).fuse(cylY(2.5, hd - W - 8, hd - W, x, z)).cut(cylY(PILOT, hd - W - 8.5, hd - W + 0.1, x, z)) as Shape3D;
   }
   return body;
