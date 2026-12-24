@@ -96,6 +96,7 @@ function Screen({ frame, display, show }: { frame: BuiltPiece; display: Placemen
   const picture = useMemo(() => screenPicture(), []);
   useEffect(() => () => picture.texture.dispose(), [picture]);
   const still = useMemo(() => matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const { invalidate } = useThree();
   const box = useMemo(() => new THREE.Box3().setFromArray(frame.mesh.positions as unknown as number[]), [frame]);
   useFrame(() => {
     const t = performance.now() / 1000;
@@ -112,6 +113,8 @@ function Screen({ frame, display, show }: { frame: BuiltPiece; display: Placemen
       lookY: 0,
       progress: null,
     });
+    // Only a lit screen moves on its own: it blinks, and its clock goes on.
+    if (show) invalidate();
   });
   const seen = visibleArea(getPart(display.partId));
   const [x, z] = [0, 2].map((k) => (display.box.min[k] + display.box.max[k]) / 2);
@@ -196,7 +199,8 @@ export function roomFor(height: number, overlay: number): number {
 }
 
 function CameraRig({ view, center, radius, overlay }: { view: CameraView; center: THREE.Vector3; radius: number; overlay: number }) {
-  const { camera, controls, size } = useThree() as unknown as {
+  const { camera, controls, size, invalidate } = useThree() as unknown as {
+    invalidate: () => void;
     camera: THREE.PerspectiveCamera;
     controls: { target: THREE.Vector3; update: () => void } | null;
     size: { width: number; height: number };
@@ -223,7 +227,8 @@ function CameraRig({ view, center, radius, overlay }: { view: CameraView; center
       controls.target.copy(center);
       controls.update();
     }
-  }, [view, center, dist, camera, controls]);
+    invalidate();
+  }, [view, center, dist, camera, controls, invalidate]);
   return null;
 }
 
@@ -265,10 +270,13 @@ function Scene(props: ViewerProps) {
   const head = useRef<THREE.Group>(null);
   const animated = useRef<Map<string, THREE.Group>>(new Map());
   const t0 = useRef(0);
+  const { invalidate } = useThree();
 
   useEffect(() => {
     t0.current = performance.now();
   }, [animKey]);
+  // What is set on each picture, such as the nod, is not a prop three.js sees: every change of the design draws one.
+  useEffect(() => invalidate());
 
   useFrame(() => {
     const now = performance.now();
@@ -284,6 +292,7 @@ function Scene(props: ViewerProps) {
       if (a.kind === "slide" && Array.isArray(a.from)) g.position.set(a.from[0] * (1 - e), a.from[1] * (1 - e), a.from[2] * (1 - e));
       if (a.kind === "rotate" && typeof a.from === "number") g.rotation.x = ((a.from * (1 - e)) * Math.PI) / 180;
     }
+    if (nodAnimate || anim.some((a) => now - t0.current < a.ms + (a.kind === "wire" ? Number(a.from) : 0) + 50)) invalidate();
   });
 
   const vis = (n: PieceName) => showPieces === "all" || showPieces.includes(n);
@@ -369,6 +378,8 @@ export function Viewer(props: ViewerProps) {
   const dist = radius * 4;
   return (
     <Canvas
+      // Drawn when something changes. Everything that moves on its own asks for its next picture with `invalidate`.
+      frameloop="demand"
       shadows
       dpr={[1, 2]}
       gl={{ preserveDrawingBuffer: true, antialias: true }}

@@ -1,5 +1,6 @@
 /** The bot in its 3D printer, and everything it can do on the landing page. Browser only. Millimetres, Y up, front +Z. */
 import * as THREE from "three";
+import { signatureOf } from "./settled";
 import type { PartId, StyleId } from "@/model/ids";
 import type { InsideMesh, LandingMesh } from "../meshData";
 import { plastic, screenPicture, sketchLines, spot, studioLight, type Mood } from "./materials";
@@ -138,7 +139,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     printAt: NEVER, printMs: 1, wasPrinting: false,
     /** Drawn and printed by the scroll instead of by time. */
     manual: null as { draw: number; cut: number } | null,
-    slides: [] as Slide[], slideAt: NEVER,
+    slides: [] as Slide[], slideAt: NEVER, litAt: NEVER,
     sketching: false, sketchAt: 0, sketchMs: 1, empty: true, bed: 1, bedTo: 1, gantry: 0, gantryTo: 0,
   };
   type Act = typeof act;
@@ -151,6 +152,8 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   let before = now0;
   let bot: Robot | null = null;
   let frames = 0;
+  /** What the canvas holds (`signatureOf`), or null when it has to be drawn again. */
+  let drawnAs: number | null = null;
   let ended = false;
 
   // ---------- the printed pieces, fetched once for each body ----------
@@ -246,7 +249,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   function pose(r: Robot, now: number) {
     const e = smooth(clamp(act.apart));
     const nod = (now - act.nodAt) / 1000;
-    const breath = still || e > 0.02 ? 0 : Math.sin(now / 900) * 0.35;
+    const breath = still || e > 0.02 || act.open > 0.005 ? 0 : Math.sin(now / 900) * 0.35;
     r.body.position.y = r.rise.body * e;
     r.pivot.position.y = r.pivotY + r.rise.head * e + (r.nods ? breath : 0);
     r.neck.position.y = -r.pivotY + (r.rise.neck - r.rise.head) * e;
@@ -282,7 +285,9 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     r.pin.visible = show.hinge;
     // Only the printed pieces: the screen is still in its bag.
     r.display.visible = !show.bare && (!r.screenId || !k || show.parts.includes(r.screenId));
-    const glow = still ? 0.16 : 0.13 + 0.09 * Math.sin(now / 420);
+    // It pulses until it has been seen, and then stays lit.
+    const lit = (now - act.litAt) / 420;
+    const glow = still || lit > TAU * 2 ? 0.16 : 0.16 + 0.09 * Math.sin(lit);
     for (const [id, all] of r.lit) for (const m of all) m.emissive.copy(LIT).multiplyScalar(show.lit.includes(id) ? glow : 0);
     for (const [id, o] of r.parts) o.visible = SOUND.includes(id) ? show.parts.some((x) => SOUND.includes(x)) : show.parts.includes(id);
     const nodding = r.nods && show.nod && nod >= 0 && nod < 1.5 && !still ? Math.sin(nod * 8.6) * 0.2 * Math.pow(1 - nod / 1.5, 1.2) : 0;
@@ -430,10 +435,16 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
         W = w;
         H = h;
         gl.setSize(w, h, false);
+        drawnAs = null;
       }
       shoot(V, w, h);
-      gl.render(scene, cam);
-      frames++;
+      // Nothing moved: the picture on the canvas stays. It saves a phone's battery while a guide is open for hours.
+      const next = signatureOf(scene, cam, [cut.constant, door.constant]);
+      if (next !== drawnAs) {
+        gl.render(scene, cam);
+        drawnAs = next;
+        frames++;
+      }
     }
     for (const f of [...hooks]) f(now);
   }
@@ -497,6 +508,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     onFrame: (f: (t: number) => void) => void hooks.push(f),
     /** Changes what is shown. The promise is done when the right body is on screen; it fails when that can't be fetched. */
     set(p: Partial<Show>): Promise<void> {
+      if (p.lit && String(p.lit) !== String(show.lit)) act.litAt = performance.now();
       Object.assign(show, p);
       tint.set(show.color);
       const done = dress();
@@ -544,6 +556,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
           done(c.toDataURL("image/jpeg", 0.86));
         };
         hooks.push(once);
+        drawnAs = null;
       }),
     pop: () => void (act.squash = performance.now()),
     nod: () => void (act.nodAt = performance.now()),
@@ -661,6 +674,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
       if (release) gl.forceContextLoss();
     },
   };
+  canvas.addEventListener("webglcontextrestored", () => void (drawnAs = null), { signal: gone.signal });
   raf = requestAnimationFrame(frame);
   return api;
 }
