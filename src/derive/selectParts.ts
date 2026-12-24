@@ -1,3 +1,4 @@
+import { csvCell } from "@/model/csv";
 import { buyLinks, type Country } from "@/catalog/regions";
 import { FEATURES } from "@/catalog/features";
 import { getPart } from "@/catalog/parts";
@@ -98,11 +99,6 @@ export function bomRows(parts: PartLine[], country: Country): BomRow[] {
     return { partId: l.partId, name, qty: l.qty, unitPrice: p.price, total: +(l.qty * p.price).toFixed(2), links: buyLinks(p, country), role: roleOf(l.partId, parts) ?? l.role };
   });
 }
-
-const csvCell = (v: string | number) => {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
 
 export function bomCsv(parts: PartLine[], country: Country): string {
   const rows = bomRows(parts, country);

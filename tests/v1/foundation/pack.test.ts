@@ -44,9 +44,9 @@ describe("the build pack with no contributions", () => {
     expect(CONTRIBUTORS.map((c) => c.stream)).toEqual(["a", "b", "c", "d1", "d2", "e", "f", "g", "h", "i"]);
     for (const c of CONTRIBUTORS) expect(Array.isArray(await c.pack.files(ctx())), c.stream).toBe(true);
   });
-  it("holds exactly the files it always did, plus MANIFEST.json, and no PACK-ERRORS.txt", async () => {
+  it("holds exactly the files it always did, plus START-HERE.txt and MANIFEST.json, and no PACK-ERRORS.txt", async () => {
     const { names } = await unpack(await buildPack(doc, FAKE_PIECES, FAKE_FIRMWARE, {}, "Europe/London", "experimental"));
-    expect([...names].sort()).toEqual([...CORE, "MANIFEST.json"].sort());
+    expect([...names].sort()).toEqual([...CORE, "START-HERE.txt", "MANIFEST.json"].sort());
   });
   it("its old six-argument call still works, and the core files say what they always said", async () => {
     const { text } = await unpack(await buildPack(doc, FAKE_PIECES, FAKE_FIRMWARE, {}));

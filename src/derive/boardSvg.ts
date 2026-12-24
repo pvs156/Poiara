@@ -57,7 +57,10 @@ export function boardSvg(parts: ProjectDoc["parts"], pins: PinAssignment[], all:
     .flatMap((b) =>
       b.own.map(({ p, s }, i) => {
         const x1 = pinX[s.row], y1 = pinY(s.n), x2 = b.right ? b.x : b.x + PART_W, y2 = b.y + 36 + i * PART_ROW, d = b.right ? 60 : -60;
-        return `<path class="wire" fill="none" stroke="${p.color}" stroke-width="3" data-part="${p.partId}" data-pin="${esc(p.partPin)}" data-board="${esc(p.boardPin)}" d="M${x1} ${y1} C ${x1 + d} ${y1}, ${x2 - d} ${y2}, ${x2} ${y2}"/>`;
+        const d1 = `M${x1} ${y1} C ${x1 + d} ${y1}, ${x2 - d} ${y2}, ${x2} ${y2}`;
+        // White on white paper needs an edge to be seen.
+        const edge = p.color === "white" ? `<path class="edge" fill="none" stroke="#6b645a" stroke-width="5" d="${d1}"/>` : "";
+        return `${edge}<path class="wire" fill="none" stroke="${esc(p.color)}" stroke-width="3" data-part="${p.partId}" data-pin="${esc(p.partPin)}" data-board="${esc(p.boardPin)}" d="${d1}"/>`;
       }),
     )
     .join("");

@@ -30,7 +30,7 @@ export const EXTRAS: Extra[] = [
   { id: "glue-or-tape", name: "Hot glue or double-sided tape", why: "Holds the parts that have no screws.", needed: (doc) => !isKit(doc.parts) && (hasAny(doc, ["power-hub", "amp-max98357a", "buzzer-passive-12mm", "mic-inmp441"]) || headIsGlued(doc)) },
   { id: "hot-glue", name: "Hot glue", why: "A small dab keeps a part from working loose.", needed: (doc) => isKit(doc.parts) && (hasAny(doc, ["amp-max98357a", "buzzer-ps1240", "mic-inmp441"]) || hasFrame(doc.shell.params, doc.parts)) },
   { id: "tape", name: "Tape", why: "Covers the end of the button's red wire, which stays free.", needed: (doc) => hasAny(doc, ["button-adafruit-4431"]) },
-  { id: "usb-data-cable", name: "USB-C data cable", why: "Installs the software from your computer. A charge-only cable does not work." },
+  { id: "usb-data-cable", name: "USB-C data cable", why: "Installs the software from your computer. A charge-only cable does not work. Check that its other end fits your computer. See if it fits your charger too: if not, you need a second cable for that." },
   { id: "ruler", name: "Calipers, or a ruler with millimetres", why: "To measure your parts before you print.", needed: (doc) => isKit(doc.parts) },
   { id: "cable-ties", name: "Small cable ties", why: "Two of them hold the wires at the neck.", needed: (doc) => !isKit(doc.parts) && STYLES[doc.shell.styleId].nods },
 ];

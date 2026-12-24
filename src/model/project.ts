@@ -14,6 +14,9 @@ import { SimSchema } from "./v1/sim";
 import { CommissionSchema } from "./v1/commission";
 import { BriefSchema } from "./v1/brief";
 
+/** A colour by name or as #hex: it is written into drawings, and a design can come from a stranger's file. */
+const COLOUR = /^#?[a-z0-9 -]{1,30}$/i;
+
 export const ShellParamsSchema = z.object({
   width: z.number(),
   depth: z.number(),
@@ -22,7 +25,7 @@ export const ShellParamsSchema = z.object({
   headHeight: z.number(),
   neckGap: z.number(),
   faceScale: z.number(),
-  color: z.string(),
+  color: z.string().regex(COLOUR),
   /**
    * The soft finish: how far the top edges are rounded over (mm; on the Pod, the front edge's bevel). It also gives the
    * screen its own printed frame. Set by a body's defaults. A design saved without it keeps the body it had: a
@@ -36,7 +39,7 @@ export const PinAssignmentSchema = z.object({
   partId: z.enum(PART_IDS),
   partPin: z.string(),
   boardPin: z.string(),
-  color: z.string(),
+  color: z.string().regex(COLOUR),
 });
 export type PinAssignment = z.infer<typeof PinAssignmentSchema>;
 

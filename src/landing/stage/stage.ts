@@ -212,7 +212,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     const on = m ? p > 0 && p < 1 : p >= 0 && p < 1;
     const none = m ? p <= 0 : act.empty;
     const h = none ? -1 : on ? p * r.top + 0.3 : ALL;
-    const ease = (rate: number) => (dt ? 1 - Math.exp(-dt * rate) : 1);
+    const ease = (rate: number) => (dt && !still ? 1 - Math.exp(-dt * rate) : 1);
     cut.constant = cutAt.value = h;
     if (act.wasPrinting && !on) {
       act.wasPrinting = false;

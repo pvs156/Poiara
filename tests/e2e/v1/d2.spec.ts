@@ -144,6 +144,9 @@ test("the shopping checklist downloads, and the build pack carries it with the s
   const zip = await JSZip.loadAsync(await readFile((await pack.path())!));
   expect(zip.file("PACK-ERRORS.txt")).toBeNull();
   expect(await zip.file("parts/shopping-checklist.html")!.async("string")).toContain(buildRevisionOf(doc));
+  // Nobody has opened a step yet, and the guide in the pack still shows every one.
+  const guide = await zip.file("guide.html")!.async("string");
+  expect(guide.match(/<img src="data:image\/jpeg/g)).toHaveLength(guide.match(/<section>/g)!.length);
 });
 
 test("on a phone the parts list with open checks and details has no page-wide scroll", async ({ page }) => {

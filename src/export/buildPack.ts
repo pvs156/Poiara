@@ -1,3 +1,6 @@
+import { csvCell } from "@/model/csv";
+import { INSTALL_HELP } from "@/flash/help";
+import { usesSpeechServer } from "@/catalog/features";
 import JSZip from "jszip";
 import type { ProjectDoc } from "@/model/project";
 import type { BuiltPiece } from "@/geometry/build";
@@ -31,7 +34,7 @@ export type PackFirmware = { images: { name: string; data: Uint8Array; address: 
 
 const hex = (n: number) => `0x${n.toString(16)}`;
 
-export const FLASH_TXT = (f: PackFirmware) => {
+export const FLASH_TXT = (f: PackFirmware, talks = false) => {
   const at = (name: string) => hex(f.images.find((i) => i.name === name)?.address ?? 0);
   return `Installing Poiara's firmware without the browser
 ================================================
@@ -43,6 +46,14 @@ esptool.py --chip esp32s3 write_flash ${at("bootloader")} bootloader.bin ${at("p
 
 This keeps the bot's saved Wi-Fi and reminders: nothing is written to the nvs area (0x9000-0xffff).
 It replaces settings changed on the bot (time zone, nod, blink, name) with the ones from your design.
+${talks ? `
+This bot uses Poiara's server for speech, and only the Install step in Poiara gives it its voice key. Installed by
+hand it shows the time and its reminders and chimes, but it does not speak or listen. If it already had a key, installing by hand
+removes it: use the Install step to bring it back.
+` : ""}
+If it doesn't connect
+---------------------
+${INSTALL_HELP}
 `;
 };
 
@@ -50,10 +61,24 @@ It replaces settings changed on the bot (time zone, nod, blink, name) with the o
 export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZone?: string, designName?: string) {
   for (const i of f.images) folder.file(`${i.name}.bin`, i.data);
   folder.file("poiara-settings.bin", encodeSettings(settingsFor(p, { timeZone, name: robotName(p, designName) })));
-  folder.file("FLASH.txt", FLASH_TXT(f));
+  folder.file("FLASH.txt", FLASH_TXT(f, usesSpeechServer(p.features.filter((x) => x.enabled).map((x) => x.id))));
   folder.file("LICENSES.txt", firmwareLicences());
   for (const [name, src] of Object.entries(f.source)) folder.file(`source/${name}`, src);
 }
+
+const startHere = (site?: string) => `Your robot's build pack
+=======================
+
+1. Open guide.html in a browser. It has every step, in order.
+2. parts/shopping-checklist.html lists what to buy, with the tools.
+3. The print folder has the files for your 3D printer, and its settings.
+
+Poiara: ${site ?? "the page where you made this design"}
+To open this design there again, press "Open project file" and choose project.poiara.json.
+You need that page, in Chrome or Edge on a computer, for the easiest way to install the software.
+
+Nobody at Poiara has built this design. Go by the parts in your hand, and measure before you print.
+`;
 
 export const packName = (p: ProjectDoc) => `poiara-${p.shell.styleId}-build-pack.zip`;
 
@@ -102,7 +127,7 @@ Check before printing: that every piece fits your printer's bed.
 Part sizes are from Poiara's catalogue, not a datasheet — measure your parts with calipers and adjust the shape in Poiara if anything is off.
 `;
 
-const csv = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\n");
+const csv = (rows: string[][]) => rows.map((r) => r.map(csvCell).join(",")).join("\n");
 
 /** A minimal 3MF (one object per piece, millimetres) for slicers that prefer it to STL. */
 export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
@@ -145,7 +170,7 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
 }
 
 /** What the Export tab knows beyond the positional arguments. All optional: older callers pass none. */
-export type PackExtra = { designName?: string; checks?: Check[]; inventory?: OwnedItem[]; createdAt?: string };
+export type PackExtra = { designName?: string; checks?: Check[]; inventory?: OwnedItem[]; createdAt?: string; /** Where Poiara is. */ site?: string };
 
 /** MANIFEST.json: what this pack is of, and a SHA-256 for every other file in it. Written last. */
 async function manifest(zip: JSZip, ctx: PackContext): Promise<string> {
@@ -194,7 +219,8 @@ export async function buildPack(
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone, extra.designName);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${[READINESS_COPY[readiness], ...(extra.checks?.length ? ["", ...statusText(statusOf(extra.checks, p))] : [])].join("\n")}\n`);
-  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware));
+  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware, extra.site));
+  zip.file("START-HERE.txt", startHere(extra.site));
   zip.file("project.poiara.json", exportProjectJson(p));
   const ctx: PackContext = {
     doc: p,
