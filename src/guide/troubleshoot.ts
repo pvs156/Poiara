@@ -81,7 +81,7 @@ export function testsFor(p: ProjectDoc, steps: GuideStep[] = buildGuide(p)): Bot
       ],
     });
   if (on.has("reminders")) {
-    const ask = (where: string) => `On your phone, open ${where} and add a reminder for one minute from now. When it fires, does it show the text${on.has("alarm-sound") ? ", beep" : ""}${on.has("nod") ? " and nod" : ""}?`;
+    const ask = (where: string) => `On your phone, open ${where} and add a reminder for one minute from now. When it fires, does it show the text${on.has("alarm-sound") ? (kit && !on.has("nod") ? " and beep" : ", beep") : ""}${on.has("nod") ? " and nod" : ""}?`;
     const rest = ["It fired at the wrong time: set your time zone at the bottom of the page.", "Press the button to dismiss a reminder."];
     out.push({
       id: "reminder",
