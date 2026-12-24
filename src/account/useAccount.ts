@@ -16,6 +16,7 @@ type Account = {
   refresh(): Promise<void>;
   /** After a passkey sign-in or sign-up: keep this browser's designs, upload them as extras, download the account's. */
   signedIn(me: Me): Promise<void>;
+  /** Throws when the account can't be reached: the session goes on, and so does being signed in here. */
   signOut(): Promise<void>;
   deleteAccount(): Promise<void>;
   /** Any SignedOutError ends up here: show "Sign in", keep every local design. */
@@ -82,8 +83,8 @@ export const useAccount = create<Account>()((set, get) => {
     signOut: async () => {
       try {
         await logout();
-      } catch {
-        // the cookie may already be gone; signed out either way
+      } catch (e) {
+        if (!(e instanceof SignedOutError)) throw e;
       }
       get().ended();
     },

@@ -29,6 +29,7 @@ import { applyEdits, EDITED_KEYS, needsConfirm, parseEdits, restore, snapshotOf,
 import { actionsFor, alreadyText, trueOf, changeReply, firstReply, honestWords, NOTHING_CHANGED, untimedText, type ChatAction, type FirstContext } from "./outcome";
 import { keepsBody, planEdits } from "./plan";
 import { chatRules } from "./rules";
+import { fitTurns } from "./limits";
 import { designSummary } from "./summary";
 import { useChat, type ChatMessage } from "./store";
 
@@ -43,7 +44,6 @@ export const SAME_HARDWARE = "Your parts, wiring and body stay the same. Install
 export const SWITCHED = "You opened another bot before I could start this one. Send your message again.";
 /** The same for a reply that would have changed a design with parts. */
 export const SWITCHED_CHANGE = "You opened another bot before I could change this one. Send your message again.";
-const MAX_TURNS = 12;
 /** Longer than this and the rules answer here, so a server that hangs never locks the chat. */
 const CHAT_TIMEOUT_MS = 30_000;
 
@@ -286,9 +286,10 @@ type Answer = { reply: string; edits: Edit[]; rules: boolean } | null;
 /** Did the model make something of it? */
 const builds = (a: Answer): boolean => Boolean(a && !a.rules && a.edits.some((e) => e.kind === "set_rule" || (e.kind === "set_features" && e.add.length > 0)));
 
-async function askServer(turns: ChatTurn[]): Promise<Answer> {
+async function askServer(all: ChatTurn[]): Promise<Answer> {
   const { project: doc } = project();
   const summary = designSummary(doc, fitIssuesFor(doc));
+  const turns = fitTurns(all, summary.length);
   try {
     const r = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ turns, summary, built: isBuilt(doc), doc }), signal: AbortSignal.timeout(CHAT_TIMEOUT_MS) });
     if (r.status !== 200) return null;
@@ -302,7 +303,6 @@ async function askServer(turns: ChatTurn[]): Promise<Answer> {
 const turnsOf = (designId: string): ChatTurn[] =>
   (useChat.getState().byDesign[designId] ?? [])
     .filter((m): m is ChatMessage & { role: "user" | "assistant" } => m.role !== "system")
-    .slice(-MAX_TURNS)
     .map((m) => ({ role: m.role, text: [m.text, ...(m.refused ?? [])].join(" ") }));
 
 /** Asks for a reply to the design's last message and applies it. `instead`: says whether it has answered the message itself. */

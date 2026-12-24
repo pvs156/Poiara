@@ -55,8 +55,12 @@ export function AccountPanel({ onClose }: { onClose: () => void }) {
           disabled={busy}
           onClick={() =>
             run(async () => {
-              await useAccount.getState().signOut();
-              onClose();
+              try {
+                await useAccount.getState().signOut();
+                onClose();
+              } catch {
+                setError("Couldn't sign you out. You're still signed in. Try again.");
+              }
             })
           }
         >

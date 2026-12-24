@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STT_MODEL } from "../../worker/src/ai";
 import { hashKey } from "../../worker/src/bots";
 import { handleHealth } from "../../worker/src/health";
-import { BOT_SPEECH_CHARS, SPEECH_CHARS } from "../../worker/src/speech";
+import { BOT_SPEECH_CHARS, SPEECH_CHARS, VISITOR_SPEECH_CHARS } from "../../worker/src/speech";
 import { handleTts } from "../../worker/src/tts";
 import { CANNED, handleVoice, UNAVAILABLE, VOICE_LIMIT } from "../../worker/src/voice";
 import { fakeD1 } from "./d1fake";
@@ -33,10 +33,11 @@ const wav = () => {
   v.setUint16(34, 16, true);
   return b;
 };
-const tts = (db: DB, key: string, text: string, a: unknown = ai()) =>
-  handleTts(new Request(ORIGIN + "/api/tts", { method: "POST", headers: { "content-type": "application/json", authorization: `Bot ${key}` }, body: JSON.stringify({ text }) }), env(db, { AI: a as never }), { now: NOW });
-const voice = (db: DB, key: string, a: unknown = ai()) =>
-  handleVoice(new Request(ORIGIN + "/api/voice", { method: "POST", headers: { "content-type": "audio/wav", authorization: `Bot ${key}`, "x-poiara-time": "14:05" }, body: wav() }), env(db, { AI: a as never }), { now: NOW });
+/** Each bot is in a home of its own, unless the test says where. */
+const tts = (db: DB, key: string, text: string, a: unknown = ai(), ip = key) =>
+  handleTts(new Request(ORIGIN + "/api/tts", { method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": ip, authorization: `Bot ${key}` }, body: JSON.stringify({ text }) }), env(db, { AI: a as never }), { now: NOW });
+const voice = (db: DB, key: string, a: unknown = ai(), ip = key) =>
+  handleVoice(new Request(ORIGIN + "/api/voice", { method: "POST", headers: { "content-type": "audio/wav", "cf-connecting-ip": ip, authorization: `Bot ${key}`, "x-poiara-time": "14:05" }, body: wav() }), env(db, { AI: a as never }), { now: NOW });
 
 let log: ReturnType<typeof vi.spyOn>;
 beforeEach(() => void (log = vi.spyOn(console, "error").mockImplementation(() => {})));
@@ -56,6 +57,26 @@ describe("characters", () => {
     expect(over.status).toBe(429);
     expect(await over.json()).toEqual({ error: "limit" });
     expect((await tts(db, b, "stretch")).status).toBe(200);
+  });
+  it("one address has its share, however many bots it signs for, and everyone else still hears theirs", async () => {
+    expect(VISITOR_SPEECH_CHARS).toBeLessThan(SPEECH_CHARS / 2);
+    const db = fakeD1();
+    const home = "1.2.3.4";
+    let spoken = 0;
+    for (let n = 0; n < 5; n++) {
+      const key = await bot(db, n);
+      for (let i = 0; i < 6; i++) if ((await tts(db, key, "x".repeat(200), ai(), home)).status === 200) spoken += 200;
+    }
+    expect(spoken).toBe(VISITOR_SPEECH_CHARS);
+    const sixth = await bot(db, 6);
+    expect(await (await voice(db, sixth, ai(), home)).json()).toMatchObject({ intent: "say_hi", audioUrl: CANNED.audioUrl });
+    expect((await tts(db, await bot(db, 7), "take a break", ai(), "9.9.9.9")).status).toBe(200);
+    // An IPv6 home is its whole /64.
+    const v6 = await bot(db, 8);
+    const v6b = await bot(db, 9);
+    for (let i = 0; i < 6; i++) await tts(db, v6, "x".repeat(200), ai(), "2001:db8:1:2::1");
+    for (let i = 0; i < 4; i++) await tts(db, v6b, "x".repeat(200), ai(), "2001:db8:1:2::2");
+    expect((await tts(db, v6b, "hello there", ai(), "2001:db8:1:2::3")).status).toBe(429);
   });
   it("reminders and spoken answers share the site's day", async () => {
     const db = fakeD1();

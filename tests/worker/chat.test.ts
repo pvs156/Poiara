@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import worker from "../../worker/src/index";
+import { CHAT_MAX_CHARS } from "@/chat/limits";
 import { handleChat, CHAT_LIMIT, CHAT_DAILY_CAP, CHAT_SUMMARY_MAX_BYTES } from "../../worker/src/chat";
 import { SUMMARY_MAX_BYTES } from "@/chat/summary";
 import { chatRules } from "@/chat/rules";
@@ -54,19 +55,37 @@ describe("/api/chat", () => {
     expect(r.status).toBe(413);
   });
 
-  it("sends only the last 12 turns, each cut to 2,000 characters, and the summary cut to 8 KB", async () => {
+  const texts = (m: ReturnType<typeof fake>) => sent(m).messages.flatMap((x) => x.content.split("\n\n"));
+  const summaryOf = (m: ReturnType<typeof fake>) => (sent(m).system as { text: string }[]).at(-1)!.text.replace(/^<design_summary>\n|\n<\/design_summary>$/g, "");
+
+  it("sends only the last 12 turns, and the last one cut to 2,000 characters", async () => {
     const messages = fake();
-    const turns = Array.from({ length: 13 }, (_, i) => ({ role: "user", text: `${i}:` + "z".repeat(3000) }));
+    const turns = Array.from({ length: 13 }, (_, i) => ({ role: "user", text: `${i}:` + (i === 12 ? "z".repeat(3000) : "z") }));
+    await handleChat(call("/api/chat", { body: body("", { turns }) }), env(fakeD1(), KEY), { messages });
+    expect(texts(messages).map((p) => p.split(":")[0])).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
+    expect(texts(messages).at(-1)).toHaveLength(2000);
+  });
+
+  it("sends at most 6,000 characters of a person's text: their last message whole, the design, then the newest of the rest", async () => {
+    const messages = fake();
+    const turns = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? "user" : "assistant", text: `${i}:` + "z".repeat(3000) }));
     await handleChat(call("/api/chat", { body: body("", { turns, summary: "é".repeat(6000) }) }), env(fakeD1(), KEY), { messages });
-    const req = sent(messages);
-    const parts = req.messages.flatMap((m) => m.content.split("\n\n"));
-    expect(parts.length).toBe(12);
-    expect(parts.map((p) => p.split(":")[0])).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
-    for (const p of parts) expect(p.length).toBe(2000);
-    const system = JSON.stringify(req.system);
-    const summary = system.match(/é+/)![0];
-    expect(new TextEncoder().encode(summary).length).toBeLessThanOrEqual(8192);
-    expect(new TextEncoder().encode(summary).length).toBeGreaterThan(8000);
+    const summary = summaryOf(messages);
+    expect(summary).toMatch(/^é+$/);
+    expect(new TextEncoder().encode(summary).length).toBeLessThanOrEqual(CHAT_SUMMARY_MAX_BYTES);
+    expect(new TextEncoder().encode(summary).length).toBeGreaterThan(CHAT_SUMMARY_MAX_BYTES - 200);
+    expect(texts(messages).at(-1)).toBe(`11:${"z".repeat(1997)}`);
+    const total = summary.length + texts(messages).join("").length;
+    expect(total).toBeLessThanOrEqual(CHAT_MAX_CHARS);
+    expect(CHAT_MAX_CHARS).toBe(6000);
+  });
+
+  it("keeps the newest of the earlier messages when they don't all fit", async () => {
+    const messages = fake();
+    const turns = [..."abcdefg"].map((c, i) => ({ role: i % 2 ? "assistant" : "user", text: c.repeat(1300) }));
+    await handleChat(call("/api/chat", { body: body("", { turns }) }), env(fakeD1(), KEY), { messages });
+    const left = CHAT_MAX_CHARS - "Name: desk bot".length - 4 * 1300;
+    expect(texts(messages).map((p) => [p[0], p.length])).toEqual([["c", left], ["d", 1300], ["e", 1300], ["f", 1300], ["g", 1300]]);
   });
 
   it("answers 200 with the rules on an empty design for a malformed body", async () => {

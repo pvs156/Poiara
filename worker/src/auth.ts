@@ -86,7 +86,8 @@ async function auth(req: Request, env: Env, deps: AuthDeps): Promise<Response> {
   const now = deps.now ?? Date.now();
   const db = env.DB;
   const action = new URL(req.url).pathname.slice("/api/auth/".length);
-  if (!(await allow(db, `auth:${visitorKey(clientIp(req))}`, AUTH_LIMIT.count, AUTH_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
+  // Signing out is never refused: somebody leaving a shared computer has to get out.
+  if (action !== "logout" && !(await allow(db, `auth:${visitorKey(clientIp(req))}`, AUTH_LIMIT.count, AUTH_LIMIT.windowSec, now))) return json({ error: "slow down" }, 429);
   const g = await guardJson(req, 64 * 1024, env.ALLOWED_ORIGINS);
   if (!g.ok) return g.response;
   const body = (g.body ?? {}) as { id?: unknown };
