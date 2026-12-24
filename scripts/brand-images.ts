@@ -51,7 +51,7 @@ async function main() {
   await site.goto(process.argv[2] ?? "http://localhost:3123");
   await site.locator("main.landing:not(.typing)").waitFor({ timeout: 60_000 });
   // Only the headline, the robot and the logo.
-  await site.addStyleTag({ content: "#make,header nav,header a{visibility:hidden!important}.landing .lp-big{padding-top:15svh;font-size:180px}header .lp-logo{width:150px!important}" });
+  await site.addStyleTag({ content: "#make,header nav,header a{visibility:hidden!important}.landing .lp-big{padding-top:11.5svh;font-size:150px}header .lp-logo{width:150px!important}" });
   await site.waitForTimeout(4000);
   await site.screenshot({ path: "src/app/opengraph-image.png" });
   await browser.close();

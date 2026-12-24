@@ -289,10 +289,10 @@ export function RobotStage({ covered }: { covered: boolean }) {
       />
       <svg className="mk-over" ref={over} aria-hidden />
       <div className="mk-labels" ref={labels} data-on="false">
-        {shown.map(({ id, side, row }) => (
+        {shown.map(({ id, side, row, short }) => (
           <div key={id} className={`mk-label ${side}`}>
             {row.name}
-            <small>{row.exact.split(",")[0]}</small>
+            <small>{short ?? row.exact.split(",")[0]}</small>
           </div>
         ))}
       </div>
