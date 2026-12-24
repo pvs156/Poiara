@@ -1,3 +1,4 @@
+import { fewBlanks } from "@/intake/blanks";
 import { FEATURES } from "@/catalog/features";
 import { mapPromptRules, withDependencies } from "@/ai/mapPrompt";
 import { STYLES } from "@/geometry/styles";
@@ -72,7 +73,8 @@ function colorIn(clause: string[]): string | undefined {
 const list = (xs: string[]): string => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** Simple commands for when no AI is available: same word-matching style as mapPromptRules. */
-export function chatRules(message: string, doc: ProjectDoc): { reply: string; edits: Edit[]; source: "rules" } {
+export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edits: Edit[]; source: "rules" } {
+  const message = fewBlanks(typed);
   const offline = { reply: OFFLINE_ANSWER, edits: [] as Edit[], source: "rules" as const };
 
   if (notEnglish(message)) return { ...offline, reply: ONLY_ENGLISH };

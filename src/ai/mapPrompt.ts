@@ -1,3 +1,4 @@
+import { fewBlanks } from "@/intake/blanks";
 import { z } from "zod";
 import { FEATURES } from "@/catalog/features";
 import { STYLES } from "@/geometry/styles";
@@ -36,7 +37,7 @@ function fitToStyle(r: MapResult): MapResult {
 
 export function mapPromptRules(prompt: string): MapResult {
   // "Under $40", "no Wi-Fi", "silent" and "I have an A1 mini" are read on their own, not as something to build.
-  const bits = dropDenied(readBrief(prompt).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
+  const bits = dropDenied(readBrief(fewBlanks(prompt)).rest).split(/(,|;|\band\b|[.?!]|\balso\b)/i);
   const found = new Set<FeatureId>();
   const unsupported: string[] = [];
   /** While "remind me to …, … and …" goes on: its items are reminders, not things to build. */

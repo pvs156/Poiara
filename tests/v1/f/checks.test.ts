@@ -397,4 +397,10 @@ describe("today's parts", () => {
     expect(row({ ...old, ...hit.fix!.patch!(old) }, "f.assembly").status).toBe("unknown");
     expect(ids({ ...old, installedAt: "2026-12-01T00:00:00.000Z" })).not.toContain("f.assembly");
   });
+  it("an older bot that is wired already can still be installed", () => {
+    const old = designWith(["clock", "face"]);
+    const at = (step: string) => ({ ...old, guide: { ...old.guide, completed: [step] } });
+    expect(ids(at("kit"))).toContain("f.assembly");
+    expect(ids(at("wire-ips-2.4-st7789"))).not.toContain("f.assembly");
+  });
 });

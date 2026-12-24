@@ -224,7 +224,8 @@ function assembly({ doc, pieces }: CheckContext): Check[] {
     return [{ ...base, label: NODDING_TITLE, status: "fail", detail: NODDING_WHY, fix: { label: NODDING_CONTINUE, patch: still } }];
   }
   if (isOlder(doc.parts)) {
-    if (isBuilt(doc) || doc.layout === "legacy") return [];
+    // Whoever is past the wiring has put it together already: it can still be installed and exported.
+    if (isBuilt(doc) || doc.layout === "legacy" || doc.guide.completed.some((id) => id.startsWith("wire-"))) return [];
     return [{ ...base, status: "fail", detail: "This design keeps older parts, because you have started on it, bought some, or chose one on purpose, and their body can't be put together. Its features, rules and colour stay when you move it to the parts bots are made from now.", fix: { label: "Move to today's parts", patch: moveToToday } }];
   }
   const found = pieces?.find((p) => p.assembly)?.assembly;

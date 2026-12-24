@@ -1,4 +1,5 @@
 /** What the first sentence asks for. Pure. */
+import { fewBlanks } from "./blanks";
 import { mapPromptRules, type MapResult } from "@/ai/mapPrompt";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { clarify, type Ambiguity } from "./clarify";
@@ -43,7 +44,8 @@ function honest(prompt: string, list: string[]): string[] {
 }
 
 /** `map` is the mapper's answer (Claude's or the rules'). The clarify table is read first and wins over its features. */
-export function readIntent(prompt: string, map: MapResult): Intent {
+export function readIntent(typed: string, map: MapResult): Intent {
+  const prompt = fewBlanks(typed);
   const brief = readBrief(prompt);
   // "Help me stretch" could mean several things. "Remind me to stretch at 3 pm" says which.
   const ambiguity = brief.schedules.length ? null : clarify(prompt);
