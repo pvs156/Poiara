@@ -198,6 +198,17 @@ export function roomFor(height: number, overlay: number): number {
   return Math.min(1.8, Math.max(1, (0.72 * height) / Math.max(1, height - overlay)));
 }
 
+/** How much of a drag's coasting goes in one picture of `s` seconds. Three.js takes 5 % off for each picture, however long it took: a slow computer went on turning for most of a minute. */
+export const coasting = (s: number): number => 1 - Math.pow(0.95, 60 * Math.min(0.25, s));
+
+/** Before the controls move the camera (-1 in drei). */
+function Coasting() {
+  useFrame(({ controls }, s) => {
+    if (controls) (controls as unknown as { dampingFactor: number }).dampingFactor = coasting(s);
+  }, -2);
+  return null;
+}
+
 function CameraRig({ view, center, radius, overlay }: { view: CameraView; center: THREE.Vector3; radius: number; overlay: number }) {
   const { camera, controls, size, invalidate } = useThree() as unknown as {
     invalidate: () => void;
@@ -396,6 +407,7 @@ export function Viewer(props: ViewerProps) {
     >
       <Scene {...props} />
       <OrbitControls makeDefault enableDamping />
+      <Coasting />
       <CameraRig view={camera} center={center} radius={radius} overlay={overlay} />
     </Canvas>
   );
