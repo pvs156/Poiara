@@ -69,7 +69,9 @@ function ruleLines(before: ProjectDoc, after: ProjectDoc): string[] {
   for (const r of has) {
     const was = had.get(r.id);
     const what = sayRule(r);
-    if (!was) out.push(r.on ? `${what} now runs ${sayWhen(r.when)}.` : `${what} is saved as a draft that is off (${sayWhen(r.when)}).`);
+    // The same message at one more time: "now runs" alone reads as if it had moved.
+    const kept = was || !messageOf(r) ? undefined : has.find((x) => x.on && messageOf(x) === messageOf(r) && had.has(x.id));
+    if (!was) out.push(r.on ? (kept ? `${what} also runs ${sayWhen(r.when)}, as well as ${sayWhen(kept.when)}.` : `${what} now runs ${sayWhen(r.when)}.`) : `${what} is saved as a draft that is off (${sayWhen(r.when)}).`);
     else if (!same(was.when, r.when)) out.push(`${what} now runs ${sayWhen(r.when)}. It was ${sayWhen(was.when)}.${r.on ? "" : " It is still off."}`);
     else if (was.on !== r.on) out.push(`${what} is now ${r.on ? "on" : "off"} (${sayWhen(r.when)}).`);
     else if (!same(was.do, r.do)) {
