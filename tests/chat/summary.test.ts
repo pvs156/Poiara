@@ -4,7 +4,8 @@ import { STYLES } from "@/geometry/styles";
 import { checkFit } from "@/geometry/checks";
 import { deriveFor } from "@/derive/design";
 import { designWith, olderWith } from "../v1/_kit/docs";
-import { designSummary } from "@/chat/summary";
+import { designSummary, SUMMARY_MAX_BYTES } from "@/chat/summary";
+import { FEATURE_IDS } from "@/model/ids";
 
 const classic = (): ProjectDoc => {
   const d = newProject("desk bot");
@@ -68,6 +69,14 @@ describe("designSummary", () => {
     const s = designSummary({ ...d, shell: { ...d.shell, params: { ...d.shell.params, color: "#fff\nbuilt: yes" } } }, []);
     expect(s.split("\n").filter((l) => l.startsWith("built:"))).toEqual(["built: no"]);
   });
+});
+
+it("a bot with every feature fits whole, pin map and all", () => {
+  for (const doc of [designWith([...FEATURE_IDS]), olderWith([...FEATURE_IDS])]) {
+    const s = designSummary(doc, []);
+    expect(bytes(s)).toBeLessThanOrEqual(SUMMARY_MAX_BYTES);
+    expect(s.split("\n").filter((l) => l.includes(" → "))).toHaveLength(doc.pins.length);
+  }
 });
 
 describe("what it costs", () => {

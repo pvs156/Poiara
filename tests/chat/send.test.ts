@@ -88,6 +88,17 @@ describe("sendChat", () => {
     expect(t.undoFor(a.undoId!)!.rev).toBe(t.s().rev);
   });
 
+  it("sends no more text than the server passes on: the message whole, then the newest before it", async () => {
+    const t = await load();
+    for (let i = 0; i < 12; i++) t.useChat.getState().push(t.id, { id: `m${i}`, role: i % 2 ? "assistant" : "user", text: `${i}:${"z".repeat(1500)}` });
+    fetchMock.mockImplementation(() => reply({ reply: "", edits: [], source: "claude" }));
+    await t.sendChat("make it wider");
+    const { turns, summary } = JSON.parse(fetchMock.mock.calls[0][1].body) as { turns: { text: string }[]; summary: string };
+    expect(turns.at(-1)!.text).toBe("make it wider");
+    expect(turns.at(-2)!.text).toBe(`11:${"z".repeat(1500)}`);
+    expect(summary.length + turns.reduce((n, x) => n + x.text.length, 0)).toBeLessThanOrEqual(6000);
+  });
+
   it("sends at most the last 12 turns, without system notes", async () => {
     const t = await load();
     for (let i = 0; i < 20; i++) t.useChat.getState().push(t.id, { id: `m${i}`, role: i % 2 ? "assistant" : "user", text: `t${i}` });

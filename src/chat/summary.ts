@@ -17,10 +17,12 @@ import { exclusionsOf } from "@/model/v1/brief";
 import { isBuilt } from "@/model/built";
 import { OWN_CABLE } from "@/geometry/wiring";
 import { isScreen } from "@/catalog/roles";
+import { SUMMARY_MAX_BYTES } from "./limits";
+
+export { SUMMARY_MAX_BYTES };
 
 const jumpersIn = (doc: ProjectDoc): number => wiresNeeded(doc, "wires-dupont-ff-20");
 
-export const SUMMARY_MAX_BYTES = 8192;
 const NAME_MAX_CHARS = 200;
 
 /** User-written text can hold newlines or control characters; collapse them so it cannot start a new summary line. */
@@ -30,7 +32,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 /**
  * The design as plain text: name, body and sizes, enabled features, parts, pin map, fit issues, guide steps done
- * and whether it is built. Over 8 KB, the pin map is cut first (from the end), then the parts.
+ * and whether it is built. Over SUMMARY_MAX_BYTES, the pin map is cut first (from the end), then the parts.
  */
 export function designSummary(doc: ProjectDoc, issues: FitIssue[]): string {
   const style = STYLES[doc.shell.styleId];
