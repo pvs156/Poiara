@@ -178,7 +178,7 @@ const SPECS: Record<PartId, PartSpec> = {
       "Length: 20 cm",
       "Pitch: 2.54 mm, the Dupont kind",
       // src/sourcing/need.ts adds the design's own number to this line and to the "count" check.
-      "Quantity: one wire for every connection in your design",
+      "Quantity: one wire for every connection of the parts without a cable of their own",
     ],
     rejectIf: ["Either end is a bare pin (male)", "They are shorter than 20 cm"],
     solder: "none",
@@ -186,7 +186,7 @@ const SPECS: Record<PartId, PartSpec> = {
     checks: [
       { id: "ends", text: "Both ends are sockets, with no pins showing" },
       { id: "length", text: "They are about 20 cm long" },
-      { id: "count", text: "There is a wire for every connection in your design" },
+      { id: "count", text: "There is a wire for every connection of the parts without a cable of their own" },
     ],
   },
   "screws-m2x8": {

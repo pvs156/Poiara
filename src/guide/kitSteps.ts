@@ -63,7 +63,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       `Then print the rest: ${listOf(pieces.map((n) => PIECE_NAME[n]))}. A clamp${button ? " or a holder" : ""} that fitted in the test is the real one: keep it. The files already lie the way they print, so don't turn them.`,
       "The settings for your own printer are in PRINT-SETTINGS.txt too, with an estimate of the hours and the plastic.",
     ],
-    needs: ["3D printer with filament"],
+    needs: ["3D printer with filament", "Flush cutters or pliers", DRIVER, "A few small screws", "USB-C data cable"],
     action: "print",
     scene: { pieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
   });
@@ -115,8 +115,8 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     section: 4,
     title: "Put in the button",
     instructions: [
-      "Push the button's cable into the white socket on its small board until it clicks. It goes in only one way.",
-      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: cap up, white socket ${pod ? "on the side of the holder's two ears" : "to the back"}.`,
+      "Take the separate cable with three female plugs, not one from the button's pack. Push it into the white socket on the button's small board until it clicks. It goes in only one way.",
+      `${pod ? "Turn the button holder so the wide shallow dish faces up. Lay the button's board over the dish" : "Lay the button's board on the tower of the neck piece"}: cap up, white socket ${pod ? "on the side of the holder's two ears" : "to the back"}.`,
       "Fix it with two small screws through the holes in its board. Don't overtighten.",
       ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and slide it against the wall at the top, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
     ],
@@ -132,7 +132,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       "Take a photo of the labels next to the white socket on the screen's back: you wire by them later.",
       "Push the screen's cable into the white socket on its back until it clicks. It goes in only one way.",
       ...(pod
-        ? ["Lay the body on its front, its top away from you.", "Peel the film off the glass, and don't touch the glass after that.", "Lay the screen in with its glass down, its cable on your left, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Put the screen clamp over its top edge and fix it with two small screws.", "Move the screen a little with a finger. If it rattles, take the clamp off, stick a piece of foam tape where it presses on the screen, and put it back."]
+        ? ["Lay the body on its front, its top away from you.", "Peel the film off the glass, and don't touch the glass after that.", "Lay the screen in with its glass down, its cable on your left, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Hold the screen clamp with its raised bar down. The bar hooks over the screen's top edge, just outside it; the two holes are further out, over their posts. Fix it with two small screws.", "Move the screen a little with a finger. If it rattles, take the clamp off, stick a piece of foam tape where it presses on the screen, and put it back."]
         : ["Peel the film off the glass, and don't touch the glass after that.", "Hold the screen against the front of the neck piece, glass to the front, its socket on the right as seen from the front.", "The four brass posts on its back go round the neck piece's arms. Hold it there: the head keeps it in place in the next step."]),
     ],
     needs: ["The screen and the cable from its box", ...(pod ? [screws(2), DRIVER, "Foam tape"] : [])],
@@ -201,8 +201,9 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       "Stand the back plate up on the table with its shelf away from you, so its opening faces you. The picture looks at it from the other side. If it falls over, lean it on something heavy.",
       "Turn the board over: pins up, USB port towards you.",
       "Lay it on the shelf a few millimetres away from the plate. Then push it towards you until its edge is under the lip and the USB port shows in the opening.",
-      "Put the board clamp over its other end and fix it with two small screws.",
-      "Try the USB cable: it should go in straight from outside.",
+      "Check that its far end lies on both rests. If it hangs short of them, move it back a little, away from the plate.",
+      "Hold the board clamp with its raised bar down. The bar hooks over the board's far end, just outside it; the two holes are further out, over their posts. Fix it with two small screws.",
+      "Try the USB cable, with its other end in nothing: it should go in straight from outside. Take it out again: no cable is in while you wire.",
     ],
     needs: ["The board", screws(2), DRIVER, "USB-C data cable"],
     warning: "Lay the board down gently: its pins are sharp and bend easily.",
@@ -263,7 +264,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     section: 8,
     title: "Check the wires and switch it on",
     instructions: [
-      "Nothing is plugged in yet. Go through the wiring steps once more and touch each plug as you read its line.",
+      "Check that the USB cable is out. Then go through the wiring steps once more and touch each plug as you read its line.",
       amp ? "Look at pin 5V (right row, 2nd from the USB end): only the amplifier's VIN wire is on it." : "Look at pin 5V (right row, 2nd from the USB end): no wire is on it.",
       "Look for a loose screw near the board, and take it out.",
       "Keep the back plate behind the body. Plug the USB-C cable into the board, and its other end into your charger or your computer.",
@@ -280,7 +281,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     id: "close",
     section: 9,
     title: "Close the back",
-    instructions: ["Unplug the USB cable.", "Tuck the wires in above the board and slide the back plate in. Push gently: if it stops, move the wire that is in the way.", "Fix it with four small screws. Don't overtighten."],
+    instructions: ["Unplug the USB cable.", "Tuck the wires in above the board and slide the shelf in, until the back plate rests on the edge of the body. Push gently: if it stops, move the wire that is in the way.", "Fix it with four small screws. Don't overtighten."],
     needs: [screws(4), DRIVER],
     scene: { pieces, parts: "none", anim: [slide("back", [0, 60, 0])], camera: "back" },
   });

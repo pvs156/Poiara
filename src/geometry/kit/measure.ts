@@ -4,10 +4,11 @@
  */
 import type { PartId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
-import { AMP, isKit, KIT_SCREEN, MIC, SCREEN, SPEAKER } from "./layout";
+import { AMP, BUZZER, isKit, KIT_BUZZER, KIT_SCREEN, MIC, SCREEN, SPEAKER } from "./layout";
 
 export const MEASURE: Partial<Record<PartId, { /** What is measured, and how. */ what: string; /** What fits. */ ok: string }>> = {
   [KIT_SCREEN]: { what: "the screen's thickness, from its glass to the back of its blue board", ok: `${SCREEN.thickMin} to ${SCREEN.thickMax} mm` },
+  [KIT_BUZZER]: { what: "the buzzer across, and its height without the legs", ok: `up to ${(2 * BUZZER.r + 0.3).toFixed(1)} mm across and ${BUZZER.h} mm high` },
   "mic-inmp441": { what: "the microphone board across", ok: `${2 * MIC.r - 0.6} to ${2 * MIC.r + 0.4} mm` },
   "amp-max98357a": { what: "the amplifier board's width and length", ok: `up to ${AMP.w} × ${AMP.h} mm` },
   "speaker-28mm": { what: "the speaker across, and its wires", ok: `up to ${2 * SPEAKER.r} mm across, with wires of ${Math.ceil(SPEAKER.wires / 10)} cm or more,` },

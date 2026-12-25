@@ -22,7 +22,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 function howMany(doc: Pick<ProjectDoc, "pins">, l: PartLine): string {
   const n = wiresNeeded(doc, l.partId);
   if (n) return `${n} wires: any pack with that many`;
-  if (l.partId === "screws-m2x8") return `${l.qty}: a bag of ${Math.ceil((l.qty + 6) / 10) * 10} or more`;
+  if (l.partId === "screws-m2x8") return `${l.qty - 2}, and 2 spare: a bag of ${Math.ceil((l.qty + 6) / 10) * 10} or more`;
   return quantityText(doc, l);
 }
 

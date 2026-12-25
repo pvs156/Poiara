@@ -43,8 +43,8 @@ describe("the shopping checklist", () => {
     const n = doc.pins.length;
     expect(n).toBeGreaterThan(10);
     expect(wires(doc).querySelector(".line")!.textContent).toContain(`Need 1 pack, at least ${n} wires`);
-    expect(wires(doc).textContent).toContain(`Quantity: one wire for every connection in your design, at least ${n} in all`);
-    expect(wires(doc).querySelector(".checks")!.textContent).toContain(`There is a wire for every connection in your design, at least ${n} in all`);
+    expect(wires(doc).textContent).toContain(`Quantity: one wire for every connection of the parts without a cable of their own, at least ${n} in all`);
+    expect(wires(doc).querySelector(".checks")!.textContent).toContain(`There is a wire for every connection of the parts without a cable of their own, at least ${n} in all`);
     const small = { ...designWith(["clock"]), region: "GB" as const };
     expect(small.pins.length).toBeLessThan(n);
     expect(wires(small).textContent).toContain(`at least ${small.pins.length} wires`);
