@@ -30,7 +30,7 @@ export function printShopHtml({ doc, prep, designName, coupons, pictures }: Inpu
 <ul><li>Material: ${prep.printer.material}. PETG is fine too.</li><li>Layers ${s.layerMm} mm, ${s.walls} walls, ${s.infillPercent} % infill, 0.4 mm nozzle.</li>
 <li>Print at 100 % size. The files already lie the right way up: please don't turn or scale them.</li>
 <li>Supports: ${esc(supportText(doc))}</li>
-<li>Please take the supports out, and keep the small screw holes open. Don't glue, sand or paint anything.</li>
+${pod ? "<li>The feet and the slopes of 45° inside print without supports. The small ring in a lower corner of the front is part of the design.</li>\n" : ""}<li>Please take the supports out, and keep the small screw holes open. Don't glue, sand or paint anything.</li>
 <li>You may change the brand of plastic, the brim and the speeds. Please ask before you change anything else.</li></ul>
 ${coupons.length ? `<h2>Order 1: small fit-test pieces, first and on their own</h2><p>One of each file in the folder <b>print/coupons</b>, any colour (${early.length ? `but ${early.map((c) => `${c}.stl`).join(", ")} in the colour below: they are kept` : "they are thrown away"}):</p><ul>${coupons.map((c) => `<li>${c}.stl${c === "screen-mount" && pod ? ": with supports, like the body" : needs(c) ? ": with supports" : ""}</li>`).join("")}</ul><p>The electronics are tried in these before the large pieces are printed.</p>` : ""}
 <h2>Order ${coupons.length ? "2: the robot, once the test pieces fit" : ""}</h2>

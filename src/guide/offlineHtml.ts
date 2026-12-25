@@ -1,4 +1,5 @@
 import { isBoard } from "@/catalog/roles";
+import { isKit } from "@/geometry/kit/layout";
 import type { ProjectDoc } from "@/model/project";
 import type { GuideStep } from "./steps";
 import { testsFor } from "./troubleshoot";
@@ -14,6 +15,10 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** Goes with firmware/FLASH.txt in the build pack, which has the esptool command with every file and its address. */
 const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this build pack: it lists each file and the address it goes to.";
 
+/** Under a picture that is not how the thing is held or lies. The bodies for the current parts only. */
+const UNDER = (s: GuideStep, kit: boolean): string =>
+  !kit ? "" : s.id === "print" ? "The finished look, not the way it lies in the printer." : s.id.startsWith("wire-") || s.id === "power-check" ? "Shown cut open, to see where the wires end up. You work from the open back." : "";
+
 /**
  * A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. `withFirmware`: the pack
  * this copy goes into has the firmware folder's files.
@@ -21,7 +26,7 @@ const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this 
 export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false, site = "", name = ""): string {
   const body = steps
     .map((s, i) => {
-      const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
+      const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">${UNDER(s, isKit(p.parts)) ? `<p class="needs">${UNDER(s, isKit(p.parts))}</p>` : ""}` : "";
       // Drawn from the design, so it is there whether or not the step was ever opened in the browser.
       const pins = wiredPins(p, s);
       const drawing = pins.length
@@ -39,9 +44,9 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
       const action = s.action === "flash" ? `<p class="note">Open Poiara${site ? ` (<a href="${esc(site)}">${esc(site)}</a>)` : ""} in Chrome or Edge on a computer. If your design isn't there: press “Start from a ready design”, then “Open project file”, and choose project.poiara.json from this build pack. Press “Build it”, then “See all ${steps.length} steps in the build guide”, go to this step and press “Install to my bot”. If it doesn't connect: ${INSTALL_HELP}${withFirmware ? BY_HAND : ""}</p>` : "";
-      return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
+      return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}${drawing}${action}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
-      }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;
+      }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${tests}</section>`;
     })
     .join("\n");
   const title = name || "Your robot";

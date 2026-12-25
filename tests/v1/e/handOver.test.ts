@@ -6,6 +6,7 @@ import { buildGuide } from "@/guide/steps";
 import { guideLook } from "@/ui/guide/look";
 import { getPart } from "@/catalog/parts";
 import { printPrep } from "@/print/prep";
+import { settingsText } from "@/print/settingsText";
 import { printShopHtml } from "@/print/shopSheet";
 import { piecesOf } from "@/geometry/styles";
 import type { ProjectDoc } from "@/model/project";
@@ -51,6 +52,21 @@ describe("the guide", () => {
     for (const id of ["kit", "sound", "wire-buzzer-ps1240", "wire-ips-2.4-ili9341"]) expect(look(id).power, id).toBe(false);
     for (const id of ["power-check", "wifi", "test"]) expect(look(id).power, id).toBe(true);
   });
+  it("never has the cable in while it is wired, and says which side of the holder is up and where the board lies", () => {
+    expect(step("board").instructions.at(-1)).toMatch(/other end in nothing.*Take it out again/);
+    expect(words("board")).toMatch(/far end lies on both rests/);
+    expect(step("power-check").instructions[0]).toMatch(/^Check that the USB cable is out/);
+    expect(words("button")).toMatch(/wide shallow dish faces up/);
+    expect(words("kit")).toMatch(/buzzer/);
+    expect(step("print").needs).toContain("Flush cutters or pliers");
+  });
+  it("says under a picture what it does not show the way it is held", async () => {
+    const html = await (await unpack(await buildPack(clock, FAKE_PIECES, FAKE_FIRMWARE, Object.fromEntries(steps.map((s) => [s.id, "data:image/jpeg;base64,AAAA"]))))).text("guide.html");
+    const section = (title: string) => html.split("<section").find((s) => s.includes(title))!;
+    expect(section("Print the body")).toMatch(/not the way it lies in the printer/);
+    for (const t of ["Wire the buzzer", "Wire the screen and button", "Check the wires and switch it on"]) expect(section(t), t).toMatch(/cut open/);
+    expect(section("Put in the screen")).not.toMatch(/cut open/);
+  });
   it("on paper: has the design's name and what it does now, not the first sentence typed, and how to use it", async () => {
     const html = await (await packed()).text("guide.html");
     expect(html).toContain("<h1>Desk clock</h1>");
@@ -72,12 +88,18 @@ describe("the print shop", () => {
     for (const w of [/green/i, /#4e8a5b/i, /black/i, /PLA/, /0\.2 mm/, /millimet/, /supports/i, /don.t (rotate|turn)/i]) expect(html).toMatch(w);
     const sheet = printShopHtml({ doc: clock, prep: printPrep(clock, mine.map((name) => ({ name, positions: new Float32Array(9), volume: 1 }))), designName: "x", coupons: ["screen-mount", "board-clamp"], pictures: {} });
     expect(sheet).toMatch(/Order 1[\s\S]*print\/coupons[\s\S]*screen-mount\.stl[\s\S]*Order 2/);
+    expect(sheet).toMatch(/small ring in a lower corner of the front/);
+    expect(sheet).toMatch(/slopes of 45°/);
     expect(sheet).toMatch(/screen-mount\.stl: with supports/);
     // Its dish for the solder is a flat bridge of 20 × 25 mm, 2 mm above the bed: sagging, the button would not lie flat.
     expect(sheet).toMatch(/<b>button-holder\.stl<\/b>(?:(?!<\/tr>).)*<td>yes<\/td>/);
     expect(sheet).toMatch(/<b>back\.stl<\/b>(?:(?!<\/tr>).)*<td>no<\/td>/);
     expect(sheet).toMatch(/Supports:[^<]*button-holder/);
     expect(sheet).toMatch(/board-clamp\.stl<\/b><br>Already in order 1/);
+    const settings = settingsText(clock, printPrep(clock, mine.map((name) => ({ name, positions: new Float32Array(9), volume: 1 }))), ["screen-mount", "button-holder"]);
+    expect(settings).toMatch(/leave out what you already have/);
+    expect(settings).toMatch(/First take the supports out of screen-mount and button-holder/);
+    expect(await pack.text("firmware/FLASH.txt")).toMatch(/plug the bare board in/);
     expect(await pack.text("START-HERE.txt")).toContain("print/PRINT-SHOP.html");
   });
   it("prints the black frame on a plate of its own", () => {
@@ -97,6 +119,8 @@ describe("the electronics store", () => {
     expect(table).toMatch(/bag of 20/);
     expect(table).toMatch(/USB-C data cable/);
     expect(table).toMatch(/same order of colours/);
+    expect(html).not.toMatch(/wire for every connection in your design/);
+    expect(table).toMatch(/12, and 2 spare/);
     expect(html).toMatch(/[Ff]oam tape/);
     expect(html).toMatch(/file or sandpaper/i);
   });

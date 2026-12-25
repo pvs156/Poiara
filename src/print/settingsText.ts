@@ -63,7 +63,7 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "parts" | "printer"
     coupons === "failed"
       ? "The fit-test pieces couldn't be made for this pack. In Poiara, use \"Download fit-test pieces\" on the Export tab.\n"
       : coupons?.length
-        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${couponLines(doc.shell.styleId, coupons, "coupons/", isKit(doc.parts))}\n`
+        ? `Print these small slices of your bot before the full shell, and try your parts in them:\n${isKit(doc.parts) && !STYLES[doc.shell.styleId].nods && coupons.includes("screen-mount") ? `First take the supports out of ${coupons.filter((c) => c === "screen-mount" || c === "button-holder").join(" and ")}.\n` : ""}${couponLines(doc.shell.styleId, coupons, "coupons/", isKit(doc.parts))}\n`
         : "Before the full shell, print the small fit-test pieces: \"Download fit-test pieces\" on Poiara's Export tab.\n";
   return `Poiara print settings
 =====================
@@ -93,7 +93,7 @@ ${pieces.map((p) => `- ${p.name}: ${p.lay}.`).join("\n")}
 Plates
 ${plates.length} ${many ? "plates" : "plate"}, with ${EDGE_MARGIN} mm clear at each edge of the bed.
 ${plateLines}
-${many ? "poiara.3mf holds every piece, with the plates side by side. Open one plate file at a time to print." : "poiara.3mf holds every piece, laid out on the plate."}
+${isKit(doc.parts) && Array.isArray(coupons) && coupons.length ? "They hold every piece. In your slicer, leave out what you already have from the fit test.\n" : ""}${many ? "poiara.3mf holds every piece, with the plates side by side. Open one plate file at a time to print." : "poiara.3mf holds every piece, laid out on the plate."}
 ${big ? `\nWarning: ${big}.\n` : ""}
 Filament and time (${ESTIMATE_LABEL})
 ${pieces.map((p) => `- ${p.name}: ${formatSize(p.size)}, ${formatGrams(p.estimate.grams)}, ${formatTime(p.estimate.minutes)}`).join("\n")}

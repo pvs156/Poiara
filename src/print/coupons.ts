@@ -24,7 +24,7 @@ const TRY: Record<CouponId, string> = {
   "board-end": "lay the far end of your board on it, pins up, put board-clamp over it and turn two of your screws in. They should bite without splitting it, and the board should not move.",
   "board-clamp": "the real one, for the piece above: keep it.",
   "screen-clamp": "the real one, for the top edge of the screen: keep it.",
-  "button-holder": "the real one: screw the button on it. Keep it if it sits flat.",
+  "button-holder": "the real one: turn it so the wide shallow dish faces up (it was down in the printer), lay the button's board over the dish and screw it on. Keep it if the board sits flat.",
   "hinge-pin": "push it through the hole in the servo piece's small post. It should turn freely.",
 };
 
