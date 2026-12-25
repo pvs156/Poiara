@@ -269,7 +269,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       "Keep the back plate behind the body. Plug the USB-C cable into the board, and its other end into your charger or your computer.",
       "If anything gets hot or smells, pull the cable out right away.",
       screen ? "The screen should light up within a few seconds. If it stays dark, unplug the cable and check the screen's wires." : "If the bot stays silent, unplug the cable and check the wires.",
-      ...(buzzer && !(p.behavior?.rules ?? []).some((r) => r.on && r.when.kind === "startup") ? ["You should hear two short beeps. If you don't, check the buzzer's two wires, with the cable unplugged."] : []),
+      ...(buzzer ? ["You should hear two short beeps, or what you chose for its start. If you hear nothing, check the buzzer's two wires, with the cable unplugged."] : []),
       ...(screen ? ["If the picture is upside down, leave the screen as it is: once the bot is on Wi-Fi, its own page has a tick box that turns the picture."] : []),
     ],
     needs: ["USB-C data cable"],

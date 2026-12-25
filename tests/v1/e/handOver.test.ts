@@ -95,6 +95,8 @@ describe("the electronics store", () => {
     for (const l of clock.parts) expect(table).toContain(getPart(l.partId).name);
     for (const w of ["ESP32-S3-DEV-KIT-N8R8-M", "18366", "4431", "3894", "PS1240P02BT", "Phillips"]) expect(table, w).toContain(w);
     expect(table).toMatch(/bag of 20/);
+    expect(table).toMatch(/USB-C data cable/);
+    expect(table).toMatch(/same order of colours/);
     expect(html).toMatch(/[Ff]oam tape/);
     expect(html).toMatch(/file or sandpaper/i);
   });

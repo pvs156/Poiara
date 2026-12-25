@@ -40,7 +40,7 @@ export const FLASH_TXT = (f: PackFirmware, talks = false) => {
 ================================================
 
 The easiest way is the Install step in Poiara (Chrome or Edge). To do it by hand,
-install esptool (pip install esptool), plug the bot in, and run from this folder:
+install esptool (pip install "esptool<6"), plug the bot in, and run from this folder:
 
 esptool.py --chip esp32s3 write_flash ${at("bootloader")} bootloader.bin ${at("partitions")} partitions.bin ${at("app")} app.bin ${hex(SETTINGS_OFFSET)} poiara-settings.bin
 
