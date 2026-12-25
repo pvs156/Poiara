@@ -1,13 +1,11 @@
 /** Whether a design's behavior rules can run on its bot. Pure. Owner: stream G. */
 import type { ProjectDoc } from "@/model/project";
 import { encodeSettings, hasTimeZoneRule, settingsFor } from "@/firmware/settings";
+import { EMOJI_LIST, undrawable } from "@/emoji/text";
 import { ruleErrors } from "./rules";
 import { DAY_MINUTES, toHhMm, toMinutes } from "./schedule";
 
 export type BehaviorIssue = { /** The rule it is about, or null for the whole behavior. */ ruleId: string | null; severity: "error" | "warning"; message: string };
-
-/** The bot's fonts hold plain ASCII only. */
-const UNDRAWABLE = /[^\x20-\x7e]/gu;
 
 /** Whether the settings image holds these rules, with room for what only the install adds (the site's address, the bot's key). */
 function fits(doc: ProjectDoc): boolean {
@@ -30,8 +28,8 @@ export function validateBehavior(doc: ProjectDoc): BehaviorIssue[] {
   if (!fits(doc)) out.push({ ruleId: null, severity: "error", message: "Too many rules for the bot's memory. Shorten the messages or delete a rule." });
   for (const r of b.rules) {
     if (!r.on) continue;
-    const odd = [...new Set(r.do.flatMap((a) => (a.kind === "message" ? (a.text.match(UNDRAWABLE) ?? []) : [])))];
-    if (odd.length) out.push({ ruleId: r.id, severity: "warning", message: `The bot's screen can't show ${odd.slice(0, 5).join(" ")}. Use plain letters, numbers and punctuation.` });
+    const odd = [...new Set(r.do.flatMap((a) => (a.kind === "message" ? undrawable(a.text) : [])))];
+    if (odd.length) out.push({ ruleId: r.id, severity: "warning", message: `The bot's screen can't show ${odd.slice(0, 5).join(" ")}. Use plain letters, numbers and punctuation, or one of these: ${EMOJI_LIST}` });
     if (r.when.kind === "every" && r.when.from === r.when.to)
       out.push({ ruleId: r.id, severity: "warning", message: `Starts and ends at ${r.when.from}, so it runs once a day. For the whole day, end at ${toHhMm((toMinutes(r.when.from) + DAY_MINUTES - 1) % DAY_MINUTES)}.` });
   }

@@ -230,7 +230,7 @@ function lackingIn(message: string, edits: Edit[]): string[] {
   const vague = /^\W*(?:surprise(?:\s+me)?|something|anything|(?:be\s+)?(?:fun|cute|nice|cool|small|tiny|loud|gentle))\W*$/i;
   const list = all.filter((w) => !/\b(?:can't|cannot|can not|doesn't|won't)\b/i.test(w.replace(/’/g, "'")) && !known.includes(w.trim().toLowerCase()) && !vague.test(w) && !(featuresNamed(w).length > 0 && !leftOut(w).length) && !(/\bname|\bcalled\b/i.test(w)) && !(readName(message).name && w.includes(readName(message).name!)) && !readQuiet(w).quiet);
   const reminds = edits.some((e) => e.kind === "set_features" && e.add.includes("reminders"));
-  const lacking = stillLacking(list, edits).filter((w) => !ABOUT_THEM.test(w) && !(reminds && /\b(?:remember|forget\w*|keep\s+track)\b/i.test(w)));
+  const lacking = stillLacking(list, edits).filter((w) => !/\bemojis?\b/i.test(w) && !ABOUT_THEM.test(w) && !(reminds && /\b(?:remember|forget\w*|keep\s+track)\b/i.test(w)));
   // The two looks at a message name the same wish in other words: "shows the weather", "show the weather".
   return lacking.filter((w, i) => !lacking.slice(0, i).some((x) => sameWish(x, w)));
 }

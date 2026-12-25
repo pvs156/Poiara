@@ -82,7 +82,7 @@ describe("the template catalogue", () => {
       expect(guide, tool).toContain(tool);
       expect(listed, tool).toContain(tool);
     }
-    for (const tool of ["hot glue", "tape"]) expect(t.equipment.some((x) => x.toLowerCase() === tool), tool).toBe(guide.split("; ").includes(tool));
+    for (const tool of ["hot glue gun with a glue stick", "foam tape", "small file or sandpaper", "tape"]) expect(t.equipment.some((x) => x.toLowerCase() === tool), tool).toBe(guide.split("; ").includes(tool));
     expect(listed).toMatch(/usb-c cable that carries data/);
     expect(listed).toMatch(/3d printer/);
   });

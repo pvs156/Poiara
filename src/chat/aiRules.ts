@@ -9,6 +9,7 @@ import { ALL_DAYS, readDays, readTime, type SaidSchedule } from "@/intake/when";
 import { notEnglish } from "@/intake/spelling";
 import { featuresNamed } from "@/intake/words";
 import type { When } from "@/model/v1/behavior";
+import { cutText, screenText, splitEmoji } from "@/emoji/text";
 import type { Edit } from "./edits";
 
 type RuleEdit = Extract<Edit, { kind: "set_rule" }>;
@@ -19,7 +20,7 @@ const FILLER = new Set(["time", "that", "this", "with", "your", "from", "have", 
 const stems = (s: string): string[] => (s.toLowerCase().match(/[a-z]{3,}/g) ?? []).filter((w) => !FILLER.has(w)).map((w) => w.slice(0, 5));
 const numbers = (s: string): string[] => s.match(/\d+/g) ?? [];
 /** In the characters the bot's screen has. */
-const plain = (s: string): string => s.replace(/[\u2013\u2014]/g, "-").replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u2026/g, "...").replace(/[^\x20-\x7e]/g, " ").replace(/\s+/g, " ").trim().slice(0, 47);
+const plain = (s: string): string => cutText(screenText(s.replace(/[\u2013\u2014]/g, "-").replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u2026/g, "...")), 47).replace(/\s+/g, " ").trim();
 const textOf = (e: RuleEdit): string => e.do.flatMap((a) => (a.kind === "message" ? [plain(a.text)] : []))[0] ?? "";
 
 /** Words the person would know as their own: about the same thing, with no amount they didn't give. */
@@ -143,7 +144,8 @@ export function known(schedules: SaidSchedule[], asked: SaidSchedule[], rules: r
     const words = stems(asked[i]?.message ?? s.message);
     const had = rules.flatMap((r) => (sameTime(s.when as Timed, r.when) && "days" in r.when && String([...r.when.days].sort()) === String([...s.when.days].sort()) ? r.do.flatMap((a) => (a.kind === "message" ? [a.text] : [])) : []));
     const same = words.length ? had.find((t) => words.every((w) => stems(t).includes(w))) : undefined;
-    return same ? { ...s, message: same } : s;
+    // With an emoji it is said anew.
+    return same && !splitEmoji(s.message).arts.length ? { ...s, message: same } : s;
   });
 }
 

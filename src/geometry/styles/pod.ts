@@ -49,12 +49,14 @@ export function podScreenWindow(p: ShellParams, part: Part): ScreenWindow {
   const yf = -p.depth / 2 + POD.lip + 1 + C;
   // With its own frame the recess is wider: a dark visor round the picture.
   const [rw, rh] = edgeOf(p) ? [POD.visor[0], POD.visor[1]] : [POD.lip, POD.lip];
+  // Half a millimetre more all round: the screen can sit that far off, and the wall would hide the edge of the picture.
+  const more = part.extra?.centred ? 0.5 : 0;
   return {
     board: box([bx - sw / 2, yf, zc - sh / 2], [bx + sw / 2, yf + st, zc + sh / 2]),
     cx,
     cz,
-    w: v.w,
-    h: v.h,
+    w: v.w + 2 * more,
+    h: v.h + 2 * more,
     recessW: v.w + 2 * rw,
     recessH: v.h + 2 * rh,
   };

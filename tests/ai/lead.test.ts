@@ -99,7 +99,7 @@ describe("honest about what it did", () => {
     expect(t.on()).toContain("speech");
   });
   it("keeps to characters the bot's screen has", async () => {
-    expect((await say("remind me about standup at 2 pm", [rule("14:00", "Standup — go ☕ “now”!")])).rules).toEqual([["14:00", 'Standup - go "now"!', true]]);
+    expect((await say("remind me about standup at 2 pm", [rule("14:00", "Standup — go ☕ “now”! 🦑")])).rules).toEqual([["14:00", 'Standup - go ☕ "now"!', true]]);
   });
 });
 

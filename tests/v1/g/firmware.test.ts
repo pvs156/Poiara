@@ -118,7 +118,7 @@ describeHost(mod, "mod_behavior.h", () => {
     expect(out[2]).toBe("");
     expect(out[4]).toBe('@evt beh.fire {"d":3,"t":"09:00","rule":"water"}; log "Rule: Time to drink some water"; @evt alert.start {"d":3,"t":"09:00","from":"rule","text":"Time to drink some water","sound":true}');
     expect(out[5]).toContain("/Time to drink some water/;");
-    expect(out[6]).toContain("tone 2400");
+    expect(out[6]).toContain("tone 4000");
     expect(out[7]).toContain('@evt alert.stop {"d":3,"t":"09:00"}');
     expect(out[8]).toMatch(/^nothing;/);
     expect(out[9]).toBe(""); // still 09:00: not again
@@ -179,20 +179,20 @@ describeHost(mod, "mod_behavior.h", () => {
   });
   it("an alarm that is sounding when quiet hours start goes silent and stays on the screen", () => {
     const out = bot({ quietHours: QUIET, rules: [one({ kind: "at", time: "21:59", days: [3] }, say("Bed time"), ALARM)] }).run("clock:3:21:59", "boot", "loop", "wait:50", "clock:3:22:0", "wait:3000", "look");
-    expect(out[3]).toContain("tone 2400");
+    expect(out[3]).toContain("tone 4000");
     expect(out[5]).toBe("tone off");
     expect(out[6]).toContain("/Bed time/;");
   });
   it("an alarm someone asked for with the button sounds in quiet hours too", () => {
     const out = bot({ quietHours: QUIET, rules: [one({ kind: "button" }, ALARM)] }).run("clock:3:23:0", "boot", "press", "wait:1000");
-    expect(out[3]).toContain("tone 2400");
+    expect(out[3]).toContain("tone 4000");
   });
 
   it("a message without the alarm makes no sound, and does not hush a reminder that comes after it", () => {
     const out = bot({ rules: [one({ kind: "at", time: "09:00", days: [3] }, say("Stand up"))] }).run("clock:3:9:0", "boot", "loop", "wait:3000", "remind:Call home", "wait:1000");
     expect(out[3]).toBe("");
     expect(out[4]).toContain("gesture");
-    expect(out[5]).toContain("tone 2400");
+    expect(out[5]).toContain("tone 4000");
   });
   it("an alarm without a message can be stopped with the button, and the screen says how", () => {
     const out = bot({ rules: [one({ kind: "at", time: "09:00", days: [3] }, ALARM)] }).run("clock:3:9:0", "boot", "loop", "look", "press");
@@ -220,8 +220,8 @@ describeHost(mod, "mod_behavior.h", () => {
     const out = bot(b).run(...steps);
     expect(out[4]).toBe("");
     expect(out[6]).toContain("beh.fire");
-    expect(out[7]).toContain("tone 2400");
-    expect(out[8]).toContain("tone 2400");
+    expect(out[7]).toContain("tone 4000");
+    expect(out[8]).toContain("tone 4000");
     expect(out[10]).toBe("");
     expect(out[11]).toMatch(/^Reminder\/(Call home|Time to drink some water)\/;/);
     // the same through a speaker, with Alarm sound off
@@ -232,7 +232,7 @@ describeHost(mod, "mod_behavior.h", () => {
   it("a rule without the alarm does not start an old reminder's sound again", () => {
     const out = bot({ rules: [one({ kind: "at", time: "09:00", days: [3] }, say("Stand up"))] }).run("clock:3:8:50", "boot", "remind:Call home", "wait:120000", "clock:3:9:0", "loop", "wait:3000");
     expect(out[5]).toContain("beh.fire");
-    expect(out[5] + out[6]).not.toContain("tone 2400");
+    expect(out[5] + out[6]).not.toContain("tone 4000");
   });
   it("a text is shown once however often its rule runs, so the reminder's own words keep their turn", () => {
     const b = bot({ rules: [hydrationReminder("water")] });

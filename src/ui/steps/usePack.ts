@@ -11,6 +11,7 @@ import { useInventory } from "@/stores/inventory";
 import { useDerived } from "../derive";
 import { emit } from "../ext/events";
 import { useChecks } from "../ext/useChecks";
+import { planPictures } from "../guide/planPictures";
 import { stepPictures } from "../guide/stepPictures";
 import { useReadiness } from "../Readiness";
 import { modelIsCurrent, modelKey, useModel, wiredKey } from "../state";
@@ -51,9 +52,11 @@ export function usePack(blockers: number) {
         if (opened && wiredKey(useProject.getState().project) === key) m.set({ opened, openedKey: key });
         return opened;
       };
-      const stills = await stepPictures(p, model.pieces!, open, m.stills, (n, of) => setBusy(`Picture ${n} of ${of}…`));
+      // The steps that put something together are drawn from the assembly plan; the rest from the robot on the page.
+      const drawn = planPictures(p, model.pieces!);
+      const stills = await stepPictures(p, model.pieces!, open, { ...m.stills, ...drawn.steps }, (n, of) => setBusy(`Picture ${n} of ${of}…`));
       setBusy("Packing…");
-      const extra = { designName: displayName(design), checks, inventory: useInventory.getState().data.items, createdAt: at, site: location.origin };
+      const extra = { designName: displayName(design), checks, inventory: useInventory.getState().data.items, createdAt: at, site: `${location.origin}/make`, pictures: drawn.pieces };
       save(await buildPack(p, model.pieces!, f, stills, Intl.DateTimeFormat().resolvedOptions().timeZone, readiness, extra), packName(p));
       emit("pack:downloaded", { designId: design.id, revision: revisionOf(p), snapshot: designSnapshot(p), at });
     } finally {

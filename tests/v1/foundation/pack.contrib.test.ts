@@ -43,7 +43,7 @@ describe("buildPack with contributors", () => {
     seen.ctx.length = 0;
     await buildPack(doc, FAKE_PIECES, FAKE_FIRMWARE, { kit: "still" }, "Europe/London", "experimental", { designName: "Clocky", checks, inventory, createdAt: "2026-12-21T10:00:00.000Z" });
     expect(seen.ctx).toHaveLength(1);
-    expect(seen.ctx[0]).toEqual({ doc, designName: "Clocky", pieces: FAKE_PIECES, firmware: FAKE_FIRMWARE, stills: { kit: "still" }, timeZone: "Europe/London", readiness: "experimental", checks, inventory, createdAt: "2026-12-21T10:00:00.000Z" });
+    expect(seen.ctx[0]).toEqual({ doc, designName: "Clocky", pieces: FAKE_PIECES, firmware: FAKE_FIRMWARE, stills: { kit: "still" }, timeZone: "Europe/London", readiness: "experimental", checks, inventory, pictures: {}, createdAt: "2026-12-21T10:00:00.000Z" });
   });
   it("without the extra argument the contributor gets no checks, no inventory, and the prompt as the name", async () => {
     seen.ctx.length = 0;

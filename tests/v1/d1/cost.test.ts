@@ -138,7 +138,7 @@ describe("wires and screws: a shop sells them by the pack or the bag", () => {
 
 describe("tools and supplies", () => {
   const guideText = (d: ProjectDoc) => buildGuide(d).flatMap((s) => [...s.needs, ...s.instructions]).join("\n");
-  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "wire-stripper": /wire stripper/i, "glue-or-tape": /hot glue or double-sided tape/i, "hot-glue": /^Hot glue$/m, tape: /^Tape$/m, ruler: /ruler/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
+  const NAMED: Record<string, RegExp> = { screwdriver: /screwdriver/i, "flush-cutters": /flush cutters/i, "wire-stripper": /wire stripper/i, "glue-or-tape": /hot glue or double-sided tape/i, "hot-glue": /^Hot glue( gun with a glue stick)?$/m, file: /^Small file or sandpaper$/m, "foam-tape": /^Foam tape$/m, tape: /^Tape$/m, ruler: /ruler/i, "usb-data-cable": /USB-C (data cable|cable that carries data)/i, "cable-ties": /cable tie/i };
   it.each<[string, FeatureId[], StyleId]>([
     ["a nodding body", ["clock", "nod"], "rounded-cube"],
     ["a pod", ["clock"], "pod"],

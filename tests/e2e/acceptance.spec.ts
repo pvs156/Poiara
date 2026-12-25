@@ -47,7 +47,10 @@ test("a retro TV desk bot, end to end", async ({ page }) => {
   }
   expect(titles[0]).toBe("Check your kit");
   expect(titles.at(-1)).toBe("Test it");
-  expect(titles.indexOf("Check it before the first power")).toBeGreaterThan(titles.indexOf("Wire the screen and button"));
-  expect(titles.indexOf("Check it before the first power")).toBeLessThan(titles.indexOf("Install the software"));
+  // The software goes on the bare board, while its two small buttons can be reached; power comes after every wire.
+  expect(titles.indexOf("Install the software")).toBe(titles.indexOf("Put the board on the back plate") - 1);
+  expect(titles.indexOf("Put the board on the back plate")).toBeGreaterThan(0);
+  expect(titles.indexOf("Check the wires and switch it on")).toBeGreaterThan(titles.indexOf("Wire the screen and button"));
+  expect(titles.indexOf("Check the wires and switch it on")).toBeLessThan(titles.indexOf("Close the back"));
   await expect(page.getByText("15 of 16 done")).toBeVisible();
 });

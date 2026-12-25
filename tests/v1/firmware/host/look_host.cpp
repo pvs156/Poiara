@@ -20,6 +20,7 @@ struct Paper : Screen {
   void fillRoundRect(int, int, int, int, int, uint16_t) override {}
   void fillRect(int x, int y, int w, int h, uint16_t c) override { printf("box %d %d %d %d %04X\n", x, y, w, h, c); }
   void fillCircle(int, int, int, uint16_t) override {}
+  void fillTriangle(int, int, int, int, int, int, uint16_t) override {}
   void text(int x, int y, const char* s, uint8_t size) override { printf("text %d %d %d %s\n", x, y, size, s); }
   int textWidth(const char* s, uint8_t) override { return (int)strlen(s) * 9; }
   void flush() override {}

@@ -21,7 +21,7 @@ export const TONES: Record<Plastic, Tone> = {
 };
 
 /** The colours of the wires, drawn and listed. */
-export const WIRE_HEX: Record<string, string> = { red: "#dd3a2a", black: "#23262c", yellow: "#e5ac12", blue: "#2f7bd0", green: "#3c8f55", orange: "#ee8233", white: "#b9b4aa", purple: "#8a63c4" };
+export const WIRE_HEX: Record<string, string> = { red: "#dd3a2a", black: "#23262c", yellow: "#e5ac12", blue: "#2f7bd0", green: "#3c8f55", orange: "#ee8233", white: "#b9b4aa", purple: "#8a63c4", brown: "#7a4f32", grey: "#8b9099" };
 
 export type Rgb = [number, number, number];
 export const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;

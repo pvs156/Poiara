@@ -60,8 +60,9 @@ export function sceneOf(doc: ProjectDoc): Scene {
   if (step.id === "kit") return { inside: true, printing: false, about: null, strands: [] };
   if (isPrint(step) || step.id === "prep") return { inside: false, printing: isPrint(step) || !steps.some(isPrint), about: null, strands: null };
   if (isHinge(step)) return { inside: true, printing: false, about: null, strands: [], hinge: true };
-  // From the software on it is one closed robot, whatever is still to be fitted.
-  if (index >= flash) return { inside: false, printing: false, about: null, strands: null };
+  // Once it is wired and switched on it is one closed robot, whatever is still to be fitted. Older parts: from the software on.
+  const on = steps.findIndex((s) => s.id === "power-check");
+  if (index >= (on > flash ? on : flash)) return { inside: false, printing: false, about: null, strands: null };
   const key = (w: { partId: PartId; partPin: string }) => `${w.partId}-${w.partPin}`;
   const pins = sceneWires(step);
   const now = wired ? operations.slice(0, op + 1).flatMap((o) => (o.wire === undefined ? [] : [key(pins[o.wire])])) : [];

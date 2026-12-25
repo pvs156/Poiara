@@ -8,12 +8,14 @@ import { briefEdits, readBrief, scheduleNeeds, wantedFeatures, type SaidBrief } 
 import { readMessage } from "@/intake/message";
 import { asksForName } from "@/intake/name";
 import { readQuiet } from "@/intake/quiet";
+import { cutText, emojiFor, emojiFromWords, splitEmoji, unknownEmoji, wordsOnly } from "@/emoji/text";
 import { fixSpelling, notEnglish } from "@/intake/spelling";
 import { dropDenied, featuresNamed } from "@/intake/words";
 import type { FeatureId, StyleId } from "@/model/ids";
 import { colourName, hexIn, plasticsIn } from "@/model/plastics";
 import type { ProjectDoc } from "@/model/project";
-import { hour12 } from "@/behavior/say";
+import type { Rule } from "@/model/v1/behavior";
+import { hour12, messageOf } from "@/behavior/say";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { changedRule, everyDay, known, saidTimes, schedulesFrom, settled } from "./aiRules";
 import { SIZE_PARAMS, type Edit } from "./edits";
@@ -46,7 +48,7 @@ const TIMED = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|t
 const KEEP = /\b(?:don't|do\s+not|never)\s+(?:remove|delete|drop|lose|disable|take|turn\s+off|get\s+rid)\b/i;
 const AGREES = /^\W*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|do\s+(?:it|that|so)|go\s+(?:ahead|for\s+it)|sounds\s+good|perfect|great|exactly|correct|right|the\s+(?:first|second|third|last)|both|that\s+one)\b/i;
 /** Words about what the bot does by itself. A planner's rule for "make it blue" is an invention. */
-const ABOUT_RULES = /\b(?:remind\w*|alert\w*|messages?|rules?|schedule\w*|show\w*|says?|display\w*|when|whenever|press\w*|tap\w*|alarm\w*|notif\w*|tell\w*|wak\w*|nudg\w*|prompt\w*|greet\w*|starts?|startup|dismiss\w*|cancel\w*)\b/i;
+const ABOUT_RULES = /\b(?:remind\w*|alert\w*|messages?|rules?|schedule\w*|show\w*|says?|display\w*|when|whenever|press\w*|tap\w*|alarm\w*|notif\w*|tell\w*|wak\w*|nudg\w*|prompt\w*|greet\w*|emojis?|starts?|startup|dismiss\w*|cancel\w*)\b/i;
 /** Kinds of noise. The word rules read these well: a model's extra one is more than was asked for. */
 const NOISE: ExclusionId[] = ["sound", "buzzer", "voice"];
 const TALK = /\b(?:voice|talk|speak|spoken|listen|hear|mic|microphone|record|eavesdrop|privacy)\w*/i;
@@ -83,7 +85,7 @@ function lifts(add: FeatureId[], excluded: ExclusionId[]): { remove: ExclusionId
 }
 
 export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], source: "claude" | "rules" = "rules"): Plan {
-  const whole = fixSpelling(typed);
+  const whole = fixSpelling(emojiFromWords(typed));
   const said = readMessage(whole);
   const first = !doc.parts.length;
   // "Quiet from 11 until 6" names two times, and neither is a reminder's.
@@ -129,6 +131,10 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   }
   if (b.schedules.length && rulesNow.length) b.schedules = known(b.schedules, heard, rulesNow);
 
+  const wantsEmoji = ASKS_EMOJI.test(typed) && !NEGATES.test(typed);
+  if (wantsEmoji) for (const s of b.schedules) s.message = withEmoji(s.message, typed);
+  const noPicture = unknownEmoji(typed);
+  if (said.kind === "request" && noPicture.length) notes.push(`The screen has no picture of ${noPicture.join(" ")}, so I left ${noPicture.length > 1 ? "them" : "it"} out.`);
   const had = exclusionsOf(doc);
   const byModel = ofKind(planned, "set_features");
   // "Voice" is talking and listening. When only the listening is refused and speaking is asked for, speaking stays.
@@ -205,6 +211,17 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
     add = add.filter((f) => !ruledOutBy(f, after) || stated.exclude.every((e) => !ruledOutBy(f, [e.what])));
   }
 
+  // "Put an emoji on the reminder": the messages there are get one.
+  if (wantsEmoji && !first && !change && !b.schedules.length && !theirs.length) {
+    const about = rulesNow.filter((r) => messageOf(r) && !splitEmoji(messageOf(r)!).arts.length);
+    const words = message.toLowerCase();
+    const meant = about.filter((r) => (messageOf(r)!.toLowerCase().match(/[a-z]{4,}/g) ?? []).some((w) => words.includes(w)));
+    for (const r of meant.length && /\b(?:the|my|that)\b/i.test(message) ? meant : about) {
+      const text = withEmoji(messageOf(r)!, typed);
+      if (text !== messageOf(r)) louder.push({ kind: "set_rule", id: r.id, on: r.on, when: r.when, do: r.do.map((a) => (a.kind === "message" ? { ...a, text } : a)) });
+    }
+  }
+
   // The features named that are there already, when nothing else about them changes.
   const onNow = doc.features.filter((f) => f.enabled).map((f) => f.id);
   const already = first || change || b.schedules.length || louder.length ? [] : named.filter((f) => onNow.includes(f) && !remove.includes(f) && uniq([...byModel.flatMap((e) => e.add), ...(ASKS_FOR.test(message) ? named : [])]).includes(f));
@@ -221,15 +238,15 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
       louder.push({ kind: "set_rule", id: r.id, on: r.on, when: r.when, do: [...does, { kind: "nod" }] });
     }
 
-  const [exclusion, ...rest] = split(briefEdits(stated, had, first ? "described" : "chat"));
+  const [exclusion, ...rest] = split(briefEdits(stated, had, first ? "described" : "chat").map((e) => (first ? e : sameRule(e, rulesNow))));
   // An amount the person typed is the budget, whatever a planner made of it.
   const budget: Edit[] = !first && typeof b.answers.budgetUsd === "number" ? [{ kind: "set_budget", usd: b.answers.budgetUsd }] : [];
   const features: Edit[] = add.length || remove.length || blocked.length ? [{ kind: "set_features", add: uniq([...add, ...blocked]), remove }] : [];
   // The body the person started from stays, unless the words name another: "rounded-cube" is only what a planner falls back to.
   // A planner that only asked back has lost the body the words name.
-  const bodyNamed = first && !other.some((e) => e.kind === "set_body") ? mapPromptRules(text).styleId : "rounded-cube";
+  const bodyNamed = first && !other.some((e) => e.kind === "set_body" && e.styleId !== "rounded-cube") ? mapPromptRules(text).styleId : "rounded-cube";
   const spoken: Edit[] = bodyNamed === "rounded-cube" ? [] : [{ kind: "set_body", styleId: bodyNamed }];
-  const bodies = [...spoken, ...other].filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
+  const bodies = [...(spoken.length ? [] : other), ...spoken].filter((e) => e.kind === "set_body" && !(first && keepsBody(message, doc, e.styleId)));
   // "A purple TV": the first description names the plastic too. The words in a reminder don't.
   const plastic = first && !other.some((e) => e.kind === "set_color") ? hexIn(b.rest) : null;
   const theirName = ofKind(planned, "rename").at(-1)?.name;
@@ -266,6 +283,25 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
       ...(wishes.length ? [{ kind: "cannot" as const, wishes }] : []),
     ],
   };
+}
+
+const ASKS_EMOJI = /\bemojis?\b/i;
+/** The message with the emoji the person showed or named, or else one that goes with it. */
+function withEmoji(text: string, typed: string): string {
+  if (splitEmoji(text).arts.length) return text;
+  const sign = splitEmoji(emojiFromWords(typed)).arts[0]?.char ?? emojiFor(text);
+  return sign && cutText(`${sign} ${text}`, 47) === `${sign} ${text}` ? `${sign} ${text}` : text;
+}
+/** A message with an emoji, for a time that has the same message without it: a change of that rule, not a second one. */
+function sameRule(e: Edit, rules: Rule[]): Edit {
+  if (e.kind !== "set_rule" || e.id !== undefined) return e;
+  const text = messageOf(e) ?? "";
+  if (!splitEmoji(text).arts.length) return e;
+  const words = (s: string): string[] => wordsOnly(s).toLowerCase().match(/[a-z]{4,}/g) ?? [];
+  const mine = words(text);
+  const was = rules.find((r) => e.when.kind === "at" && r.when.kind === "at" && r.when.time === e.when.time && (!mine.length || words(messageOf(r) ?? "").some((w) => mine.includes(w))));
+  if (!was) return e;
+  return { ...e, id: was.id, on: was.on || e.on, do: [{ kind: "message", text: mine.length ? text : cutText(`${text} ${wordsOnly(messageOf(was) ?? "")}`, 47) }, ...was.do.filter((a) => a.kind !== "message")] };
 }
 
 const THE_ONE = /\b(?:the|that|this|my)\s+(?:reminder|message|alert)\b/i;

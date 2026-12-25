@@ -13,6 +13,7 @@ function pen() {
     width,
     box: (x, y, w, h, r, c) => void did.push(`box ${x},${y} ${w}x${h} r${r} ${c}`),
     disc: (x, y, r, c) => void did.push(`disc ${x},${y} r${r} ${c}`),
+    tri: () => undefined,
     text: (x, y, s, size) => void did.push(`text ${x},${y} ${size} ${s}`),
   };
   return { p, did };

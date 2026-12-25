@@ -46,23 +46,22 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
   const of = (id: PartId) => wires.filter((w) => w.partId === id);
   const steps: GuideStep[] = [];
   const add = (s: GuideStep) => void steps.push(s);
-  const holder: PieceName = pod ? "body" : "neck";
   const only = (...names: PieceName[]) => names.filter((n) => pieces.includes(n));
   const slide = (target: AnimSpec["target"], at: [number, number, number]): AnimSpec => ({ target, kind: "slide", from: at, ms: 1600 });
   /** A step's wires drawn one after the other. `wire` is the wire's place in the step. */
   const draw = (pins: WirePin[]): AnimSpec[] => pins.map((x, wire) => ({ target: x.partId, kind: "wire", wire, from: wire * 400, ms: 700 }));
   const screws = (n: number) => `${n} small screws`;
-  const DRIVER = "Small Phillips screwdriver", GLUE = "Hot glue";
+  const DRIVER = "Small Phillips screwdriver", GLUE = "Hot glue gun with a glue stick";
 
   add({
     id: "print",
     section: 2,
     title: "Print the body",
     instructions: [
-      "Pick your printer and download the print files.",
-      `Print the small fit-test pieces first, and try your ${listOf([...(screen ? ["screen"] : []), "board", ...(button ? ["button"] : [])])} in them. If something doesn't fit, stop and measure it.`,
-      `Then print the rest: ${listOf(pieces.map((n) => PIECE_NAME[n]))}. The files already lie the way they print, so don't turn them.`,
-      "The print settings are in PRINT-SETTINGS.txt, with an estimate of the hours and the plastic.",
+      "The files are in the print folder of your build pack. With a print shop: send them that folder. PRINT-SHOP.html in it is the order, with a picture of every piece.",
+      `Print the small fit-test pieces first, and try your ${listOf([...(screen ? ["screen"] : []), "board", ...(button ? ["button"] : [])])} in them. “Fit test first” in PRINT-SETTINGS.txt says how for each piece. If something doesn't fit, stop and measure it.`,
+      `Then print the rest: ${listOf(pieces.map((n) => PIECE_NAME[n]))}. A clamp${button ? " or a holder" : ""} that fitted in the test is the real one: keep it. The files already lie the way they print, so don't turn them.`,
+      "The settings for your own printer are in PRINT-SETTINGS.txt too, with an estimate of the hours and the plastic.",
     ],
     needs: ["3D printer with filament"],
     action: "print",
@@ -74,12 +73,15 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     section: 2,
     title: "Prepare the printed pieces",
     instructions: [
+      pod
+        ? `Take out all the supports: the layer in the shallow recess round the screen window${button ? ", what is left under the ring on top, and what is under the dish of the button holder" : ""}. The recess has to be empty and flat. Its floor is only 1 mm thick, so peel gently.`
+        : "Take out all the supports under the two flat roofs, inside the body and the head.",
       "Take off any brim and loose strings, especially in the screen window, the slots and the holes.",
-      "Turn a screw once into each screw hole and take it out again, so it goes in easily later.",
+      `Turn a screw about 5 mm into each narrow screw hole and take it out again, so it goes in easily later${pod ? `: the four posts at the open back, and where the clamps${button ? " and the button holder" : ""} go` : ""}. The wide holes, in the pieces that are screwed on, need nothing.`,
       ...(frame ? [`Press the screen frame into the shallow recess on the front of the ${pod ? "body" : "head"}, with a small dab of glue in each corner.`] : []),
-      "Hold the back plate in the back opening of the body: it should sit flush. File it lightly if it doesn't.",
+      "Lay the back plate on the open back of the body, its shelf inside. It rests on the edge of the body, not in it, and its four holes line up with the four posts inside. Take it off again.",
     ],
-    needs: ["Flush cutters or pliers", "Fine sandpaper (optional)", DRIVER, "1 small screw", ...(frame ? [GLUE] : [])],
+    needs: ["Flush cutters or pliers", "Small file or sandpaper", DRIVER, "1 small screw", ...(frame ? [GLUE] : [])],
     scene: { pieces, parts: "none", exploded: 0.8, anim: [], camera: "iso" },
   });
 
@@ -93,7 +95,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       title: `Put in the ${listOf(sounds.map((id) => (id === SPEAKER ? "speaker" : id === MIC ? "microphone" : "buzzer")))}`,
       instructions: [
         up,
-        ...(buzzer ? ["Push a jumper wire onto each leg of the buzzer. The buzzer works either way round.", "Slide the buzzer down into its holder on the left wall as you look at the front, its flat side with the hole against the wall."] : []),
+        ...(buzzer ? ["Push a jumper wire onto each leg of the buzzer, then pull gently. If one slides off, fold the end of that leg back on itself to make it thicker, and push the wire on again. The two legs must not touch each other. The buzzer works either way round.", `Find the wall with the nine small holes${pod ? ": with the top of the body away from you, it is on your right" : ": seen from the open back, it is on your right"}. Slide the buzzer down into the holder there, its flat side with the hole against the wall.`] : []),
         ...(amp ? ["Slide the speaker down into its holder on the right wall as you look at the front, its cone against the round grille. Let its two wires hang out of the back."] : []),
         ...(mic
           ? [
@@ -101,7 +103,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
               `Slide the microphone's edge down into its two grooves on the left wall as you look at the front, its pins pointing ${pod ? "up to the roof" : "to the open back"}. If its pins are on the other face, turn it round: it fits both ways.`,
             ]
           : []),
-        "Give each one a gentle tug: it should stay in its holder. Then put a small dab of glue where it went in. Keep glue off the sound holes.",
+        `Give ${[buzzer, amp, mic].filter(Boolean).length > 1 ? "each one" : "it"} a gentle tug: it should stay in its holder. Then put a small dab of glue where it went in. Keep glue off the sound holes.`,
       ],
       needs: [...(jumpers ? [`${jumpers} jumper wires`] : []), GLUE, ...(mic ? ["Pen and paper"] : [])],
       scene: { pieces: only("body"), parts: sounds, highlight: sounds, ghost: true, anim: sounds.map((id) => slide(id, pod ? [0, 70, 0] : [0, 60, 12])), camera: "back" },
@@ -114,9 +116,9 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     title: "Put in the button",
     instructions: [
       "Push the button's cable into the white socket on its small board until it clicks. It goes in only one way.",
-      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: cap up, white socket to the back.`,
+      `Lay the button's board on the ${pod ? "button holder" : "tower of the neck piece"}: cap up, white socket ${pod ? "on the side of the holder's two ears" : "to the back"}.`,
       "Fix it with two small screws through the holes in its board. Don't overtighten.",
-      ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and lift it to the roof, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
+      ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and slide it against the wall at the top, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
     ],
     needs: ["The button and its cable", screws(pod ? 4 : 2), DRIVER],
     warning: "The cables in the button's own pack have pins at their end and don't fit the board. Use the cable with female plugs from the list.",
@@ -127,13 +129,13 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     section: 4,
     title: "Put in the screen",
     instructions: [
+      "Take a photo of the labels next to the white socket on the screen's back: you wire by them later.",
       "Push the screen's cable into the white socket on its back until it clicks. It goes in only one way.",
       ...(pod
-        ? ["Lay the body on its front.", "Lay the screen in with its glass down, its socket on the right as seen from the front of the bot, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Put the screen clamp over its top edge and fix it with two small screws."]
-        : ["Hold the screen against the front of the neck piece, glass to the front, its socket on the right as seen from the front.", "The four brass posts on its back go round the neck piece's arms. Hold it there: the head keeps it in place in the next step."]),
-      "Peel the film off the glass.",
+        ? ["Lay the body on its front, its top away from you.", "Peel the film off the glass, and don't touch the glass after that.", "Lay the screen in with its glass down, its cable on your left, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Put the screen clamp over its top edge and fix it with two small screws.", "Move the screen a little with a finger. If it rattles, take the clamp off, stick a piece of foam tape where it presses on the screen, and put it back."]
+        : ["Peel the film off the glass, and don't touch the glass after that.", "Hold the screen against the front of the neck piece, glass to the front, its socket on the right as seen from the front.", "The four brass posts on its back go round the neck piece's arms. Hold it there: the head keeps it in place in the next step."]),
     ],
-    needs: ["The screen and the cable from its box", ...(pod ? [screws(2), DRIVER] : [])],
+    needs: ["The screen and the cable from its box", ...(pod ? [screws(2), DRIVER, "Foam tape"] : [])],
     warning: "Hold the screen by its edges. Don't press on the glass.",
     scene: { pieces: only(...((pod ? ["body", "screen-clamp"] : ["neck"]) as PieceName[])), parts: [KIT_SCREEN], highlight: [KIT_SCREEN], ghost: true, anim: [slide(KIT_SCREEN, pod ? [0, 60, 2] : [0, -45, 0])], camera: pod ? "back" : "front" },
   };
@@ -171,13 +173,32 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     });
   }
 
+  // Before the board goes in: on its shelf it lies on its two small buttons, and some computers need them to be pressed.
+  add({
+    id: "flash",
+    section: 6,
+    title: "Install the software",
+    instructions: [
+      "Do this with only the board: its two small buttons, BOOT and RESET, can't be reached once it is in the bot.",
+      "Lay it on something that is not metal, such as a wooden table or a sheet of paper.",
+      "Plug the USB-C cable into the board and into your computer. This one port installs the software now, and powers the bot later.",
+      "Press “Install to my bot” and pick the port that appears. If two are listed, pick USB Single Serial, CH343 or CP210x.",
+      "Wait for the bar to reach 100%: about a minute.",
+      "Nothing is connected to the board yet, so nothing else happens. Unplug the cable.",
+      ...(usesSpeechServer(p.features.filter((f) => f.enabled).map((f) => f.id)) ? [SPEECH_SERVER_LINE] : []),
+    ],
+    needs: ["The board", "USB-C data cable", "A computer with Chrome or Edge"],
+    action: "flash",
+    scene: { pieces: only("back"), parts: [KIT_BOARD], highlight: [KIT_BOARD], ghost: true, anim: [], camera: "iso" },
+  });
+
   add({
     id: "board",
     section: 6,
     title: "Put the board on the back plate",
     instructions: [
-      "Look at the numbers printed next to the board's pins now: they are on the underside once it is in.",
-      "Stand the back plate on the table with its shelf away from you, so its opening faces you.",
+      "Look at the numbers printed next to the board's pins now, and take a photo: they are on the underside once it is in.",
+      "Stand the back plate up on the table with its shelf away from you, so its opening faces you. The picture looks at it from the other side. If it falls over, lean it on something heavy.",
       "Turn the board over: pins up, USB port towards you.",
       "Lay it on the shelf a few millimetres away from the plate. Then push it towards you until its edge is under the lip and the USB port shows in the opening.",
       "Put the board clamp over its other end and fix it with two small screws.",
@@ -188,7 +209,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     scene: { pieces: only("back", "board-clamp"), parts: [KIT_BOARD], highlight: [KIT_BOARD], ghost: true, anim: [slide(KIT_BOARD, [0, 0, 45])], camera: "iso" },
   });
 
-  const HOLD = "Hold the back plate just behind the body, with the USB port towards you. Left and right below are as you see them then.";
+  const HOLD = "Stand the body up, its open back towards you. Hold the back plate between you and the body, with the USB port towards you. Left and right below are as you see them then.";
   const PUSH = "Push each plug down until it stops. One pin takes one wire. A gentle tug should not pull it off.";
   const CLOSER = "Work down the list: it starts at the far end of the board. Slide the back plate closer as you go.";
   const wired = (ids: PartId[], title: string, own: { before?: string[]; after?: string[]; needs?: string[]; warning?: string }): void => {
@@ -215,7 +236,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
   wired([KIT_BUZZER], "Wire the buzzer", {});
   const cables = [...(screen ? [KIT_SCREEN] : []), ...(button ? [KIT_BUTTON] : [])];
   wired(cables, `Wire the ${listOf([...(screen ? ["screen"] : []), ...(button ? ["button"] : [])])}`, {
-    before: [HOLD, CLOSER, ...(screen ? ["The screen's labels are on its back, next to the cable's socket, in the order the wires leave it. Follow each wire from there, not by its colour."] : [])],
+    before: [HOLD, CLOSER, ...(screen ? ["Look at your photo of the screen's labels: the wires leave its socket in that order. Follow each wire from there, not by its colour."] : [])],
     ...(button ? { after: ["The button's red wire stays free. Fold it back and tape its end, so it touches nothing."], needs: ["Tape"] } : {}),
     ...(screen ? { warning: "The screen's VCC goes to 3V3, not to 5V." } : {}),
   });
@@ -240,31 +261,19 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
   add({
     id: "power-check",
     section: 8,
-    title: "Check it before the first power",
+    title: "Check the wires and switch it on",
     instructions: [
       "Nothing is plugged in yet. Go through the wiring steps once more and touch each plug as you read its line.",
       amp ? "Look at pin 5V (right row, 2nd from the USB end): only the amplifier's VIN wire is on it." : "Look at pin 5V (right row, 2nd from the USB end): no wire is on it.",
-      "Look for a loose screw or a cut-off end of wire near the board, and take it out.",
-      "If anything gets hot or smells once it has power, pull the USB cable out right away.",
+      "Look for a loose screw near the board, and take it out.",
+      "Keep the back plate behind the body. Plug the USB-C cable into the board, and its other end into your charger or your computer.",
+      "If anything gets hot or smells, pull the cable out right away.",
+      screen ? "The screen should light up within a few seconds. If it stays dark, unplug the cable and check the screen's wires." : "If the bot stays silent, unplug the cable and check the wires.",
+      ...(buzzer ? ["You should hear two short beeps, or what you chose for its start. If you hear nothing, check the buzzer's two wires, with the cable unplugged."] : []),
+      ...(screen ? ["If the picture is upside down, leave the screen as it is: once the bot is on Wi-Fi, its own page has a tick box that turns the picture."] : []),
     ],
-    needs: [],
+    needs: ["USB-C data cable"],
     scene: { pieces: only("body", "head", "neck", "back", "board-clamp"), parts: "all", highlight: [KIT_BOARD], ghost: true, anim: [], camera: "back" },
-  });
-
-  add({
-    id: "flash",
-    section: 8,
-    title: "Install the software",
-    instructions: [
-      "Keep the back plate behind the body. Plug the USB-C cable into the board and into your computer. This one port installs the software now, and powers the bot later.",
-      "Press “Install to my bot” and pick the port that appears. If two are listed, pick USB Single Serial, CH343 or CP210x.",
-      "Wait for the bar to reach 100%: about a minute. The bot restarts on its own.",
-      screen ? "The screen should light up. If it stays dark, unplug the cable and check the screen's wires." : "If the bot stays silent, unplug the cable and check the wires.",
-      ...(usesSpeechServer(p.features.filter((f) => f.enabled).map((f) => f.id)) ? [SPEECH_SERVER_LINE] : []),
-    ],
-    needs: ["USB-C data cable", "A computer with Chrome or Edge"],
-    action: "flash",
-    scene: { pieces: only("body", "back"), parts: [KIT_BOARD], highlight: [KIT_BOARD], ghost: true, anim: [], camera: "back" },
   });
 
   add({
@@ -280,7 +289,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     id: "wifi",
     section: 10,
     title: "Connect to Wi-Fi",
-    instructions: ["Plug the bot into your phone charger, with the same USB-C cable or another one that fits your charger.", ...wifi.instructions],
+    instructions: ["Plug the bot into your phone charger, with the same USB-C cable or another one that fits your charger.", ...wifi.instructions, ...(p.features.some((f) => f.id === "clock" && f.enabled) ? ["The clock sets itself from the internet, usually within a minute."] : [])],
     needs: ["USB-C data cable", getPart("charger-usbc-5v").name, ...wifi.needs],
     warning: "The robot's setup network has no password. While you set it up, someone nearby who listens in could read what you type.",
     action: "wifi",
@@ -291,7 +300,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     id: "test",
     section: 11,
     title: "Test it",
-    instructions: ["Leave the bot plugged into the charger.", "Answer each check below. Any “No” opens a short fix list for that part."],
+    instructions: ["Leave the bot plugged into the charger.", "Go through the checks below. Where the answer is no, do what is listed under that check."],
     needs: [getPart("charger-usbc-5v").name],
     action: "test",
     scene: { pieces, parts: "none", nodDeg: 0, anim: [], camera: "iso" },

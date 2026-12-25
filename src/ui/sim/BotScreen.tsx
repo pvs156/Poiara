@@ -2,11 +2,12 @@
 /** The bot's screen, drawn on a canvas the way the firmware draws it (src/sim/screen.ts), and said in words for screen readers. */
 import { useEffect, useRef } from "react";
 import type { DisplayKind } from "@/firmware/settings";
-import { describeView, drawView, SCREEN_SIZE, type FaceTime, type Pen } from "@/sim/screen";
+import { describeView, drawView, SCREEN_SIZE, type FaceTime, type Pen, type PenColor } from "@/sim/screen";
 import type { ScreenView } from "@/sim/types";
 
 /** The colours of the bot's own screen (C_WHITE, C_BLACK and C_CORAL in screen.h), not of this page. */
 const COLOR = { white: "#ffffff", black: "#000000", coral: "#e9603f" } as const;
+const colorOf = (c: PenColor): string => (c === "white" || c === "black" || c === "coral" ? COLOR[c] : c);
 /** Sizes near the firmware's fonts: small, heading, digits. */
 const FONT_PX = { color: { 1: 18, 2: 24, 3: 56 }, mono: { 1: 10, 2: 13, 3: 24 } } as const;
 
@@ -19,15 +20,23 @@ function canvasPen(ctx: CanvasRenderingContext2D, color: boolean): Pen {
       return ctx.measureText(s).width;
     },
     box(x, y, w, h, r, c) {
-      ctx.fillStyle = COLOR[c];
+      ctx.fillStyle = colorOf(c);
       ctx.beginPath();
       ctx.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2));
       ctx.fill();
     },
     disc(x, y, r, c) {
-      ctx.fillStyle = COLOR[c];
+      ctx.fillStyle = colorOf(c);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 2 * Math.PI);
+      ctx.fill();
+    },
+    tri(x1, y1, x2, y2, x3, y3, c) {
+      ctx.fillStyle = colorOf(c);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.lineTo(x3, y3);
       ctx.fill();
     },
     text(x, y, s, size) {

@@ -35,6 +35,8 @@ export type Show = {
   lit: PartId[];
   /** The hinge's pin shows, with the half that was cut away as a pale ghost round it. */
   hinge: boolean;
+  /** Plugged in: its cable is there and its screen is lit. */
+  power: boolean;
 };
 /** Something that comes into its place: a part, the head, the back or the hinge's pin. `from`: where it starts, in mm, in the CAD's axes. */
 export type Slide = { target: PartId | "head" | "back" | "pin"; from: [number, number, number]; ms: number };
@@ -130,7 +132,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
   const screen = screenPicture();
   const look: Look = { shell, section, slice, sketch: sketchLines(), face: new THREE.MeshBasicMaterial({ map: screen.texture, transparent: true, toneMapped: false, depthWrite: false }) };
 
-  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false, strands: null, about: null, hot: null, lit: [], hinge: false };
+  const show: Show = { style: "rounded-cube", color: "#e5472b", face: true, clock: true, nod: true, button: false, parts: [], min: null, progress: null, wired: 8, bare: false, strands: null, about: null, hot: null, lit: [], hinge: false, power: true };
   const now0 = performance.now();
   const act = {
     nodAt: NEVER, happyTo: 0, msg: "", msgTo: 0, wake: 0, apart: 0, apartTo: 0, open: 0, openTo: 0, look: 0, lookY: 0, eye: [0, 0] as [number, number], eyeTo: 0,
@@ -243,7 +245,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     look.sketch.uniforms.lo.value = none ? -1 : h;
     look.sketch.uniforms.hi.value = drawn >= 1 ? 400 : drawn * (r.top + 12);
     blob.visible = !none;
-    cable.visible = !on && !none && act.apart < 0.02 && !show.bare;
+    cable.visible = show.power && !on && !none && act.apart < 0.02 && !show.bare;
   }
 
   function pose(r: Robot, now: number) {
@@ -338,7 +340,7 @@ export function createStage(canvas: HTMLCanvasElement, opts: StageOptions) {
     const blink = t % 3.7;
     const open = now < act.wake + 420 ? smooth(clamp((now - act.wake) / 420)) : still ? 1 : blink > 3.55 ? Math.abs((blink - 3.625) / 0.075) : 1;
     return {
-      off: now <= act.wake,
+      off: now <= act.wake || !show.power,
       face: show.face,
       time: show.clock || !show.face ? clockText(show.min ?? d.getHours() * 60 + d.getMinutes()) : "",
       msg: now < act.msgTo ? act.msg : "",

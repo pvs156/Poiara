@@ -15,7 +15,10 @@ export const mayBeBuilt = (doc: ProjectDoc): boolean => AFTER_INSTALL.includes(d
 
 /** Built: installed from the app, or the guide reached the install step. A built design is never changed. */
 export function isBuilt(doc: ProjectDoc): boolean {
-  return Boolean(doc.installedAt) || doc.guide.completed.some((id) => BUILT_STEPS.includes(id));
+  // Today's board gets its software first, and only then goes into the body (src/guide/kitSteps.ts).
+  const boardFirst = doc.parts.some((l) => l.partId === "esp32s3-waveshare");
+  const after = (id: string) => BUILT_STEPS.includes(id) || (boardFirst && (["board", "amp", "power-check"].includes(id) || id.startsWith("wire-")));
+  return Boolean(doc.installedAt) || doc.guide.completed.some(after);
 }
 
 /** How a design's parts are placed: "legacy" is the hand-written layout built bots have, "zones" the placer. */

@@ -18,6 +18,8 @@ import { AMP, ARMS, at, BOARD, boxIn, BUTTON, BUZZER, CLAMP, clampFrame, DRAWER,
 const solid = (b: AABB) => block(b.min, b.max);
 /** Screw holes: one the thread goes through, one it bites in. */
 const HOLE = 1.2, PILOT = 0.9;
+/** How wide each of the Pod's two runners is (mm). */
+const RUNNER = 12;
 
 
 type Kit = { k: KitLayout; p: ShellParams };
@@ -229,7 +231,10 @@ function buildBack({ k, p }: Kit): Shape3D {
   }
   if (k.amp) back = back.fuse(fork(k.amp, AMP.w, AMP.t, 3, 13, AMP.base + 0.5, false)) as Shape3D;
   const zu = zb - BOARD.usbMid;
-  return back.cut(block([-D.usbW / 2, hd - W - 0.01, zu - D.usbH / 2], [D.usbW / 2, hd + 1, zu + D.usbH / 2])) as Shape3D;
+  // The cable's plug is thicker than the port: it goes through the plate and, up to the port, into the drawer's floor.
+  return back
+    .cut(block([-D.usbW / 2, hd - W - 0.01, zu - D.usbH / 2], [D.usbW / 2, hd + 1, zu + D.usbH / 2]))
+    .cut(block([-D.usbW / 2, k.boardY[1] + 0.5, zu - 3.7], [D.usbW / 2, hd - W, zu + D.usbH / 2])) as Shape3D;
 }
 
 function buildClamp(f: Frame): Shape3D {
@@ -265,7 +270,12 @@ function buildPod(kit: Kit): Shape3D {
     .cut(seam(p, outer, hd - W - SEAM.w))
     .cut(skin(p, W).intersect(block([-p.width, -hd + POD_FRONT, -10], [p.width, hd + 1, 300])) as Shape3D)
     .cut(block([-p.width, hd - W, -10], [p.width, hd + 1, 300])) as Shape3D;
-  for (const s of [-1, 1]) body = body.fuse(cylZ(POD.footD / 2, 0, f + 0.4, s * (POD.footGap / 2 + POD.footD / 2 - 10), 0)) as Shape3D;
+  // Two runners from front to back: on two round feet in the middle it tipped over at a touch. Their front end leans at 45°, so they print without supports.
+  const runOut = Math.max(20, hw - Math.max(p.cornerRadius, W) - 4), runFrom = -hd + edgeOf(p) + 0.5;
+  for (const s of [-1, 1]) {
+    const x = [s * runOut, s * (runOut - RUNNER)].sort((a, b) => a - b);
+    body = body.fuse(prism(0, [[runFrom, f + 0.4], [runFrom + f + 0.4, 0], [hd - W - 1, 0], [hd - W - 1, f + 0.4]], x[0], x[1])) as Shape3D;
+  }
   // The stub, wider inside for the cap's flange.
   body = body.fuse(cylZ(POD.stubD / 2, top - 2, top + STUB.h, 0, 0)) as Shape3D;
   if (k.button) body = body.cut(cylZ(STUB.bore, top - W - 3, top + STUB.h - STUB.lid, 0, 0)).cut(cylZ(STUB.wide, top - W - 3, top + STUB.wideTo, 0, 0)).cut(cylZ(STUB.hole, top + STUB.h - STUB.lid - 0.1, top + STUB.h + 1, 0, 0)) as Shape3D;

@@ -125,7 +125,7 @@ describe("poiara.ino calls the hooks where the contract says", () => {
 
 describe("mod_buzzer.h", () => {
   const buzzer = hostCpp("tests/v1/foundation/host/buzzer_host.cpp", { arduinoJson: false });
-  const beepBeep = "tone:2400 off tone:2400 off";
+  const beepBeep = "tone:4000 off tone:4000 off";
   describeHost(buzzer, "the buzzer pin, pass by pass", () => {
     it("setting it up attaches the pin and makes no sound: the greeting is poiara.ino's, behind the startup rule", () => {
       expect(buzzer.run("setup").stdout).toBe("attach | pin=0");
@@ -134,7 +134,7 @@ describe("mod_buzzer.h", () => {
       expect(buzzer.run("alert").stdout).toBe(`${beepBeep} | pin=0`);
     });
     it("a tone that is sounding when quiet hours start is switched off at once, and stays off", () => {
-      expect(buzzer.run("quiet-mid-beep").stdout).toBe("tone:2400 off | pin=0");
+      expect(buzzer.run("quiet-mid-beep").stdout).toBe("tone:4000 off | pin=0");
     });
     it("an alert that starts in quiet hours makes no sound", () => {
       expect(buzzer.run("quiet-from-start").stdout).toBe(" | pin=0".trim());
@@ -143,7 +143,7 @@ describe("mod_buzzer.h", () => {
       expect(buzzer.run("quiet-ends").stdout).toBe(`${beepBeep} | pin=0`);
     });
     it("dismissing mid-beep switches the tone off", () => {
-      expect(buzzer.run("dismiss").stdout).toBe("tone:2400 off | pin=0");
+      expect(buzzer.run("dismiss").stdout).toBe("tone:4000 off | pin=0");
     });
   });
 });

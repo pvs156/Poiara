@@ -8,6 +8,7 @@ import type { OwnedItem } from "@/inventory/types";
 import type { PartLine, ProjectDoc } from "@/model/project";
 import { buildRevisionOf } from "@/model/v1/revision";
 import { acquiredQty } from "@/model/v1/sourcing";
+import { counterTable } from "./counter";
 import { changeText, purchaseChanges } from "./changes";
 import { partDrawing } from "./drawing";
 import { quantityText, specFor } from "./need";
@@ -74,6 +75,7 @@ h1{margin:0}h2{font-size:1.1rem;margin:0}h3{font-size:.85rem;margin:10px 0 2px}u
 section{page-break-inside:avoid;break-inside:avoid;border-top:1px solid #e4ddd0;padding:14px 0}
 input{width:16px;height:16px;vertical-align:-2px}.checks{list-style:none;padding:0}.meta,.line{color:#6b645a}a{color:#c2502b}
 .cols{display:flex;gap:20px;align-items:flex-start}.cols>div:first-child{flex:1}.pic svg{max-width:100%;height:auto;display:block}
+table{border-collapse:collapse;font-size:.88rem;margin:8px 0 24px}td,th{border:1px solid #d8d0c2;padding:5px 7px;text-align:left;vertical-align:top}tr{break-inside:avoid}
 .bad{background:#fdecec;color:#9b2c2c;padding:8px 12px;border-radius:8px}
 @media (max-width:640px){.cols{flex-direction:column}}
 @media print{body{margin:0;font-size:12px}a{color:inherit}.pic svg{width:220px}}
@@ -82,6 +84,7 @@ input{width:16px;height:16px;vertical-align:-2px}.checks{list-style:none;padding
 <p class="meta">Made on ${esc(dateText(createdAt, timeZone))} · Design version ${buildRevisionOf(doc)}</p>
 <p>This list belongs to that design version. If you change the design, download it again. The sizes are nominal and the links are searches: compare each listing with the points below before you buy.</p>
 ${changes.length ? `<div class="bad" data-changes><b>The design changed after you bought these:</b><ul>${changes.map((c) => `<li>${esc(getPart(c.partId).name)}. ${esc(changeText(c).title)}. ${esc(changeText(c).detail)}</li>`).join("")}</ul></div>` : ""}
+${counterTable(doc)}
 ${doc.parts.map((l) => partSection(l, input)).join("\n")}
 <section data-extras>
 <h2>Tools and supplies</h2>

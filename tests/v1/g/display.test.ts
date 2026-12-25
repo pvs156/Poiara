@@ -2,14 +2,17 @@
 import { it, expect } from "vitest";
 import { settingsFor, type DisplayKind } from "@/firmware/settings";
 import type { FeatureId } from "@/model/ids";
-import { drawView, SCREEN_SIZE, type Pen } from "@/sim/screen";
+import { drawView, SCREEN_SIZE, type Pen, type PenColor } from "@/sim/screen";
 import type { ScreenView } from "@/sim/types";
 import { describeHost, hostCpp } from "../_kit/hostCpp";
+import { rgb565 } from "../../../scripts/build-emoji";
 import { olderWith as designWith } from "../_kit/docs";
 
 const host = hostCpp("tests/v1/g/host/display_host.cpp", { flags: ["-I", "tests/v1/g/host/shim"] });
 const KINDS = Object.keys(SCREEN_SIZE) as DisplayKind[];
 const LETTER = [0, 10, 14, 26];
+/** A colour the way the fake screens name it. */
+const ink = (c: PenColor) => (c.startsWith("#") ? `#${rgb565(c)}` : c);
 
 function onBot(kind: DisplayKind, features: FeatureId[], ...state: string[]): string[] {
   const s = settingsFor(designWith(features, "pod"), { timeZone: "UTC" });
@@ -22,8 +25,9 @@ function inBrowser(kind: DisplayKind, view: ScreenView): string[] {
   const did: string[] = [];
   const pen: Pen = {
     width: (s, size) => s.length * LETTER[size],
-    box: (x, y, w, h, r, c) => void did.push(`box ${x},${y} ${w}x${h} r${r} ${c}`),
-    disc: (x, y, r, c) => void did.push(`disc ${x},${y} r${r} ${c}`),
+    box: (x, y, w, h, r, c) => void did.push(`box ${x},${y} ${w}x${h} r${r} ${ink(c)}`),
+    disc: (x, y, r, c) => void did.push(`disc ${x},${y} r${r} ${ink(c)}`),
+    tri: (a, b, c, d, e, f, k) => void did.push(`tri ${a},${b} ${c},${d} ${e},${f} ${ink(k)}`),
     text: (x, y, s, size) => void did.push(`text ${x},${y} ${size} ${s}`),
   };
   drawView(pen, view, kind, { ms: 1000, blinkS: 5 });
@@ -41,6 +45,9 @@ const CASES: [string, FeatureId[], string[], ScreenView][] = [
   ["the same under a face", ["clock", "face"], ["note=time not set"], { ...home, face: true, clock: "syncing time...", note: "time not set" }],
   ["a rule's message", ["clock"], ["clock=09:05", `alert=|${LONG}`], { kind: "alert", title: "", text: LONG, face: false }],
   ["a rule's message with a smile", ["clock"], ["clock=09:05", "alert=|Well done", "face"], { kind: "alert", title: "", text: "Well done", face: true }],
+  ["an emoji over the words", ["clock"], ["clock=09:05", "alert=|💧 Drink some water, it is time now"], { kind: "alert", title: "", text: "💧 Drink some water, it is time now", face: false }],
+  ["emoji in place of the smile and the title", ["clock"], ["clock=09:05", "alert=Reminder|☀️ Good morning ☕", "face"], { kind: "alert", title: "Reminder", text: "☀️ Good morning ☕", face: true }],
+  ["three emoji and no words", ["clock"], ["clock=09:05", "alert=|🎉🎂😊🔥"], { kind: "alert", title: "", text: "🎉🎂😊🔥", face: false }],
   ["a reminder", ["clock"], ["clock=09:05", "alert=Reminder|Call home"], { kind: "alert", title: "Reminder", text: "Call home", face: false }],
   ["an alarm without words", ["clock"], ["clock=09:05", "alert=Alarm|Press the button to stop"], { kind: "alert", title: "Alarm", text: "Press the button to stop", face: false }],
   ["a smile on a bot without a face", ["clock"], ["clock=09:05", "smile"], { kind: "smile" }],

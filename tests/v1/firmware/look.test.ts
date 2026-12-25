@@ -116,8 +116,8 @@ describeHost(display, "the test picture on the bot's screen", () => {
     expect(shown("wifi=On your phone", "alert=Reminder|Call home")).toContain("Call home");
   });
   it("starts with the maker's settings: landscape, blue first, not inverted; a correction changes only its own part", () => {
-    expect(shown("look=8")).toContain("rotation 1 rgb 0 invert 1");
-    expect(shown("look=5")).toContain("rotation 3 rgb 1 invert 0");
+    expect(shown("look=8")).toContain("rotation 3 rgb 0 invert 1");
+    expect(shown("look=5")).toContain("rotation 1 rgb 1 invert 0");
   });
 });
 

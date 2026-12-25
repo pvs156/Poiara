@@ -55,6 +55,7 @@ struct HostScreen : Screen {
   void fillRoundRect(int, int, int, int, int, uint16_t) override {}
   void fillRect(int, int, int, int, uint16_t) override {}
   void fillCircle(int, int, int, uint16_t) override {}
+  void fillTriangle(int, int, int, int, int, int, uint16_t) override {}
   void text(int, int, const char*, uint8_t) override {}
   int textWidth(const char*, uint8_t) override { return 0; }
   void flush() override {}

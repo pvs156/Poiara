@@ -7,6 +7,7 @@ import { getPart } from "@/catalog/parts";
 import { partSpec } from "@/catalog/partSpecs";
 import { bomRows } from "@/derive/selectParts";
 import { buildGuide } from "@/guide/steps";
+import { EMOJI_LIST, EMOJI_SHOWN } from "@/emoji/text";
 import type { FeatureId } from "@/model/ids";
 import type { ProjectDoc } from "@/model/project";
 import { TEMPLATES } from "@/catalog/templates";
@@ -24,6 +25,7 @@ const BUYING = `Every part in the parts list has a link to a shop, ${SHOPS}. Poi
 const COST = `Parts for one robot usually come to about $${USUAL_COST.from} to $${USUAL_COST.to} (US prices, before shipping and plastic).`;
 const LACKS = "It can't play music or videos, show the weather or news, control lights or work with Alexa or Google Home, see (no camera), drive around, or be worn. It stands on a desk.";
 const MOVES_NOT = "No, it can't move around, follow you or carry things. It stands on a desk and stays plugged in.";
+const EMOJI_FACT = `Its screen shows short messages in plain letters, with up to ${EMOJI_SHOWN} emoji above the words. It can draw these: ${EMOJI_LIST}`;
 const ONE_COLOUR = "The whole body is one colour of plastic.";
 const NOBODY_YET = "Nobody has put one of these designs together yet, so nothing about building it is tested.";
 
@@ -41,7 +43,7 @@ export function privacyFact(on: readonly FeatureId[]): string {
 }
 
 /** The facts for the model, one a line. `on`: this design's features. */
-export const factLines = (on: readonly FeatureId[]): string[] => [WIFI, POWER, POWER_CUT, privacyFact(on), BUYING, COST, LACKS, ONE_COLOUR, NOBODY_YET, ...(NODDING_CAN_BE_BUILT ? [] : [`Nodding: ${NODDING_NOTE}`])];
+export const factLines = (on: readonly FeatureId[]): string[] => [WIFI, POWER, POWER_CUT, privacyFact(on), BUYING, COST, LACKS, EMOJI_FACT, ONE_COLOUR, NOBODY_YET, ...(NODDING_CAN_BE_BUILT ? [] : [`Nodding: ${NODDING_NOTE}`])];
 
 /** What building this one takes, from the design itself. */
 function buildingFact(doc: ProjectDoc): string {
@@ -63,6 +65,7 @@ const costFact = (doc: ProjectDoc): string => (doc.parts.length ? `The parts for
 
 const SAFE = /^(?!.*\b(?:data|passwords?|wi-?fi|privacy|private|recordings?|voice|account)\b).*\b(?:safe|safely|safety|dangerous|fire|overheat\w*|electrocut\w*)\b/i;
 const ANSWERS: [RegExp, (doc: ProjectDoc, on: FeatureId[]) => string][] = [
+  [/\bemojis?\b|\bemoticons?\b/i, () => EMOJI_FACT],
   [/\b(?:it|he|she|(?:ro)?bot)\s+(?:also\s+)?(?:follow\s+(?:me|us|him|her|them)|fly|walk|drive|roll|climb|swim|move\s+around|(?:bring|fetch|carry)\s+(?:me|us|my|the|things))\b/i, () => MOVES_NOT],
   [/\b(?:no|not|don'?t|dont|without|haven'?t|need|lack|borrow)\b[^.?!]*\bprinter\b|\bprint(?:ing)?\s+(?:service|shop)\b/i, () => NO_PRINTER],
   [SAFE, () => SAFETY],

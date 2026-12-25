@@ -33,10 +33,12 @@ export type Template = {
 /** What both Pod templates need besides the parts list. The parts list has the charger. */
 const POD_EQUIPMENT = [
   // Its own pieces need this much (tests/promise/front/figures.test.ts builds and measures them).
-  "3D printer with a bed of at least 149 × 149 mm and 109 mm of height, and PLA",
+  "3D printer with a bed of at least 148 × 148 mm and 109 mm of height, and PLA",
   "Small Phillips screwdriver",
   "Flush cutters or pliers",
-  "Hot glue",
+  "Hot glue gun with a glue stick",
+  "Foam tape",
+  "Small file or sandpaper",
   "Calipers, or a ruler with millimetres",
   "USB-C cable that carries data",
   "Computer with Chrome or Edge",

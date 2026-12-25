@@ -88,7 +88,7 @@ tfoot td { font-weight: 700; border: 0; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid #0002; }
 .swatch.red { background: #e53e3e; } .swatch.black { background: #1a1a1a; } .swatch.blue { background: #3182ce; }
 .swatch.yellow { background: #ecc94b; } .swatch.orange { background: #dd6b20; } .swatch.green { background: #38a169; }
-.swatch.purple { background: #8a63c4; } .swatch.white { background: #fff; border-color: #0006; }
+.swatch.purple { background: #8a63c4; } .swatch.brown { background: #7a4f32; } .swatch.grey { background: #8b9099; } .swatch.white { background: #fff; border-color: #0006; }
 .wiring { overflow-x: auto; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 .wiring svg { width: 100%; height: auto; display: block; }
 
