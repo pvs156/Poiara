@@ -17,7 +17,7 @@ const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this 
 
 /** Under a picture that is not how the thing is held or lies. The bodies for the current parts only. */
 const UNDER = (s: GuideStep, kit: boolean): string =>
-  !kit ? "" : s.id === "print" ? "The finished look, not the way it lies in the printer." : s.id.startsWith("wire-") || s.id === "power-check" ? "Shown cut open, to see where the wires end up. You work from the open back." : "";
+  !kit ? "" : s.id === "kit" ? "A look inside, to see where the parts end up." : s.id === "print" ? "The finished look, not the way it lies in the printer." : s.id.startsWith("wire-") ? "Shown cut open, to see where the wires end up. You work from the open back." : s.id === "power-check" ? "Shown cut open. The screen first shows the name of its Wi-Fi: the eyes and the time come once it is on yours." : "";
 
 /**
  * A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. `withFirmware`: the pack

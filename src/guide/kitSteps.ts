@@ -115,7 +115,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
     section: 4,
     title: "Put in the button",
     instructions: [
-      "Push the button's cable into the white socket on its small board until it clicks. It goes in only one way.",
+      "Take the separate cable with three female plugs, not one from the button's pack. Push it into the white socket on the button's small board until it clicks. It goes in only one way.",
       `${pod ? "Turn the button holder so the wide shallow dish faces up. Lay the button's board over the dish" : "Lay the button's board on the tower of the neck piece"}: cap up, white socket ${pod ? "on the side of the holder's two ears" : "to the back"}.`,
       "Fix it with two small screws through the holes in its board. Don't overtighten.",
       ...(pod ? ["Lay the body on its front. Bring the holder in from the open back and slide it against the wall at the top, so the cap pokes out of the hole on top.", "Fix the holder's two ears to the ribs under the roof with two small screws, from the open back.", "Press the cap from outside: it should click and come back."] : ["Press the cap: it should click and come back."]),
@@ -132,7 +132,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       "Take a photo of the labels next to the white socket on the screen's back: you wire by them later.",
       "Push the screen's cable into the white socket on its back until it clicks. It goes in only one way.",
       ...(pod
-        ? ["Lay the body on its front, its top away from you.", "Peel the film off the glass, and don't touch the glass after that.", "Lay the screen in with its glass down, its cable on your left, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Put the screen clamp over its top edge and fix it with two small screws.", "Move the screen a little with a finger. If it rattles, take the clamp off, stick a piece of foam tape where it presses on the screen, and put it back."]
+        ? ["Lay the body on its front, its top away from you.", "Peel the film off the glass, and don't touch the glass after that.", "Lay the screen in with its glass down, its cable on your left, and its top edge a little high.", "Slide it down until its lower edge is under the lip.", "Hold the screen clamp with its raised bar down. The bar hooks over the screen's top edge, just outside it; the two holes are further out, over their posts. Fix it with two small screws.", "Move the screen a little with a finger. If it rattles, take the clamp off, stick a piece of foam tape where it presses on the screen, and put it back."]
         : ["Peel the film off the glass, and don't touch the glass after that.", "Hold the screen against the front of the neck piece, glass to the front, its socket on the right as seen from the front.", "The four brass posts on its back go round the neck piece's arms. Hold it there: the head keeps it in place in the next step."]),
     ],
     needs: ["The screen and the cable from its box", ...(pod ? [screws(2), DRIVER, "Foam tape"] : [])],
@@ -202,7 +202,7 @@ export function kitGuide(p: ProjectDoc, wifi: Pick<GuideStep, "instructions" | "
       "Turn the board over: pins up, USB port towards you.",
       "Lay it on the shelf a few millimetres away from the plate. Then push it towards you until its edge is under the lip and the USB port shows in the opening.",
       "Check that its far end lies on both rests. If it hangs short of them, move it back a little, away from the plate.",
-      "Put the board clamp over its other end and fix it with two small screws.",
+      "Hold the board clamp with its raised bar down. The bar hooks over the board's far end, just outside it; the two holes are further out, over their posts. Fix it with two small screws.",
       "Try the USB cable, with its other end in nothing: it should go in straight from outside. Take it out again: no cable is in while you wire.",
     ],
     needs: ["The board", screws(2), DRIVER, "USB-C data cable"],

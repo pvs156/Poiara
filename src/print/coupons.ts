@@ -34,7 +34,8 @@ const support = (styleId: StyleId, id: CouponId): string =>
 
 /** The same places in the bodies for the current parts. */
 const TRY_KIT: Partial<Record<CouponId, string>> = {
-  "screen-mount": "lay your screen in, glass down, its top edge a little high, and slide it under the lip. Then screw screen-clamp over its top edge. The picture area should line up with the window.",
+  "board-end": "lay the far end of your board on it, pins up. Put board-clamp over it, its raised bar down and just outside the board's end, the two holes further out, and turn two of your screws in. They should bite without splitting it, and the board should not move.",
+  "screen-mount": "lay your screen in, glass down, its top edge a little high, and slide it under the lip. Then screw screen-clamp over its top edge, its raised bar down and just outside the edge, the two holes further out. The picture area should line up with the window.",
   "board-corner": "with your board's pins up, push its USB end under the lip. The port should show in the opening, and a USB-C cable should go in straight.",
 };
 

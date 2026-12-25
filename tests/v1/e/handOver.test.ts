@@ -6,6 +6,7 @@ import { buildGuide } from "@/guide/steps";
 import { guideLook } from "@/ui/guide/look";
 import { getPart } from "@/catalog/parts";
 import { printPrep } from "@/print/prep";
+import { couponLines } from "@/print/coupons";
 import { settingsText } from "@/print/settingsText";
 import { printShopHtml } from "@/print/shopSheet";
 import { piecesOf } from "@/geometry/styles";
@@ -57,6 +58,9 @@ describe("the guide", () => {
     expect(words("board")).toMatch(/far end lies on both rests/);
     expect(step("power-check").instructions[0]).toMatch(/^Check that the USB cable is out/);
     expect(words("button")).toMatch(/wide shallow dish faces up/);
+    expect(step("button").instructions[0]).toMatch(/three female plugs, not one from the button's pack/);
+    for (const id of ["screen", "board"]) expect(words(id), id).toMatch(/raised bar.*two holes/);
+    expect(words("wifi")).toMatch(/Save settings/);
     expect(words("kit")).toMatch(/buzzer/);
     expect(step("print").needs).toContain("Flush cutters or pliers");
   });
@@ -65,6 +69,8 @@ describe("the guide", () => {
     const section = (title: string) => html.split("<section").find((s) => s.includes(title))!;
     expect(section("Print the body")).toMatch(/not the way it lies in the printer/);
     for (const t of ["Wire the buzzer", "Wire the screen and button", "Check the wires and switch it on"]) expect(section(t), t).toMatch(/cut open/);
+    expect(section("Check your kit")).toMatch(/where the parts end up/);
+    expect(section("Check the wires and switch it on")).toMatch(/name of its Wi-Fi/);
     expect(section("Put in the screen")).not.toMatch(/cut open/);
   });
   it("on paper: has the design's name and what it does now, not the first sentence typed, and how to use it", async () => {
@@ -97,6 +103,7 @@ describe("the print shop", () => {
     expect(sheet).toMatch(/Supports:[^<]*button-holder/);
     expect(sheet).toMatch(/board-clamp\.stl<\/b><br>Already in order 1/);
     const settings = settingsText(clock, printPrep(clock, mine.map((name) => ({ name, positions: new Float32Array(9), volume: 1 }))), ["screen-mount", "button-holder"]);
+    for (const c of ["screen-mount", "board-end"]) expect(couponLines("pod", [c as never], "", true), c).toMatch(/raised bar/);
     expect(settings).toMatch(/leave out what you already have/);
     expect(settings).toMatch(/First take the supports out of screen-mount and button-holder/);
     expect(await pack.text("firmware/FLASH.txt")).toMatch(/plug the bare board in/);
