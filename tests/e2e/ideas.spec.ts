@@ -11,7 +11,9 @@ for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["pho
     const box = page.getByRole("textbox", { name: /Message Poiara/ });
     await box.fill("A cute robot that says good morning out loud at 8 am every day");
     await box.press("Enter");
-    await expect(page.getByRole("button", { name: "Build the real one" })).toBeVisible();
+    // The answer is all the next message needs. "Build the real one" also waits for the wires to be drawn in 3D, which
+    // takes about half a minute on a machine with no graphics chip.
+    await expect(page.locator(".msg.assistant").last()).toContainText("On show now");
     vague = true;
     await box.fill("she's a bit deaf so make it easier to notice");
     await box.press("Enter");
