@@ -72,7 +72,7 @@ export function planPictures(doc: ProjectDoc, pieces: BuiltPiece[]): { steps: Re
       sun.position.copy(cam.position).add(new THREE.Vector3(120, -60, 260));
       sun.target.position.copy(mid);
       gl!.render(scene, cam);
-      return gl!.domElement.toDataURL("image/png");
+      return gl!.domElement.toDataURL("image/jpeg", 0.9);
     };
 
     const body = doc.shell.params.color;
