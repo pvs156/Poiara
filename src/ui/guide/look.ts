@@ -23,6 +23,8 @@ export type GuideLook = {
   /** The wires that stand out; null when none is in hand. */
   hot: string[] | null;
   hinge: boolean;
+  /** It has power by now: its cable is in and its screen lit. */
+  power: boolean;
   slides: Slide[];
   nod: boolean;
   view: "side" | "whole" | "back" | "neck" | "apart" | "printer";
@@ -65,6 +67,8 @@ export function guideLook(steps: GuideStep[], index: number, wire?: number): Gui
     draw,
     hot: hinge ? [] : draw.length ? draw : null,
     hinge,
+    // Today's board has its software before it is wired, so it is switched on at the last check of the wires.
+    power: action === "flash" || action === "wifi" || action === "test" || (step.id === "power-check" && soFar.some((s) => s.action === "flash")),
     slides,
     nod: action === "test" && scene.anim.some((a) => a.kind === "rotate"),
     view: printing ? "printer" : loose && !kit ? "apart" : hinge || step.id === "strain-relief" ? "neck" : closing ? "back" : closed ? "whole" : "side",

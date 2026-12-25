@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildPack } from "@/export/buildPack";
 import { buildGuide } from "@/guide/steps";
+import { guideLook } from "@/ui/guide/look";
 import { getPart } from "@/catalog/parts";
 import { printPrep } from "@/print/prep";
 import { printShopHtml } from "@/print/shopSheet";
@@ -39,6 +40,17 @@ describe("the guide", () => {
     expect(words("screen")).toMatch(/foam tape/);
     expect(words("wifi")).toMatch(/back on your home Wi-Fi/);
   });
+  it("needs nothing from a picture that the words don't say: how things lie, what order, what is still off", () => {
+    expect(words("print")).toMatch(/Fit test first/);
+    expect(words("screen")).toMatch(/photo of the labels/);
+    expect(words("wire-buzzer-ps1240")).toMatch(/Stand the body up, its open back towards you/);
+    const wifi = step("wifi").instructions;
+    expect(wifi.findIndex((l) => /back on your home Wi-Fi/.test(l))).toBeLessThan(wifi.findIndex((l) => /^Open the address/.test(l)));
+    expect(words("power-check")).toMatch(/two short beeps/);
+    const look = (id: string) => guideLook(steps, steps.findIndex((s) => s.id === id));
+    for (const id of ["kit", "sound", "wire-buzzer-ps1240", "wire-ips-2.4-ili9341"]) expect(look(id).power, id).toBe(false);
+    for (const id of ["power-check", "wifi", "test"]) expect(look(id).power, id).toBe(true);
+  });
   it("on paper: has the design's name and what it does now, not the first sentence typed, and how to use it", async () => {
     const html = await (await packed()).text("guide.html");
     expect(html).toContain("<h1>Desk clock</h1>");
@@ -60,6 +72,11 @@ describe("the print shop", () => {
     for (const w of [/green/i, /#4e8a5b/i, /black/i, /PLA/, /0\.2 mm/, /millimet/, /supports/i, /don.t (rotate|turn)/i]) expect(html).toMatch(w);
     const sheet = printShopHtml({ doc: clock, prep: printPrep(clock, mine.map((name) => ({ name, positions: new Float32Array(9), volume: 1 }))), designName: "x", coupons: ["screen-mount", "board-clamp"], pictures: {} });
     expect(sheet).toMatch(/Order 1[\s\S]*print\/coupons[\s\S]*screen-mount\.stl[\s\S]*Order 2/);
+    expect(sheet).toMatch(/screen-mount\.stl: with supports/);
+    // Its dish for the solder is a flat bridge of 20 × 25 mm, 2 mm above the bed: sagging, the button would not lie flat.
+    expect(sheet).toMatch(/<b>button-holder\.stl<\/b>(?:(?!<\/tr>).)*<td>yes<\/td>/);
+    expect(sheet).toMatch(/<b>back\.stl<\/b>(?:(?!<\/tr>).)*<td>no<\/td>/);
+    expect(sheet).toMatch(/Supports:[^<]*button-holder/);
     expect(sheet).toMatch(/board-clamp\.stl<\/b><br>Already in order 1/);
     expect(await pack.text("START-HERE.txt")).toContain("print/PRINT-SHOP.html");
   });

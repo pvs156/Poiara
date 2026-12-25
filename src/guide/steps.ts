@@ -120,6 +120,7 @@ function wifiStep(p: ProjectDoc): Pick<GuideStep, "instructions" | "needs"> {
       "Pick your home Wi-Fi, type its password and tap Connect. Use 2.4 GHz Wi-Fi. The password stays on the bot: Poiara never sees it.",
       screen ? "The bot does not restart. Its screen says Connected and shows its address: write it down." : "The bot does not restart. It prints Connected and its address in its log: write it down.",
       "Setup closes after 15 minutes. Unplug the bot and plug it in again to reopen it.",
+      "Put your phone back on your home Wi-Fi, if it didn't go back by itself.",
       "Open the address on your phone and pick your city, to set the bot's time zone.",
       ...(screen ? ["Picture wrong? Show the test picture on the bot's page. TOP LEFT should be at the top left, and each colour should match its name. If not, use the corrections there."] : []),
       "To change Wi-Fi later, plug the bot in three times, each for less than 10 seconds.",

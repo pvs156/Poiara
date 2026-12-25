@@ -82,7 +82,7 @@ export function looks(plan: Plan, pod: boolean): PlanLook[] {
       up: [0, 0, 1],
     });
   }
-  // The software goes on the board alone, on the table (src/guide/kitSteps.ts).
-  if (thing.has(KIT_BOARD)) out.push({ step: "flash", things: [{ id: KIT_BOARD, off: [0, 0, 0], hand: false }], through: [], arrows: [], from: [0.6, -1, 0.9], up: [0, 0, 1] });
+  // The software goes on the board alone (src/guide/kitSteps.ts): its USB port and small buttons up, as it lies on the table.
+  if (thing.has(KIT_BOARD)) out.push({ step: "flash", things: [{ id: KIT_BOARD, off: [0, 0, 0], hand: false }], through: [], arrows: [], from: [0.6, 1, -0.9], up: [0, 0, -1] });
   return out;
 }

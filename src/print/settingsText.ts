@@ -2,7 +2,7 @@
 import { colourName } from "@/model/plastics";
 import type { CouponId } from "@/geometry/coupons";
 import { measureFirst, measureLine } from "@/geometry/kit/measure";
-import { isKit } from "@/geometry/kit/layout";
+import { isKit, KIT_BUTTON } from "@/geometry/kit/layout";
 import { BOARD_LIFT, PIN_DEPTH, STYLES, edgeOf } from "@/geometry/styles";
 import { PRESET_NOTE, isCustom } from "@/catalog/printers";
 import type { ProjectDoc } from "@/model/project";
@@ -13,10 +13,11 @@ import { ASSUMED_BED, formatSize, namedBed, tooBigText, type Prep } from "./prep
 import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3, unknownPrinter } from "./profile";
 
 /** The current bodies: every holder inside is drawn to print by itself; what is left is on the outside, or a wide flat roof. */
-function kitSupports({ shell }: Pick<ProjectDoc, "shell">): string {
+function kitSupports({ shell, parts }: Pick<ProjectDoc, "shell" | "parts">): string {
   if (!STYLES[shell.styleId].nods)
     return `on for the body, from the bed only. It prints on its face. The supports go under the shallow recess round the
 screen, 2 mm above the bed, and under the button's ring on the outside. Nothing inside needs any.
+The fit-test piece screen-mount has the same recess: supports on for it too.${parts.some((p) => p.partId === KIT_BUTTON) ? "\nOn for button-holder as well, under the wide dish 2 mm above the bed: the button has to lie flat on it." : ""}
 The other pieces: off.`;
   const e = edgeOf(shell.params);
   return `on for the head and the body, under their flat roofs only: each is about ${(shell.params.width - Math.max(4, 2 * e)).toFixed(0)} mm across, more

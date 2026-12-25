@@ -73,7 +73,8 @@ Do these in this order:
 
 1. Buy the electronics: parts/shopping-checklist.html. Its first page is a table to show in a store.
 2. Measure what the guide's first step names, before you print anything.
-3. Print the small fit-test pieces in print/coupons, and try your parts in them.
+3. Print the small fit-test pieces in print/coupons, and try your parts in them:
+   "Fit test first" in print/PRINT-SETTINGS.txt says how.
 4. Print the rest. Your own printer: print/PRINT-SETTINGS.txt. A print shop: give them the print folder,
    and print/PRINT-SHOP.html, which is the order on one page.
 5. Build it: open guide.html in a browser. It has every step, in order, and it can be printed.

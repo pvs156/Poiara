@@ -30,6 +30,6 @@ export function pose(stage: Stage, look: GuideLook, doc: ProjectDoc, { near = fa
   stage.open(look.inside ? 1 : 0);
   stage.explode(look.apart ? 1 : 0);
   stage.bed(look.printing);
-  const { parts, lit, bare, hot, hinge } = look;
-  return stage.set({ ...showOf(doc), button: parts.some((id) => id.startsWith("button-")), parts, lit, bare, hot, hinge, min: alive ? null : SHOWN_MIN }).catch(() => {});
+  const { parts, lit, bare, hot, hinge, power } = look;
+  return stage.set({ ...showOf(doc), button: parts.some((id) => id.startsWith("button-")), parts, lit, bare, hot, hinge, power, min: alive ? null : SHOWN_MIN }).catch(() => {});
 }

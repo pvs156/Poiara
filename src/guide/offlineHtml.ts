@@ -25,7 +25,7 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
       // Drawn from the design, so it is there whether or not the step was ever opened in the browser.
       const pins = wiredPins(p, s);
       const drawing = pins.length
-        ? `<div class="svg" role="img" aria-label="Wiring: ${esc(s.title)}">${wiringSvg(p.parts.filter((x) => isBoard(x.partId) || pins.some((w) => w.partId === x.partId)), pins, p.pins)}</div>`
+        ? `<div class="svg" role="img" aria-label="Wiring: ${esc(s.title)}">${wiringSvg(p.parts.filter((x) => isBoard(x.partId) || pins.some((w) => w.partId === x.partId)), pins, p.pins)}</div><p class="needs">Drawn in the order you plug the wires in. On a part itself the labels are in another order: go by their names.</p>`
         : "";
       const tools = toolsFor(s);
       const needs = otherNeeds(s);
