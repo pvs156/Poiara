@@ -91,6 +91,7 @@ class TftScreen : public Screen {
   void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) override { g().fillRoundRect(x, y, w, h, r, c); }
   void fillRect(int x, int y, int w, int h, uint16_t c) override { g().fillRect(x, y, w, h, c); }
   void fillCircle(int x, int y, int r, uint16_t c) override { g().fillCircle(x, y, r, c); }
+  void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, uint16_t c) override { g().fillTriangle(x1, y1, x2, y2, x3, y3, c); }
   void font(uint8_t size) {
     g().setFont(size >= 3 ? &fonts::FreeSansBold24pt7b : size == 2 ? &fonts::FreeSansBold12pt7b : &fonts::FreeSans9pt7b);
     g().setTextDatum(lgfx::baseline_left);

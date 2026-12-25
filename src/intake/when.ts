@@ -2,6 +2,7 @@
  * Scheduled messages in a sentence: "reminds me to stretch at 3 pm on weekdays" → the rule that does it. Pure.
  * What had to be guessed is listed, so the reply can say so; a time that can't be told is a draft, never a guess that runs.
  */
+import { cutText, screenText } from "@/emoji/text";
 import { hour12 } from "@/behavior/say";
 import { toHhMm } from "@/behavior/schedule";
 import type { Action, When } from "@/model/v1/behavior";
@@ -215,7 +216,7 @@ export function messageFrom(words: string): string {
   let s = words
     .replace(/[“”]/g, '"')
     .replace(/[‘’]/g, "'")
-    .replace(/[^\x20-\x7e]/g, " ")
+    .replace(/[^\x20-\x7e]+/g, screenText)
     .replace(/^[\s,;:."-]+|[\s,;:."-]+$/g, "")
     .replace(/\s+/g, " ")
     .replace(/^(?:to|about|of|that|with|and|then|please|i\s+(?:should|need\s+to|have\s+to))\s+/i, "")
@@ -223,8 +224,8 @@ export function messageFrom(words: string): string {
     .trim()
     .replace(/^not\s+to\s+/i, "don't ");
   if (JOINERS.test(s)) return "";
-  if (s.length > MESSAGE_MAX) s = s.slice(0, MESSAGE_MAX + 1).replace(/\s+\S*$/, "").slice(0, MESSAGE_MAX);
-  return s ? s[0].toUpperCase() + s.slice(1) : "";
+  if (s.length > MESSAGE_MAX) s = cutText(cutText(s, MESSAGE_MAX + 1).replace(/\s+\S*$/, ""), MESSAGE_MAX);
+  return s.replace(/^((?:\p{Extended_Pictographic}\ufe0f?|\s)*)([a-z])/u, (_, before: string, c: string) => before + c.toUpperCase());
 }
 
 /** "Wake me at 6 with a loud alarm": how, not what. */

@@ -8,7 +8,8 @@ import type { Edit } from "./edits";
 
 const MOVE = /\b(?:move|change|shift|set|make|reschedule|push|switch|update|bring|run|instead|rather|actually|wait|only|sorry)\b/i;
 const NOUN = /\b(?:reminders?|messages?|rules?|schedules?|alerts?|it|that|this|them)\b/i;
-const REMOVE = /\b(?:remove|delete|drop|cancel|get\s+rid\s+of|stop|forget|no\s+longer|any\s*more|(?:do\s+not|don't|never)\s+(?:remind|show|tell|alert|nudge|wake))\b/i;
+/** "A water drop" is a thing, "drop the reminder" an order. */
+const REMOVE = /\b(?:remove|delete|(?<!\b(?:water|rain|tear|eye|a|an|the|one|every)\s)drop|cancel|get\s+rid\s+of|stop|forget|no\s+longer|any\s*more|(?:do\s+not|don't|never)\s+(?:remind|show|tell|alert|nudge|wake))\b/i;
 const ALSO = /\b(?:also|too|as\s+well|add)\b/i;
 /** "From 3 pm to 4 pm", "the 3 pm reminder to 4 pm": the first time is the one it has now. */
 const FROM_TO = /\bfrom\s+(\d[\d:]*\s*(?:[ap]m\b)?|noon|midday|midnight)\s+to\s+(?=\d|noon|midday|midnight)/i;

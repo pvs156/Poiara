@@ -33,6 +33,7 @@ struct LovyanGFX {
   void fillRoundRect(int x, int y, int w, int h, int r, int c) { draw_box(x, y, w, h, r, c); }
   void fillRect(int x, int y, int w, int h, int c) { draw_box(x, y, w, h, 0, c); }
   void fillCircle(int x, int y, int r, int c) { draw_disc(x, y, r, c); }
+  void fillTriangle(int a, int b, int c, int d, int e, int f, int k) { draw_tri(a, b, c, d, e, f, k); }
   void drawString(const char* s, int x, int y) { draw_text(x, y, size, s); }
   int textWidth(const char* s) { return strlen(s) * LETTER[size]; }
 };

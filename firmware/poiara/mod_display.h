@@ -4,6 +4,7 @@
 #include <U8g2lib.h>
 #include "screen.h"
 #include "mod_tft.h"
+#include "emoji_core.h"
 
 U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
@@ -29,6 +30,11 @@ class OledScreen : public Screen {
   void fillCircle(int x, int y, int r, uint16_t c) override {
     ink(c);
     u8g2.drawDisc(x, y, r);
+    ink(1);
+  }
+  void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, uint16_t c) override {
+    ink(c);
+    u8g2.drawTriangle(x1, y1, x2, y2, x3, y3);
     ink(1);
   }
   void font(uint8_t size) { u8g2.setFont(size >= 3 ? u8g2_font_logisoso20_tn : size == 2 ? u8g2_font_7x14B_tf : u8g2_font_6x12_tf); }
@@ -72,8 +78,13 @@ const char* wifi_screen();
 const char* wifi_note();
 bool wifi_holds_screen();
 
+/** One line of draw_wrapped(). */
+static void draw_line(const char* line, int x, int y, uint8_t size, bool centred) {
+  screen->text(centred ? (screen->w() - screen->textWidth(line, size)) / 2 : x, y, line, size);
+}
+
 /** Text wrapped to the screen's width, small unless `size` says otherwise. A word wider than the screen is cut. */
-static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
+static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1, bool centred = false) {
   char buf[160];
   strncpy(buf, str, sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = 0;
@@ -83,7 +94,7 @@ static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
     char next[64];
     snprintf(next, sizeof(next), "%s%s%s", line, line[0] ? " " : "", word);
     if (line[0] && screen->textWidth(next, size) > room) {
-      screen->text(x, y, line, size);
+      draw_line(line, x, y, size, centred);
       y += lineH;
       snprintf(next, sizeof(next), "%s", word);
     }
@@ -92,13 +103,13 @@ static void draw_wrapped(const char* str, int y, int lineH, uint8_t size = 1) {
       strcpy(cut, next);
       size_t n = strlen(cut);
       while (n > 1 && screen->textWidth(cut, size) > room) cut[--n] = 0;
-      screen->text(x, y, cut, size);
+      draw_line(cut, x, y, size, centred);
       y += lineH;
       memmove(next, next + n, strlen(next + n) + 1);
     }
     snprintf(line, sizeof(line), "%s", next);
   }
-  if (line[0]) screen->text(x, y, line, size);
+  if (line[0]) draw_line(line, x, y, size, centred);
 }
 
 /** Line height for small text on this screen. */
@@ -177,10 +188,29 @@ static void draw_note(int y) {
   screen->text(x, y, note, 1);
 }
 
-/** A reminder: its title and words in small text. A rule's message: large, or small under a smiling face. */
+/** The emoji of a message, large and side by side, with its words centred under them. */
+static void draw_emoji_alert(const uint8_t* arts, int count, const char* words) {
+  const int W = screen->w(), H = screen->h();
+  const bool big = H > 64;
+  const int gap = big ? 12 : 4, room = (W - 2 * gap - (count - 1) * gap) / count;
+  const int most = words[0] ? (big ? 112 : 26) : (big ? 170 : 54), size = room < most ? room : most;
+  const int x = (W - count * size - (count - 1) * gap) / 2;
+  const int y = words[0] ? (big ? 10 + (112 - size) / 2 : 0) : (H - size) / 2;
+  for (int i = 0; i < count; i++) drawEmoji(*screen, arts[i], x + i * (size + gap), y, size);
+  if (words[0]) draw_wrapped(words, big ? 154 : 38, big ? 28 : 12, big ? 2 : 1, true);
+}
+
+/**
+ * A reminder: its title and words in small text. A rule's message: large, or small under a smiling face. With emoji in
+ * it, those come first, in place of the title and the face.
+ */
 static void draw_alert(const AlertView& a) {
   const int H = screen->h();
   const bool big = H > 64;
+  uint8_t arts[EMOJI_SHOWN];
+  char words[160];
+  const int emoji = emojiSplit(a.text, arts, words, sizeof(words));
+  if (emoji) return draw_emoji_alert(arts, emoji, words);
   if (a.face) {
     draw_face(*screen, 0, H * 24 / 64, true);
     draw_wrapped(a.text, H * 24 / 64 + (big ? 34 : 12), big ? 22 : 12);

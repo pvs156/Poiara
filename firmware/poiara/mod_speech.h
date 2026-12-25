@@ -2,6 +2,7 @@
 // Spoken reminders and rule messages: each text is fetched once from /api/tts, kept in SPIFFS (Install never writes it),
 // and played from there when it is due. Without a stored file the bot plays the chime only.
 #include <SPIFFS.h>
+#include "emoji_core.h"
 
 static bool speechOn = false;
 
@@ -36,9 +37,12 @@ static bool speech_make_room() {
 /** Fetches and stores one clip. 0: done with this text, or how long to leave the site alone before the next try. */
 static uint32_t speech_fetch(const char* text) {
   String path = speech_path(text);
-  if (SPIFFS.exists(path) || !speech_make_room()) return 0;
+  uint8_t arts[EMOJI_SHOWN];
+  char words[BEH_TEXT];
+  emojiSplit(text, arts, words, sizeof(words));  // an emoji is shown, not said
+  if (!words[0] || SPIFFS.exists(path) || !speech_make_room()) return 0;
   JsonDocument doc;
-  doc["text"] = text;
+  doc["text"] = (const char*)words;
   char body[300];
   size_t n = serializeJson(doc, body, sizeof(body));
   uint8_t* out = nullptr;

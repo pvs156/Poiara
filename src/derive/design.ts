@@ -108,7 +108,7 @@ export function deriveFor(doc: ProjectDoc, enabled: FeatureId[], styleId: StyleI
 /** The body changed: its defaults (the colour is kept only when the body is the same), and parts re-derived if there are any. */
 export function restyle(doc: ProjectDoc, styleId: StyleId): DesignChange {
   const enabled = doc.features.filter((f) => f.enabled).map((f) => f.id);
-  const shell = { styleId, params: { ...STYLES[styleId].defaults, color: doc.shell.styleId === styleId ? doc.shell.params.color : STYLES[styleId].defaults.color } };
+  const shell = { styleId, params: { ...STYLES[styleId].defaults, color: doc.shell.styleId === styleId || doc.parts.length ? doc.shell.params.color : STYLES[styleId].defaults.color } };
   if (!doc.parts.length && !enabled.length) return { patch: { shell }, refusals: [], note: null };
   return settle(doc, { shell, ...derived(doc, enabled, styleId) });
 }

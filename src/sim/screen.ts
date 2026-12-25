@@ -4,6 +4,8 @@
  */
 import type { DisplayKind } from "@/firmware/settings";
 import type { ScreenView } from "./types";
+import { EMOJI_COLOURS, type EmojiArt } from "@/emoji/art";
+import { splitEmoji } from "@/emoji/text";
 
 export const SCREEN_SIZE: Record<DisplayKind, { w: number; h: number; color: boolean }> = {
   "ips-2.4": { w: 320, h: 240, color: true },
@@ -12,12 +14,13 @@ export const SCREEN_SIZE: Record<DisplayKind, { w: number; h: number; color: boo
   "oled-1.3": { w: 128, h: 64, color: false },
 };
 
-export type PenColor = "white" | "black" | "coral";
+export type PenColor = "white" | "black" | "coral" | `#${string}`;
 /** The firmware's Screen (screen.h). Text has its baseline at y; size 1 is small, 2 a heading, 3 large digits. */
 export type Pen = {
   width: (s: string, size: 1 | 2 | 3) => number;
   box: (x: number, y: number, w: number, h: number, r: number, c: PenColor) => void;
   disc: (x: number, y: number, r: number, c: PenColor) => void;
+  tri: (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, c: PenColor) => void;
   text: (x: number, y: number, s: string, size: 1 | 2 | 3) => void;
 };
 /** For the face's own movement: a time that runs, and how often it blinks. */
@@ -56,12 +59,12 @@ function face(p: Pen, W: number, color: boolean, y0: number, h: number, happy: b
 }
 
 /** draw_wrapped(): whole words, and a word wider than the screen is cut. */
-function wrapped(p: Pen, W: number, str: string, y: number, lineH: number, size: 1 | 2 = 1) {
+function wrapped(p: Pen, W: number, str: string, y: number, lineH: number, size: 1 | 2 = 1, centred = false) {
   const x = W > 128 ? 8 : 0;
   const room = W - 2 * x;
   let line = "";
   const put = (s: string) => {
-    p.text(x, y, s, size);
+    p.text(centred ? div((W - p.width(s, size)) / 2) : x, y, s, size);
     y += lineH;
   };
   for (const word of str.split(" ").filter(Boolean)) {
@@ -81,6 +84,30 @@ function wrapped(p: Pen, W: number, str: string, y: number, lineH: number, size:
   if (line) put(line);
 }
 
+/** drawEmoji(). */
+function emoji(p: Pen, art: EmojiArt, color: boolean, x: number, y: number, size: number) {
+  for (const s of art.shapes) {
+    const k = EMOJI_COLOURS[s[s.length - 1] as keyof typeof EMOJI_COLOURS];
+    const c: PenColor = !color ? (k.lit ? "white" : "black") : k.hex === "#ffffff" ? "white" : k.hex === "#000000" ? "black" : k.hex;
+    const v = (s.slice(1, -1) as number[]).map((n) => div((n * size) / 100));
+    if (s[0] === "disc") p.disc(x + v[0], y + v[1], v[2], c);
+    else if (s[0] === "tri") p.tri(x + v[0], y + v[1], x + v[2], y + v[3], x + v[4], y + v[5], c);
+    else p.box(x + v[0], y + v[1], Math.max(1, v[2]), Math.max(1, v[3]), v[4], c);
+  }
+}
+
+/** draw_emoji_alert(). */
+function emojiAlert(p: Pen, W: number, H: number, color: boolean, arts: EmojiArt[], words: string) {
+  const big = H > 64;
+  const gap = big ? 12 : 4;
+  const n = arts.length;
+  const size = Math.min(div((W - 2 * gap - (n - 1) * gap) / n), words ? (big ? 112 : 26) : big ? 170 : 54);
+  const x = div((W - n * size - (n - 1) * gap) / 2);
+  const y = words ? (big ? 10 + div((112 - size) / 2) : 0) : div((H - size) / 2);
+  arts.forEach((a, i) => emoji(p, a, color, x + i * (size + gap), y, size));
+  if (words) wrapped(p, W, words, big ? 154 : 38, big ? 28 : 12, big ? 2 : 1, true);
+}
+
 /** loop_display(), on a black screen. */
 export function drawView(p: Pen, view: ScreenView, kind: DisplayKind, time: FaceTime): void {
   const { w: W, h: H, color } = SCREEN_SIZE[kind];
@@ -95,6 +122,8 @@ export function drawView(p: Pen, view: ScreenView, kind: DisplayKind, time: Face
     case "smile":
       return face(p, W, color, div(H / 16), div((H * 56) / 64), true, time);
     case "alert": {
+      const { arts, words } = splitEmoji(view.text);
+      if (arts.length) return emojiAlert(p, W, H, color, arts, words);
       const top = div((H * 24) / 64);
       if (view.face) {
         face(p, W, color, 0, top, true, time);
@@ -132,6 +161,7 @@ export function describeView(view: ScreenView): string {
     case "smile":
       return "The screen shows a smiling face.";
     case "alert":
+      if (splitEmoji(view.text).arts.length) return `The screen shows "${view.text}".`;
       return `The screen shows ${view.face ? "a smiling face and " : ""}"${view.title}${view.title && view.text ? ": " : ""}${view.text}".`;
     case "home": {
       const things = [view.face ? `a ${view.happy ? "smiling " : ""}face` : "", view.clock ? (/^\d/.test(view.clock) ? view.clock : `"${view.clock}"`) : "", view.note ? `"${view.note}"` : ""].filter(Boolean);

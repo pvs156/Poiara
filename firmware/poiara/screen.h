@@ -15,6 +15,7 @@ struct Screen {
   virtual void fillRoundRect(int x, int y, int w, int h, int r, uint16_t c) = 0;
   virtual void fillRect(int x, int y, int w, int h, uint16_t c) = 0;
   virtual void fillCircle(int x, int y, int r, uint16_t c) = 0;
+  virtual void fillTriangle(int x1, int y1, int x2, int y2, int x3, int y3, uint16_t c) = 0;
   /** Text with its baseline at y. size 1 = small, 2 = heading, 3 = big digits. */
   virtual void text(int x, int y, const char* s, uint8_t size) = 0;
   virtual int textWidth(const char* s, uint8_t size) = 0;

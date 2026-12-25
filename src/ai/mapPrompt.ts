@@ -24,6 +24,8 @@ function styleFrom(prompt: string): StyleId {
   const w = words(prompt);
   if (w.some((x) => ["pod", "pods"].includes(x))) return "pod";
   if (w.some((x) => ["retro", "tv", "telly", "television", "vintage", "crt"].includes(x)) || /\b(?:(?:19)?[5-8]0'?s|old[\s-]?(?:school|fashioned|style|stuff|timey)|antique|nostalgi\w*)\b/i.test(prompt)) return "retro-tv";
+  // One square block. The Pod can't nod, so a bot that does stays a cube.
+  if (/\b(?:square|squarish|boxy|box[\s-]shaped|(?:one|single)[\s-](?:solid\s+|soft\s+)?(?:block|piece|box))\b/i.test(prompt) && !/\b(?:cube|rounded|nod\w*|tilt\w*)\b/i.test(prompt)) return "pod";
   return "rounded-cube";
 }
 
