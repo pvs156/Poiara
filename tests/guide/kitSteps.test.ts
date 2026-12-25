@@ -31,7 +31,9 @@ describe.each(CASES)("%s with %j", (styleId, mix) => {
   it("starts with the kit, then the print, and checks everything before the first power", () => {
     expect(ids.slice(0, 3)).toEqual(["kit", "print", "prep"]);
     expect(steps[1].action).toBe("print");
-    expect(ids.slice(-5)).toEqual(["power-check", "flash", "close", "wifi", "test"]);
+    expect(ids.slice(-4)).toEqual(["power-check", "close", "wifi", "test"]);
+    // On its shelf the board lies on its two small buttons, which some computers need for the install.
+    expect(ids.indexOf("flash")).toBe(ids.indexOf("board") - 1);
     expect(new Set(ids).size).toBe(ids.length);
   });
 

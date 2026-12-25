@@ -17,6 +17,8 @@ export type PackContext = {
   readiness?: Readiness;
   checks: Check[];
   inventory: OwnedItem[];
+  /** A picture of each printed piece (a data URL), where there are 3D graphics. */
+  pictures?: Record<string, string>;
   createdAt: string;
 };
 /** `path` is relative to the pack's root, with forward slashes. */

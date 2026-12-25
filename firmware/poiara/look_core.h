@@ -25,9 +25,10 @@ static const TftModel TFT_MODELS[] = {
   {D_IPS24, false, 320, 240, 320, 0, 24000000, 1, true, false},
   {D_IPS, false, 240, 280, 280, 20, 40000000, 0, true, false},
   // Waveshare 2.4inch LCD Module. From the maker's own driver (LCD_2inch4.py): register 0x36 is 0x08 upright, so blue
-  // comes first; 0x78 for landscape, which is quarter turn 1; and no "invert" command (0x21). Read, not seen on a
-  // real screen yet.
-  {D_ILI24, true, 320, 240, 320, 0, 24000000, 1, false, false},
+  // comes first; 0x78 for landscape; and no "invert" command (0x21). That is quarter turn 1 on a panel set up by the
+  // maker's driver (register 0xB6 = 0x08 0xC2 0x27). LovyanGFX sets it up with 0x0A 0xA2: both its scan directions
+  // are the other way round, a half turn. So 3. Read, not seen on a real screen yet.
+  {D_ILI24, true, 320, 240, 320, 0, 24000000, 3, false, false},
 };
 static inline const TftModel* tftModel(Display d) {
   for (const TftModel& m : TFT_MODELS)

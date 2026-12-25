@@ -1,3 +1,5 @@
+import { STUB } from "@/geometry/kit/layout";
+import { POD } from "@/geometry/styles/pod";
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -61,7 +63,9 @@ describe.each(STYLE_IDS)("prebuilt mesh %s", (s) => {
     expect(z.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0, 1);
     // The antennas lean, so their tips are a little below the box around them.
     expect(top).toBeLessThanOrEqual(STYLES[s].topZ(committed.params) + 0.1);
-    expect(top).toBeGreaterThan(STYLES[s].topZ(committed.params) - 3);
+    // The Pod has no antennas: the ring round its button is its top, to the tenth of a millimetre.
+    if (s === "pod") expect(top).toBeCloseTo(POD.foot + committed.params.height + STUB.h, 1);
+    else expect(top).toBeGreaterThan(STYLES[s].topZ(committed.params) - 3);
   });
   it("includes the 2.4-inch screen on its board", async () => {
     const committed = JSON.parse(await readFile(`public/landing/${s}.json`, "utf8")) as LandingMesh;

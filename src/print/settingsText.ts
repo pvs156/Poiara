@@ -16,7 +16,7 @@ import { GENERIC_FDM, MATERIAL_DENSITY_G_CM3, unknownPrinter } from "./profile";
 function kitSupports({ shell }: Pick<ProjectDoc, "shell">): string {
   if (!STYLES[shell.styleId].nods)
     return `on for the body, from the bed only. It prints on its face. The supports go under the shallow recess round the
-screen, 2 mm above the bed, and under the two feet and the button's ring on the outside. Nothing inside needs any.
+screen, 2 mm above the bed, and under the button's ring on the outside. Nothing inside needs any.
 The other pieces: off.`;
   const e = edgeOf(shell.params);
   return `on for the head and the body, under their flat roofs only: each is about ${(shell.params.width - Math.max(4, 2 * e)).toFixed(0)} mm across, more
@@ -67,10 +67,12 @@ export function settingsText(doc: Pick<ProjectDoc, "shell" | "parts" | "printer"
   return `Poiara print settings
 =====================
 
+A print shop does the printing? Give them PRINT-SHOP.html: it is the whole order on one page.
+
 Printer: ${namedBed(printer)}
 ${source}
 Slicer: ${printer.slicer === "other" ? "any (none picked)" : printer.slicer}
-Material: ${printer.material}, one colour per piece (${colourName(doc.shell.params.color)})
+Material: ${printer.material}. Colour: ${colourName(doc.shell.params.color)} (${doc.shell.params.color})${pieces.some((p) => p.name === "frame") ? ", but the frame in black, on a plate of its own" : ""}
 Nozzle: ${printer.nozzleMm} mm
 Layer height: ${s.layerMm} mm
 Walls: ${s.walls} perimeters

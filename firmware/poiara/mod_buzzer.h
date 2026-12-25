@@ -1,6 +1,8 @@
 #pragma once
 
 static bool buzzerOn = false;
+// The buzzer of the parts list (TDK PS1240) is loudest at 4 kHz. The speaker keeps its lower tone.
+static const int BUZZER_ALARM_HZ = 4000;
 
 void buzzer_off() {
   if (buzzerOn) ledcWriteTone(S.pins.buzzer, 0);
@@ -41,7 +43,7 @@ void loop_buzzer() {
   if (!buzzerOn) return;
   if (t > 60000) { buzzer_off(); return; }
   uint32_t phase = t % 1000;
-  ledcWriteTone(S.pins.buzzer, (phase < 120 || (phase > 220 && phase < 340)) ? 2400 : 0);
+  ledcWriteTone(S.pins.buzzer, (phase < 120 || (phase > 220 && phase < 340)) ? BUZZER_ALARM_HZ : 0);
 }
 
 // One loop pass of the alert sound. `quiet` is true while an alert is showing in quiet hours: the alert is then

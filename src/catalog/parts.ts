@@ -475,7 +475,8 @@ export const PARTS: Part[] = [
     price: 10.99,
     search: "Waveshare 2.4inch LCD Module ILI9341",
     aliSearch: "Waveshare 2.4inch LCD Module",
-    wireColors: { DIN: "blue", CLK: "yellow", CS: "green", DC: "green", RST: "green", BL: "green" },
+    /** The colours of the cable in its box, from its maker's picture. Another batch may differ, so the words go by the labels. */
+    wireColors: { VCC: "purple", GND: "white", DIN: "green", CLK: "orange", CS: "yellow", DC: "blue", RST: "brown", BL: "grey" },
     extra: { visW: 48.96, visH: 36.72, visOffX: 2.3, visOffY: 0.5, pinSide: 1, centred: 1 },
     approved: true,
     placement: { zones: ["head-front", "front-window"], facing: "out", clearance: 0, opening: true, priority: 10 },

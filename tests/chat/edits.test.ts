@@ -65,11 +65,11 @@ describe("parseEdits names", () => {
 });
 
 describe("applyEdits", () => {
-  it("set_body switches the body to its defaults and re-derives", () => {
+  it("set_body switches the body to its defaults, keeps the colour, and re-derives", () => {
     const d = classic();
     const { doc, notes } = applyEdits(d, [{ kind: "set_body", styleId: "retro-tv" }]);
     expect(doc.shell.styleId).toBe("retro-tv");
-    expect(doc.shell.params).toEqual({ ...STYLES["retro-tv"].defaults });
+    expect(doc.shell.params).toEqual({ ...STYLES["retro-tv"].defaults, color: d.shell.params.color });
     expect(doc.parts.length).toBeGreaterThan(0);
     expect(notes).toContain("Body → Retro TV");
   });

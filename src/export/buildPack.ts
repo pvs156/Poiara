@@ -69,12 +69,18 @@ export function addFirmware(folder: JSZip, p: ProjectDoc, f: PackFirmware, timeZ
 const startHere = (site?: string) => `Your robot's build pack
 =======================
 
-1. Open guide.html in a browser. It has every step, in order.
-2. parts/shopping-checklist.html lists what to buy, with the tools.
-3. The print folder has the files for your 3D printer, and its settings.
+Do these in this order:
+
+1. Buy the electronics: parts/shopping-checklist.html. Its first page is a table to show in a store.
+2. Measure what the guide's first step names, before you print anything.
+3. Print the small fit-test pieces in print/coupons, and try your parts in them.
+4. Print the rest. Your own printer: print/PRINT-SETTINGS.txt. A print shop: give them the print folder,
+   and print/PRINT-SHOP.html, which is the order on one page.
+5. Build it: open guide.html in a browser. It has every step, in order, and it can be printed.
 
 Poiara: ${site ?? "the page where you made this design"}
-To open this design there again, press "Open project file" and choose project.poiara.json.
+To open this design there again, press "Start from a ready design", then "Open project file", and choose project.poiara.json.
+Then press "Build it".
 You need that page, in Chrome or Edge on a computer, for the easiest way to install the software.
 
 Nobody at Poiara has built this design. Go by the parts in your hand, and measure before you print.
@@ -170,7 +176,7 @@ export async function threeMf(pieces: BuiltPiece[]): Promise<Uint8Array> {
 }
 
 /** What the Export tab knows beyond the positional arguments. All optional: older callers pass none. */
-export type PackExtra = { designName?: string; checks?: Check[]; inventory?: OwnedItem[]; createdAt?: string; /** Where Poiara is. */ site?: string };
+export type PackExtra = { designName?: string; checks?: Check[]; inventory?: OwnedItem[]; createdAt?: string; /** The page that opens a design. */ site?: string; /** A picture of each printed piece, as a data URL. */ pictures?: Record<string, string> };
 
 /** MANIFEST.json: what this pack is of, and a SHA-256 for every other file in it. Written last. */
 async function manifest(zip: JSZip, ctx: PackContext): Promise<string> {
@@ -219,7 +225,7 @@ export async function buildPack(
   if (firmware) addFirmware(zip.folder("firmware")!, p, firmware, timeZone, extra.designName);
   else zip.file("firmware/NOT-AVAILABLE.txt", "The firmware couldn't be downloaded when this pack was made. Open Poiara and download the pack again.\n");
   if (readiness) zip.file("READINESS.txt", `${[READINESS_COPY[readiness], ...(extra.checks?.length ? ["", ...statusText(statusOf(extra.checks, p))] : [])].join("\n")}\n`);
-  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware, extra.site));
+  zip.file("guide.html", offlineGuideHtml(p, buildGuide(p), stills, readiness, !!firmware, extra.site, extra.designName));
   zip.file("START-HERE.txt", startHere(extra.site));
   zip.file("project.poiara.json", exportProjectJson(p));
   const ctx: PackContext = {
@@ -232,6 +238,7 @@ export async function buildPack(
     readiness,
     checks: extra.checks ?? [],
     inventory: extra.inventory ?? [],
+    pictures: extra.pictures ?? {},
     createdAt: extra.createdAt ?? new Date().toISOString(),
   };
   const errors = await addContributions(zip, ctx, CONTRIBUTORS);

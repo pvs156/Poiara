@@ -50,7 +50,7 @@ export const DRAWER = {
   /** How far the board is dropped in short of its place, then pushed back under the lip; and how far the lip reaches over it. */
   slide: 2.3, lip: 2,
   /** The clamp over its other end: where its screws are, and its bosses' half side. */
-  boss: 3.4, bossX: 13.5, usbW: 13.5, usbH: 7.5,
+  boss: 3.4, bossX: 13.5, usbW: 13.5, usbH: 8.5,
 };
 /** The clamp: one shape for the board's end and, in the Pod, the screen's top edge. */
 export const CLAMP = { x: DRAWER.bossX, half: 16.9, thick: 3, off: 6, over: 3.2, front: 3.4, lipX: 12, lipGap: 0.7, lipThick: 1.7, lipDeep: 2.6 };
@@ -58,7 +58,7 @@ export const CLAMP = { x: DRAWER.bossX, half: 16.9, thick: 3, off: 6, over: 3.2,
 /** The screen, lying as it is seen from the front. Its thickness is not on any drawing we could open: 4 mm, and up to 5 fits. */
 export const SCREEN = { w: 70.5, h: 43.3, pcb: 1.6, thick: 4, thickMax: 5, thickMin: 3.5, socketX: [20.3, 30.9] as const, socketZ: 10.6, plugX: 43, plugZ: 9.4, behind: 8.5, postR: 3, post: 6.5 };
 /** The Pod's stub round the button: how high it stands, its bore under the cap's hole, and the wider start of it for the switch's square body. */
-export const STUB = { h: 6, wide: 8.7, wideTo: 1.4, bore: 7, hole: 6.2, lid: 1.5 };
+export const STUB = { h: 5, wide: 8.7, wideTo: 1.4, bore: 7, hole: 6.2, lid: 1.5 };
 /** The button's board: `front` and `back` are from the button's middle to its edges; `cap` is over the board's underside. */
 export const BUTTON = { half: 10.4, front: 9, back: 18.8, pcb: 1.6, holeX: 7.4, holeY: 16.4, socket: 6.4, flangeR: 6.4, flange: [8.4, 9.9] as const, capR: 5.7, cap: 14.13, plug: 9 };
 export const BUZZER = { r: 6.1, h: 7, legs: 15 };

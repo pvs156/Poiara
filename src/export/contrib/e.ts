@@ -10,6 +10,7 @@ import { couponFiles } from "@/print/coupons";
 import { orient, turnFor } from "@/print/orient";
 import { printPrep } from "@/print/prep";
 import { settingsText } from "@/print/settingsText";
+import { printShopHtml } from "@/print/shopSheet";
 import { readStl, writeStl } from "@/print/stl";
 import { threeMf } from "@/print/threeMf";
 import type { PackContributor, PackFile } from "./types";
@@ -26,7 +27,7 @@ async function coupons(doc: ProjectDoc): Promise<{ files: PackFile[]; ids: Coupo
 }
 
 export const pack: PackContributor = {
-  files: async ({ doc, pieces }) => {
+  files: async ({ doc, pieces, designName, pictures }) => {
     const { styleId } = doc.shell;
     const out: PackFile[] = [];
     const meshes: Record<string, Float32Array> = {};
@@ -42,7 +43,7 @@ export const pack: PackContributor = {
     out.push({ path: "print/poiara.3mf", data: await threeMf(prep.plates, meshes, bed) });
     if (prep.plates.length > 1) for (const [i, plate] of prep.plates.entries()) out.push({ path: `print/plate-${i + 1}.3mf`, data: await threeMf([plate], meshes, bed) });
     const fit = await coupons(doc);
-    out.push(...fit.files, { path: "print/PRINT-SETTINGS.txt", data: settingsText(doc, prep, fit.ids) });
+    out.push(...fit.files, { path: "print/PRINT-SETTINGS.txt", data: settingsText(doc, prep, fit.ids) }, { path: "print/PRINT-SHOP.html", data: printShopHtml({ doc, prep, designName, coupons: Array.isArray(fit.ids) ? fit.ids : [], pictures: pictures ?? {} }) });
     return out;
   },
 };

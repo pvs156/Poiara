@@ -35,7 +35,8 @@ export function printPrep(doc: Pick<ProjectDoc, "printer" | "shell" | "parts">, 
     printer,
     pieces: reports,
     tooBig: reports.filter((r) => !r.fits),
-    plates: packPlates(reports.map((r) => ({ name: r.name, w: r.size[0], d: r.size[1] })), printer.bed),
+    // The frame is black: with the coloured pieces on one plate, a printer with one filament could not print it.
+    plates: [reports.filter((r) => r.name !== "frame"), reports.filter((r) => r.name === "frame")].flatMap((g) => (g.length ? packPlates(g.map((r) => ({ name: r.name, w: r.size[0], d: r.size[1] })), printer.bed) : [])),
     total: addEstimates(reports.map((r) => r.estimate)),
   };
 }

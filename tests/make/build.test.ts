@@ -62,12 +62,14 @@ describe("what the robot shows meanwhile", () => {
     while (buildAt(doc()).operations[buildAt(doc()).op].wire === undefined) advance();
     expect(sceneOf(doc()).strands!.length).toBeGreaterThan(0);
   });
-  it("closed for printing and for the software", () => {
+  it("closed for printing and once it is switched on; open while the bare board gets its software", () => {
     goTo("print");
     expect(sceneOf(doc())).toMatchObject({ inside: false, printing: true });
     goTo("prep");
     expect(sceneOf(doc())).toMatchObject({ inside: false, printing: false });
     goTo("flash");
+    expect(sceneOf(doc())).toMatchObject({ inside: true, printing: false });
+    goTo("close");
     expect(sceneOf(doc())).toMatchObject({ inside: false, printing: false });
   });
   it("cut open again for the hinge, which can't be seen from outside", () => {

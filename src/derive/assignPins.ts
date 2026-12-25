@@ -149,7 +149,8 @@ export function assignPins(
         default:
           boardPin = signal.get(`${line.partId}:${pin.name}`)!;
       }
-      const color = pin.kind in ROLE_COLOR ? ROLE_COLOR[pin.kind as keyof typeof ROLE_COLOR] : (part.wireColors[pin.name] ?? "orange");
+      // A part with a cable of its own says its colours, power and ground too.
+      const color = (part.wireColors[pin.name] ?? (pin.kind in ROLE_COLOR ? ROLE_COLOR[pin.kind as keyof typeof ROLE_COLOR] : undefined)) || "orange";
       out.push({ partId: line.partId, partPin: pin.name, boardPin, color });
     }
   }

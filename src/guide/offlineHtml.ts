@@ -7,6 +7,7 @@ import { wiringSvg } from "@/derive/assignPins";
 import { operationsFor, wiredPins } from "@/commission/operations";
 import { otherNeeds, toolsFor } from "@/commission/tools";
 import { INSTALL_HELP } from "@/flash/help";
+import { howToUse, whatItDoes } from "./does";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -17,7 +18,7 @@ const BY_HAND = " To install by hand instead, follow firmware/FLASH.txt in this 
  * A printable, self-contained copy of the build guide. `stills` maps step id → PNG data URL. `withFirmware`: the pack
  * this copy goes into has the firmware folder's files.
  */
-export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false, site = ""): string {
+export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Record<string, string>, readiness?: Readiness, withFirmware = false, site = "", name = ""): string {
   const body = steps
     .map((s, i) => {
       const pic = stills[s.id] ? `<img src="${stills[s.id]}" alt="${esc(s.title)}">` : "";
@@ -37,15 +38,16 @@ export function offlineGuideHtml(p: ProjectDoc, steps: GuideStep[], stills: Reco
       const buy = s.buy?.length
         ? `<ul class="buy">${s.buy.map((b) => `<li>${esc(b.name)}: ${b.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</li>`).join("")}</ul>`
         : "";
-      const action = s.action === "flash" ? `<p class="note">Open Poiara${site ? ` (${esc(site)})` : ""} in Chrome or Edge on a computer. If your design isn't there, press “Open project file” and choose project.poiara.json from this build pack. Then press “Install to my bot”. If it doesn't connect: ${INSTALL_HELP}${withFirmware ? BY_HAND : ""}</p>` : "";
+      const action = s.action === "flash" ? `<p class="note">Open Poiara${site ? ` (<a href="${esc(site)}">${esc(site)}</a>)` : ""} in Chrome or Edge on a computer. If your design isn't there: press “Start from a ready design”, then “Open project file”, and choose project.poiara.json from this build pack. Press “Build it”, then “See all ${steps.length} steps in the build guide”, go to this step and press “Install to my bot”. If it doesn't connect: ${INSTALL_HELP}${withFirmware ? BY_HAND : ""}</p>` : "";
       return `<section><h2><span>${i + 1}</span>${esc(s.title)}</h2>${pic}${drawing}<ol class="ops">${operationsFor(s).map((o) => `<li class="op">${esc(o.text)}</li>`).join("")}</ol>${
         s.warning ? `<p class="warn">⚠ ${esc(s.warning)}</p>` : ""
       }${needs.length ? `<p class="needs"><b>You'll need:</b> ${needs.map(esc).join(" · ")}</p>` : ""}${tools.length ? `<p class="needs"><b>Tools:</b> ${tools.map(esc).join(" · ")}</p>` : ""}${buy}${action}${tests}</section>`;
     })
     .join("\n");
+  const title = name || "Your robot";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Poiara build guide</title>
+<title>${esc(title)}: build guide</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:820px;margin:32px auto;padding:0 20px;color:#1f1b16;line-height:1.5}
 h1{margin:0}section{page-break-inside:avoid;border-top:1px solid #e4ddd0;padding:18px 0}
@@ -56,7 +58,8 @@ img{max-width:100%;border-radius:10px;border:1px solid #e4ddd0}.svg svg{max-widt
 .ready{background:#f3e7df;padding:8px 12px;border-radius:8px;font-weight:600}.ready-invalid{background:#fdecec;color:#9b2c2c}.ready-tested{background:#e6f4ec;color:#2f855a}
 @media print{body{margin:0}}
 </style></head><body>
-<h1>Poiara build guide</h1>${readiness ? `<p class="ready ready-${readiness}" role="note">${esc(READINESS_COPY[readiness])}</p>` : ""}<p>${esc(p.prompt)}</p>
+<h1>${esc(title)}</h1><p>Poiara build guide, ${steps.length} steps</p>${readiness ? `<p class="ready ready-${readiness}" role="note">${esc(READINESS_COPY[readiness])}</p>` : ""}<h3>What it does</h3><ul class="does">${whatItDoes(p).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
 ${body}
+<section class="use"><h2>Using your robot</h2><ul class="ops">${howToUse(p).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></section>
 </body></html>`;
 }

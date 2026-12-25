@@ -8,6 +8,7 @@ import type { ProjectDoc, ShellParams } from "@/model/project";
 import { getPart, type Part } from "@/catalog/parts";
 import { POD, BOARD_LIFT, PIN_DEPTH, STYLES, bossPositions, displayOf, edgeOf, screenWindow, type ScreenWindow } from "./styles";
 import { WALL as W, CLEAR as C } from "./checks";
+import { isKit } from "./kit/layout";
 import type { AABB, Placement } from "./types";
 import { placementsFor } from "./fit";
 
@@ -41,11 +42,12 @@ export const FRAME_GAP = 0.2;
 export function buildFrame(project: ProjectDoc): Shape3D {
   const { styleId, params: p } = project.shell;
   const win = screenWindow(styleId, p, displayOf(project.parts)!);
-  const y0 = -p.depth / 2, thick = STYLES[styleId].nods ? 1 : POD.lip;
+  // The Pod's recess prints on supports, so its floor is rough: the current frame is a little thinner, or it would stand out.
+  const y0 = -p.depth / 2, deep = STYLES[styleId].nods ? 1 : POD.lip, thick = deep - (!STYLES[styleId].nods && isKit(project.parts) ? 0.2 : 0);
   const w = win.recessW - 2 * FRAME_GAP, h = win.recessH - 2 * FRAME_GAP;
   // "XZ" faces -Y: a sketch at y extruded by d runs from y to y - d.
-  const plate = drawRoundedRectangle(w, h, recessCorner(p, win) - FRAME_GAP).sketchOnPlane("XZ", [win.cx, y0 + thick, win.cz]).extrude(thick) as Shape3D;
-  return plate.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, y0 + thick + 1, win.cz]).extrude(thick + 2) as Shape3D) as Shape3D;
+  const plate = drawRoundedRectangle(w, h, recessCorner(p, win) - FRAME_GAP).sketchOnPlane("XZ", [win.cx, y0 + deep, win.cz]).extrude(thick) as Shape3D;
+  return plate.cut(drawRoundedRectangle(win.w, win.h, 1.5).sketchOnPlane("XZ", [win.cx, y0 + deep + 1, win.cz]).extrude(deep + 2) as Shape3D) as Shape3D;
 }
 
 type Face = "left" | "right" | "back";
