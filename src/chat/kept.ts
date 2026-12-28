@@ -1,6 +1,7 @@
 /** "Leave Water plants alone", "everything except lunch": the rules a message says must stay, apart from what it orders. Pure. */
 import { plainTimes } from "@/intake/clock";
 import { readDays, readTime } from "@/intake/when";
+import { featuresNamed } from "@/intake/words";
 import { wordsOnly } from "@/emoji/text";
 import type { Rule } from "@/model/v1/behavior";
 
@@ -21,17 +22,24 @@ const stem = (w: string) => w.replace(/(?:ing|es|s)$/, "");
 const textOf = (r: Rule): string => r.do.flatMap((a) => (a.kind === "message" ? [a.text] : [])).join(" ");
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Does this message stand in the text by itself? A small everyday word, such as "Go", has to be written the same. */
-const stands = (text: string, message: string): boolean => message !== "" && new RegExp(String.raw`(?<![\p{L}\p{N}])${escape(message)}(?![\p{L}\p{N}])`, SMALL.has(message.toLowerCase()) || message.length < 2 ? "u" : "iu").test(text);
+/**
+ * Does this message stand in the text by itself? A small everyday word, such as "Go", has to be written the same. In an
+ * order it stands right after the verb or in quotes: "Hi, remove the clock" is not about a message "Hi".
+ */
+function stands(text: string, message: string, anywhere: boolean): boolean {
+  if (!message) return false;
+  const [before, after] = anywhere ? [String.raw`(?<![\p{L}\p{N}])`, String.raw`(?![\p{L}\p{N}])`] : [String.raw`(?:["“]|\b(?:move|change|shift|reschedule|push|switch|update|set|make|remove|delete|cancel|drop|stop|pause|resume|mute|disable|enable|off|on)\s+(?:the\s+|my\s+)?)`, String.raw`(?=["”]|\s*(?:$|[.,;!?])|\s+(?:to|at|by|on|an?|and|reminder|message|one|alert)\b)`];
+  return new RegExp(`${before}${escape(message)}${after}`, SMALL.has(message.toLowerCase()) ? "u" : "iu").test(text);
+}
 
 /**
  * The rules whose message the text names. A word counts for the rule it fits best: "water plants" names "Water plants" and
  * not "Drink water", and "water plants and lunch" names both of its rules.
  */
-export function named(rules: Rule[], text: string): Rule[] {
+export function named(rules: Rule[], text: string, short = false): Rule[] {
   const said = new Set(wordsOf(text).map(stem));
   // "PT", "💧": too short for words of its own, so the whole message has to stand there.
-  const found = new Set<Rule>(rules.filter((r) => !wordsOf(textOf(r)).length && stands(text, textOf(r).trim())));
+  const found = new Set<Rule>(rules.filter((r) => !wordsOf(textOf(r)).length && stands(text, textOf(r).trim(), short)));
   for (;;) {
     const scored = rules.filter((r) => !found.has(r)).map((r) => ({ r, hits: [...new Set(wordsOf(textOf(r)).map(stem))].filter((w) => said.has(w)) })).filter((x) => x.hits.length);
     if (!scored.length) return rules.filter((r) => found.has(r));
@@ -66,7 +74,7 @@ const NOUN = String.raw`(?:reminders?|messages?|rules?|alerts?|ones?)`;
 
 /** Where one part of a message ends and the next begins. "Leave plants alone change stretch" has no mark between them. */
 const BREAK = new RegExp(
-  String.raw`((?=\sbut\s)(?<=\b(?:all|everything|every\s+${NOUN}|all\s+(?:of\s+)?(?:(?:the|my)\s+)?${NOUN}))|[.;!?\n:]+(?=\s|$)|\s+[-–—]+\s+|\s*[()]\s*|,\s*(?:(?:and|but|or|then|while|so)\b)?|\s(?:and|but|or|nor|then|while|so|&)\b|(?<=\balone|\bunchanged|\bas\s+it\s+is|\bthe\s+same)(?=\s+(?:please\s+|then\s+)?${ORDER}\b)|(?=\s(?:except|excluding|besides|apart\s+from|other\s+than|without\s+${TOUCH}|not\s+(?:the\s+|my\s+)?${SIGN})))`,
+  String.raw`((?=\sbut\s)(?<=\b(?:all|everything|everything\s+off|every\s+${NOUN}|all\s+(?:of\s+)?(?:(?:the|my)\s+)?${NOUN}))|[.;!?\n:]+(?=\s|$)|\s+[-–—]+\s+|\s*[()]\s*|,\s*(?:(?:and|but|or|then|while|so)\b)?|\s(?:and|but|or|nor|then|while|so|&)\b|(?<=\balone|\bunchanged|\bas\s+it\s+is|\bthe\s+same)(?=\s+(?:please\s+|then\s+)?${ORDER}\b)|(?=\s(?:except|excluding|besides|apart\s+from|other\s+than|without\s+${TOUCH}|not\s+(?:the\s+|my\s+)?${SIGN})))`,
   "i",
 );
 
@@ -83,8 +91,8 @@ const OTHERS = /\b(?:the\s+)?others?(?:\s+(?:ones?|reminders?|messages?|rules?|a
 /** "The reminders", "any of my messages": all of them, when no name goes with it. */
 const REMINDERS = /\b(?:the|my|any|all|these|those|existing)\s+(?:of\s+)?(?:(?:the|my|existing|other)\s+)?(?:reminders?|messages?|rules?|alerts?|schedules?)\b/i;
 const HAS_ORDER = new RegExp(String.raw`\b${ORDER}\b`, "i");
-const TAKES = /\b(?:remove|delete|clear|cancel|drop|stop|pause|disable|mute|get\s+rid\s+of|turn\s+off)\b/i;
-const ALL = new RegExp(String.raw`\b(?:everything|all(?:\s+of\s+(?:them|it))?|every\s+one|them\s+all)\b(?!\s+(?:the|my|of|${NOUN}))`, "i");
+const TAKES = /\b(?:remove|delete|clear|cancel|drop|stop|pause|disable|mute|get\s+rid\s+of|turn\s+(?:\w+\s+){0,4}?off)\b/i;
+const ALL = new RegExp(String.raw`\b(?:everything|all(?:\s+of\s+(?:them|it))?|every\s+one|them\s+all)\b(?=\s*(?:$|[.,;!?)])|\s+(?:and|but|now|please|then|off|on|to|at)\b)`, "i");
 const MANY = /\b(?:all|every|everything|reminders|messages|rules|alerts)\b/i;
 const PRONOUN = /\b(?:it|that|this|its|the\s+(?:times?|days?|hours?))\b/i;
 /** Left alone in so many words: "it" after this is not simply that one. */
@@ -95,7 +103,7 @@ const SAYS = /\b(?:say|says|read|reads|called|rename)\b/i;
 /** What may stand beside a name without saying anything else. */
 const FILL = new Set("the my a an and or both also too please one ones reminder reminders message messages rule rules alert alerts there in as going running active exactly that for to of at on i you".split(" "));
 
-type Part = { text: string; mark: string; kept?: Rule[]; others?: boolean; except?: boolean; /** Words that fit more than one of them. */ loose?: boolean; /** "It" may be about this one. */ open?: boolean };
+type Part = { text: string; mark: string; kept?: Rule[]; others?: boolean; except?: boolean; /** Words that fit more than one of them. */ loose?: boolean; /** "It" may be about this one. */ open?: boolean; /** Named in the words of a new reminder: safe, and its words stay. */ safe?: Rule[] };
 
 export function readKept(message: string, rules: Rule[]): Kept {
   const none: Kept = { orders: message, kept: [] };
@@ -111,22 +119,24 @@ export function readKept(message: string, rules: Rule[]): Kept {
   const dayText = (r: Rule): string => (r.when.kind === "at" || r.when.kind === "every" ? r.when.days.join() : "");
   /** The rules a part means: by their words, or else by their own time or days. */
   const meant = (s: string): Rule[] => {
-    const by = named(rules, open(s));
+    const by = named(rules, open(s), true);
     if (by.length) return by;
     const when = timeIn(s);
     if (when?.kind === "at") return rules.filter((r) => r.when.kind === "at" && r.when.time === when.time);
     const { days } = readDays(open(s));
     return days ? rules.filter((r) => dayText(r) === days.join()) : [];
   };
-  /** Nothing but a name, as in a list or in "keep Water plants". */
-  const bare = (s: string): boolean => {
-    const by = named(rules, open(s));
+  /** No word beside a name, if it has one. */
+  const clean = (s: string): boolean => {
+    const by = named(rules, open(s), true);
     const own = new Set(by.flatMap((r) => wordsOf(textOf(r)).map(stem)));
     const left = (s.replace(new RegExp(SIGN, "g"), " ").toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []).filter((w) => !FILL.has(w) && !own.has(stem(w)));
-    return by.length > 0 && !left.length;
+    return !left.length;
   };
+  /** Nothing but a name, as in a list or in "keep Water plants". */
+  const bare = (s: string): boolean => named(rules, open(s), true).length > 0 && clean(s);
   /** The same beside its own time and days. */
-  const bareTimed = (s: string): boolean => bare(readTime(readDays(plainTimes(s)).rest).rest.replace(/\b(?:at|on)\b/gi, " "));
+  const cleanTimed = (s: string): boolean => clean(readTime(readDays(plainTimes(s)).rest).rest.replace(/\b(?:at|on)\b/gi, " "));
   let unsure = false;
   let only = false;
 
@@ -142,7 +152,6 @@ export function readKept(message: string, rules: Rule[]): Kept {
     while (k > 0 && !/[.;!?\n]/.test(parts[k - 1].mark)) k--;
     const before = parts.slice(k, i);
     // The words of a new reminder are no order.
-    if (before.some((x) => REMIND_AT.test(x.text))) return;
     if (not && !not[1] && before.some((x) => SAYS.test(x.text))) return;
     const said = leave ? p.text.slice(leave[0].length) : not ? p.text.slice(not[0].length) : p.text;
     if (not && !dont && HAS_ORDER.test(said)) return;
@@ -150,9 +159,10 @@ export function readKept(message: string, rules: Rule[]): Kept {
     // "Let it beep", "ignore the noise": only "let … be".
     if (leave && /^let$/i.test(leave[1] ?? "") && !same) return;
     const others = OTHERS.test(said);
-    const byName = named(rules, open(said));
+    const byName = named(rules, open(said), true);
+    if (before.some((x) => REMIND_AT.test(x.text))) return void (p.safe = byName);
     // "Not noon" is the time it had; "except the 7 am one" is a rule.
-    const list = others ? [] : not && !byName.length && !new RegExp(String.raw`\b${NOUN}\b`, "i").test(said) ? [] : meant(said);
+    const list = others ? [] : !byName.length && (not || !same) && !new RegExp(String.raw`\b${NOUN}\b`, "i").test(said) ? [] : meant(said);
     if (!list.length && !others) {
       if (!not && REMINDERS.test(said)) {
         // "Don't change the reminders": all, or all but the one that is named elsewhere.
@@ -161,11 +171,14 @@ export function readKept(message: string, rules: Rule[]): Kept {
       }
       // "Water plants is there already, leave it alone": what stands before says which.
       const last = parts[i - 1];
-      if (last && !last.kept && PRONOUN.test(said) && same && bare(last.text)) [last.kept, p.kept] = [named(rules, open(last.text)), []];
+      if (last && !last.kept && PRONOUN.test(said) && same && bare(last.text)) [last.kept, p.kept] = [named(rules, open(last.text), true), []];
       // "Delete all reminders except the morning ones": better to ask than to delete those too.
+      else if ((not?.[1] || leave) && !featuresNamed(said).length && !readDays(open(said)).days && /\b(?:reminders|messages|alerts|rules)\b/i.test(joined(parts.slice(0, i))) && TAKES.test(joined(parts.slice(0, i)))) unsure = true;
       else if ((not?.[1] || leave) && TAKES.test(joined(parts.slice(0, i))) && MANY.test(joined(parts.slice(0, i))) && (not ? /\b(?:ones?|reminders?|messages?)\b/i.test(said) : new RegExp(String.raw`\b${NOUN}\b`, "i").test(said))) unsure = true;
       return;
     }
+    // "Only keep lunch on weekdays": the others go, or its days?
+    if (just && (same || timeIn(said) || readDays(open(said)).days)) return void (unsure = true);
     if (leave || stays) {
       const when = timeIn(said);
       const { days } = readDays(open(said));
@@ -173,24 +186,24 @@ export function readKept(message: string, rules: Rule[]): Kept {
       if (when?.kind === "at" && !list.some((r) => r.when.kind === "at" && r.when.time === when.time)) return;
       if (days && list.length && !list.some((r) => dayText(r) === days.join())) return;
       // "Keep the cat face" is about the face.
-      if (leave && !same && !others && !bareTimed(open(said).replace(/^\W+/, "")) && !bareTimed(said)) return;
+      if (leave && !same && !others && !cleanTimed(open(said)) && !cleanTimed(said)) return;
     }
     p.kept = list;
     p.others = others;
     p.except = !!not;
     p.loose = list.length > 1 && !new RegExp(SIGN).test(said);
-    p.open = !not && !just && !ALONE.test(p.text);
+    p.open = !not && !just && (!ALONE.test(p.text) || /\b(?:days?|times?|hours?)\b/i.test(said));
     if (just) only = true;
     if (not) {
       // "Not water plants, to 5 pm": what comes after the name belongs to the order.
       const tail = new RegExp(String.raw`^(?:(?:the|my)\s+)?${SIGN}(?:\s+(?:one|reminder|message|alert))?(\s+(?:to|at|by|an?\s+hour|\d|on)\b.*)$`, "i").exec(said);
       if (tail) p.mark = `${tail[1]}${p.mark}`;
     }
-    if (others || (not && !not[1])) return;
+    if (others) return;
     // The rest of a list: "leave lunch and water plants alone", "lunch and water plants stay".
     const listed = (x: Part): boolean => !x.kept && (bare(x.text) || (!!leave && new RegExp(String.raw`\s${SAME}\W*$`, "i").test(x.text) && bare(x.text.replace(new RegExp(String.raw`\s${SAME}\W*$`, "i"), ""))));
-    for (let j = i + 1; j < parts.length && /^\s*(?:,|and|or|nor|&)/i.test(parts[j - 1].mark) && !BUT_NOT.test(parts[j].text) && listed(parts[j]); j++) parts[j].kept = named(rules, open(parts[j].text));
-    if (stays) for (let j = i - 1; j >= 0 && /^\s*(?:,|and|or|&)/i.test(parts[j].mark) && listed(parts[j]); j--) parts[j].kept = named(rules, open(parts[j].text));
+    for (let j = i + 1; j < parts.length && (not && !not[1] ? /^\s*(?:and|or|nor|&)/i : /^\s*(?:,|and|or|nor|&)/i).test(parts[j - 1].mark) && !BUT_NOT.test(parts[j].text) && listed(parts[j]); j++) parts[j].kept = named(rules, open(parts[j].text), true);
+    if (stays) for (let j = i - 1; j >= 0 && /^\s*(?:,|and|or|&)/i.test(parts[j].mark) && listed(parts[j]); j--) parts[j].kept = named(rules, open(parts[j].text), true);
   });
   if (unsure) return { ...none, unsure };
 
@@ -207,17 +220,21 @@ export function readKept(message: string, rules: Rule[]): Kept {
     else p.kept = rules.length === 1 || spared.length ? [] : undefined;
   }
   const said = parts.filter((p) => p.kept);
-  if (!said.length) return none;
-  const kept = rules.filter((r) => said.some((p) => p.kept!.includes(r)));
+  const kept = rules.filter((r) => said.some((p) => p.kept!.includes(r)) || parts.some((p) => p.safe?.includes(r)));
+  if (!said.length) return { ...none, kept };
   let orders = open(parts.map((p) => (p.kept ? (p.except ? p.mark : /[.;!?\n]/.test(p.mark) ? p.mark : " ") : p.text + p.mark)).join(""))
     .replace(/\s+/g, " ").replace(/^[\s.,;:!?)–—-]+/, "").replace(/(?:[\s,;(–—-]|\b(?:and|but|or|while|so|then)\b)+(?=[.!?]|$)/gi, "").replace(/^(?:(?:and|but|then|so)\s+)+/i, "").trim();
   if (!/[\p{L}\p{N}]/u.test(orders)) orders = "";
   if (kept.length) {
     // "Remove everything except lunch", "keep lunch and delete the rest": all the reminders that are not kept.
     if (only && !orders) orders = "remove all the reminders";
-    else if (TAKES.test(orders)) orders = orders.replace(/\b(?:the\s+others|the\s+other\s+(?:ones|reminders|messages)|others|the\s+rest(?:\s+of\s+(?:them|the\s+\w+))?|everything\s+else)\b/i, "all the reminders").replace(ALL, "all the reminders");
+    else if (TAKES.test(orders)) orders = orders.replace(/\b(?:the\s+others|the\s+other\s+(?:ones|reminders|messages)|others|the\s+rest(?:\s+of\s+(?:them|(?:the|my)\s+(?:reminders|messages|rules|alerts)))?|everything\s+else)\b(?!\s+of\b)/i, "all the reminders").replace(ALL, "all the reminders");
     orders = orders.replace(/\bthe\s+other\s+(?:one|reminder|message|rule|alert)\b|\bthe\s+other\b(?!\s+\w+\s+reminder)/i, "the reminder");
   }
+  // "Stretch is good but make it 5, and move lunch to 1": two at once, and "it" comes first.
+  const next = named(rules, orders).flatMap((r) => wordsOf(textOf(r)).map((w) => orders.toLowerCase().indexOf(w))).filter((x) => x >= 0);
+  const lead = next.length ? orders.slice(0, Math.min(...next)) : "";
+  if (kept.length && parts.some((p) => p.kept?.length && p.open) && PRONOUN.test(lead) && (timeIn(lead) || readDays(lead).days)) return { ...none, unsure: true };
   return { orders, kept, ...itOf(parts, kept, orders, rules) };
 }
 
@@ -226,7 +243,9 @@ function itOf(parts: Part[], kept: Rule[], orders: string, rules: Rule[]): { it?
   const said = parts.filter((p) => p.kept?.length);
   if (kept.length !== 1 || !said.every((p) => p.open && !p.others) || named(rules, orders).length || new RegExp(String.raw`\b(?:${NOUN}|all|both)\b`, "i").test(orders)) return {};
   if (!parts.slice(parts.indexOf(said[0]) + 1).some((p) => !p.kept && /[\p{L}\p{N}]/u.test(p.text))) return {};
+  // "Remove the face, it is ugly" and "stop it from beeping" are about a part.
+  if ((TAKES.test(orders) || /\bturn\b/i.test(orders)) && (featuresNamed(orders).length || !new RegExp(String.raw`\b(?:${ORDER}|get\s+rid\s+of)\s+(?:it|that|this)\b(?!\s+from\b)`, "i").test(orders))) return {};
   // Only a time or days: "at 5 pm", "only on Mondays".
-  const left = readTime(readDays(plainTimes(orders)).rest).rest.replace(/\b(?:only|just|at|on|to|please|instead)\b|[^\p{L}\p{N}]+/giu, "");
+  const left = readTime(readDays(plainTimes(orders)).rest).rest.replace(/\b(?:half\s+an|an?|\d+|\w+)\s+(?:hours?|minutes?|mins?)\s+(?:earlier|sooner|later)\b/gi, "").replace(/\b(?:only|just|at|on|to|please|instead)\b|[^\p{L}\p{N}]+/giu, "");
   return PRONOUN.test(orders) || !left ? { it: kept[0] } : {};
 }

@@ -8,7 +8,7 @@ import type { Edit } from "./edits";
 import { named, readKept, type Kept } from "./kept";
 
 /** Words for the reminders that are left when some are kept. */
-const OTHER_ONE = /\b(?:reminders?|messages?|rules?|alerts?|ones?|both)\b/i;
+const OTHER_ONE = /\b(?:reminders?|messages?|rules?|alerts?|ones?|both|everything|all)\b/i;
 const MOVE = /\b(?:move|change|shift|set|make|reschedule|push|switch|update|bring|run|instead|rather|actually|wait|only|sorry)\b/i;
 const NOUN = /\b(?:reminders?|messages?|rules?|schedules?|alerts?|it|that|this|them)\b/i;
 /** "A water drop" is a thing, "drop the reminder" an order. */
@@ -130,8 +130,10 @@ export function changeIn(message: string, all: Rule[], { kept, it }: Pick<Kept, 
   }
   // A message that names none of them may be about a part or a feature.
   if (!refers || (!hits.length && !(rules.length === 1 && IT.test(text)) && !/\b(?:reminders?|messages?|rules?|schedules?|alerts?)\b/i.test(text))) return null;
-  if (OFF.test(text)) return one(rules, (r) => again(r, { on: false }));
-  if (ON.test(text)) return one(rules, (r) => again(r, { on: true }));
+  // "Pause everything except lunch": the ones that are left.
+  const allLeft = kept.length > 0 && !hits.length && /\ball\s+the\s+reminders\b/i.test(text);
+  if (OFF.test(text)) return allLeft ? { edits: rules.map((r) => again(r, { on: false })) } : one(rules, (r) => again(r, { on: false }));
+  if (ON.test(text)) return allLeft ? { edits: rules.map((r) => again(r, { on: true })) } : one(rules, (r) => again(r, { on: true }));
   if (REMOVE.test(text)) {
     if (!hits.length && /\b(?:all|every|both)\b|\b(?:reminders|messages|rules|alerts)\b/i.test(text)) return { edits: rules.map((r) => ({ kind: "remove_rule", id: r.id })) };
     return one(rules, (r) => ({ kind: "remove_rule", id: r.id }));
