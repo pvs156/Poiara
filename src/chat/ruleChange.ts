@@ -5,6 +5,7 @@ import { plainTimes } from "@/intake/clock";
 import { ALL_DAYS, daysFrom, dropOldTimes, messageFrom, readDays, readTime } from "@/intake/when";
 import type { Rule } from "@/model/v1/behavior";
 import type { Edit } from "./edits";
+import { named, readKept } from "./kept";
 
 const MOVE = /\b(?:move|change|shift|set|make|reschedule|push|switch|update|bring|run|instead|rather|actually|wait|only|sorry)\b/i;
 const NOUN = /\b(?:reminders?|messages?|rules?|schedules?|alerts?|it|that|this|them)\b/i;
@@ -38,7 +39,6 @@ const SMALL = new Set("a an the to my your our of for and on in at up out take g
 
 const wordsOf = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !SMALL.has(w));
 const textOf = (r: Rule): string => r.do.flatMap((a) => (a.kind === "message" ? [a.text] : [])).join(" ");
-const stem = (w: string) => w.replace(/(?:ing|es|s)$/, "");
 
 /** "An hour earlier", "15 minutes later", "half an hour sooner". */
 const SHIFT = /\b(?:(half\s+an|an?|\d+|one|two|three|five|ten|fifteen|twenty|thirty)\s+(hours?|minutes?|mins?))\s+(earlier|sooner|later)\b/i;
@@ -46,19 +46,21 @@ const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, f
 /** "Say it out loud" is about the voice, not the words. */
 const ALOUD = /\b(?:out\s+loud|aloud)\b/i;
 
-/** The rules whose message the text names. */
-function named(rules: Rule[], text: string): Rule[] {
-  const said = new Set(wordsOf(text).map(stem));
-  const scored = rules.map((r) => ({ r, n: wordsOf(textOf(r)).filter((w) => said.has(stem(w))).length })).filter((x) => x.n);
-  const best = Math.max(0, ...scored.map((x) => x.n));
-  return scored.filter((x) => x.n === best).map((x) => x.r);
-}
-
 export type RuleChange = { edits: Edit[] } | { /** More than one rule fits. */ which: string };
 
-/** The change this message asks for, or null when it is about something else. */
-export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
-  if (!rules.length) return null;
+/** "Which one: “Stretch” at 3 PM, every day; “Lunch” at noon, every day?" */
+const ask = (from: Rule[]): RuleChange => ({ which: `Which one: ${from.map((r) => `${sayRule(r)} ${sayWhen(r.when)}`).join("; ")}?` });
+
+/** The change this message asks for, or null when it is about something else. A rule it says to leave alone is never the one. */
+export function ruleChange(said: string, all: Rule[]): RuleChange | null {
+  const { orders, kept } = readKept(said, all);
+  return changeIn(orders, all, kept);
+}
+
+/** The same for a message whose words about what stays were read already (./kept). */
+export function changeIn(message: string, all: Rule[], kept: Rule[]): RuleChange | null {
+  const rules = all.filter((r) => !kept.includes(r));
+  if (!rules.length || !message) return null;
   const dropped = dropOldTimes(plainTimes(message).replace(BARE, "$1 at $2"));
   const old = [...dropped.old];
   let text = dropped.text;
@@ -70,12 +72,15 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
   });
   const at = (time: string) => (r: Rule) => r.when.kind === "at" && r.when.time === time;
   const byOld = rules.filter((r) => old.some((t) => at(t)(r)));
-  const byText = named(rules, text);
+  const names = named(all, text);
+  const byText = names.filter((r) => !kept.includes(r));
+  // "Move lunch to 1, but leave lunch alone": both can't be meant.
+  const clash = names.length > 0 && !byText.length;
   // Both the words and the old time say which one is meant.
   const hits = byText.length && byOld.length ? byText.filter((r) => byOld.includes(r)) : byText.length ? byText : byOld;
   const refers = hits.length > 0 || NOUN.test(text);
-  const ask = (from: Rule[]): RuleChange => ({ which: `Which one: ${from.map((r) => `${sayRule(r)} ${sayWhen(r.when)}`).join("; ")}?` });
   const one = (from: Rule[], act: (r: Rule) => Edit): RuleChange => {
+    if (clash) return ask(all);
     const pool = hits.length ? hits.filter((r) => from.includes(r)) : from;
     if (pool.length === 1) return { edits: [act(pool[0])] };
     return ask(pool.length ? pool : from);
@@ -85,7 +90,8 @@ export function ruleChange(message: string, rules: Rule[]): RuleChange | null {
   const said = readDays(text);
   const { days, off } = said;
   const { moment } = readTime(said.rest);
-  if (REMOVE.test(text) && !off.length && (hits.length || NOUN.test(text)) && (moment || old.length || byText.length)) {
+  if (REMOVE.test(text) && !off.length && (hits.length || NOUN.test(text)) && (moment || old.length || names.length)) {
+    if (clash) return ask(all);
     // "cancel the reminder at 4 pm" when the only one is at 3: that one isn't meant
     const when = moment?.when([]);
     const meant = when?.kind === "at" && !/\binstead\b/i.test(text) ? (hits.length ? hits : rules).filter(at(when.time)) : old.length && !byOld.length ? [] : hits;

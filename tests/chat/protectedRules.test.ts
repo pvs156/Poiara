@@ -1,0 +1,163 @@
+/** "Change this one, leave that one alone": the reminder a person protects is never the one that changes. */
+import { describe, expect, it } from "vitest";
+import { applyEdits, type Edit } from "@/chat/edits";
+import { planEdits } from "@/chat/plan";
+import { chatRules } from "@/chat/rules";
+import { deriveFor } from "@/derive/design";
+import { STYLES } from "@/geometry/styles";
+import { newProject, type ProjectDoc } from "@/model/project";
+import type { Rule } from "@/model/v1/behavior";
+
+const at = (id: string, text: string, time: string, days: number[], on = true): Rule => ({ id, on, when: { kind: "at", days, time }, do: [{ kind: "message", text }] });
+const STRETCH = at("stretch", "Stretch", "16:30", [2, 4]);
+const PLANTS = at("plants", "Water plants", "08:00", [6]);
+const LUNCH = at("lunch", "Lunch", "12:00", [1, 2, 3, 4, 5]);
+const DRINK = at("drink", "Drink water", "10:00", [1, 2, 3, 4, 5]);
+
+const base = (() => {
+  const d = newProject("desk bot");
+  const s: ProjectDoc = { ...d, region: "US", shell: { styleId: "retro-tv", params: { ...STYLES["retro-tv"].defaults } } };
+  return { ...s, ...deriveFor(s, ["clock", "face"], "retro-tv").patch } as ProjectDoc;
+})();
+const withRules = (rules: Rule[]): ProjectDoc => ({ ...base, behavior: { ...base.behavior, version: 1, rules } as ProjectDoc["behavior"] });
+
+const line = (r: Rule) => `${r.id} ${r.when.kind === "at" ? `${r.when.time} ${r.when.days.join("")}` : r.when.kind}${r.on ? "" : " off"}`;
+const S = line(STRETCH), P = line(PLANTS), L = line(LUNCH), D = line(DRINK);
+
+function run(message: string, rules: Rule[], source: "claude" | "rules" = "rules", proposed?: Edit[]) {
+  const doc = withRules(rules);
+  const plan = planEdits(message, doc, proposed ?? chatRules(message, doc).edits, source);
+  const after = applyEdits(doc, plan.edits).doc;
+  return { plan, after, lines: (after.behavior?.rules ?? []).map(line) };
+}
+/** A model that gets it exactly wrong: it moves and removes the protected one. */
+const wrongModel = (kept: Rule): Edit[] => [
+  { kind: "set_rule", id: kept.id, on: true, when: { kind: "at", days: [0, 1, 2, 3, 4, 5, 6], time: "17:00" }, do: kept.do },
+  { kind: "remove_rule", id: kept.id },
+];
+
+const ORDERS: [say: string, after: string[]][] = [
+  ["change only the stretch reminder to 5 pm", ["stretch 17:00 24"]],
+  ["move stretch to 5 pm", ["stretch 17:00 24"]],
+  ["move the stretch reminder an hour later", ["stretch 17:30 24"]],
+  ["change stretch to Mondays", ["stretch 16:30 1"]],
+  ["pause the stretch reminder", ["stretch 16:30 24 off"]],
+  ["remove the stretch reminder", []],
+];
+const KEEPS = [
+  "leave Water plants alone",
+  "leave the water plants reminder as it is",
+  "keep Water plants",
+  "keep the water plants one the same",
+  "keep Water plants at 8 am",
+  "do not change Water plants",
+  "don't touch the water plants reminder",
+  "don’t move the plants one",
+  "Water plants stays the same",
+  "the water plants reminder should stay as is",
+  "Water plants is fine as it is",
+  "leave the other one alone",
+  "leave the 8 am one alone",
+];
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+describe("an order beside a reminder to leave alone", () => {
+  for (const [order, after] of ORDERS)
+    for (const keep of KEEPS)
+      for (const said of [`${cap(order)}. ${cap(keep)}.`, `${order} but ${keep}`, `${order} and ${keep}`, ...(/other/.test(keep) ? [] : [`${cap(keep)}. ${cap(order)}.`, `${keep}, ${order}`])])
+        it(said, () => {
+          expect(run(said, [STRETCH, PLANTS]).lines).toEqual([...after, P]);
+          expect(run(said, [PLANTS, STRETCH], "claude", wrongModel(PLANTS)).lines).toEqual([P, ...after]);
+        });
+});
+
+describe("other ways to say it", () => {
+  const cases: [string, Rule[], string[]][] = [
+    ["Change stretch, not water plants, to 5 pm", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Move stretch not water plants to 5 pm", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Move stretch an hour later, not water plants", [STRETCH, PLANTS], ["stretch 17:30 24", P]],
+    ["Stretch at 5 pm instead, water plants stays the same", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Move the 4:30 one to 5 pm and leave the 8 am one alone", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Move stretch to 5 pm without changing water plants", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["leave water plants alone change stretch to 5 pm", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Leave water plants alone and move the other one to 5 pm", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Can you move stretch to 5 pm but leave water plants alone?", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["I don't want water plants to change. Move stretch to 5 pm.", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    ["Remove everything except water plants", [STRETCH, PLANTS, LUNCH], [P]],
+    ["Remove all reminders except water plants", [STRETCH, PLANTS, LUNCH], [P]],
+    ["Delete all the reminders but keep lunch and water plants", [STRETCH, PLANTS, LUNCH], [P, L]],
+    ["Remove stretch but leave water plants and lunch alone", [STRETCH, PLANTS, LUNCH], [P, L]],
+    ["Remove stretch. Don't touch lunch or water plants.", [STRETCH, PLANTS, LUNCH], [P, L]],
+    ["Move stretch to 5 pm, lunch and water plants stay the same", [STRETCH, PLANTS, LUNCH], ["stretch 17:00 24", P, L]],
+    ["Move stretch to 5 pm and leave the rest alone", [STRETCH, PLANTS, LUNCH], ["stretch 17:00 24", P, L]],
+    ["Move stretch to 5 pm. Don't change anything else.", [STRETCH, PLANTS, LUNCH], ["stretch 17:00 24", P, L]],
+    ["Remove stretch and water plants is good where it sits", [STRETCH, PLANTS], [P]],
+    // names that share a word
+    ["Move drink water to 11 am. Leave water plants alone.", [DRINK, PLANTS], ["drink 11:00 12345", P]],
+    ["Move water plants to 9 am. Leave drink water alone.", [DRINK, PLANTS], [D, "plants 09:00 6"]],
+    ["Remove drink water, keep water plants", [DRINK, PLANTS], [P]],
+    // the message has order words in it
+    ["Move Leave for work to 9 am", [at("leave", "Leave for work", "08:30", [1]), PLANTS], ["leave 09:00 1", P]],
+    ["Change the leave reminder to 9 am", [at("leave", "Leave for work", "08:30", [1]), PLANTS], ["leave 09:00 1", P]],
+    ["Move stretch to 5 pm. Leave Leave for work alone.", [STRETCH, at("leave", "Leave for work", "08:30", [1])], ["stretch 17:00 24", "leave 08:30 1"]],
+    ["Move don't touch the stove to 7 pm", [at("stove", "Don't touch the stove", "18:00", [1]), PLANTS], ["stove 19:00 1", P]],
+    // "keep" that is part of the change, not against it
+    ["Keep the stretch reminder but move it to 5 pm", [STRETCH, PLANTS], ["stretch 17:00 24", P]],
+    // only one there is
+    ["Move the reminder to 5 pm and leave everything else the same", [STRETCH], ["stretch 17:00 24"]],
+  ];
+  for (const [said, rules, lines] of cases) it(said, () => expect(run(said, rules).lines).toEqual(lines));
+});
+
+describe("only told what to leave alone", () => {
+  for (const said of ["Leave water plants alone", "Don't move water plants to 5 pm", "Don't change the water plants reminder.", "Keep water plants as it is", "Don't remove stretch or water plants"])
+    it(said, () => {
+      for (const r of [run(said, [STRETCH, PLANTS]), run(said, [STRETCH, PLANTS], "claude", wrongModel(PLANTS))]) {
+        expect(r.lines).toEqual([S, P]);
+        expect(r.plan.which).toMatch(/Water plants” stays at 8 AM/);
+      }
+    });
+});
+
+describe("when it is not clear which one is meant", () => {
+  for (const [said, rules] of [
+    ["Move the reminder to 5 pm. Leave lunch alone.", [STRETCH, PLANTS, LUNCH]],
+    ["Move stretch and water plants to 5 pm", [STRETCH, PLANTS]],
+    ["Move water plants to 5 pm but leave water plants alone", [STRETCH, PLANTS]],
+    ["Remove stretch, and I like water plants", [STRETCH, PLANTS]],
+    ["Move the water one to 5 pm", [DRINK, PLANTS]],
+  ] as [string, Rule[]][])
+    it(said, () => {
+      const r = run(said, rules);
+      expect(r.plan.which).toMatch(/^Which one: /);
+      expect(r.lines).toEqual(rules.map(line));
+    });
+});
+
+describe("what is not about a reminder stays as it was read", () => {
+  it("changes the body and keeps the reminder", () => {
+    const r = run("Make it wider and leave water plants alone", [STRETCH, PLANTS]);
+    expect(r.after.shell.params.width).toBeGreaterThan(base.shell.params.width);
+    expect(r.lines).toEqual([S, P]);
+  });
+  it("adds one beside the one that is kept", () => {
+    const r = run("Leave water plants alone and remind me to eat lunch at noon every day", [PLANTS]);
+    expect(r.lines[0]).toBe(P);
+    expect(r.lines).toHaveLength(2);
+    expect(r.lines[1]).toMatch(/12:00 0123456$/);
+    const again = run("Don't change water plants. Remind me to eat lunch at noon every day", [PLANTS]);
+    expect(again.lines[0]).toBe(P);
+    expect(again.lines).toHaveLength(2);
+  });
+  it("does not take the words of a message for an order", () => {
+    const r = run('Change the message to "Leave lunch alone"', [LUNCH]);
+    expect(r.after.behavior!.rules[0].do).toEqual([{ kind: "message", text: "Leave lunch alone" }]);
+    expect(r.lines).toEqual([L]);
+  });
+  it("moves a reminder and adds the nod in one go", () => {
+    const r = run("Add nodding and move stretch to 5 pm. Leave water plants alone.", [STRETCH, PLANTS]);
+    expect(r.lines).toEqual(["stretch 17:00 24", P]);
+    expect(r.after.behavior!.rules[1].do).toEqual(PLANTS.do);
+  });
+  it("says what stayed", () => expect(run("Move stretch to 5 pm. Leave water plants alone.", [STRETCH, PLANTS]).plan.notes?.join(" ")).toMatch(/“Water plants” stays at 8 AM, on Saturday/));
+});

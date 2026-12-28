@@ -12,6 +12,7 @@ import type { ProjectDoc } from "@/model/project";
 import { readName } from "@/intake/name";
 import { fixSpelling, notEnglish, ONLY_ENGLISH } from "@/intake/spelling";
 import { factAnswer } from "./facts";
+import { readKept } from "./kept";
 import { isPraise, YOURE_WELCOME } from "./talk";
 import type { Edit, SizeParam } from "@/chat/edits";
 
@@ -101,7 +102,8 @@ export function chatRules(typed: string, doc: ProjectDoc): { reply: string; edit
   }
 
   if (isPraise(message)) return { ...offline, reply: YOURE_WELCOME };
-  const { name, rest: unnamed } = readName(fixSpelling(message.trim()));
+  // "Keep Water plants": a reminder that stays is no wish for a part.
+  const { name, rest: unnamed } = readName(readKept(fixSpelling(message.trim()), doc.behavior?.rules ?? []).orders || message.trim());
   const text = unnamed.trim();
   const all = words(text);
   const renamed: Edit[] = name ? [{ kind: "rename", name }] : [];

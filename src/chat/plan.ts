@@ -15,16 +15,17 @@ import type { FeatureId, StyleId } from "@/model/ids";
 import { colourName, hexIn, plasticsIn } from "@/model/plastics";
 import type { ProjectDoc } from "@/model/project";
 import type { Rule } from "@/model/v1/behavior";
-import { hour12, messageOf } from "@/behavior/say";
+import { hour12, messageOf, sayRule, sayWhen } from "@/behavior/say";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { changedRule, everyDay, known, saidTimes, schedulesFrom, settled } from "./aiRules";
 import { SIZE_PARAMS, type Edit } from "./edits";
-import { changesRule, ruleChange } from "./ruleChange";
+import { readKept } from "./kept";
+import { changeIn, changesRule } from "./ruleChange";
 
 export type Plan = {
   edits: Edit[];
   brief: SaidBrief;
-  /** Set when a rule is meant and more than one fits: ask this, change nothing. */
+  /** Set when nothing may change: a rule is meant and more than one fits, or it only says what stays. Say this. */
   which?: string;
   /** Asked for by name, and on already: said, so no part of a message goes without an answer. */
   already?: FeatureId[];
@@ -42,6 +43,8 @@ const asked = (b: SaidBrief): FeatureId[] => featuresNamed(dropDenied(b.rest));
 const NAMES_CUBE = /\b(?:cube|rounded|classic)\b/i;
 /** Was `read` only a default, over a body that was picked before the first message? */
 export const keepsBody = (message: string, doc: ProjectDoc, read: StyleId): boolean => read === "rounded-cube" && doc.shell.styleId !== read && !NAMES_CUBE.test(message);
+/** "“Water plants” stays at 8 AM, on Saturday.": what a person said to leave alone, and was. */
+const staysText = (kept: Rule[]): string => kept.map((r) => `${sayRule(r)} stays ${r.on ? "" : "off, "}${sayWhen(r.when)}.`).join(" ");
 /** Any word a time could be told with. */
 const TIMED = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight|mornings?|afternoons?|evenings?|nights?|lunch|dinner|breakfast|bed(?:time)?|hours?|hourly|minutes?|daily|weekly|week(?:day|end)?s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|every|o'?clock)\b/i;
 /** "Don't remove the buzzer." */
@@ -66,6 +69,7 @@ const FOR: Partial<Record<FeatureId, RegExp>> = {
 };
 const BUTTON = /\b(?:buttons?|knob|press\w*|push\w*|tap\w*|dismiss\w*)\b/i;
 const MOVES = /\b(?:mov\w*|motion|still|nod\w*|servo\w*|motors?|static|wobbl\w*|tilt\w*)\b/i;
+const NODS = /\b(?:nod|motion|tilt|wav|danc|head|shak|wobbl|gestur|bow)\w*/i;
 /** Only the listening is refused: "no mic", "doesn't listen". */
 const LISTENING = /\b(?:mics?|microphones?|listen\w*|voice\s+(?:commands?|control))\b/i;
 const TALKING = /\b(?:speech|speak\w*|talk\w*|speakers?)\b/i;
@@ -85,9 +89,14 @@ function lifts(add: FeatureId[], excluded: ExclusionId[]): { remove: ExclusionId
 }
 
 export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], source: "claude" | "rules" = "rules"): Plan {
-  const whole = fixSpelling(emojiFromWords(typed));
-  const said = readMessage(whole);
+  const typedWhole = fixSpelling(emojiFromWords(typed));
   const first = !doc.parts.length;
+  const rulesNow = doc.behavior?.rules ?? [];
+  // What it says to leave alone is taken out first, so none of it reads as an order. Those rules are safe from every edit below.
+  const { orders, kept } = first ? { orders: typedWhole, kept: [] } : readKept(typedWhole, rulesNow);
+  const whole = orders || typedWhole;
+  const said = readMessage(whole);
+  if (kept.length && (!orders || (kept.length === rulesNow.length && changesRule(orders) && !readBrief(orders).schedules.length))) return { edits: [], brief: none(readBrief(typedWhole)), which: staysText(kept) };
   // "Quiet from 11 until 6" names two times, and neither is a reminder's.
   const { quiet, rest: message } = said.kind === "request" ? readQuiet(whole) : { quiet: null, rest: whole };
   // A question names things without asking for them. "Yes, please" agrees to what a planner offered, and says nothing by itself.
@@ -96,11 +105,10 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const b = said.kind === "request" ? { ...readBrief(text) } : none(readBrief(message));
   const foreign = notEnglish(whole);
   const notes: string[] = [];
-  const rulesNow = doc.behavior?.rules ?? [];
   const changes = !first && rulesNow.length > 0 && changesRule(message);
   // "Push the stretch one to 4:15 and add a lunch one at noon every day": a change, and a new one after it.
   const second = changes ? message.match(AND_ADD) : null;
-  const change = first || (b.schedules.length && !changes) ? null : ruleChange(second ? message.slice(0, second.index) : message, rulesNow);
+  const change = first || (b.schedules.length && !changes) ? null : changeIn(second ? message.slice(0, second.index) : message, rulesNow, kept);
   // "Move the reminder to stretch to 4 pm" reads like a new one, and isn't.
   if (change) [b.schedules, b.untimed] = [[], []];
   if (change && second) b.schedules = readBrief(`remind me about ${second[1]} ${second[2]}`).schedules;
@@ -186,7 +194,8 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   } else {
     if (change) {
       // "remove the stretch reminder" is about the rule, not about the Reminders feature
-      add = add.filter((f) => f !== "reminders");
+      // and "move it to 5" is no wish for a bot that moves.
+      add = add.filter((f) => f !== "reminders" && (f !== "nod" || NODS.test(message)));
       remove = remove.filter((f) => f !== "reminders");
     }
     // "Say the reminder out loud" is about the message there is, not the Reminders feature and what comes along with it.
@@ -231,6 +240,13 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   for (const s of b.schedules) s.also = [...(s.also ?? []).filter((a) => a.kind !== "nod"), ...(nods ? [{ kind: "nod" as const }] : [])];
   if (!first && add.includes("nod") && !onNow.includes("nod") && nods)
     for (const r of rulesNow) {
+      if (kept.includes(r)) continue;
+      const moved = change?.edits.find((e): e is Of<"set_rule"> => (e.kind === "set_rule" || e.kind === "remove_rule") && e.id === r.id);
+      if (moved) {
+        // The change of this rule carries the nod: a second edit from how it was would undo the change.
+        if (moved.kind === "set_rule" && moved.do.length <= 3 && !moved.do.some((a) => a.kind === "nod")) moved.do = [...moved.do, { kind: "nod" }];
+        continue;
+      }
       const at = louder.find((e) => e.kind === "set_rule" && e.id === r.id);
       const does = at?.kind === "set_rule" ? at.do : r.do;
       if (r.when.kind === "startup" || does.length > 3 || does.some((a) => a.kind === "nod")) continue;
@@ -263,6 +279,8 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const colour: Edit[] = plastic ? [{ kind: "set_color", hex: plastic }] : [];
   // "Nods" and "loud please" beside timed messages are no reminders of their own.
   b.untimed = b.untimed.filter((x) => !featuresNamed(x).length && !/^\W*(?:loud(?:ly)?|please|quiet(?:ly)?|silent(?:ly)?|thanks|thank\s+you)\b/i.test(x));
+  if (kept.length && change) notes.push(staysText(kept));
+  const spared = (e: Edit): boolean => (e.kind === "set_rule" || e.kind === "remove_rule") && kept.some((r) => r.id === e.id);
   return {
     brief: b,
     ...(already.length ? { already } : {}),
@@ -281,7 +299,7 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
       ...budget,
       ...(name ? [{ kind: "rename" as const, name }] : []),
       ...(wishes.length ? [{ kind: "cannot" as const, wishes }] : []),
-    ],
+    ].filter((e) => !spared(e)),
   };
 }
 
