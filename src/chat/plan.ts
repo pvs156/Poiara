@@ -19,8 +19,8 @@ import { hour12, messageOf, sayRule, sayWhen } from "@/behavior/say";
 import { exclusionsOf, type ExclusionId } from "@/model/v1/brief";
 import { changedRule, everyDay, known, saidTimes, schedulesFrom, settled } from "./aiRules";
 import { SIZE_PARAMS, type Edit } from "./edits";
-import { readKept } from "./kept";
-import { changeIn, changesRule } from "./ruleChange";
+import { readKept, type Kept } from "./kept";
+import { askWhichRule, changeIn, changesRule } from "./ruleChange";
 
 export type Plan = {
   edits: Edit[];
@@ -93,10 +93,13 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const first = !doc.parts.length;
   const rulesNow = doc.behavior?.rules ?? [];
   // What it says to leave alone is taken out first, so none of it reads as an order. Those rules are safe from every edit below.
-  const { orders, kept } = first ? { orders: typedWhole, kept: [] } : readKept(typedWhole, rulesNow);
+  const read: Kept = first ? { orders: typedWhole, kept: [] } : readKept(typedWhole, rulesNow);
+  const { orders } = read;
+  let { kept } = read;
   const whole = orders || typedWhole;
   const said = readMessage(whole);
-  if (kept.length && (!orders || (kept.length === rulesNow.length && changesRule(orders) && !readBrief(orders).schedules.length))) return { edits: [], brief: none(readBrief(typedWhole)), which: staysText(kept) };
+  if (read.unsure) return { edits: [], brief: none(readBrief(typedWhole)), ...askWhichRule(rulesNow) };
+  if (kept.length && (!orders || (!read.it && kept.length === rulesNow.length && changesRule(orders) && !readBrief(orders).schedules.length))) return { edits: [], brief: none(readBrief(typedWhole)), which: staysText(kept) };
   // "Quiet from 11 until 6" names two times, and neither is a reminder's.
   const { quiet, rest: message } = said.kind === "request" ? readQuiet(whole) : { quiet: null, rest: whole };
   // A question names things without asking for them. "Yes, please" agrees to what a planner offered, and says nothing by itself.
@@ -108,11 +111,13 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const changes = !first && rulesNow.length > 0 && changesRule(message);
   // "Push the stretch one to 4:15 and add a lunch one at noon every day": a change, and a new one after it.
   const second = changes ? message.match(AND_ADD) : null;
-  const change = first || (b.schedules.length && !changes) ? null : changeIn(second ? message.slice(0, second.index) : message, rulesNow, kept);
+  const change = first || (b.schedules.length && !changes) ? null : changeIn(second ? message.slice(0, second.index) : message, rulesNow, read);
   // "Move the reminder to stretch to 4 pm" reads like a new one, and isn't.
   if (change) [b.schedules, b.untimed] = [[], []];
   if (change && second) b.schedules = readBrief(`remind me about ${second[1]} ${second[2]}`).schedules;
   if (change && "which" in change) return { edits: [], brief: b, which: change.which };
+  // "Stretch is good but make it 5": that one changes after all.
+  if (read.it && change && "edits" in change && change.edits.length) kept = kept.filter((r) => r !== read.it);
   const ruleEdits = ofKind(planned, "set_rule").map(everyDay);
   if (change && source === "claude") {
     // The model's reading of the change stands when its time is the person's; the words still say which rule is meant.
@@ -173,6 +178,8 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   let add = uniq(byModel.flatMap((e) => e.add)).filter(allowed);
   if (lifted.length) add = uniq([...add, ...asked(b).filter((f) => ruledOutBy(f, lifted))]);
   let remove = KEEP.test(message.replace(/’/g, "'")) ? [] : uniq(ofKind(planned, "set_features").flatMap((e) => e.remove));
+  // Without the Reminders feature the ones that stay would have nothing to run on.
+  if (kept.length) remove = remove.filter((f) => f !== "reminders");
   const rules = change || !aboutRules ? [] : [...theirs, ...(first || b.schedules.length ? [] : ofKind(planned, "remove_rule"))];
   const printers = b.printer || b.answers.printerAccess === "none" || b.answers.printerAccess === "service" ? [] : ofKind(planned, "set_printer");
   const named = asked(b).filter((f) => !(deaf && f === "voice") && !ruledOutBy(f, extra.map((x) => x.what)));
