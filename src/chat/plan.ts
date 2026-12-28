@@ -44,6 +44,9 @@ const NAMES_CUBE = /\b(?:cube|rounded|classic)\b/i;
 /** Was `read` only a default, over a body that was picked before the first message? */
 export const keepsBody = (message: string, doc: ProjectDoc, read: StyleId): boolean => read === "rounded-cube" && doc.shell.styleId !== read && !NAMES_CUBE.test(message);
 /** "“Water plants” stays at 8 AM, on Saturday.": what a person said to leave alone, and was. */
+/** Is the rest of the message about the robot itself, or a new reminder? Then there is more to do than leave some alone. */
+const aboutDesign = (orders: string, planned: Edit[]): boolean =>
+  readBrief(orders).schedules.length > 0 || featuresNamed(orders).length > 0 || planned.some((e) => e.kind === "set_body" || e.kind === "set_color" || e.kind === "set_size");
 const staysText = (kept: Rule[]): string => kept.map((r) => `${sayRule(r)} stays ${r.on ? "" : "off, "}${sayWhen(r.when)}.`).join(" ");
 /** Any word a time could be told with. */
 const TIMED = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half|quarter|noon|midday|midnight|mornings?|afternoons?|evenings?|nights?|lunch|dinner|breakfast|bed(?:time)?|hours?|hourly|minutes?|daily|weekly|week(?:day|end)?s?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|every|o'?clock)\b/i;
@@ -99,7 +102,7 @@ export function planEdits(typed: string, doc: ProjectDoc, planned: Edit[], sourc
   const whole = orders || typedWhole;
   const said = readMessage(whole);
   if (read.unsure) return { edits: [], brief: none(readBrief(typedWhole)), ...askWhichRule(rulesNow) };
-  if (kept.length && (!orders || (!read.it && kept.length === rulesNow.length && changesRule(orders) && !readBrief(orders).schedules.length))) return { edits: [], brief: none(readBrief(typedWhole)), which: staysText(kept) };
+  if (kept.length && (!orders || (!read.it && kept.length === rulesNow.length && changesRule(orders) && !aboutDesign(orders, planned)))) return { edits: [], brief: none(readBrief(typedWhole)), which: staysText(kept) };
   // "Quiet from 11 until 6" names two times, and neither is a reminder's.
   const { quiet, rest: message } = said.kind === "request" ? readQuiet(whole) : { quiet: null, rest: whole };
   // A question names things without asking for them. "Yes, please" agrees to what a planner offered, and says nothing by itself.

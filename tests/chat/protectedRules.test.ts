@@ -277,6 +277,54 @@ describe("found in the second review", () => {
   });
 });
 
+describe("found in the final review", () => {
+  const two = [STRETCH, PLANTS], three = [STRETCH, PLANTS, LUNCH];
+  const cases: [string, Rule[], string[]][] = [
+    // the only reminder needs no name
+    ["The reminder is fine but make it 5 pm", [STRETCH], ["stretch 17:00 24"]],
+    ["Keep the reminder but make it 5 pm", [STRETCH], ["stretch 17:00 24"]],
+    ["My reminder is fine, just make it an hour later", [LUNCH], ["lunch 13:00 12345"]],
+    ["Keep the reminder but only on Mondays", [LUNCH], ["lunch 12:00 1"]],
+    ["Don't remove the reminder, just pause it", [LUNCH], [`${L} off`]],
+    ["Keep my reminder but change the time to 1 pm", [LUNCH], ["lunch 13:00 12345"]],
+    // what is kept of the design is no reminder
+    ["Remove the reminders, keep it simple", two, []],
+    ["Delete all the reminders but keep the design", two, []],
+    ["Delete all the reminders but keep the colour", two, []],
+    ["Delete the reminders but leave the size alone", two, []],
+    ["Delete the reminders but keep the budget under $40", two, []],
+    // all but one, left alone or not
+    ["Don't change anything except lunch, move it to 1 pm", three, [S, P, "lunch 13:00 12345"]],
+    ["Leave everything alone except lunch, move that to 1 pm", three, [S, P, "lunch 13:00 12345"]],
+    // everything on the robot is not every reminder
+    ["Water plants is fine, turn everything blue at 5 pm", two, [S, P]],
+    ["Water plants is good. Set all the lights to blue at 9 pm", two, [S, P]],
+    ["Keep lunch, remove everything on the screen", three, [S, P, L]],
+    ["Lunch is great. Get rid of everything on the front", three, [S, P, L]],
+    ["Keep lunch and drop all but the clock", three, [S, P, L]],
+    // a list with commas after "not"
+    ["Delete all but not lunch, stretch", three, [S, L]],
+    ["Delete all my reminders but not lunch, stretch or drink water", [...three, DRINK], [S, L, line(DRINK)]],
+    ["Switch everything off but lunch", three, [`${S} off`, `${P} off`, L]],
+  ];
+  for (const [said, rules, lines] of cases) it(`${said} (${rules.length})`, () => expect(run(said, rules).lines).toEqual(lines));
+
+  const on = (d: ProjectDoc, id: string) => d.features.some((f) => f.id === id && f.enabled);
+  const parts: [string, Rule[], (d: ProjectDoc) => boolean][] = [
+    ["Remove the face but keep the reminders", two, (d) => on(d, "face")],
+    ["Remove the clock but keep my reminders", two, (d) => on(d, "clock")],
+    ["Lunch is fine, remove the clock", [LUNCH], (d) => on(d, "clock")],
+    ["Keep lunch but remove the face", [LUNCH], (d) => on(d, "face")],
+    ["Leave my reminders alone and switch to the pod body", two, (d) => d.shell.styleId === "retro-tv"],
+  ];
+  for (const [said, rules, has] of parts)
+    it(`${said}: the part goes, the reminders stay`, () => {
+      const { after, lines } = run(said, rules);
+      expect(has(after)).toBe(false);
+      expect(lines).toEqual(rules.map(line));
+    });
+});
+
 describe("only told what to leave alone", () => {
   for (const said of ["Leave water plants alone", "Don't move water plants to 5 pm", "Don't change the water plants reminder.", "Keep water plants as it is", "Don't remove stretch or water plants"])
     it(said, () => {

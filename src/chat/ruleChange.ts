@@ -8,7 +8,7 @@ import type { Edit } from "./edits";
 import { named, readKept, type Kept } from "./kept";
 
 /** Words for the reminders that are left when some are kept. */
-const OTHER_ONE = /\b(?:reminders?|messages?|rules?|alerts?|ones?|both|everything|all)\b/i;
+const OTHER_ONE = /\b(?:reminders?|messages?|rules?|alerts?|ones?|both)\b|\b(?:everything|all)\b(?=\s*(?:$|[.,;!?])|\s+(?:to|at|by|an?|off|on)\b)/i;
 const MOVE = /\b(?:move|change|shift|set|make|reschedule|push|switch|update|bring|run|instead|rather|actually|wait|only|sorry)\b/i;
 const NOUN = /\b(?:reminders?|messages?|rules?|schedules?|alerts?|it|that|this|them)\b/i;
 /** "A water drop" is a thing, "drop the reminder" an order. */

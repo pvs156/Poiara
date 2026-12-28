@@ -90,9 +90,13 @@ const HOLD = /\b(?:until|till|on\s+(?:the\s+|its\s+|my\s+)?(?:screen|display)|fo
 const OTHERS = /\b(?:the\s+)?others?(?:\s+(?:ones?|reminders?|messages?|rules?|alerts?))?\b|\bthe\s+rest(?:\s+of\s+(?:them|the\s+\w+))?\b|\b(?:every|any)thing\s+else\b|\banything\s+other\b/i;
 /** "The reminders", "any of my messages": all of them, when no name goes with it. */
 const REMINDERS = /\b(?:the|my|any|all|these|those|existing)\s+(?:of\s+)?(?:(?:the|my|existing|other)\s+)?(?:reminders?|messages?|rules?|alerts?|schedules?)\b/i;
+/** "The reminder", when there is only one. */
+const REMINDER = /\b(?:the|my|this|that)\s+(?:reminder|message|rule|alert)\b/i;
+/** What else of a design can be kept. */
+const DESIGN = /\b(?:it|this|that|colou?rs?|size|name|budget|price|design|looks?|style|shape|body|case|screen|parts?|everything)\b/i;
 const HAS_ORDER = new RegExp(String.raw`\b${ORDER}\b`, "i");
-const TAKES = /\b(?:remove|delete|clear|cancel|drop|stop|pause|disable|mute|get\s+rid\s+of|turn\s+(?:\w+\s+){0,4}?off)\b/i;
-const ALL = new RegExp(String.raw`\b(?:everything|all(?:\s+of\s+(?:them|it))?|every\s+one|them\s+all)\b(?=\s*(?:$|[.,;!?)])|\s+(?:and|but|now|please|then|off|on|to|at)\b)`, "i");
+const TAKES = /\b(?:remove|delete|clear|cancel|drop|stop|pause|disable|mute|get\s+rid\s+of|(?:turn|switch)\s+(?:\w+\s+){0,4}?off)\b/i;
+const ALL = new RegExp(String.raw`\b(?:everything|all(?:\s+of\s+(?:them|it))?|every\s+one|them\s+all)\b(?=\s*(?:$|[.,;!?)])|\s+(?:and|now|please|then|off|to|at)\b|\s+on\b(?!\s+(?:the|my|its|top)\b))`, "i");
 const MANY = /\b(?:all|every|everything|reminders|messages|rules|alerts)\b/i;
 const PRONOUN = /\b(?:it|that|this|its|the\s+(?:times?|days?|hours?))\b/i;
 /** Left alone in so many words: "it" after this is not simply that one. */
@@ -139,6 +143,8 @@ export function readKept(message: string, rules: Rule[]): Kept {
   const cleanTimed = (s: string): boolean => clean(readTime(readDays(plainTimes(s)).rest).rest.replace(/\b(?:at|on)\b/gi, " "));
   let unsure = false;
   let only = false;
+  /** "Change nothing except lunch": the one that may change. */
+  let free: Rule | undefined;
 
   parts.forEach((p, i) => {
     if (p.kept) return;
@@ -162,7 +168,13 @@ export function readKept(message: string, rules: Rule[]): Kept {
     const byName = named(rules, open(said), true);
     if (before.some((x) => REMIND_AT.test(x.text))) return void (p.safe = byName);
     // "Not noon" is the time it had; "except the 7 am one" is a rule.
-    const list = others ? [] : !byName.length && (not || !same) && !new RegExp(String.raw`\b${NOUN}\b`, "i").test(said) ? [] : meant(said);
+    const sole = rules.length === 1 && !byName.length && !others && REMINDER.test(said);
+    const list = sole ? rules : others ? [] : !byName.length && (not || !same) && !new RegExp(String.raw`\b${NOUN}\b`, "i").test(said) ? [] : meant(said);
+    const prior = parts[i - 1];
+    if (not?.[1] && list.length === 1 && prior && !prior.kept?.length && /\b(?:any|every)thing\b|\b(?:any|all|the|my)\b.*\breminders?\b/i.test(prior.text) && (DONT.test(prior.text) || (LEAVE.test(prior.text) && new RegExp(String.raw`\b${SAME}\b`, "i").test(prior.text)))) {
+      [prior.kept, prior.others, p.kept, free] = [rules.filter((r) => r !== list[0]), false, [], list[0]];
+      return;
+    }
     if (!list.length && !others) {
       if (!not && REMINDERS.test(said)) {
         // "Don't change the reminders": all, or all but the one that is named elsewhere.
@@ -173,7 +185,7 @@ export function readKept(message: string, rules: Rule[]): Kept {
       const last = parts[i - 1];
       if (last && !last.kept && PRONOUN.test(said) && same && bare(last.text)) [last.kept, p.kept] = [named(rules, open(last.text), true), []];
       // "Delete all reminders except the morning ones": better to ask than to delete those too.
-      else if ((not?.[1] || leave) && !featuresNamed(said).length && !readDays(open(said)).days && /\b(?:reminders|messages|alerts|rules)\b/i.test(joined(parts.slice(0, i))) && TAKES.test(joined(parts.slice(0, i)))) unsure = true;
+      else if ((leave ? !DESIGN.test(said) : not?.[1]) && !featuresNamed(said).length && !readDays(open(said)).days && /\b(?:reminders|messages|alerts|rules)\b/i.test(joined(parts.slice(0, i))) && TAKES.test(joined(parts.slice(0, i)))) unsure = true;
       else if ((not?.[1] || leave) && TAKES.test(joined(parts.slice(0, i))) && MANY.test(joined(parts.slice(0, i))) && (not ? /\b(?:ones?|reminders?|messages?)\b/i.test(said) : new RegExp(String.raw`\b${NOUN}\b`, "i").test(said))) unsure = true;
       return;
     }
@@ -202,7 +214,10 @@ export function readKept(message: string, rules: Rule[]): Kept {
     if (others) return;
     // The rest of a list: "leave lunch and water plants alone", "lunch and water plants stay".
     const listed = (x: Part): boolean => !x.kept && (bare(x.text) || (!!leave && new RegExp(String.raw`\s${SAME}\W*$`, "i").test(x.text) && bare(x.text.replace(new RegExp(String.raw`\s${SAME}\W*$`, "i"), ""))));
-    for (let j = i + 1; j < parts.length && (not && !not[1] ? /^\s*(?:and|or|nor|&)/i : /^\s*(?:,|and|or|nor|&)/i).test(parts[j - 1].mark) && !BUT_NOT.test(parts[j].text) && listed(parts[j]); j++) parts[j].kept = named(rules, open(parts[j].text), true);
+    // "Delete all but not lunch, stretch" is a list; "not water plants, stretch" is a choice.
+    const sofar = joined(parts.slice(0, i));
+    const choice = !!not && !not[1] && !(TAKES.test(sofar) && MANY.test(sofar));
+    for (let j = i + 1; j < parts.length && (choice ? /^\s*(?:and|or|nor|&)/i : /^\s*(?:,|and|or|nor|&)/i).test(parts[j - 1].mark) && !BUT_NOT.test(parts[j].text) && listed(parts[j]); j++) parts[j].kept = named(rules, open(parts[j].text), true);
     if (stays) for (let j = i - 1; j >= 0 && /^\s*(?:,|and|or|&)/i.test(parts[j].mark) && listed(parts[j]); j--) parts[j].kept = named(rules, open(parts[j].text), true);
   });
   if (unsure) return { ...none, unsure };
@@ -235,6 +250,7 @@ export function readKept(message: string, rules: Rule[]): Kept {
   const next = named(rules, orders).flatMap((r) => wordsOf(textOf(r)).map((w) => orders.toLowerCase().indexOf(w))).filter((x) => x >= 0);
   const lead = next.length ? orders.slice(0, Math.min(...next)) : "";
   if (kept.length && parts.some((p) => p.kept?.length && p.open) && PRONOUN.test(lead) && (timeIn(lead) || readDays(lead).days)) return { ...none, unsure: true };
+  if (free) return { orders, kept, ...(named(rules, orders).length ? {} : { it: free }) };
   return { orders, kept, ...itOf(parts, kept, orders, rules) };
 }
 
