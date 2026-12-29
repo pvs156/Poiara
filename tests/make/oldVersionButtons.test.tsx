@@ -8,7 +8,7 @@ vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 
 import { useChat } from "@/chat/store";
 import { useProject } from "@/model/store";
-import { useHistory, versionsOf } from "@/stores/history";
+import { deleteVersion, useHistory, versionsOf } from "@/stores/history";
 import { restoreVersion } from "@/stores/checkpoint";
 import { ChatPanel, send } from "@/ui/workspace/ChatPanel";
 import { SimulateTab } from "@/ui/sim/SimulateTab";
@@ -209,5 +209,13 @@ describe("which version the design on show comes from", () => {
     await say("Change the stretch reminder to 6 pm");
     expect(sim!.host.textContent).not.toContain("as it was");
     expect(clock()).toMatch(/^Tue 17:59:5/);
+  });
+  it("a newest version deleted from History has no buttons for another time after Undo", async () => {
+    await wider();
+    await say("Change the stretch reminder to 6 pm");
+    await change(() => deleteVersion(store().openId, versionsOf(store().openId).find((v) => v.label === "Version 3")!.id));
+    expect(under(2)).toContain("Edit schedule");
+    await change(() => void store().undo());
+    expect(under(2)).toEqual([]);
   });
 });

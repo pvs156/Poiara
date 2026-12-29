@@ -58,8 +58,8 @@ export function pastOf(messages: ChatMessage[], designId: string, project: Proje
     if (!m.undoId) return null; // a reply that made no version is about the design on show
     n++;
     const saved = list.find((v) => v.id === m.versionId) ?? null;
-    // The browser may have refused to save the newest one.
-    const current = saved ? rulesOf(saved.snapshot) === now : m === last && !m.undone;
+    // The newest one may not be saved, as when the browser refused: it fits while nothing has changed since.
+    const current = saved ? rulesOf(saved.snapshot) === now : m === last && canUndo(m.undoId);
     return current ? null : { name: `Version ${n}`, saved };
   });
 }
