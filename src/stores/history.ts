@@ -63,14 +63,14 @@ function write(designId: string, list: Version[]): boolean {
   return useHistory.getState().writeError === null;
 }
 
-function add(src: Source, kind: VersionKind, label: string, createdAt = new Date().toISOString()): string | null {
+function add(src: Source, kind: VersionKind, label: string, createdAt = new Date().toISOString(), keep: string[] = []): string | null {
   const list = versionsOf(src.id);
   if (kind !== "auto" && list.filter((v) => v.kind !== "auto").length >= MAX_KEPT) {
     useHistory.setState({ writeError: FULL_ERROR });
     return null;
   }
   const v = capture(src.doc, { id: crypto.randomUUID(), designId: src.id, createdAt, kind, label, designName: src.name });
-  return write(src.id, prune([v, ...list], versionsInUse(src.doc))) ? v.id : null;
+  return write(src.id, prune([v, ...list], [...versionsInUse(src.doc), ...keep])) ? v.id : null;
 }
 
 /**
@@ -86,14 +86,14 @@ export function saveNamed(src: Source, name: string): string | null {
   return id;
 }
 
-/** Saves an automatic version, asked for by name (a restore, a part swap). The same one twice in a row is saved once. */
-export function saveAuto(src: Source, label: string): string | null {
+/** Saves an automatic version, asked for by name (a restore, a part swap). The same one twice in a row is saved once. `keep`: versions that must not go to make room for it. */
+export function saveAuto(src: Source, label: string, keep: string[] = []): string | null {
   if (isEmptyDesign(src.doc)) return null;
   const list = versionsOf(src.id);
   const newest = list[0];
   if (newest?.kind === "auto" && newest.label === label && sameDesign(newest.snapshot, src.doc))
     return useHistory.getState().writeError === null || write(src.id, list) ? newest.id : null; // after a refused write: try the same one again
-  return add(src, "auto", label);
+  return add(src, "auto", label, undefined, keep);
 }
 
 /** The drag going on, if any, and when its last step was. */

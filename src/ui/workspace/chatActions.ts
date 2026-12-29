@@ -1,4 +1,4 @@
-/** Which buttons under a message still do something for the design as it is now, with words that are still true. Pure. */
+/** Which buttons under a message still do something, with words that are still true. Pure. */
 import { buttonOf } from "@/catalog/roles";
 import { messageOf } from "@/behavior/say";
 import { noddingBlocked } from "@/catalog/nodding";
@@ -9,6 +9,10 @@ import type { ProjectDoc } from "@/model/project";
 import { exclusionsOf } from "@/model/v1/brief";
 import { planRuleRun } from "@/sim/ruleRun";
 
+/** Under a version with other rules than the design on show: its preview plays it as it was. The rest would change, or be about, another design than the one they stand under. */
+export const pastActions = (actions: ChatAction[], then: ProjectDoc): ChatAction[] => liveActions(actions.filter((a) => a.kind === "preview"), then);
+
+/** For the design as it is now. */
 export function liveActions(actions: ChatAction[], doc: ProjectDoc): ChatAction[] {
   const rules = doc.behavior?.rules ?? [];
   return actions.flatMap((a): ChatAction[] => {

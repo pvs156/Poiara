@@ -23,7 +23,9 @@ export const groupOf = (t: Tab) => TAB_GROUPS.find((g) => g.tabs.includes(t))!;
 
 export type Mode = "design" | "guide";
 
-export type Jump = { to: "edit-rule" | "preview-rule"; ruleId: string };
+export type Jump = { to: "edit-rule" | "preview-rule"; ruleId: string; /** Preview the rule as it was in this saved version. */ version?: PastVersion };
+/** A version in History, and what the chat calls it: "Version 1". */
+export type PastVersion = { id: string; name: string };
 
 type UiState = {
   tab: Tab;

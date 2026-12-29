@@ -14,7 +14,7 @@ import { Build } from "../make/BuildSteps";
 import { Icon } from "../make/icons";
 import { PIECE_NAME } from "../make/RobotStage";
 import { DoneSteps, LiveSteps } from "../make/Steps";
-import { keepVersions } from "../make/versions";
+import { keepVersions, pastOf, type Past } from "../make/versions";
 import { sameDesign } from "@/history/version";
 import { useHistory, versionsOf } from "@/stores/history";
 import { restoreAsking } from "../history/actions";
@@ -111,7 +111,7 @@ function Version({ m, n }: { m: ChatMessage; n: number }) {
 
 const ABOUT = /^About the (screen|head|neck|body): /;
 
-function Message({ m, version, latest, busy }: { m: ChatMessage; version: number; latest: boolean; busy: boolean }) {
+function Message({ m, version, latest, busy, past }: { m: ChatMessage; version: number; latest: boolean; busy: boolean; past: Past | null }) {
   if (m.role === "system") return <li className="msg system">{withEmphasis(m.text)}</li>;
   const about = m.role === "user" ? m.text.match(ABOUT) : null;
   const text = (about ? m.text.slice(about[0].length) : m.text).trim() || (m.notes?.length || m.refused?.length ? "" : "…");
@@ -121,7 +121,7 @@ function Message({ m, version, latest, busy }: { m: ChatMessage; version: number
       {text && <p className="msg-text">{text}</p>}
       {m.undoId ? <Version m={m} n={version} /> : <Lines of={m.notes} label="Changes" />}
       <Lines of={m.refused} label="Couldn't do" refused />
-      {m.role === "assistant" && m.actions && <ReplyButtons actions={m.actions} latest={latest} busy={busy} />}
+      {m.role === "assistant" && m.actions && <ReplyButtons actions={m.actions} latest={latest} busy={busy} past={past} />}
       {m.pending && (
         <div className="msg-actions">
           <button className="msg-btn strong" onClick={() => confirmPending(m.id, true)}>
@@ -249,6 +249,8 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
     }
   };
 
+  const history = useHistory((s) => s.data);
+  const past = useMemo(() => pastOf(messages, openId, project, history), [messages, openId, project, history]);
   const lastSaid = messages.findLastIndex((m) => m.role === "user");
   const lastReply = messages.findLastIndex((m) => m.role === "assistant");
   let versions = 0;
@@ -260,7 +262,7 @@ export function ChatPanel({ empty, onGuide }: { empty: boolean; onGuide: () => v
         <ul className="msgs">
           {messages.map((m, i) => (
             <Fragment key={m.id}>
-              <Message m={m} version={m.undoId ? ++versions : 0} latest={i === lastReply} busy={busy} />
+              <Message m={m} version={m.undoId ? ++versions : 0} latest={i === lastReply} busy={busy} past={past[i]} />
               {m.role === "system" && m.text === OFFLINE_NOTE && lastSaid >= 0 && i > lastSaid && <Degraded changed={messages.slice(lastSaid).some((x) => x.undoId)} message={messages[lastSaid].text} busy={busy} onRetry={() => void send(messages[lastSaid].text)} />}
               {m.role === "user" && <DoneSteps messageId={m.id} />}
               <CardOf m={m} designId={openId} onDescribe={() => box.current?.focus()} />

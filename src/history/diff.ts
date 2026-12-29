@@ -4,6 +4,7 @@ import { STYLES } from "@/geometry/styles";
 import type { FeatureId, PartId } from "@/model/ids";
 import type { PartLine } from "@/model/project";
 import type { DesignSnapshot } from "@/model/v1/revision";
+import { ruleChanges, type RuleChange } from "./rules";
 import { SIZE_NAMES, changedParams, enabledFeatures } from "./change";
 import type { Version } from "./types";
 import { canonical, partsCents } from "./version";
@@ -27,6 +28,8 @@ export type VersionDiff = {
   pins: { partId: PartId; part: string; pin: string; from: string | null; to: string | null }[];
   /** Rules by count, and whether quiet hours or the time zone differ. Null when the behavior is the same. */
   behavior: { added: number; removed: number; changed: number; settings: boolean } | null;
+  /** The same rules one by one, by name. */
+  rules: RuleChange[];
   /** Anything else in the design that differs, by name. */
   other: string[];
 };
@@ -90,6 +93,7 @@ export function diffVersions(from: Side, to: Side): VersionDiff {
     colour: params.includes("color") ? { from: a.shell.params.color, to: b.shell.params.color } : null,
     pins: pinChanges(a.pins, b.pins),
     behavior: behaviorChanges(a.behavior, b.behavior),
+    rules: ruleChanges(a.behavior?.rules, b.behavior?.rules),
     other: [
       ...(differs("prompt") ? ["Description"] : []),
       ...(differs("brief") ? ["What you asked for"] : []),

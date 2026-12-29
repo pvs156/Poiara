@@ -3,7 +3,9 @@
  * keeps that version's id: so it can be gone back to at any time, also after the page was loaded again.
  */
 import { useChat, type ChatMessage } from "@/chat/store";
-import { sameDesign } from "@/history/version";
+import type { HistoryState, Version } from "@/history/types";
+import { canonical, sameDesign } from "@/history/version";
+import type { ProjectDoc } from "@/model/project";
 import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { saveAuto, versionsOf } from "@/stores/history";
@@ -35,5 +37,29 @@ export function keepVersions(): void {
   changes.forEach((m, i) => {
     const undone = i > shown || (i < shown && !!m.undone);
     if (!!m.undone !== undone) update(openId, m.id, { undone });
+  });
+}
+
+/** The version a message made, when its rules are not those of the design on show. `saved`: null when it is no longer kept. */
+export type Past = { name: string; saved: Version | null };
+
+const rulesOf = (d: Pick<ProjectDoc, "behavior">) => canonical(d.behavior ?? { rules: [] });
+
+/**
+ * For each message: null when its buttons are right for the design on show. That is told from the designs alone: which
+ * version a design was made from can't be known for sure after Undo, going back and changes by hand.
+ */
+export function pastOf(messages: ChatMessage[], designId: string, project: ProjectDoc, data: HistoryState): (Past | null)[] {
+  const list = versionsOf(designId, data);
+  const now = rulesOf(project);
+  const last = messages.findLast((m) => m.undoId);
+  let n = 0;
+  return messages.map((m) => {
+    if (!m.undoId) return null; // a reply that made no version is about the design on show
+    n++;
+    const saved = list.find((v) => v.id === m.versionId) ?? null;
+    // The newest one may not be saved, as when the browser refused: it fits while nothing has changed since.
+    const current = saved ? rulesOf(saved.snapshot) === now : m === last && canUndo(m.undoId);
+    return current ? null : { name: `Version ${n}`, saved };
   });
 }

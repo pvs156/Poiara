@@ -1,6 +1,6 @@
 /** Change one reminder and leave the other alone, in the app: after a reload, after Undo and in the program for the board. */
 import { expect, test, type Page } from "@playwright/test";
-import { showPanel } from "./panel";
+import { more, panel, showPanel } from "./panel";
 
 const chatLog = (page: Page) => page.getByRole("log", { name: "Chat" });
 async function say(page: Page, text: string) {
@@ -52,4 +52,34 @@ test("changing the stretch reminder leaves Water plants alone", async ({ page })
   await expect.poll(() => reminders(page)).toEqual(AFTER);
   await chatLog(page).getByRole("button", { name: "Undo", exact: true }).last().click();
   await expect.poll(() => reminders(page)).toEqual(BEFORE);
+});
+
+test("an older version's preview plays its own time, and History names what moved", async ({ page }) => {
+  await page.goto("/make");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await say(page, "Make a silent retro TV that reminds me to stretch at 4:30 pm on Tuesdays and Thursdays.");
+  await expect.poll(() => reminders(page)).toEqual([BEFORE[0]]);
+  await say(page, "Also show ‘Water plants’ at 8 am every Saturday. Keep my stretch reminder.");
+  await expect.poll(() => reminders(page)).toEqual(BEFORE);
+  await say(page, "Change only the stretch reminder to 5 pm. Leave Water plants alone.");
+  await expect.poll(() => reminders(page)).toEqual(AFTER);
+
+  // Only the version on show has a button that changes the design.
+  await expect(chatLog(page).getByRole("button", { name: "Preview Tuesday at 5 PM" })).toHaveCount(1);
+  await expect(chatLog(page).getByRole("button", { name: "Edit schedule" })).toHaveCount(1);
+  await chatLog(page).getByRole("button", { name: "Preview Tuesday at 4:30 PM" }).click();
+  const simulate = panel(page, "Simulate");
+  await expect(simulate.getByText("This is Version 1 as it was, not your design as it is now.")).toBeVisible();
+  await expect(simulate.getByTestId("sim-clock")).toHaveText(/^Tue 16:(29|30)/);
+  await simulate.getByRole("button", { name: "Show my design as it is now" }).click();
+  await expect(simulate.getByText("as it was, not your design")).toHaveCount(0);
+  expect(await reminders(page)).toEqual(AFTER);
+
+  await showPanel(page, "Bot");
+  await more(page, "History");
+  const sheet = page.getByRole("dialog", { name: "History" });
+  await sheet.getByRole("listitem").filter({ hasText: "Version 2" }).getByRole("button", { name: "Compare with current" }).click();
+  await expect(sheet.getByText("“Stretch”: at 4:30 PM, on Tuesday and Thursday → at 5 PM, on Tuesday and Thursday")).toBeVisible();
+  await expect(sheet.getByText("Water plants")).toHaveCount(0);
 });
