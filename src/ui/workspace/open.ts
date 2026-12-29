@@ -1,6 +1,6 @@
 /** Ways from the chat and the Bot tab to where something is done. */
 import { NARROW } from "../shell/useNarrow";
-import { useUi, type Jump, type Tab } from "../state";
+import { useUi, type Jump, type PastVersion, type Tab } from "../state";
 
 export function openTab(tab: Tab): void {
   const ui = useUi.getState();
@@ -11,8 +11,8 @@ export function openTab(tab: Tab): void {
     if (!panel?.contains(document.activeElement)) panel?.focus({ preventScroll: true });
   });
 }
-export function openRule(to: Jump["to"], ruleId: string): void {
-  useUi.getState().setJump({ to, ruleId });
+export function openRule(to: Jump["to"], ruleId: string, version?: PastVersion): void {
+  useUi.getState().setJump({ to, ruleId, ...(version ? { version } : {}) });
   openTab(to === "preview-rule" ? "simulate" : "behavior");
 }
 /** To the chat, with the cursor in the message box. */

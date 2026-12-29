@@ -46,6 +46,9 @@ export function withDesign(doc: ProjectDoc, snapshot: DesignSnapshot): ProjectDo
   return out as ProjectDoc;
 }
 
+/** The bot as it was in a version, to look at: the design, without the script that was written for the one on show. */
+export const asItWas = (doc: ProjectDoc, snapshot: DesignSnapshot): ProjectDoc => ({ ...withDesign(doc, snapshot), sim: undefined });
+
 /** Restoring a version: its design, with the firmware status cleared. */
 export function restoreInto(doc: ProjectDoc, version: Pick<Version, "snapshot">): ProjectDoc {
   return { ...withDesign(doc, version.snapshot), firmware: { status: "none", files: {} } };

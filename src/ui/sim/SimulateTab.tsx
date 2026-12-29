@@ -6,8 +6,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sayRule, sayWhen } from "@/behavior/say";
 import { settingsFor } from "@/firmware/settings";
+import { asItWas, canonical } from "@/history/version";
 import { useProject } from "@/model/store";
+import { useHistory, versionsOf } from "@/stores/history";
 import { MAX_SIM_EVENTS, type SimEvent } from "@/model/v1/sim";
+import type { DesignSnapshot } from "@/model/v1/revision";
 import type { TabId } from "@/model/v1/tabs";
 import { clockAt, ringingAt, simulate, stateAt } from "@/sim/engine";
 import { LABEL } from "@/sim/expectedLog";
@@ -16,7 +19,7 @@ import { FRESH, headAt, isMoving, MAX_RUN_MS, moveTo, nextAt, sayingAt, screenAt
 import { describeEvent, eventEnd, insertEvent, scriptEnd, scriptOf, simulateScript, startOf, whyNotEvent, withAdvance } from "@/sim/script";
 import type { SimStart, Timeline } from "@/sim/types";
 import { useDerived } from "../derive";
-import { useModel, useUi } from "../state";
+import { useModel, useUi, type PastVersion } from "../state";
 import { Viewer } from "../Viewer";
 import { BotScreen } from "./BotScreen";
 import { CompareWithBot } from "./CompareWithBot";
@@ -72,6 +75,21 @@ const Log = memo(function Log({ t, count }: { t: Timeline; count: number }) {
 export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
   const openId = useProject((s) => s.openId);
   const empty = useProject((s) => !s.project.parts.length);
+  // The chat can ask for a rule as it was in an older version.
+  const [asked, setAsked] = useState<PastVersion | null>(null);
+  const saved = useHistory((s) => (asked ? versionsOf(openId, s.data).find((v) => v.id === asked.id) : undefined));
+  useEffect(() => {
+    const act = () => {
+      const { jump, setJump } = useUi.getState();
+      if (jump?.to !== "preview-rule") return;
+      const { version } = jump;
+      const kept = !!version && versionsOf(useProject.getState().openId).some((v) => v.id === version.id);
+      setAsked(kept ? version : null);
+      if (version && !kept) setJump(null);
+    };
+    act();
+    return useUi.subscribe(act);
+  }, []);
   if (empty)
     return (
       <section>
@@ -82,11 +100,17 @@ export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
         </button>
       </section>
     );
-  return <Simulation key={openId} onGo={onGo} />;
+  const past = asked && saved ? { ...asked, snapshot: saved.snapshot, leave: () => setAsked(null) } : null;
+  return <Simulation key={`${openId} ${past?.id ?? ""}`} onGo={onGo} past={past} />;
 }
 
-function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
-  const doc = useProject((s) => s.project);
+/** `past`: an older version to play in place of the design on show. It is only looked at: nothing here changes either. */
+function Simulation({ onGo, past }: { onGo: (t: TabId) => void; past: (PastVersion & { snapshot: DesignSnapshot; leave: () => void }) | null }) {
+  const project = useProject((s) => s.project);
+  const snapshot = past?.snapshot;
+  const pastId = past?.id;
+  const doc = useMemo(() => (snapshot ? asItWas(project, snapshot) : project), [project, snapshot]);
+  const sameBody = !snapshot || canonical([doc.shell, doc.parts]) === canonical([project.shell, project.parts]);
   /** One rule's run, played in place of the saved script. It is not saved until someone asks for that. */
   const [ruleRun, setRuleRun] = useState<RuleRun | null>(null);
   const saved = useMemo(() => ({ script: scriptOf(doc.sim), start: startOf(doc.sim) }), [doc.sim]);
@@ -127,7 +151,8 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
   const [whyNot, setWhyNot] = useState<string | null>(null);
   const runRule = useCallback(
     (id: string) => {
-      const d = useProject.getState().project;
+      const now = useProject.getState().project;
+      const d = snapshot ? asItWas(now, snapshot) : now;
       const plan = planRuleRun(d, id);
       setPicked(id);
       if ("why" in plan) {
@@ -142,20 +167,20 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
       const pos = Math.max(0, plan.at - BEFORE_MS);
       show({ run: { ...FRESH, pos, seen: pos - 1, playing: true, real: performance.now() }, passed: [] });
     },
-    [show],
+    [show, snapshot],
   );
   // A button in the chat or on the Bot tab asked for it.
   const setJump = useUi((s) => s.setJump);
   useEffect(() => {
     const act = () => {
       const { jump } = useUi.getState();
-      if (jump?.to !== "preview-rule") return;
+      if (jump?.to !== "preview-rule" || jump.version?.id !== pastId) return;
       setJump(null);
       runRule(jump.ruleId);
     };
     act();
     return useUi.subscribe(act);
-  }, [setJump, runRule]);
+  }, [setJump, runRule, pastId]);
   // The rule was changed while its run is on show, in the chat: run it as it is now.
   const running = ruleRun && rules.find((r) => r.id === ruleRun.ruleId);
   const version = ruleRun ? JSON.stringify([ruleRun.ruleId, running ?? null, doc.behavior?.quietHours]) : null;
@@ -173,10 +198,13 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
   };
 
   // ---- The script ----
-  const save = (next: SimEvent[], at: SimStart = start) => (ruleRun ? setRuleRun({ ...ruleRun, script: next, start: at }) : useProject.getState().set({ sim: { start: at, script: next } }));
+  const save = (next: SimEvent[], at: SimStart = start) => {
+    if (ruleRun) setRuleRun({ ...ruleRun, script: next, start: at });
+    else if (!past) useProject.getState().set({ sim: { start: at, script: next } });
+  };
   /** Time that ran on past the end of the script becomes part of it. Not in a rule's run: that one ends with the rule. */
   const keep = (pos: number) => {
-    if (ruleRun) return;
+    if (ruleRun || past) return;
     const next = withAdvance(script, start, pos);
     if (next !== script) save(next);
   };
@@ -240,7 +268,15 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
       <p className="sim-labels">
         <strong className="sim-label">{LABEL.simulation}</strong>
       </p>
-      {left.length > 0 && (
+      {past && (
+        <div className="beh-warning" role="note">
+          This is {past.name} as it was, not your design as it is now.{" "}
+          <button className="linkish" onClick={past.leave}>
+            Show my design as it is now
+          </button>
+        </div>
+      )}
+      {!past && left.length > 0 && (
         <p className="beh-warning" role="note">
           {left.length === 1 ? `Rule ${left[0]} can't run on this bot, so it` : `Rules ${left.join(", ")} can't run on this bot, so they`} do{left.length === 1 ? "es" : ""} nothing here, or on the bot.{" "}
           <button className="linkish" onClick={() => onGo("behavior")}>
@@ -248,7 +284,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           </button>
         </p>
       )}
-      {!doc.behavior?.rules.length && (
+      {!past && !doc.behavior?.rules.length && (
         <p className="beh-warning" role="note">
           This bot has no rules yet. You can still try what it does without them.{" "}
           <button className="linkish" onClick={() => onGo("behavior")}>
@@ -278,15 +314,17 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
           {whyNot && picked === chosen.id && (
             <p className="issue" role="alert">
               {whyNot}{" "}
-              <button
-                className="linkish"
-                onClick={() => {
-                  setJump({ to: "edit-rule", ruleId: chosen.id });
-                  onGo("behavior");
-                }}
-              >
-                Edit the rule
-              </button>
+              {!past && (
+                <button
+                  className="linkish"
+                  onClick={() => {
+                    setJump({ to: "edit-rule", ruleId: chosen.id });
+                    onGo("behavior");
+                  }}
+                >
+                  Edit the rule
+                </button>
+              )}
             </p>
           )}
         </div>
@@ -298,7 +336,7 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
         ) : (
           <p className="sim-noscreen">This bot has no screen.</p>
         )}
-        {kit.nod && <Head deg={headAt(timeline, run)} />}
+        {kit.nod && (sameBody ? <Head deg={headAt(timeline, run)} /> : <p className="sim-noscreen">Its body was different then, so its nod isn&apos;t shown here.</p>)}
       </div>
       {facts && ruleRun && (
         <div className="pr-facts" role="status">
@@ -454,93 +492,97 @@ function Simulation({ onGo }: { onGo: (t: TabId) => void }) {
       <h2>What happens</h2>
       <Log t={timeline} count={visibleEntries(timeline, pos).length} />
 
-      <h2>The script</h2>
-      {ruleRun ? (
-        <div className="pr-notsaved">
-          <p className="small">This is your rule&apos;s own run. Your saved script is as you left it.</p>
-          <div className="row">
-            <button className="msg-btn sim-btn" onClick={leaveRule}>
-              Back to my script
-            </button>
-            <button
-              className="msg-btn sim-btn"
-              onClick={() => {
-                useProject.getState().set({ sim: scriptOfRun(ruleRun) });
-                setRuleRun(null);
-              }}
-            >
-              Replace my script with this run
-            </button>
-          </div>
-        </div>
-      ) : (
-        <p className="small">
-          Saved with the design, and added to the build pack with the log it should give. It ends at {clockAt(timeline, scriptEnd(script, start)).stamp}.
-        </p>
-      )}
-      <div className="row sim-field">
-        <span>Starts on</span>
-        <select
-          className="beh-select"
-          aria-label="Start day"
-          value={start.day}
-          disabled={!!ruleRun}
-          onChange={(e) => {
-            save(script, { ...start, day: Number(e.target.value) });
-            reset();
-          }}
-        >
-          {DAY_NAMES.map((d, i) => (
-            <option key={d} value={i}>
-              {d}
-            </option>
-          ))}
-        </select>
-        <span>at</span>
-        <input
-          className="beh-time"
-          type="time"
-          aria-label="Start time"
-          value={start.time}
-          disabled={!!ruleRun}
-          onChange={(e) => {
-            if (!e.target.value) return;
-            save(script, { ...start, time: e.target.value });
-            reset();
-          }}
-        />
-      </div>
-      <ol className="sim-script">
-        {script.map((e, i) => (
-          <li key={i}>
-            <span className="sim-stamp">{clockAt(timeline, e.at * 1000).stamp}</span>
-            <span className="sim-what">{describeEvent(e)}</span>
-            <button
-              className="ghost"
-              aria-label={`Remove event ${i + 1}: ${describeEvent(e)}`}
-              disabled={script.length === 1}
-              onClick={() => {
-                save(script.filter((_, k) => k !== i));
+      {!past && (
+        <>
+          <h2>The script</h2>
+          {ruleRun ? (
+            <div className="pr-notsaved">
+              <p className="small">This is your rule&apos;s own run. Your saved script is as you left it.</p>
+              <div className="row">
+                <button className="msg-btn sim-btn" onClick={leaveRule}>
+                  Back to my script
+                </button>
+                <button
+                  className="msg-btn sim-btn"
+                  onClick={() => {
+                    useProject.getState().set({ sim: scriptOfRun(ruleRun) });
+                    setRuleRun(null);
+                  }}
+                >
+                  Replace my script with this run
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="small">
+              Saved with the design, and added to the build pack with the log it should give. It ends at {clockAt(timeline, scriptEnd(script, start)).stamp}.
+            </p>
+          )}
+          <div className="row sim-field">
+            <span>Starts on</span>
+            <select
+              className="beh-select"
+              aria-label="Start day"
+              value={start.day}
+              disabled={!!ruleRun}
+              onChange={(e) => {
+                save(script, { ...start, day: Number(e.target.value) });
                 reset();
               }}
             >
-              Remove
-            </button>
-          </li>
-        ))}
-      </ol>
-      <button
-        className="msg-btn sim-btn"
-        disabled={!doc.sim || !!ruleRun}
-        onClick={() => {
-          useProject.getState().set({ sim: undefined });
-          reset();
-        }}
-      >
-        Clear the script
-      </button>
+              {DAY_NAMES.map((d, i) => (
+                <option key={d} value={i}>
+                  {d}
+                </option>
+              ))}
+            </select>
+            <span>at</span>
+            <input
+              className="beh-time"
+              type="time"
+              aria-label="Start time"
+              value={start.time}
+              disabled={!!ruleRun}
+              onChange={(e) => {
+                if (!e.target.value) return;
+                save(script, { ...start, time: e.target.value });
+                reset();
+              }}
+            />
+          </div>
+          <ol className="sim-script">
+            {script.map((e, i) => (
+              <li key={i}>
+                <span className="sim-stamp">{clockAt(timeline, e.at * 1000).stamp}</span>
+                <span className="sim-what">{describeEvent(e)}</span>
+                <button
+                  className="ghost"
+                  aria-label={`Remove event ${i + 1}: ${describeEvent(e)}`}
+                  disabled={script.length === 1}
+                  onClick={() => {
+                    save(script.filter((_, k) => k !== i));
+                    reset();
+                  }}
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ol>
+          <button
+            className="msg-btn sim-btn"
+            disabled={!doc.sim || !!ruleRun}
+            onClick={() => {
+              useProject.getState().set({ sim: undefined });
+              reset();
+            }}
+          >
+            Clear the script
+          </button>
 
-      <CompareWithBot key={ruleRun?.ruleId ?? "script"} timeline={own} what={ruleRun ? "this rule's run" : "this script"} />
+          <CompareWithBot key={ruleRun?.ruleId ?? "script"} timeline={own} what={ruleRun ? "this rule's run" : "this script"} />
+        </>
+      )}
     </section>
   );
 }

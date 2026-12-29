@@ -3,7 +3,9 @@
  * keeps that version's id: so it can be gone back to at any time, also after the page was loaded again.
  */
 import { useChat, type ChatMessage } from "@/chat/store";
+import type { HistoryState, Version } from "@/history/types";
 import { sameDesign } from "@/history/version";
+import type { ProjectDoc } from "@/model/project";
 import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
 import { saveAuto, versionsOf } from "@/stores/history";
@@ -35,5 +37,22 @@ export function keepVersions(): void {
   changes.forEach((m, i) => {
     const undone = i > shown || (i < shown && !!m.undone);
     if (!!m.undone !== undone) update(openId, m.id, { undone });
+  });
+}
+
+/** The version a message belongs to, when that is not the design on show. `saved`: null when it is no longer kept. */
+export type Past = { name: string; saved: Version | null };
+
+/** For each message: null when it is about the design on show, or when no version comes before it. */
+export function pastOf(messages: ChatMessage[], designId: string, project: ProjectDoc, data: HistoryState): (Past | null)[] {
+  const list = versionsOf(designId, data);
+  const changes = messages.filter((m) => m.undoId).map((m) => ({ m, saved: list.find((v) => v.id === m.versionId) ?? null }));
+  const same = changes.map(({ saved }) => !!saved && sameDesign(saved.snapshot, project));
+  // Changed by hand since: then it comes from the newest version that is still in it.
+  const from = same.includes(true) ? -1 : changes.findLastIndex(({ m }) => !m.undone);
+  let at = -1;
+  return messages.map((m) => {
+    if (m.undoId) at++;
+    return at < 0 || same[at] || at === from ? null : { name: `Version ${at + 1}`, saved: changes[at].saved };
   });
 }
