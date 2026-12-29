@@ -4,6 +4,7 @@ import { diffVersions } from "@/history/diff";
 import { getPart } from "@/catalog/parts";
 import { deriveFor, restyle } from "@/derive/design";
 import type { ProjectDoc } from "@/model/project";
+import type { Rule } from "@/model/v1/behavior";
 import { designWith } from "../_kit/docs";
 import { GOOD } from "../_kit/fields";
 
@@ -53,6 +54,26 @@ describe("diffVersions", () => {
     const to = { ...clock, behavior: { ...b, quietHours: undefined, rules: [{ ...b.rules[0], on: false }, ...b.rules.slice(2), { ...b.rules[0], id: "new1" }, { ...b.rules[0], id: "new2" }] } };
     expect(diffVersions(v(from), v(to)).behavior).toEqual({ added: 2, removed: 1, changed: 1, settings: true });
     expect(diffVersions(v(clock), v(from)).behavior).toEqual({ added: 5, removed: 0, changed: 0, settings: true });
+  });
+  it("names each rule that differs, with its days and its old and new time", () => {
+    const rule = (id: string, text: string, time: string, days: number[], more: Partial<Rule> = {}): Rule => ({ id, on: true, when: { kind: "at", time, days }, do: [{ kind: "message", text }], ...more });
+    const stretch = rule("s", "Stretch", "16:30", [2, 4]);
+    const water = rule("w", "Water plants", "08:00", [6]);
+    const lunch = rule("l", "Lunch", "12:00", [1]);
+    const changes = (a: Rule[], b: Rule[]) => diffVersions(v({ ...clock, behavior: { rules: a } }), v({ ...clock, behavior: { rules: b } })).rules;
+    expect(changes([stretch, water], [rule("s", "Stretch", "17:00", [2, 4]), water])).toEqual([{ id: "s", name: "“Stretch”", change: "changed", now: "", parts: [{ from: "at 4:30 PM, on Tuesday and Thursday", to: "at 5 PM, on Tuesday and Thursday" }] }]);
+    expect(changes([stretch, water], [stretch, lunch])).toEqual([
+      { id: "l", name: "“Lunch”", change: "added", now: "at 12 PM, on Monday", parts: [] },
+      { id: "w", name: "“Water plants”", change: "removed", now: "at 8 AM, on Saturday", parts: [] },
+    ]);
+    // Everything that changed in one rule, not only its time.
+    expect(changes([stretch], [rule("s", "Walk", "17:00", [2], { on: false, do: [{ kind: "message", text: "Walk" }, { kind: "sound", sound: "chime" }] })])[0].parts).toEqual([
+      { from: "at 4:30 PM, on Tuesday and Thursday", to: "at 5 PM, on Tuesday" },
+      { from: 'show "Stretch"', to: 'show "Walk", play a chime' },
+      { from: "on", to: "off" },
+    ]);
+    expect(changes([stretch], [stretch, { ...lunch, on: false }])[0].now).toBe("at 12 PM, on Monday (off)");
+    expect(changes([stretch], [stretch])).toEqual([]);
   });
   it("what else differs is named, so 'no differences' is never wrong", () => {
     expect(diffVersions(v(clock), v({ ...clock, prompt: "other", template: GOOD.template })).other).toEqual(["Description", "Template"]);

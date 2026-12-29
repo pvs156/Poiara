@@ -186,6 +186,17 @@ describe("the History dialog", () => {
 });
 
 describe("Compare", () => {
+  it("says which reminder moved, from when to when, and leaves the others out", async () => {
+    const at = (id: string, text: string, time: string, days: number[]) => ({ id, on: true, when: { kind: "at" as const, time, days }, do: [{ kind: "message" as const, text }] });
+    const water = at("w", "Water plants", "08:00", [6]);
+    s().set({ behavior: { rules: [at("s", "Stretch", "16:30", [2, 4]), water] } });
+    const id = saveNamed(openSource(), "two reminders")!;
+    s().set({ behavior: { rules: [at("s", "Stretch", "17:00", [2, 4]), water] } });
+    m = await mount(<Compare versionId={id} />);
+    expect(m.host.textContent).toContain("“Stretch”: at 4:30 PM, on Tuesday and Thursday → at 5 PM, on Tuesday and Thursday");
+    expect(m.host.textContent).not.toContain("Water plants");
+    expect(m.host.textContent).not.toContain("1 rule");
+  });
   it("shows the servo added with its price, both totals, the difference and what they are", async () => {
     const id = saveNamed(openSource(), "Clock")!;
     features(["clock", "face", "nod"]);

@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { FEATURES } from "@/catalog/features";
 import { colourName } from "@/landing/tones";
 import { diffVersions } from "@/history/diff";
+import type { RuleChange } from "@/history/rules";
 import type { Version } from "@/history/types";
 import { notCounted, partsCents } from "@/history/version";
 import { designSnapshot } from "@/model/v1/revision";
@@ -11,7 +12,7 @@ import { useHistory, versionsOf } from "@/stores/history";
 import { usd, when } from "./actions";
 
 const CHANGE = { added: "Added", removed: "Removed", changed: "Quantity changed" } as const;
-const rules = (n: number, what: string) => (n ? [`${n} ${n === 1 ? "rule" : "rules"} ${what}`] : []);
+const ruleLine = (r: RuleChange) => (r.change === "changed" ? `${r.name}: ${r.parts.map((p) => `${p.from} → ${p.to}`).join("; ") || "changed"}` : `${CHANGE[r.change]} ${r.name}, ${r.now}`);
 const num = (n: number) => String(+n.toFixed(2));
 
 /** What the open design has that a saved version hadn't, and the other way round. */
@@ -27,7 +28,7 @@ function Differences({ version, project }: { version: Version; project: ReturnTy
   const d = useMemo(() => diffVersions(version, { snapshot: designSnapshot(project), partsCents: partsCents(project.parts) }), [version, project]);
   const unpriced = notCounted([...version.snapshot.parts, ...project.parts]);
   const names = (ids: typeof d.features.added) => ids.map((id) => FEATURES[id].name).join(", ");
-  const behavior = d.behavior ? [...rules(d.behavior.added, "added"), ...rules(d.behavior.removed, "removed"), ...rules(d.behavior.changed, "changed"), ...(d.behavior.settings ? ["quiet hours or time zone changed"] : [])] : [];
+  const behavior = [...d.rules.map((r) => ({ id: r.id, text: ruleLine(r) })), ...(d.behavior?.settings ? [{ id: "", text: "Quiet hours or time zone changed" }] : [])];
   return (
     <div className="hist-compare">
       <h3>What changed since &ldquo;{version.label}&rdquo;</h3>
@@ -125,7 +126,7 @@ function Differences({ version, project }: { version: Version; project: ReturnTy
           <h4>Behavior</h4>
           <ul>
             {behavior.map((b) => (
-              <li key={b}>{b}</li>
+              <li key={b.id}>{b.text}</li>
             ))}
           </ul>
         </>
