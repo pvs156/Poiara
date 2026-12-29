@@ -19,8 +19,8 @@ const LABEL: Record<CheckpointReason, string> = {
 };
 
 /** Saves the open design now. Returns the new version's id, or null when nothing was saved (it is empty, or the browser refused). */
-export function checkpoint(reason: CheckpointReason, label?: string): string | null {
-  return saveAuto(openSource(useProject.getState()), label?.trim() || LABEL[reason]);
+export function checkpoint(reason: CheckpointReason, label?: string, keep?: string[]): string | null {
+  return saveAuto(openSource(useProject.getState()), label?.trim() || LABEL[reason], keep);
 }
 
 /** What the version saved just before a restore is called. */
@@ -34,7 +34,7 @@ export function restoreVersion(versionId: string): boolean {
   const v = findVersion(versionId);
   const now = openSource(useProject.getState());
   if (!v || v.designId !== now.id || sameDesign(v.snapshot, now.doc)) return false;
-  checkpoint("before-restore", restoreLabel(v));
+  checkpoint("before-restore", restoreLabel(v), [v.id]);
   useProject.getState().restore(v);
   return true;
 }

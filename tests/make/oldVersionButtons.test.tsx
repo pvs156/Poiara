@@ -8,7 +8,8 @@ vi.mock("@/ui/Viewer", () => ({ Viewer: () => null }));
 
 import { useChat } from "@/chat/store";
 import { useProject } from "@/model/store";
-import { useHistory } from "@/stores/history";
+import { useHistory, versionsOf } from "@/stores/history";
+import { restoreVersion } from "@/stores/checkpoint";
 import { ChatPanel, send } from "@/ui/workspace/ChatPanel";
 import { SimulateTab } from "@/ui/sim/SimulateTab";
 import { useWork } from "@/ui/workspace/work";
@@ -105,5 +106,82 @@ describe("the buttons under an older version", () => {
     await act(async () => useHistory.getState().setData({ byDesign: {} }));
     expect(under(0)).toEqual([]);
     expect(under(1)).toContain("Edit schedule");
+  });
+});
+
+/** Faults found in review. */
+describe("which version the design on show comes from", () => {
+  const offer = async () => {
+    useChat.getState().push(store().openId, { id: "offer", role: "assistant", text: "Which would you like?", actions: [{ kind: "costs", label: "Review costs" }] });
+    await change(() => {});
+    return button("Review costs", m!.host);
+  };
+  const wider = () => change(() => store().set({ shell: { ...store().project.shell, params: { ...store().project.shell.params, width: store().project.shell.params.width + 4 } } }));
+  it("a reply that made no version is about the design on show, also after Undo and after going back", async () => {
+    await click(button("Undo", replies()[1]));
+    expect(await offer()).toBeTruthy();
+    await click(button("Go back to this version", replies()[1]));
+    await click(button("Go back to this version", replies()[0]));
+    expect(button("Review costs", m!.host)).toBeTruthy();
+  });
+  it("Undo in the top bar takes the newest version out, also when that leads to a design no version shows", async () => {
+    await say("make it blue");
+    await wider();
+    await say("Change the stretch reminder to 6 pm");
+    expect(under(3)).toContain("Edit schedule");
+    await change(() => void store().undo());
+    expect(under(3)).toEqual(["Preview Tuesday at 6 PM"]);
+    expect(replies()[3].textContent).toContain("Undone");
+    expect(replies()[2].textContent).not.toContain("Undone");
+    await change(() => void store().redo());
+    expect(under(3)).toContain("Edit schedule");
+    expect(replies()[3].textContent).not.toContain("Undone");
+  });
+  it("so does putting back an entry from History that is no version in the chat", async () => {
+    await wider();
+    const wide = store().project.shell.params.width;
+    vi.setSystemTime(Date.now() + 5000);
+    await say("Change the stretch reminder to 6 pm");
+    const entry = versionsOf(store().openId).find((v) => v.snapshot.shell.params.width === wide && v.label !== "Version 3")!;
+    await change(() => void restoreVersion(entry.id));
+    vi.useRealTimers();
+    expect(under(2)).toEqual(["Preview Tuesday at 6 PM"]);
+    expect(under(1)).toContain("Edit schedule");
+  });
+  it("going back to the oldest version that is kept does not lose it", async () => {
+    const oldest = versionsOf(store().openId).find((v) => v.label === "Version 1")!;
+    const list = versionsOf(store().openId);
+    const filler = Array.from({ length: 18 }, (_, i) => ({ ...list[0], id: `f${i}`, label: "Before a change" }));
+    await change(() => useHistory.getState().setData({ byDesign: { [store().openId]: [list[0], ...filler, oldest] } }));
+    await click(button("Go back to this version", replies()[0]));
+    expect(replies()[0].textContent).toContain("On show now");
+    expect(under(0)).toContain("Edit schedule");
+    expect(under(1)).toEqual(["Preview Tuesday at 5 PM"]);
+  });
+  it("the preview stops saying it is an older version once that is the design on show", async () => {
+    await openSim();
+    await click(button("Preview Tuesday at 4:30 PM", replies()[0]));
+    expect(sim!.host.textContent).toContain("as it was");
+    await click(button("Undo", replies()[1]));
+    expect(sim!.host.textContent).not.toContain("as it was");
+    expect(button("Clear the script", sim!.host)).toBeTruthy();
+  });
+  it("a jump to a version that has become the design on show is not left waiting", async () => {
+    const id = versionsOf(store().openId).find((v) => v.label === "Version 2")!.id;
+    useUi.getState().setJump({ to: "preview-rule", ruleId: store().project.behavior!.rules[0].id, version: { id, name: "Version 2" } });
+    await openSim();
+    expect(useUi.getState().jump).toBeNull();
+    expect(clock()).toMatch(/^Tue 16:59:5/);
+    expect(sim!.host.textContent).not.toContain("as it was");
+  });
+  it("an older version offers only the rules that can run", async () => {
+    const [r] = store().project.behavior!.rules;
+    await change(() => store().set({ behavior: { rules: [r, { ...r, id: "off", on: false, do: [{ kind: "message", text: "Lunch" }] }] } }));
+    await say("Change the stretch reminder to 6 pm");
+    await say("Change the stretch reminder to 7 pm");
+    await openSim();
+    await click(button("Preview Tuesday at 6 PM", replies()[2]));
+    expect(sim!.host.textContent).toContain("Version 3 as it was");
+    expect(sim!.host.querySelector('[aria-label="Rule to run"]')).toBeNull();
   });
 });

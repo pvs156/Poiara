@@ -6,7 +6,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sayRule, sayWhen } from "@/behavior/say";
 import { settingsFor } from "@/firmware/settings";
-import { asItWas, canonical } from "@/history/version";
+import { asItWas, canonical, sameDesign } from "@/history/version";
 import { useProject } from "@/model/store";
 import { useHistory, versionsOf } from "@/stores/history";
 import { MAX_SIM_EVENTS, type SimEvent } from "@/model/v1/sim";
@@ -77,15 +77,19 @@ export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
   const empty = useProject((s) => !s.project.parts.length);
   // The chat can ask for a rule as it was in an older version.
   const [asked, setAsked] = useState<PastVersion | null>(null);
+  const project = useProject((s) => s.project);
   const saved = useHistory((s) => (asked ? versionsOf(openId, s.data).find((v) => v.id === asked.id) : undefined));
   useEffect(() => {
     const act = () => {
       const { jump, setJump } = useUi.getState();
       if (jump?.to !== "preview-rule") return;
       const { version } = jump;
-      const kept = !!version && versionsOf(useProject.getState().openId).some((v) => v.id === version.id);
-      setAsked(kept ? version : null);
-      if (version && !kept) setJump(null);
+      const s = useProject.getState();
+      const kept = version && versionsOf(s.openId).find((v) => v.id === version.id);
+      const older = !!kept && !sameDesign(kept.snapshot, s.project);
+      setAsked(older ? version! : null);
+      // It is the design on show by now: play it as that.
+      if (version && !older) setJump(kept ? { to: jump.to, ruleId: jump.ruleId } : null);
     };
     act();
     return useUi.subscribe(act);
@@ -100,7 +104,8 @@ export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
         </button>
       </section>
     );
-  const past = asked && saved ? { ...asked, snapshot: saved.snapshot, leave: () => setAsked(null) } : null;
+  // Undo, or going back to it, can make it the design on show.
+  const past = asked && saved && !sameDesign(saved.snapshot, project) ? { ...asked, snapshot: saved.snapshot, leave: () => setAsked(null) } : null;
   return <Simulation key={`${openId} ${past?.id ?? ""}`} onGo={onGo} past={past} />;
 }
 
@@ -147,7 +152,9 @@ function Simulation({ onGo, past }: { onGo: (t: TabId) => void; past: (PastVersi
   // ---- One rule's run ----
   const rules = doc.behavior?.rules ?? [];
   const [picked, setPicked] = useState<string | null>(null);
-  const chosen = rules.find((r) => r.id === picked) ?? rules.find((r) => r.on) ?? rules[0];
+  // An older version is only looked at: a rule that can't run there has nothing to show.
+  const offered = past ? rules.filter((r) => !("why" in planRuleRun(doc, r.id))) : rules;
+  const chosen = offered.find((r) => r.id === picked) ?? offered.find((r) => r.on) ?? offered[0];
   const [whyNot, setWhyNot] = useState<string | null>(null);
   const runRule = useCallback(
     (id: string) => {
@@ -295,11 +302,11 @@ function Simulation({ onGo, past }: { onGo: (t: TabId) => void; past: (PastVersi
 
       {chosen && (
         <div className="pr-run" role="group" aria-label="Run my rule">
-          {rules.length > 1 ? (
+          {offered.length > 1 ? (
             <select className="beh-select" aria-label="Rule to run" value={chosen.id} onChange={(e) => setPicked(e.target.value)}>
-              {rules.map((r, i) => (
+              {offered.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {i + 1}. {sayRule(r)} {sayWhen(r.when)}
+                  {rules.indexOf(r) + 1}. {sayRule(r)} {sayWhen(r.when)}
                 </option>
               ))}
             </select>
@@ -336,7 +343,7 @@ function Simulation({ onGo, past }: { onGo: (t: TabId) => void; past: (PastVersi
         ) : (
           <p className="sim-noscreen">This bot has no screen.</p>
         )}
-        {kit.nod && (sameBody ? <Head deg={headAt(timeline, run)} /> : <p className="sim-noscreen">Its body was different then, so its nod isn&apos;t shown here.</p>)}
+        {kit.nod && (sameBody ? <Head deg={headAt(timeline, run)} /> : <p className="sim-noscreen">Its nod isn&apos;t shown: the 3D picture is of your design as it is now.</p>)}
       </div>
       {facts && ruleRun && (
         <div className="pr-facts" role="status">
