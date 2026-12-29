@@ -4,7 +4,7 @@
  */
 import { useChat, type ChatMessage } from "@/chat/store";
 import type { HistoryState, Version } from "@/history/types";
-import { sameDesign } from "@/history/version";
+import { canonical, sameDesign } from "@/history/version";
 import type { ProjectDoc } from "@/model/project";
 import { openSource } from "@/model/designs";
 import { useProject } from "@/model/store";
@@ -12,18 +12,6 @@ import { saveAuto, versionsOf } from "@/stores/history";
 import { canUndo } from "@/chat/send";
 
 const savedAs = (designId: string, m: ChatMessage) => versionsOf(designId).find((v) => v.id === m.versionId);
-
-/** The first change that came after the design on show: a Redo would bring it back, or History saved it later than this design. */
-function firstGone(openId: string, project: ProjectDoc, changes: ChatMessage[]): number {
-  const list = versionsOf(openId);
-  const here = list.findIndex((v) => sameDesign(v.snapshot, project)); // newest first
-  const ahead = useProject.getState().future[openId] ?? [];
-  const first = changes.findIndex((m) => {
-    const at = list.findIndex((v) => v.id === m.versionId);
-    return at >= 0 && (at < here || ahead.some((step) => sameDesign(step.design, list[at].snapshot)));
-  });
-  return first < 0 ? changes.length : first;
-}
 
 /** Brings the open design's cards up to date with it: saves the newest change, and marks what is no longer in the design. */
 export function keepVersions(): void {
@@ -44,28 +32,34 @@ export function keepVersions(): void {
     const v = savedAs(openId, m);
     return !!v && sameDesign(v.snapshot, project);
   });
-  // Emptied again: nothing of them is left. On show, but no version: what came after it is gone, the rest stays as it was marked.
-  const gone = shown >= 0 ? shown + 1 : project.parts.length ? firstGone(openId, project, changes) : 0;
+  // Emptied again: nothing of them is left.
+  if (shown < 0 && project.parts.length) return;
   changes.forEach((m, i) => {
-    const undone = i >= gone || (i !== shown && !!m.undone);
+    const undone = i > shown || (i < shown && !!m.undone);
     if (!!m.undone !== undone) update(openId, m.id, { undone });
   });
 }
 
-/** The version a message belongs to, when that is not the design on show. `saved`: null when it is no longer kept. */
+/** The version a message made, when its rules are not those of the design on show. `saved`: null when it is no longer kept. */
 export type Past = { name: string; saved: Version | null };
 
-/** For each message: null when it is about the design on show, as every reply is that made no version. */
+const rulesOf = (d: Pick<ProjectDoc, "behavior">) => canonical(d.behavior ?? { rules: [] });
+
+/**
+ * For each message: null when its buttons are right for the design on show. That is told from the designs alone: which
+ * version a design was made from can't be known for sure after Undo, going back and changes by hand.
+ */
 export function pastOf(messages: ChatMessage[], designId: string, project: ProjectDoc, data: HistoryState): (Past | null)[] {
   const list = versionsOf(designId, data);
-  const changes = messages.filter((m) => m.undoId).map((m) => ({ m, saved: list.find((v) => v.id === m.versionId) ?? null }));
-  const same = changes.map(({ saved }) => !!saved && sameDesign(saved.snapshot, project));
-  // Changed by hand since: then it comes from the newest version that is still in it.
-  const from = same.includes(true) ? -1 : changes.findLastIndex(({ m }) => !m.undone);
-  let at = -1;
+  const now = rulesOf(project);
+  const last = messages.findLast((m) => m.undoId);
+  let n = 0;
   return messages.map((m) => {
-    if (!m.undoId) return null;
-    at++;
-    return same[at] || at === from ? null : { name: `Version ${at + 1}`, saved: changes[at].saved };
+    if (!m.undoId) return null; // a reply that made no version is about the design on show
+    n++;
+    const saved = list.find((v) => v.id === m.versionId) ?? null;
+    // The browser may have refused to save the newest one.
+    const current = saved ? rulesOf(saved.snapshot) === now : m === last && !m.undone;
+    return current ? null : { name: `Version ${n}`, saved };
   });
 }

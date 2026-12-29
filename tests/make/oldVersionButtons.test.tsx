@@ -29,6 +29,8 @@ const say = (text: string) => change(() => send(text));
 const clock = () => sim!.host.querySelector('[data-testid="sim-clock"]')!.textContent!;
 const openSim = async () => void (sim = await mount(<SimulateTab onGo={(t) => useUi.getState().setTab(t)} />));
 
+const wider = () => change(() => store().set({ shell: { ...store().project.shell, params: { ...store().project.shell.params, width: store().project.shell.params.width + 4 } } }));
+
 beforeEach(async () => {
   vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
   window.HTMLElement.prototype.scrollIntoView = () => {};
@@ -90,11 +92,13 @@ describe("the buttons under an older version", () => {
     expect(under(0)).toEqual(["Preview Tuesday at 4:30 PM"]);
     expect(under(1)).toContain("Edit schedule");
   });
-  it("a change by hand keeps the newest version's buttons, about the design as it is now", async () => {
+  it("a change by hand keeps a version's buttons as long as its reminders are the same", async () => {
+    await wider();
+    expect(under(1)).toEqual(expect.arrayContaining(["Preview Tuesday at 5 PM", "Edit schedule"]));
+    expect(under(0)).toEqual(["Preview Tuesday at 4:30 PM"]);
     const [r] = store().project.behavior!.rules;
     await change(() => store().set({ behavior: { rules: [{ ...r, when: { kind: "at", time: "18:00", days: [2, 4] } }] } }));
-    expect(under(1)).toEqual(expect.arrayContaining(["Preview Tuesday at 6 PM", "Edit schedule"]));
-    expect(under(0)).toEqual(["Preview Tuesday at 4:30 PM"]);
+    expect(under(1)).toEqual(["Preview Tuesday at 5 PM"]);
   });
   it("a reminder removed since can still be previewed as it was", async () => {
     await change(() => store().set({ behavior: { rules: [] } }));
@@ -116,7 +120,6 @@ describe("which version the design on show comes from", () => {
     await change(() => {});
     return button("Review costs", m!.host);
   };
-  const wider = () => change(() => store().set({ shell: { ...store().project.shell, params: { ...store().project.shell.params, width: store().project.shell.params.width + 4 } } }));
   it("a reply that made no version is about the design on show, also after Undo and after going back", async () => {
     await click(button("Undo", replies()[1]));
     expect(await offer()).toBeTruthy();
@@ -131,11 +134,9 @@ describe("which version the design on show comes from", () => {
     expect(under(3)).toContain("Edit schedule");
     await change(() => void store().undo());
     expect(under(3)).toEqual(["Preview Tuesday at 6 PM"]);
-    expect(replies()[3].textContent).toContain("Undone");
-    expect(replies()[2].textContent).not.toContain("Undone");
+    expect(under(1)).toContain("Edit schedule");
     await change(() => void store().redo());
     expect(under(3)).toContain("Edit schedule");
-    expect(replies()[3].textContent).not.toContain("Undone");
   });
   it("so does putting back an entry from History that is no version in the chat", async () => {
     await wider();
@@ -183,5 +184,30 @@ describe("which version the design on show comes from", () => {
     await click(button("Preview Tuesday at 6 PM", replies()[2]));
     expect(sim!.host.textContent).toContain("Version 3 as it was");
     expect(sim!.host.querySelector('[aria-label="Rule to run"]')).toBeNull();
+  });
+  it("a changed version that is gone back to, and Undo of that, keep the right buttons", async () => {
+    const right = () => {
+      expect(under(1)).toEqual(expect.arrayContaining(["Preview Tuesday at 5 PM", "Edit schedule"]));
+      expect(under(0)).toEqual(["Preview Tuesday at 4:30 PM"]);
+    };
+    await wider();
+    await click(button("Go back to this version", replies()[1]));
+    right();
+    await change(() => void store().undo());
+    right();
+    await click(button("Go back to this version", replies()[0]));
+    expect(under(1)).toEqual(["Preview Tuesday at 5 PM"]);
+    expect(under(0)).toContain("Edit schedule");
+    await change(() => void store().undo());
+    right();
+  });
+  it("an older version's preview does not come back by itself after it was the design on show", async () => {
+    await openSim();
+    await click(button("Preview Tuesday at 4:30 PM", replies()[0]));
+    await click(button("Undo", replies()[1]));
+    await click(button("Run my rule", sim!.host));
+    await say("Change the stretch reminder to 6 pm");
+    expect(sim!.host.textContent).not.toContain("as it was");
+    expect(clock()).toMatch(/^Tue 17:59:5/);
   });
 });

@@ -92,7 +92,18 @@ export function SimulateTab({ onGo }: { onGo: (t: TabId) => void }) {
       if (version && !older) setJump(kept ? { to: jump.to, ruleId: jump.ruleId } : null);
     };
     act();
-    return useUi.subscribe(act);
+    // Once it is the design on show, or another design is opened, it is over: it must not come back with the next change.
+    const over = useProject.subscribe((s) =>
+      setAsked((a) => {
+        const v = a && versionsOf(s.openId).find((x) => x.id === a.id);
+        return v && !sameDesign(v.snapshot, s.project) ? a : null;
+      }),
+    );
+    const jumps = useUi.subscribe(act);
+    return () => {
+      over();
+      jumps();
+    };
   }, []);
   if (empty)
     return (
