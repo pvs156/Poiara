@@ -1,5 +1,5 @@
 # Asks the live site once an hour whether it is well. A failed run makes GitHub email the owner.
-# /api/health answers from what already happened, so this costs no AI. Before Cloudflare is set up it only says so.
+# /api/health answers from what already happened, so this costs no AI.
 name: Is the site well
 
 on:
@@ -24,6 +24,5 @@ jobs:
         with: { node-version: 24 }
       - run: node scripts/check-site.ts health
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Written out, so that this needs no secret and can't pass without having looked. The same as src/site.ts (a test checks).
+          SITE_URL: ${{ vars.SITE_URL || 'https://poiara.prashanthpvs862.workers.dev' }}

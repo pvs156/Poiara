@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { expect, it, describe } from "vitest";
 import { checkHealth, checkRelease, siteUrl } from "../../scripts/check-site";
+import { SITE_URL as LIVE } from "@/site";
 
 const SITE = "https://poiara.example.workers.dev";
 const good: Record<string, [number, string]> = {
@@ -66,10 +67,18 @@ describe("the workflows", () => {
   it("a deploy ends with the check, for this commit", () => {
     expect(deploy.indexOf("scripts/check-site.ts release")).toBeGreaterThan(deploy.indexOf("wrangler deploy -c"));
   });
-  it("the health check runs once an hour at most, needs no new secret and can only read", () => {
+  it("the health check runs once an hour at most, needs no secret and can only read", () => {
     expect(health.match(/cron: "(.*)"/)?.[1]).toMatch(/^\d+ \* \* \* \*$/);
-    expect(new Set([...health.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]))).toEqual(new Set(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]));
+    expect(health).not.toContain("secrets.");
     expect(health).toMatch(/permissions:\n {2}contents: read\n/);
+  });
+  it("the health check always has an address to look at: the site's own", () => {
+    expect(health).toContain(`SITE_URL: \${{ vars.SITE_URL || '${LIVE}' }}`);
+  });
+  it("a release waits for the owner, and nothing but the deploy job can have the Cloudflare secrets", () => {
+    const at = deploy.indexOf("\n  deploy:");
+    expect(deploy.slice(at)).toMatch(/\n {4}environment: production\n/);
+    expect(deploy.slice(0, at)).not.toMatch(/secrets\.|environment:/);
   });
   it("migrations only add, so the release before still runs on the database after a rollback", () => {
     for (const f of readdirSync("worker/migrations")) {

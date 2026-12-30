@@ -1,5 +1,5 @@
 # Test, build the universal firmware and the static site, run the browser tests against the Worker,
-# then deploy to Cloudflare — but only once the owner has added the Cloudflare secrets (see DEPLOY.md).
+# then deploy to Cloudflare — but only once the owner has added the Cloudflare secrets, and approves (see DEPLOY.md).
 name: Build and deploy
 
 on:
@@ -90,6 +90,8 @@ jobs:
     needs: e2e
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # The owner approves each release here. This environment also holds the Cloudflare secrets, for main alone (DEPLOY.md).
+    environment: production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
