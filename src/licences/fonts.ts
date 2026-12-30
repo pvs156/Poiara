@@ -1,9 +1,7 @@
 /** The site's typefaces, which it serves itself. The copyright lines are the ones inside the font files. Pure. */
 export const FONTS: { name: string; copyright: string }[] = [
   { name: "Geologica", copyright: "Copyright 2020 The Geologica Project Authors (https://github.com/googlefonts/geologica)" },
-  { name: "Geist and Geist Mono", copyright: "Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)" },
-  { name: "Instrument Serif", copyright: "Copyright 2022 The Instrument Serif Project Authors (https://github.com/Instrument/instrument-serif)" },
-  { name: "JetBrains Mono", copyright: "Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)" },
+  { name: "Geist Mono", copyright: "Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)" },
 ];
 
 export const OFL = `This Font Software is licensed under the SIL Open Font License, Version 1.1.
