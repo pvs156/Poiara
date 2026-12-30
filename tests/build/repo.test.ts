@@ -55,6 +55,17 @@ describe("repo hygiene", () => {
     expect(readme).toMatch(/nobody has physically built one yet/i);
     for (const [, dir] of readme.matchAll(/^\| (`[^|]+`) \|/gm)) for (const d of dir.match(/[\w/]+/g)!) expect(existsSync(d), d).toBe(true);
   });
+  it("a build needs no network: the typefaces are in the repo", () => {
+    const src = execFileSync("git", ["ls-files", "src"], { encoding: "utf8" }).split("\n").filter((f) => /\.(tsx?|css)$/.test(f));
+    for (const f of src) expect(readFileSync(f, "utf8"), f).not.toMatch(/next\/font\/google|fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  });
+  it("letters outside plain Latin use the same typefaces: fonts.css has the names Next gives them", () => {
+    const names = [...readFileSync("src/app/layout.tsx", "utf8").matchAll(/^const (\w+) = localFont\(/gm)].map((m) => m[1]);
+    const css = readFileSync("src/app/fonts.css", "utf8");
+    expect(names.length).toBeGreaterThan(0);
+    expect(new Set([...css.matchAll(/font-family: "([^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(names));
+    for (const [, f] of css.matchAll(/url\("\.\/([^"]+)"\)/g)) expect(existsSync(`src/app/${f}`), f).toBe(true);
+  });
   it("DEPLOY.md says passkeys are tied to the site's host", () => {
     expect(readFileSync("DEPLOY.md", "utf8")).toMatch(/passkeys? .*tied to the (site's )?host/i);
   });
